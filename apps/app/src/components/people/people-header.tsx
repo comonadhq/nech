@@ -180,6 +180,7 @@ export function PeopleBar(props: PeopleHeaderProps): React.JSX.Element {
   return (
     <FramePageBar
       title="People and AI"
+      wayOut="tabs"
       titleRef={props.titleRef}
       facts={
         numbers === undefined || props.isPhone ? null : (

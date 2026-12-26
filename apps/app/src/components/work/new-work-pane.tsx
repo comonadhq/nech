@@ -9,6 +9,7 @@ import {
   type FieldProblem,
 } from "../../lib/new-work";
 import { DecisionNotice } from "../decision-notice";
+import { closeWithOnePress } from "../list-page/late-clicks";
 import { PaneFrame } from "../list-page/pane-frame";
 import { usePressCheck } from "../use-press-check";
 import type { NewWork } from "./use-new-work";
@@ -134,7 +135,8 @@ export function NewWorkPane<Field extends string>({
                   className={BUTTON_CLASS}
                   disabled={work.isBusy}
                   onClick={(event) => {
-                    if (press.isMeant(event)) work.discard();
+                    if (press.isMeant(event))
+                      closeWithOnePress(event, work.discard);
                   }}
                 >
                   Discard

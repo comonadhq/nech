@@ -118,6 +118,8 @@ export function submitLeaveConversation(params: {
   );
 }
 
+const PUBLISH_TIMEOUT_MS = 30_000;
+
 export function submitPublishChannelInstructions(params: {
   readonly workspaceSlug: string;
   readonly conversationId: string;
@@ -135,8 +137,9 @@ export function submitPublishChannelInstructions(params: {
         conversationId: params.conversationId,
         body: params.body,
       }),
+      signal: AbortSignal.timeout(PUBLISH_TIMEOUT_MS),
     },
     "Unable to publish channel instructions.",
-    "Network error while publishing instructions.",
+    "Nech does not know if your text is published. Check your connection and try again.",
   );
 }

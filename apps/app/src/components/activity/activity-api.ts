@@ -1,5 +1,6 @@
 import type {
   GetAuditEventResponseDto,
+  GetRetentionResponseDto,
   ListAuditEventsResponseDto,
   ListWorkspaceExportsResponseDto,
 } from "@nech/contracts/schemas";
@@ -10,8 +11,10 @@ import {
   parseDeletion,
   parseExportReceipt,
   parseExports,
+  parseRetention,
   parseRetentionUpdate,
 } from "../../lib/compliance-model";
+import type { RetentionValues } from "../../lib/retention-change";
 
 export const ACTIVITY_TABS = [
   "audit",
@@ -37,6 +40,9 @@ export function complianceBase(workspaceSlug: string): string {
   return "/api/workspaces/" + encodeURIComponent(workspaceSlug) + "/compliance";
 }
 
+const READ_TIMEOUT_MS = 15_000;
+const WRITE_TIMEOUT_MS = 30_000;
+
 function jsonInit(method: string, body: unknown): RequestInit {
   return {
     method,
@@ -56,14 +62,30 @@ export function fetchComplianceExports(
   );
 }
 
+export function fetchRetention(
+  workspaceSlug: string,
+  signal: AbortSignal,
+): Promise<GetRetentionResponseDto> {
+  return complianceRequest(
+    complianceBase(workspaceSlug) + "/retention",
+    parseRetention,
+    {
+      signal: AbortSignal.any([signal, AbortSignal.timeout(READ_TIMEOUT_MS)]),
+    },
+  );
+}
+
 export function saveRetentionWindows(
   workspaceSlug: string,
-  values: Readonly<Record<string, number>>,
+  values: RetentionValues,
 ) {
   return complianceRequest(
     complianceBase(workspaceSlug) + "/retention",
     parseRetentionUpdate,
-    jsonInit("PATCH", values),
+    {
+      ...jsonInit("PATCH", values),
+      signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
+    },
   );
 }
 
@@ -85,7 +107,10 @@ export function updateWorkspaceDeletion(
   return complianceRequest(
     complianceBase(workspaceSlug) + "/deletion",
     parseDeletion,
-    cancel ? { method: "DELETE" } : jsonInit("POST", {}),
+    {
+      ...(cancel ? { method: "DELETE" } : jsonInit("POST", {})),
+      signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
+    },
   );
 }
 

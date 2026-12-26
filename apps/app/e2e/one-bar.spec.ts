@@ -1,13 +1,11 @@
 import { expect, type Page } from "@playwright/test";
 import { requestApproval, test } from "./support/harness";
+import { menuOf, moreTab } from "./support/phone";
 
 const bars = (page: Page) =>
   page
     .locator("[data-testid=mobile-shell-bar], [data-slot=page-bar]")
     .filter({ visible: true });
-const menu = (page: Page) =>
-  page.getByRole("button", { name: "Open navigation" });
-const drawer = (page: Page) => page.getByTestId("mobile-nav-drawer");
 const cutWidth = (page: Page): Promise<number> =>
   bars(page)
     .locator("[data-slot=page-facts]")
@@ -17,7 +15,7 @@ for (const [name, path] of [
   ["Home", ""],
   ["Work", "work"],
 ] as const)
-  test(`[control:one-bar] on a phone ${name} has one bar with the menu, its name and what needs the person`, async ({
+  test(`[control:one-bar] on a phone ${name} has one bar with its name and what needs the person`, async ({
     page,
     board,
   }) => {
@@ -48,6 +46,7 @@ for (const [name, path] of [
       await expect(
         bars(page)
           .getByText(/needs? you/u, { exact: false })
+          .filter({ visible: true })
           .first(),
       ).toBeInViewport({ ratio: 1 });
       expect(await cutWidth(page), `cut at ${width} px`).toBeLessThanOrEqual(0);
@@ -56,11 +55,9 @@ for (const [name, path] of [
           () => document.documentElement.scrollWidth - innerWidth,
         ),
       ).toBeLessThanOrEqual(0);
-      await menu(page).click();
-      await expect(drawer(page)).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect(drawer(page)).toBeHidden();
-      await expect(menu(page)).toBeFocused();
+      await expect(
+        page.getByRole("button", { name: "Open navigation" }),
+      ).toHaveCount(0);
     }
   });
 
@@ -88,15 +85,15 @@ test("[control:one-bar-focus] after a page change on a phone, the focus is on th
   await page.setViewportSize({ width: 390, height: 844 });
   await board.alice.login(page);
   await page.goto(board.url);
-  await menu(page).press("Enter");
-  await drawer(page)
+  await moreTab(page).press("Enter");
+  await menuOf(page)
     .getByRole("link", { name: "Work", exact: true })
     .press("Enter");
   const title = (name: string) =>
     page.getByRole("heading", { level: 1, name, exact: true });
   await expect(title("Work")).toBeFocused();
-  await menu(page).press("Enter");
-  await drawer(page)
+  await moreTab(page).press("Enter");
+  await menuOf(page)
     .getByRole("link", { name: "People and AI", exact: true })
     .press("Enter");
   await expect(title("People and AI")).toBeFocused();
@@ -119,19 +116,20 @@ test("[control:one-bar-search] on a phone the search of Home is one press away, 
   }
 });
 
-test("[control:one-bar-height] each list page and a chat end at the lower edge of a phone", async ({
+test("[control:one-bar-height] each list page ends at the tabs of a phone, and a chat at the lower edge", async ({
   page,
   board,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await board.alice.login(page);
-  for (const path of [
-    "",
-    "work",
-    "work?view=approvals",
-    "agents",
-    "channels/general",
-  ]) {
+  for (const [path, lowerEdge] of [
+    ["", 792],
+    ["chats", 792],
+    ["work", 792],
+    ["work?view=approvals", 792],
+    ["agents", 792],
+    ["channels/general", 844],
+  ] as const) {
     await page.goto(board.url + path);
     await expect(bars(page)).toHaveCount(1);
     await expect
@@ -144,7 +142,7 @@ test("[control:one-bar-height] each list page and a chat end at the lower edge o
           };
         }),
       )
-      .toEqual({ lowerEdge: 844, pageScroll: 0 });
+      .toEqual({ lowerEdge, pageScroll: 0 });
   }
 
   await page.setViewportSize({ width: 1440, height: 900 });

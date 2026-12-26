@@ -113,7 +113,7 @@ function isBesidePane(control: Element): boolean {
   return control.closest("[data-slot=list-pane]") === null;
 }
 
-function useFocusOfLeavingControl({
+export function useFocusOfLeavingControl({
   listRef,
   headingRef,
   summaryRef,

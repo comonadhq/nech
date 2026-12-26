@@ -1,6 +1,5 @@
 "use client";
 
-import type { TextBlockDto } from "@nech/contracts";
 import { Alert, AlertDescription } from "@nech/ui";
 import * as React from "react";
 import {
@@ -8,15 +7,22 @@ import {
   formatMessageTimestamp,
   type ClientTimeContext,
 } from "../../lib/message-feed-model";
+import { NOT_SENT, readSaveError } from "../../lib/draft-save";
+import {
+  readMessageEdit,
+  startMessageEdit,
+  type MessageEditDraft,
+} from "../../lib/message-edit-draft";
 import {
   buildEditedMessageBlocks,
   canRedactCorrelatedMessage,
   canViewerDeleteMessage,
-  selectExplicitEditMentions,
   type WebConversationMessage,
   type WorkspaceShellView,
 } from "../../lib/workspace-shell-model";
+import { useKnownStore } from "../home/decision-store";
 import type { ActiveMemberOption } from "../message-composer";
+import { useItemDraft } from "../use-item-draft";
 import { MessageCardLatestReply } from "./latest-reply-summary-bar";
 import {
   canEditMessageCard,
@@ -77,38 +83,48 @@ export function MessageCard({
   });
   const canDelete = canViewerDeleteMessage(view, message);
 
-  const [isEditing, setIsEditing] = React.useState(false);
-  const [editText, setEditText] = React.useState("");
-  const [editMentions, setEditMentions] = React.useState<readonly string[]>([]);
-  const [editOriginalBlocks, setEditOriginalBlocks] = React.useState<
-    readonly [TextBlockDto, ...TextBlockDto[]] | null
-  >(null);
-  const [editExpectedRevision, setEditExpectedRevision] = React.useState<
-    number | null
-  >(null);
-  const [busy, setBusy] = React.useState(false);
+  const {
+    draft: keptEdit,
+    read: readEdit,
+    write: writeEdit,
+    forget: forgetEdit,
+  } = useItemDraft<MessageEditDraft | null>(
+    useKnownStore(view.workspace.id, view.viewer.participantId)?.edits,
+    `${inThreadView ? "thread" : "feed"}:${message.id}`,
+    null,
+  );
+  const [isDeciding, setIsDeciding] = React.useState(false);
+  const [sentEdit, setSentEdit] = React.useState<MessageEditDraft | null>(null);
+  const openEdit = readMessageEdit(keptEdit, message);
+  const edit = sentEdit ?? openEdit;
+  const isSaving = edit?.save.kind === "runs";
+  const busy = isDeciding || isSaving;
+  const isBehind =
+    edit !== null && !isSaving && edit.revision !== message.revisionCount;
+  React.useEffect(() => {
+    if (openEdit === keptEdit) return;
+    if (openEdit === null) forgetEdit();
+    else writeEdit(openEdit);
+  }, [openEdit, keptEdit, forgetEdit, writeEdit]);
   const [actionError, setActionError] = React.useState<string | null>(null);
   const deletion = useMessageDeletion({
     workspaceSlug,
     view,
     message,
     busy,
-    setBusy,
+    setBusy: setIsDeciding,
     setActionError,
     onMutated,
   });
 
   React.useEffect(() => {
-    setIsEditing(false);
-    setEditOriginalBlocks(null);
-    setEditExpectedRevision(null);
     setChoosingReason(false);
     setRedacted(false);
     setActionError(null);
   }, [message.id]);
 
   async function redact(reason: string): Promise<void> {
-    setBusy(true);
+    setIsDeciding(true);
     setActionError(null);
     try {
       const result = await submitMessageRedaction({
@@ -125,28 +141,15 @@ export function MessageCard({
       setChoosingReason(false);
       await onMutated();
     } finally {
-      setBusy(false);
+      setIsDeciding(false);
     }
   }
 
   function startEdit(): void {
     if (!canEdit) return;
-    const textBlocks: TextBlockDto[] = [];
-    for (const block of message.blocks) {
-      if (block.type === "text") {
-        textBlocks.push(block);
-      }
-    }
-    const [firstText, ...restText] = textBlocks;
-    setEditText(textBlocks.map((block) => block.text).join("\n"));
-    setEditMentions(selectExplicitEditMentions(message.mentions));
-    setEditOriginalBlocks(
-      firstText === undefined ? null : [firstText, ...restText],
-    );
-    setEditExpectedRevision(message.revisionCount);
     setActionError(null);
     deletion.cancel();
-    setIsEditing(true);
+    writeEdit(startMessageEdit(message));
   }
 
   async function handleSaveEdit(
@@ -157,19 +160,23 @@ export function MessageCard({
       message.status !== "live" ||
       message.kind !== "message" ||
       isRedacted ||
+      edit === null ||
+      isBehind ||
       busy
     ) {
       return;
     }
     const builtBlocks = buildEditedMessageBlocks(
-      editText,
-      editOriginalBlocks ?? undefined,
+      edit.text,
+      edit.blocks ?? undefined,
     );
     if (!builtBlocks.ok) {
       setActionError(builtBlocks.reason);
       return;
     }
-    setBusy(true);
+    const sent: MessageEditDraft = { ...edit, save: { kind: "runs" } };
+    setSentEdit(sent);
+    writeEdit(sent);
     setActionError(null);
     try {
       const result = await submitMessageEdit({
@@ -178,29 +185,28 @@ export function MessageCard({
         conversationId: message.conversationId,
         messageId: message.id,
         blocks: builtBlocks.blocks,
-        expectedRevision: editExpectedRevision ?? message.revisionCount,
-        explicitMentionIds: editMentions,
+        expectedRevision: edit.revision,
+        explicitMentionIds: edit.mentions,
       });
       if (!result.ok) {
-        if (result.unauthorized) {
-          window.location.assign("/login");
-        } else {
-          setActionError(result.message);
-        }
+        if (readEdit() === sent)
+          writeEdit({
+            ...sent,
+            save: result.unauthorized
+              ? NOT_SENT
+              : { kind: "failed", message: result.message },
+          });
+        if (result.unauthorized) window.location.assign("/login");
         return;
       }
-      try {
-        await onMutated();
-      } finally {
-        setIsEditing(false);
-        setEditOriginalBlocks(null);
-        setEditExpectedRevision(null);
-      }
+      if (readEdit() === sent) forgetEdit();
+      await onMutated();
     } finally {
-      setBusy(false);
+      setSentEdit(null);
     }
   }
 
+  const problem = actionError ?? readSaveError(edit?.save);
   const threadTargetId =
     message.threadRootMessageId !== null
       ? message.threadRootMessageId
@@ -286,21 +292,7 @@ export function MessageCard({
             >
               This message was deleted.
             </p>
-          ) : isEditing ? (
-            <MessageEditForm
-              messageId={message.id}
-              members={members}
-              editText={editText}
-              busy={busy}
-              onChangeText={setEditText}
-              onSubmit={(e) => void handleSaveEdit(e)}
-              onCancel={() => {
-                setIsEditing(false);
-                setEditExpectedRevision(null);
-                setActionError(null);
-              }}
-            />
-          ) : (
+          ) : edit === null || isBehind ? (
             <MessageCardBody
               workspaceSlug={workspaceSlug}
               accessibleChannelSlugs={view.channels.map(
@@ -311,6 +303,30 @@ export function MessageCard({
               participants={view.participants}
               inThreadView={inThreadView}
               isRedacted={isRedacted}
+            />
+          ) : null}
+          {edit === null ? null : (
+            <MessageEditForm
+              messageId={message.id}
+              members={members}
+              editText={edit.text}
+              busy={busy}
+              onKeepText={
+                isBehind
+                  ? () =>
+                      writeEdit({
+                        ...edit,
+                        revision: message.revisionCount,
+                        save: NOT_SENT,
+                      })
+                  : undefined
+              }
+              onChangeText={(text) => writeEdit({ ...edit, text })}
+              onSubmit={(e) => void handleSaveEdit(e)}
+              onCancel={() => {
+                forgetEdit();
+                setActionError(null);
+              }}
             />
           )}
 
@@ -324,10 +340,10 @@ export function MessageCard({
             onOpenThread={onOpenThread}
           />
 
-          {actionError !== null ? (
+          {problem !== null ? (
             <div className="mt-2">
               <Alert tone="danger">
-                <AlertDescription>{actionError}</AlertDescription>
+                <AlertDescription>{problem}</AlertDescription>
               </Alert>
             </div>
           ) : null}
@@ -343,7 +359,7 @@ export function MessageCard({
 
         <MessageCardActions
           message={message}
-          isEditing={isEditing}
+          isEditing={edit !== null}
           busy={busy}
           choosingReason={choosingReason}
           showThreadButton={showThreadButton}

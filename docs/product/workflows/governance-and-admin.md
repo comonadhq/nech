@@ -247,7 +247,8 @@ Trigger: an admin wants to keep data for a different time.
 
 1. Open Activity and select **Retention**.
 2. Change one or more of the four values. Each label shows the permitted range.
-3. Select **Save retention**.
+3. Select **Save retention**. The app reads the numbers again and sends only the ones that the person changed.
+4. When a number is lower than before and Nech deletes data because of it, the app asks. The question says what goes away for good. Select **Delete and save**, or **Keep the data**.
 
 Result: the page shows "Retention saved." A worker purges revoked blobs, deleted message data and old AI Usage Events after their windows. No purge deletes an Audit Event.
 
@@ -258,7 +259,12 @@ Result: the page shows "Retention saved." A worker purges revoked blobs, deleted
 | `aiUsageRetentionDays`        | 90      | 30 to 90          | 30 to 365         |
 | `auditRetentionDays`          | 365     | 365               | 365 to 2555       |
 
-Failure path: a value outside the range shows "Invalid retention window: " and the field key.
+Failure paths:
+
+- A value outside the range shows "Invalid retention window: " and the field key.
+- When somebody else changed the same number in the meantime, the page shows the new number and saves nothing. The next press on **Save retention** uses the number of the person. A held key or a quick second press does not count.
+- While a save runs, the fields are closed. When its answer gets lost, the page reads the numbers again and says what Nech stored.
+- When two admins save the same number in the same moment, the last one wins.
 
 ### Export a Workspace
 
@@ -300,12 +306,12 @@ Trigger: the Workspace owner wants to remove the Workspace and its data.
 
 1. Open Activity and select **Deletion**.
 2. Select **Schedule deletion**.
-3. Select **Confirm deletion**, or **Keep workspace** to stop.
+3. A question says what goes away, on which day, and that nobody can write from now. Select **Delete in 7 days**, or **Keep workspace** to stop. The first button works after a moment, so a second quick press does nothing.
 4. During the Deletion Grace, select **Cancel deletion** to keep the Workspace.
 
 Result: the Workspace becomes read-only immediately. The tab shows the due time and the days that remain. After 7 days, a worker deletes storage objects, rows and Audit Events.
 
-Failure paths: an admin sees "Only the workspace owner can change deletion." A cancel after the due time returns 409 with the message `too_late`.
+Failure paths: when an answer gets lost, the page reads the state again. When this fails too, it says that Nech does not know the state, and offers **Look again**. An admin sees "Only the workspace owner can change deletion." A cancel after the due time returns 409 with the message `too_late`.
 
 ## Functions
 
@@ -441,15 +447,15 @@ The card has its own save, and it shows below each scope. Only an owner or admin
 
 ### Activity: Retention tab
 
-| Function                            | What it does                                     | Who   | Route or endpoint                   |
-| ----------------------------------- | ------------------------------------------------ | ----- | ----------------------------------- |
-| Tab **Retention**                   | Opens the Retention Windows                      | Admin | `?tab=retention`                    |
-| Text **Plan**                       | Shows the plan ID that sets the ranges           | Admin | Page load, `retention.get`          |
-| Field `revokedBlobRetentionDays`    | Sets the days for revoked Artefact blobs         | Admin | None                                |
-| Field `deletedMessageRetentionDays` | Sets the days for deleted message data           | Admin | None                                |
-| Field `aiUsageRetentionDays`        | Sets the days for AI Usage Events                | Admin | None                                |
-| Field `auditRetentionDays`          | Sets the days for Audit Events. No purge uses it | Admin | None                                |
-| Button **Save retention**           | Checks the ranges and stores all four values     | Admin | `PATCH {base}/compliance/retention` |
+| Function                            | What it does                                                                          | Who   | Route or endpoint                   |
+| ----------------------------------- | ------------------------------------------------------------------------------------- | ----- | ----------------------------------- |
+| Tab **Retention**                   | Opens the Retention Windows                                                           | Admin | `?tab=retention`                    |
+| Text **Plan**                       | Shows the plan ID that sets the ranges                                                | Admin | Page load, `retention.get`          |
+| Field `revokedBlobRetentionDays`    | Sets the days for revoked Artefact blobs                                              | Admin | None                                |
+| Field `deletedMessageRetentionDays` | Sets the days for deleted message data                                                | Admin | None                                |
+| Field `aiUsageRetentionDays`        | Sets the days for AI Usage Events                                                     | Admin | None                                |
+| Field `auditRetentionDays`          | Sets the days for Audit Events. No purge uses it                                      | Admin | None                                |
+| Button **Save retention**           | Checks the ranges and stores the changed values. Asks before a lower one deletes data | Admin | `PATCH {base}/compliance/retention` |
 
 ### Activity: Exports tab
 
@@ -471,9 +477,9 @@ The export statuses are `pending`, `exporting`, `ready`, `failed` and `expired`.
 | ---------------------------------------------------- | ----------------------------------------------------------------------- | -------------------------- | ----------------------------------- |
 | Tab **Deletion**                                     | Opens the Workspace Deletion status                                     | Admin                      | `?tab=deletion`                     |
 | Deletion status                                      | Shows "No deletion scheduled." or the due time and the days that remain | Admin                      | Page load, `retention.get`          |
-| Button **Schedule deletion**                         | Shows the confirmation buttons                                          | Owner                      | None                                |
-| Button **Confirm deletion**                          | Starts the Deletion Grace                                               | Owner                      | `POST {base}/compliance/deletion`   |
-| Button **Keep workspace**                            | Closes the confirmation                                                 | Owner                      | None                                |
+| Button **Schedule deletion**                         | Opens the question                                                      | Owner                      | None                                |
+| Button **Delete in 7 days**                          | Starts the Deletion Grace                                               | Owner                      | `POST {base}/compliance/deletion`   |
+| Button **Keep workspace**                            | Closes the question                                                     | Owner                      | None                                |
 | Button **Cancel deletion**                           | Stops the scheduled deletion                                            | Owner                      | `DELETE {base}/compliance/deletion` |
 | Text "Only the workspace owner can change deletion." | Replaces the buttons                                                    | Admin who is not the owner | None                                |
 

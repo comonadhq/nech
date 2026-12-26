@@ -3,7 +3,7 @@ import { buildPeopleHref } from "./people-address";
 import type { WorkspaceShellView } from "./workspace-shell-model";
 
 export type NavigationGroupId =
-  "home" | "work" | "people" | "library" | "settings";
+  "home" | "chats" | "work" | "people" | "library" | "settings";
 
 export interface NavigationView {
   readonly name: string;
@@ -72,6 +72,26 @@ export function workspaceNavigation({
       ...(view.viewer.canManageWorkspace ? ["Activity"] : []),
     ),
   ];
+}
+
+export function phoneNavigation(
+  input: NavigationInput,
+): readonly NavigationGroup[] {
+  const base = `/w/${input.view.workspace.slug}`;
+  const chats: NavigationGroup = {
+    id: "chats",
+    name: "Chats",
+    href: `${base}/chats`,
+    views: [{ name: "Chats", href: `${base}/chats` }],
+    otherPaths: [`${base}/channels`, `${base}/dm`],
+  };
+  return workspaceNavigation(input).flatMap((group) =>
+    group.id === "home" ? [group, chats] : [group],
+  );
+}
+
+export function formatCount(count: number): string {
+  return count > 99 ? "99+" : String(count);
 }
 
 export function listWorkShortcuts(

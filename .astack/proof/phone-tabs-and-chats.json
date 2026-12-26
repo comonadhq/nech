@@ -1,0 +1,716 @@
+{
+  "version": 1,
+  "change": "phone-tabs-and-chats",
+  "base": "dea09ef31c1550430bcdbcb93de76924c64f17f7",
+  "scope": [
+    {
+      "path": ".agents/skills/nech-app-ui/references/data-and-address.md",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": ".agents/skills/nech-app-ui/references/pictures-and-tests.md",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": ".astack/archive/what-goes-out.json",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": ".astack/phone-tabs-and-chats-links.json",
+      "obligation": "PHONE-TAB-06"
+    },
+    {
+      "path": ".astack/proof/phone-tabs-and-chats.json",
+      "obligation": "PHONE-TAB-06"
+    },
+    {
+      "path": ".astack/proof/what-goes-out.json",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/api/tests/upload-address.test.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/e2e/b01-mobile.spec.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/e2e/b18-ai-setup.spec.ts",
+      "obligation": "PHONE-TAB-07"
+    },
+    {
+      "path": "apps/app/e2e/b23-compliance.spec.ts",
+      "obligation": "PHONE-TAB-05"
+    },
+    {
+      "path": "apps/app/e2e/chat-head.spec.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/e2e/chats-back-save.spec.ts",
+      "obligation": "PHONE-TAB-04"
+    },
+    {
+      "path": "apps/app/e2e/chats-back.spec.ts",
+      "obligation": "PHONE-TAB-04"
+    },
+    {
+      "path": "apps/app/e2e/chats-page.spec.ts",
+      "obligation": "PHONE-TAB-06"
+    },
+    {
+      "path": "apps/app/e2e/closing-popup.spec.ts",
+      "obligation": "PHONE-TAB-07"
+    },
+    {
+      "path": "apps/app/e2e/deleted-for-good.spec.ts",
+      "obligation": "PHONE-TAB-05"
+    },
+    {
+      "path": "apps/app/e2e/home-reports.spec.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/e2e/one-bar.spec.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/e2e/phone-tabs.spec.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/e2e/rich-messages.spec.ts",
+      "obligation": "PHONE-TAB-04"
+    },
+    {
+      "path": "apps/app/e2e/sign-out-lost.spec.ts",
+      "obligation": "PHONE-TAB-05"
+    },
+    {
+      "path": "apps/app/e2e/support/chats.ts",
+      "obligation": "PHONE-TAB-06"
+    },
+    {
+      "path": "apps/app/e2e/support/phone.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/e2e/theme-navigation.spec.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/e2e/web-shell.spec.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/src/app/globals.css",
+      "obligation": "PHONE-TAB-03"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/activity/page.tsx",
+      "obligation": "PHONE-TAB-05"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/agents/page.tsx",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/chats/page.tsx",
+      "obligation": "PHONE-TAB-06"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/page.tsx",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/work/page.tsx",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/src/components/activity/activity-api.ts",
+      "obligation": "PHONE-TAB-05"
+    },
+    {
+      "path": "apps/app/src/components/activity/activity-view.tsx",
+      "obligation": "PHONE-TAB-05"
+    },
+    {
+      "path": "apps/app/src/components/activity/danger-question.tsx",
+      "obligation": "PHONE-TAB-05"
+    },
+    {
+      "path": "apps/app/src/components/activity/deletion-tab-panel.tsx",
+      "obligation": "PHONE-TAB-05"
+    },
+    {
+      "path": "apps/app/src/components/activity/retention-tab-panel.tsx",
+      "obligation": "PHONE-TAB-05"
+    },
+    {
+      "path": "apps/app/src/components/activity/use-retention-save.ts",
+      "obligation": "PHONE-TAB-05"
+    },
+    {
+      "path": "apps/app/src/components/auth/auth-api.ts",
+      "obligation": "PHONE-TAB-05"
+    },
+    {
+      "path": "apps/app/src/components/auth/onboarding-view.tsx",
+      "obligation": "PHONE-TAB-05"
+    },
+    {
+      "path": "apps/app/src/components/chat-memory-provider.tsx",
+      "obligation": "PHONE-TAB-05"
+    },
+    {
+      "path": "apps/app/src/components/chats/chats-client.tsx",
+      "obligation": "PHONE-TAB-06"
+    },
+    {
+      "path": "apps/app/src/components/chats/chats-rows.tsx",
+      "obligation": "PHONE-TAB-06"
+    },
+    {
+      "path": "apps/app/src/components/chats/talks-group.tsx",
+      "obligation": "PHONE-TAB-06"
+    },
+    {
+      "path": "apps/app/src/components/chats/use-chats-place.ts",
+      "obligation": "PHONE-TAB-04"
+    },
+    {
+      "path": "apps/app/src/components/chrome/back-to-chats.tsx",
+      "obligation": "PHONE-TAB-04"
+    },
+    {
+      "path": "apps/app/src/components/chrome/frame-page-bar.tsx",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/menu-sign.tsx",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/mobile-nav-drawer.tsx",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/mobile-shell-bar.tsx",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/mobile-shell-model.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/navigation-links.tsx",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/phone-tabs.tsx",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/sidebar-chats.tsx",
+      "obligation": "PHONE-TAB-06"
+    },
+    {
+      "path": "apps/app/src/components/chrome/sign-out-question.tsx",
+      "obligation": "PHONE-TAB-05"
+    },
+    {
+      "path": "apps/app/src/components/chrome/use-chat-steps.ts",
+      "obligation": "PHONE-TAB-04"
+    },
+    {
+      "path": "apps/app/src/components/chrome/use-join-channel.ts",
+      "obligation": "PHONE-TAB-06"
+    },
+    {
+      "path": "apps/app/src/components/chrome/use-page-name-focus.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/use-session.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-data-hooks.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-sidebar.tsx",
+      "obligation": "PHONE-TAB-06"
+    },
+    {
+      "path": "apps/app/src/components/conversations/channel-instructions-panel.tsx",
+      "obligation": "PHONE-TAB-04"
+    },
+    {
+      "path": "apps/app/src/components/conversations/conversation-panels-api.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/src/components/dialogs/create-channel-dialog.tsx",
+      "obligation": "PHONE-TAB-06"
+    },
+    {
+      "path": "apps/app/src/components/dialogs/new-dm-dialog.tsx",
+      "obligation": "PHONE-TAB-06"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-card-api.ts",
+      "obligation": "PHONE-TAB-04"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-card.tsx",
+      "obligation": "PHONE-TAB-04"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-edit-form.tsx",
+      "obligation": "PHONE-TAB-04"
+    },
+    {
+      "path": "apps/app/src/components/home/decision-store.tsx",
+      "obligation": "PHONE-TAB-04"
+    },
+    {
+      "path": "apps/app/src/components/home/home-header.tsx",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/src/components/home/texts-to-lose.ts",
+      "obligation": "PHONE-TAB-04"
+    },
+    {
+      "path": "apps/app/src/components/list-page/conversation-name.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/src/components/list-page/rows-loading.tsx",
+      "obligation": "PHONE-TAB-06"
+    },
+    {
+      "path": "apps/app/src/components/list-page/use-list-focus.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/oversight-conversation-views.tsx",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/src/components/people/people-header.tsx",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/src/components/people/people-states.tsx",
+      "obligation": "PHONE-TAB-06"
+    },
+    {
+      "path": "apps/app/src/components/providers.tsx",
+      "obligation": "PHONE-TAB-03"
+    },
+    {
+      "path": "apps/app/src/components/shell/conversation-header.tsx",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/src/components/work/new-work-pane.tsx",
+      "obligation": "PHONE-TAB-03"
+    },
+    {
+      "path": "apps/app/src/components/work/use-work-names.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/src/components/work/work-approvals.tsx",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/src/components/work/work-header.tsx",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-chrome.tsx",
+      "obligation": "PHONE-TAB-06"
+    },
+    {
+      "path": "apps/app/src/components/workspace-dialogs.tsx",
+      "obligation": "PHONE-TAB-06"
+    },
+    {
+      "path": "apps/app/src/components/workspace-shell-client.tsx",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/src/lib/chat-memory.ts",
+      "obligation": "PHONE-TAB-05"
+    },
+    {
+      "path": "apps/app/src/lib/chats-model.ts",
+      "obligation": "PHONE-TAB-06"
+    },
+    {
+      "path": "apps/app/src/lib/draft-save.ts",
+      "obligation": "PHONE-TAB-04"
+    },
+    {
+      "path": "apps/app/src/lib/file-sending.ts",
+      "obligation": "PHONE-TAB-05"
+    },
+    {
+      "path": "apps/app/src/lib/focus-place.ts",
+      "obligation": "PHONE-TAB-07"
+    },
+    {
+      "path": "apps/app/src/lib/message-edit-draft.ts",
+      "obligation": "PHONE-TAB-04"
+    },
+    {
+      "path": "apps/app/src/lib/navigation-model.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/src/lib/one-page-for-its-steps.ts",
+      "obligation": "PHONE-TAB-04"
+    },
+    {
+      "path": "apps/app/src/lib/oversight-model.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/src/lib/retention-change.ts",
+      "obligation": "PHONE-TAB-05"
+    },
+    {
+      "path": "apps/app/src/lib/return-url.ts",
+      "obligation": "PHONE-TAB-06"
+    },
+    {
+      "path": "apps/app/src/lib/step-below.ts",
+      "obligation": "PHONE-TAB-04"
+    },
+    {
+      "path": "apps/app/src/lib/step-of-chats.ts",
+      "obligation": "PHONE-TAB-04"
+    },
+    {
+      "path": "apps/app/tests/activity-exports.test.ts",
+      "obligation": "PHONE-TAB-05"
+    },
+    {
+      "path": "apps/app/tests/b01-mobile-shell.test.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/tests/b04-chat-memory.test.ts",
+      "obligation": "PHONE-TAB-05"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "PHONE-TAB-05"
+    },
+    {
+      "path": "apps/app/tests/b21-navigation.test.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/tests/chats-model.test.ts",
+      "obligation": "PHONE-TAB-06"
+    },
+    {
+      "path": "apps/app/tests/file-sending.test.ts",
+      "obligation": "PHONE-TAB-05"
+    },
+    {
+      "path": "apps/app/tests/message-edit-draft.test.ts",
+      "obligation": "PHONE-TAB-04"
+    },
+    {
+      "path": "apps/app/tests/navigation-model.test.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/tests/people-list-view.test.tsx",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/app/tests/people-questions.test.tsx",
+      "obligation": "PHONE-TAB-05"
+    },
+    {
+      "path": "apps/app/tests/retention-change.test.ts",
+      "obligation": "PHONE-TAB-05"
+    },
+    {
+      "path": "apps/app/tests/send-only-files.test.tsx",
+      "obligation": "PHONE-TAB-05"
+    },
+    {
+      "path": "apps/app/tests/step-of-chats.test.ts",
+      "obligation": "PHONE-TAB-04"
+    },
+    {
+      "path": "apps/app/tests/talks-group.test.tsx",
+      "obligation": "PHONE-TAB-06"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/web/src/content/updates.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/web/tests/next-wave-seo.test.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "apps/web/tests/old-words.test.ts",
+      "obligation": "PHONE-TAB-06"
+    },
+    {
+      "path": "docs/adr/0037-app-themes-and-five-destinations.md",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "docs/design/app-redesign/README.md",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/B21.md",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "docs/product/workflows/access-and-navigation.md",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "docs/product/workflows/governance-and-admin.md",
+      "obligation": "PHONE-TAB-05"
+    },
+    {
+      "path": "docs/product/workflows/home.md",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "formal/B01MobileShell.tla",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "formal/OneBar.cfg",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "formal/OneBar.tla",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "formal/PhoneChats.cfg",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "formal/PhoneChats.tla",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "packages/design-tokens/src/tokens.generated.css",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "packages/design-tokens/src/tokens.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "packages/ui/src/components/badge.tsx",
+      "obligation": "PHONE-TAB-06"
+    },
+    {
+      "path": "packages/ui/src/components/list-row.tsx",
+      "obligation": "PHONE-TAB-06"
+    },
+    {
+      "path": "packages/ui/src/components/page-bar.tsx",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "packages/ui/src/components/shell-tabs.tsx",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "packages/ui/src/index.ts",
+      "obligation": "PHONE-TAB-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "PHONE-TAB-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/app-redesign/B21.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/chats-model.ts",
+      "symbol": "ChatNumbers"
+    },
+    "terms": ["Workspace", "Channel", "Message", "Mention"],
+    "invariants": [
+      {
+        "name": "The number on the tab is the sum of the black badges on the page Chats",
+        "modelRef": "TheTabIsTheSumOfTheBadges"
+      },
+      {
+        "name": "A new Message never changes the order of the rows on the page Chats",
+        "modelRef": "NoRowMoves"
+      },
+      {
+        "name": "Back and the gesture in any order lead out of the chats, and never round in a circle",
+        "modelRef": "BackNeverGoesInACircle"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/phone-tabs-and-chats-links.json",
+      "criteria": [
+        "PHONE-TAB-01",
+        "PHONE-TAB-02",
+        "PHONE-TAB-03",
+        "PHONE-TAB-04",
+        "PHONE-TAB-05",
+        "PHONE-TAB-06",
+        "PHONE-TAB-07"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0037-app-themes-and-five-destinations.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+        "decision": "D10"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "How the frame of a phone counts what is for the person, keeps the order of the chats, and finds the step of Chats in the history.",
+    "callersKnow": [
+      "A page says its way out: the tabs, the menu button or Back to Chats.",
+      "The rows of Chats and the number of the tab come from the same functions of chats-model."
+    ],
+    "deletionTest": "Without chats-model, the page and the tab each count the chats, and the number of the tab has no badge that explains it.",
+    "alternatives": [
+      {
+        "name": "The tabs know a list of paths",
+        "rejectedBecause": "An old link of Home shows a chat at the address of Home, and a phone then has no way out."
+      },
+      {
+        "name": "Back to Chats is a plain link",
+        "rejectedBecause": "Each press adds a step, and the gesture leads to the chat again."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/chats-model.ts",
+          "symbol": "countForYou"
+        },
+        "modelAction": "NewMessage"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/chats-model.ts",
+          "symbol": "growOrder"
+        },
+        "modelAction": "NewMessage"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/step-of-chats.ts",
+          "symbol": "findStepOfChats"
+        },
+        "modelAction": "PressBack"
+      }
+    ],
+    "omitted": [
+      "The place of the tabs, the heights and the open item. OneBar has them.",
+      "A browser with no list of its steps, and a new load of the page. Browser and unit tests have them."
+    ]
+  },
+  "model": {
+    "module": "formal/PhoneChats.tla",
+    "config": "formal/PhoneChats.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One Channel and two direct Messages, two new Messages for each, and four steps of the history, in each order of a new Message, a read, a page, Back and the gesture."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "TheTabIsTheSumOfTheBadges",
+      "NoRowMoves",
+      "BackNeverGoesInACircle"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/PhoneChats.tla",
+      "action": "NewMessage",
+      "original": "    /\\ tabNumber' = Sum(unread', mentions')\n    /\\ UNCHANGED <<history, goesBack>>",
+      "replacement": "    /\\ tabNumber' = Sum(unread', unread')\n    /\\ UNCHANGED <<history, goesBack>>",
+      "defect": "N01: The tab counts each new Message of a Channel, and the page has no black badge for it",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheTabIsTheSumOfTheBadges"
+      }
+    },
+    {
+      "file": "formal/PhoneChats.tla",
+      "action": "NewMessage",
+      "original": "order' = IF chat \\in Rows(order) THEN order ELSE Append(order, chat)",
+      "replacement": "order' = <<chat>> \\o SelectSeq(order, LAMBDA other : other # chat)",
+      "defect": "N02: A chat with a new Message moves to the top, under the finger of the person",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoRowMoves"
+      }
+    },
+    {
+      "file": "formal/PhoneChats.tla",
+      "action": "PressBack",
+      "original": "IF step = 0 THEN Append(Below, \"chats\")",
+      "replacement": "IF step = 0 THEN Append(history, \"chats\")",
+      "defect": "N03: Back adds a step for Chats, and the gesture leads to the chat again",
+      "expect": {
+        "kind": "invariant",
+        "name": "BackNeverGoesInACircle"
+      }
+    }
+  ],
+  "limits": [
+    "The browser controls ran in Chromium only, and nobody saw the tabs on a real phone."
+  ]
+}

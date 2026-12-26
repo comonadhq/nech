@@ -1,0 +1,100 @@
+import { expect, type Page } from "@playwright/test";
+import {
+  assertZeroAxeViolations,
+  signOut,
+  test,
+  webOrigin,
+} from "./support/harness";
+
+const composerOf = (page: Page) =>
+  page.getByRole("textbox", { name: "Message #general" });
+
+const UNKNOWN = "Nech does not know if you are signed out";
+const LOGOUT = "**/api/auth/logout";
+
+const state = (page: Page) => page.getByTestId("sign-out-state");
+
+test("[control:sign-out-lost] when the sign-out does not arrive, the page says so and keeps the text, and a new try ends the session", async ({
+  page,
+  board,
+}) => {
+  await board.alice.login(page);
+  const text = "The offer for the fair";
+  await composerOf(page).fill(text);
+  const address = page.url();
+  await page.route(LOGOUT, (route) => route.abort());
+  await signOut(page);
+  await expect(state(page)).toContainText(UNKNOWN);
+  await expect(state(page)).toContainText(
+    "Your texts stay here until you are signed out.",
+  );
+  await expect(
+    state(page).getByRole("button", { name: "Try again" }),
+  ).toBeFocused();
+  await assertZeroAxeViolations(page, "a sign-out with no answer");
+  expect(page.url()).toBe(address);
+  await state(page).getByRole("button", { name: "Stay here" }).click();
+  await expect(state(page)).toHaveCount(0);
+  await expect(composerOf(page)).toHaveValue(text);
+  await board.bob.message("The hall is open.");
+  await expect(
+    page.getByTestId("message-item").getByText("The hall is open."),
+  ).toBeVisible();
+
+  await page.unroute(LOGOUT);
+  await page.route(LOGOUT, (route) =>
+    route.fulfill({
+      status: 403,
+      contentType: "application/json",
+      body: JSON.stringify({ error: { code: "FORBIDDEN", message: "No." } }),
+    }),
+  );
+  await signOut(page);
+  await expect(state(page)).toContainText("You are still signed in");
+  await page.unroute(LOGOUT);
+  await state(page).getByRole("button", { name: "Try again" }).click();
+  await page.waitForURL((url) => url.pathname === "/login");
+  await page.goto(board.url);
+  await expect(page).toHaveURL(/\/login\?next=/u);
+});
+
+for (const way of ["a new try", "the live connection"] as const)
+  test(`[control:sign-out-answer-lost] when only the answer gets lost, ${way} leads to the sign-in form`, async ({
+    page,
+    board,
+  }) => {
+    await board.alice.login(page);
+    await page.route(LOGOUT, async (route) => {
+      await route.fetch();
+      await route.abort();
+    });
+    if (way === "a new try") {
+      await page.route("**/api/workspaces/**", (route) => route.abort());
+      await signOut(page);
+      await expect(state(page)).toContainText(UNKNOWN);
+      await page.unroute(LOGOUT);
+      await state(page).getByRole("button", { name: "Try again" }).click();
+    } else await signOut(page);
+    await expect(page).toHaveURL(/\/login$/u);
+    await expect(page.getByLabel("Password")).toBeVisible();
+    await page.goto(board.url);
+    await expect(page).toHaveURL(/\/login\?next=/u);
+  });
+
+test("[control:sign-out-lost-onboarding] the list of workspaces says the same", async ({
+  page,
+  board,
+}) => {
+  await board.alice.login(page);
+  await page.goto(`${webOrigin}/onboarding`);
+  await page.route(LOGOUT, (route) => route.abort());
+  await page.getByRole("button", { name: "Sign out" }).click();
+  const alert = page.getByRole("alert").filter({
+    hasText: UNKNOWN,
+  });
+  await expect(alert).toBeVisible();
+  await expect(page).toHaveURL(`${webOrigin}/onboarding`);
+  await page.unroute(LOGOUT);
+  await alert.getByRole("button", { name: "Try again" }).click();
+  await page.waitForURL((url) => url.pathname === "/login");
+});

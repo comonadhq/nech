@@ -23,7 +23,7 @@ export default async function WorkPage({
   switch (outcome.kind) {
     case "ok":
       return (
-        <main className="h-[calc(100dvh-var(--shell-top))]">
+        <main className="h-[calc(100dvh-var(--shell-top)-var(--shell-bottom))]">
           <WorkClient view={outcome.view} />
         </main>
       );
