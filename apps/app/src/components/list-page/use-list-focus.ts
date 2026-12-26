@@ -76,6 +76,10 @@ function ignoreLateClicks(
   return stop;
 }
 
+function endWithNextKey(stop: () => void): void {
+  window.addEventListener("keydown", stop, { capture: true, once: true });
+}
+
 function focusThroughLateClicks(
   target: HTMLElement,
   decidedAt: PressPlace | null,
@@ -255,7 +259,9 @@ export function useListFocus({
     },
     openWithOnePress: () => {
       const pressedAt = lastPress.current;
-      ignoreLateClicks(pressedAt, watchOtherRows(listRef.current, pressedAt));
+      endWithNextKey(
+        ignoreLateClicks(pressedAt, watchOtherRows(listRef.current, pressedAt)),
+      );
     },
   };
 }
