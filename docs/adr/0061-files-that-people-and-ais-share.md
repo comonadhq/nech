@@ -48,7 +48,7 @@ The page of a file names the reason of a refusal, and it uses the word "virus" o
 Nech refuses a file when it cannot read the structure and finds signs of private data. The error says the next step.
 So Nech never stores a photo with a place that it saw and could not remove.
 
-While the bytes of a large file arrive, they stand in a temporary file on the machine of the API (`ADR 0078` D1). This is work and no storage. The file has no name, only the running process can open it, and it ends with the process.
+While the bytes of a large file arrive, they stand in a temporary file on the machine of the API (`ADR 0078` D1). This is work and no storage. The file has no name, only the processes of the API can open it, and it ends with them.
 
 The function runs in the process of the API, so its work has limits:
 

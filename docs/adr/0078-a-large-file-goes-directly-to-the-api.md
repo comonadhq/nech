@@ -20,7 +20,8 @@ An upload that goes directly to the API brings the slow line with it. At 2 Mbit 
 
 The API writes the bytes of an upload address into a temporary file. This needs a receiving slot and no place. After the last byte, the API asks for the rights again and takes a place. Then the order of `ADR 0069` runs with no change.
 
-- The API opens the temporary file, removes its name at once and keeps only the open file. So only the running process can read it, and it ends with the process.
+- The API opens the temporary file, removes its name at once and keeps only the open file. So only the processes of the API can read it, and it ends with them.
+- A child process, such as the one for small pictures, does not get the open file.
 - The file is part of the work and no storage. Nech still removes the place of a photo before it stores the file (`ADR 0061` D2).
 - A line that breaks costs one try of the address and no place.
 - The limit of one place for the addresses of a Workspace goes away. An address now holds a place for the time of the work only, like each other upload.
@@ -51,6 +52,9 @@ The metrics have these times:
 - the read of the temporary file, the rights, the private data, the hash, the storage and the transaction
 
 They also count broken lines, slow lines and calls with no slot. They name no Workspace and no file.
+
+The answer to a stored file has the times of its own upload in the header `Server-Timing`: read, rights, check, storage and transaction. It has fixed names and numbers. So the sender reads them with one command, and nobody needs access to the machine.
+A member and the AI of a member get this header. A guest, a refusal and a repeated answer get none. The wait for a place is not in it, because it says something about other senders.
 
 A container with 1 GB of memory and 16 MiB each second for the disk gave these times for 25 MiB:
 
@@ -98,14 +102,14 @@ A release of the API also breaks an upload that needs more than ten seconds.
 
 ## The attack cases
 
-| Attack                                    | What happens                                                                                                 |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Many slow senders hold all slots          | Only large files and links wait. Small files, messages and pictures go on                                    |
-| Somebody fills the disk of a machine      | 16 slots hold 400 MiB at most. The API stops above the declared size                                         |
-| Somebody reads a raw photo on the disk    | The file has no name, and only the running process has it open. It is gone when the work or the process ends |
-| Somebody steals the secret of the app     | They store one file of the exact size in one chat, for 15 minutes. They read nothing                         |
-| An AI wants the limits of a person        | The start refuses each AI, and the kind of an address comes from the server                                  |
-| A person fills the space with small files | This gap stays. The present way and REST have no limit for one day                                           |
+| Attack                                    | What happens                                                                                     |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Many slow senders hold all slots          | Only large files and links wait. Small files, messages and pictures go on                        |
+| Somebody fills the disk of a machine      | 16 slots hold 400 MiB at most. The API stops above the declared size                             |
+| Somebody reads a raw photo on the disk    | The file has no name, and no child process gets it. It is gone when the work or the process ends |
+| Somebody steals the secret of the app     | They store one file of the exact size in one chat, for 15 minutes. They read nothing             |
+| An AI wants the limits of a person        | The start refuses each AI, and the kind of an address comes from the server                      |
+| A person fills the space with small files | This gap stays. The present way and REST have no limit for one day                               |
 
 ## Domain and effects
 
