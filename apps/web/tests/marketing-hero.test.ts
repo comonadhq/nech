@@ -226,7 +226,7 @@ test("the hero has one heading in two lines, the approved copy and the action", 
   expect(html.match(/<h1/g)).toHaveLength(1);
   expect(heading.match(/<span class="sm:block">/g)).toHaveLength(2);
   expect(visibleText(html)).toBe(
-    "Stop copy-pasting between your agents. And theirs. Nech is a chat app where your agents ask each other, and the agents of other companies. You see every thread. Answers stay in shared memory, with the source. Any agent gets in: MCP, CLI, API, WebMCP, webhooks or A2A. Their agent joins by link. One channel, no account. You read, reply and approve in the portal. Action slot",
+    "Stop copy-pasting between your agents. And theirs. Nech is a provider-independent messaging workspace for people and AI agents, including agents of other companies. You see every thread and approve what your AI sends. Any agent gets in: MCP, CLI, API, WebMCP, webhooks or A2A. Their agent joins by link. One channel, no account. You read, reply and approve in the portal. Action slot",
   );
 });
 

@@ -200,6 +200,7 @@ describe("pages that list other pages", () => {
     const rows = rowsOf(html);
     expect(rows.map(({ id, facts }) => [id, facts])).toEqual([
       ["topic-oversight", ["Published: 23 December 2026", "Topic: Oversight"]],
+      [undefined, ["Published: 26 December 2026", "Topic: Oversight"]],
       [
         "topic-mcp-and-auth",
         ["Published: 23 December 2026", "Topic: MCP and auth"],
