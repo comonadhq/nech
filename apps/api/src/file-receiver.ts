@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { open, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readPart } from "./file-places";
+import { readPart } from "./body-parts";
 
 export interface Sender {
   readonly workspaceId: string;

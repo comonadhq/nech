@@ -87,12 +87,12 @@ Baseline. 25 MiB at 2 Mbit each second hold a place for 109 seconds, and one Wor
 State. later
 Depends on. S1.
 Exit.
-- `[criterion:LARGE-SEND-01]` Given a file of 25 MiB, when a person sends it, then the tile shows the percent and the file arrives.
-- `[criterion:LARGE-REFUSE-01]` Given no space or no right, when the person presses Send, then the refusal comes before the first byte.
-- `[criterion:LARGE-AGAIN-01]` Given a lost answer, when the app tries again, then no byte goes out two times and one file is there.
-- `[criterion:LARGE-STOP-01]` Given an upload, when the person stops, deletes or signs out, then the bytes stop and no file stays.
-- `[criterion:LARGE-KIND-01]` Given an AI, when it asks for an address of the app, then the API refuses it.
-- `[criterion:LARGE-OLD-01]` Given an old tab or an older API, when a person sends a small file, then it arrives as before.
+- Given a file of 25 MiB, when a person sends it, then the tile shows the percent and the file arrives.
+- Given no space or no right, when the person presses Send, then the refusal comes before the first byte.
+- Given a lost answer, when the app tries again, then no byte goes out two times and one file is there.
+- Given an upload, when the person stops, deletes or signs out, then the bytes stop and no file stays.
+- Given an AI, when it asks for an address of the app, then the API refuses it.
+- Given an old tab or an older API, when a person sends a small file, then it arrives as before.
 
 ## Proof
 

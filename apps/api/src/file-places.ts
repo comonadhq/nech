@@ -1,4 +1,5 @@
 import { memoryOfUpload, memoryShares, type MemoryShares } from "@nech/runtime";
+import { readPart } from "./body-parts";
 
 export const MAX_JSON_BODY_BYTES = 4_194_304;
 export const JSON_BYTES_WITHOUT_PLACE = 262_144;
@@ -224,38 +225,4 @@ export async function readBodyInPlace(
     return stop("no_place");
   }
   return { kind: "read", bytes: Buffer.concat(parts, length), place };
-}
-
-interface BodyReader {
-  readonly read: () => Promise<{
-    readonly done: boolean;
-    readonly value?: Uint8Array | undefined;
-  }>;
-}
-
-export async function readPart(
-  reader: BodyReader,
-  ended: AbortSignal | undefined,
-  longestPauseMs?: number,
-): Promise<Uint8Array | "end" | "broken" | "too_slow"> {
-  if (ended?.aborted === true) return "too_slow";
-  const { promise: timeIsOver, resolve } = Promise.withResolvers<
-    "broken" | "too_slow"
-  >();
-  const stop = (): void => resolve("too_slow");
-  const pause =
-    longestPauseMs === undefined
-      ? undefined
-      : setTimeout(() => resolve("too_slow"), longestPauseMs);
-  ended?.addEventListener("abort", stop, { once: true });
-  try {
-    const next = reader.read().then(
-      ({ done, value }) => (done ? "end" : (value ?? new Uint8Array())),
-      () => "broken" as const,
-    );
-    return await Promise.race([next, timeIsOver]);
-  } finally {
-    clearTimeout(pause);
-    ended?.removeEventListener("abort", stop);
-  }
 }
