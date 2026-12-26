@@ -87,14 +87,13 @@ export function useWorkFrame<Row extends HeldRow, Group extends GroupOf<Row>>({
     if (!news.isOpenNow(itemId)) return;
     const isWaitingForViewer =
       filters.show === "waiting" && filters.who === viewerId;
-    if (!isWaitingForViewer) {
-      focus.readOpenRowAgain();
-      return;
-    }
     const waiting = held.groups.flatMap<Row>(({ rows }) => rows);
     const place = waiting.findIndex((row) => row.itemId === itemId);
-    const next = waiting[place + 1] ?? waiting[place - 1];
-    if (next !== undefined) moveOn(placeOf(next));
+    const next = isWaitingForViewer
+      ? (waiting[place + 1] ?? waiting[place - 1])
+      : undefined;
+    if (next === undefined) focus.readOpenRowAgain();
+    else moveOn(placeOf(next));
   }
   async function readNewOrder() {
     await refresh();
