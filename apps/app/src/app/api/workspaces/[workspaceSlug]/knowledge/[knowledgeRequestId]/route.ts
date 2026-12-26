@@ -12,6 +12,7 @@ import {
   requireSameOrigin,
   readJsonBody,
 } from "../../../../../../lib/route-helpers";
+import { readWithFact } from "../../../../../../lib/read-with-fact";
 import { UUID_PATTERN } from "../../../../../../lib/return-url";
 interface RouteParams {
   readonly params: Promise<{
@@ -33,12 +34,14 @@ export async function GET(request: NextRequest, context: RouteParams) {
   const ctx = await resolveWorkspaceRouteContext(workspaceSlug, request.signal);
   if (!ctx.ok) return ctx.response;
   return relayApiResult(
-    await readWorkspaceData(
-      ctx,
-      request.signal,
-      "/v1/knowledge/requests/detail",
-      query,
-      model.parseGetKnowledgeRequestResponse,
+    await readWithFact(query, (form) =>
+      readWorkspaceData(
+        ctx,
+        request.signal,
+        "/v1/knowledge/requests/detail",
+        form,
+        model.parseGetKnowledgeRequestResponse,
+      ),
     ),
   );
 }

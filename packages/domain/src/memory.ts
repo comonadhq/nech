@@ -874,6 +874,8 @@ export const SimilarFactWireSchema = Schema.Struct({
   memoryId: UuidStringSchema,
   question: Schema.String,
   answer: Schema.String,
+  isAnswerCut: Schema.optionalKey(Schema.Literal(true)),
+  isSaidToBeWrong: Schema.optionalKey(Schema.Literal(true)),
   saidByParticipantId: UuidStringSchema,
   keptAt: IsoUtcTimestampSchema,
   confirmedByParticipantId: Schema.NullOr(UuidStringSchema),
@@ -897,6 +899,8 @@ export interface SimilarFact extends FactState {
   readonly memoryId: MemoryId;
   readonly question: string;
   readonly answer: string;
+  readonly isAnswerCut: boolean;
+  readonly isSaidToBeWrong: boolean;
   readonly saidByParticipantId: ParticipantId;
   readonly keptAt: Date;
   readonly confirmedByParticipantId: ParticipantId | null;
@@ -923,6 +927,8 @@ export const toSimilarFactWireRecord = (
   memoryId: fact.memoryId,
   question: fact.question,
   answer: fact.answer,
+  ...(fact.isAnswerCut ? { isAnswerCut: true as const } : {}),
+  ...(fact.isSaidToBeWrong ? { isSaidToBeWrong: true as const } : {}),
   saidByParticipantId: fact.saidByParticipantId,
   keptAt: fact.keptAt.toISOString(),
   confirmedByParticipantId: fact.confirmedByParticipantId,

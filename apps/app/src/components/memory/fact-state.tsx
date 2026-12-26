@@ -18,11 +18,13 @@ export function FactState({
   record,
   fact,
   onConfirmed,
+  onStale,
   onWrong,
 }: {
   readonly record: MemoryRecordDto;
   readonly fact: Fact;
   readonly onConfirmed: () => void;
+  readonly onStale: () => void;
   readonly onWrong: () => void;
 }): React.JSX.Element {
   const { workspaceSlug } = useWorkspaceChrome();
@@ -43,6 +45,7 @@ export function FactState({
     },
     onSuccess: (outcome) => {
       if (outcome.ok) onConfirmed();
+      else if (outcome.status === 404 || outcome.status === 409) onStale();
     },
   });
   const refusal = confirming.data?.ok === false ? confirming.data : null;

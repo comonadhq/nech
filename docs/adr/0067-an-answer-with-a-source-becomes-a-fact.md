@@ -28,6 +28,7 @@ It saves nothing in these cases:
 
 So an answer that only repeats answers makes no fact, also not through a second Channel. A fact must not live for ever by being cited, and a refused one must not come back.
 An answer with no source, for example of a person, counts as a source like each other Message.
+A question as a source counts as the Message of its answer. With no answer, or with an answer that knows nothing, it does not count.
 
 The title is the question. The text has the answer with its note and its doubts.
 When an External Contact wrote each source that counts, the fact is `proposed`, and a search does not give it before a person confirms it.
@@ -49,6 +50,8 @@ Three things change the date:
 
 The sources are the ones that the fact has now, because a change can give it new ones. A file or a web address among them keeps the fact.
 Without a source that counts, nobody can confirm the fact. After a redaction, nobody can write a text into it. A guard on the table refuses both, for each door.
+A deletion first locks each fact that stands on the Message, and then looks at the sources. So two deletions at the same time, or a deletion and a confirmation, leave no fact without a source.
+A change of a fact locks its new sources before the fact, because a deletion takes them in this order.
 An ended fact also stays out of a new Handoff and out of the view of an Agent Owner who is not in the Channel.
 
 ### D4. Only a person changes a confirmed fact
@@ -71,6 +74,7 @@ A person who changes the text of a confirmed fact becomes the person who confirm
 
 When the same AI answers the same question in the same Channel again, the new fact replaces its earlier one. The words of the question must be equal, except for spaces and capitals.
 This never happens to a confirmed fact, and never to a fact of a different AI. Both facts then stay.
+It also never happens when somebody else wrote the text of now into the fact. A correction of a person stays beside the new answer.
 
 ### D6. Similar facts come before a decision, and no server judges them
 
@@ -84,6 +88,9 @@ One search serves all of them. It examines the reader once for each Channel, wit
 The policy itself runs for each row. With 2,000 facts in a Channel, the list then reached the limit of 5 seconds.
 
 After a dispute, the two facts are a pair. Each read for an AI gives a fact of the pair with the text of the other one and the reason. An archived or ended partner is left out.
+A similar fact has `isSaidToBeWrong` when somebody called this one wrong. The reason alone does not say which one is meant.
+A similar fact gives 1,000 characters at most. When its text goes on, it has `isAnswerCut`, and `nextStep` names `get_memory`.
+A fact that has only a title and a summary gives the summary.
 A list and a search with no filter for the status now give `disputed` facts too. Before, one of the two went away, and the AI got the other one alone.
 
 These new parts stand in `fact`, `similarFacts` and `keptFact`. They come only for an AI, or when the page sets `includeFact`, because an older web app refuses an unknown field.

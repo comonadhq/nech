@@ -607,6 +607,7 @@ begin
        and r.answer_key = v_key
        and r.status = 'active'
        and r.confirmed_by_participant_id is null
+       and p_author_participant_id = (select t.author_participant_id from private.author_of_text(r.id) t)
      order by r.created_at desc
      limit 1
      for no key update skip locked;
@@ -685,10 +686,12 @@ as $$
         then coalesce(pg_catalog.array_agg(w.message_id order by w.message_id), '{}'::uuid[]) end,
       coalesce(pg_catalog.bool_and(p.kind = 'external_contact') filter (where p.id is not null), false)
     from (
-      select distinct (s.value ->> 'messageId')::uuid as message_id,
-          (s.value ->> 'artefactVersionId')::uuid as artefact_version_id,
-          (s.value ->> 'knowledgeRequestId')::uuid as knowledge_request_id, s.value ->> 'url' as url
+      select distinct coalesce((s.value ->> 'messageId')::uuid, answered.message_id) as message_id,
+          (s.value ->> 'artefactVersionId')::uuid as artefact_version_id, s.value ->> 'url' as url
         from pg_catalog.jsonb_array_elements(p_sources) s
+        left join public.knowledge_responses answered
+          on answered.workspace_id = private.current_workspace_id()
+         and answered.knowledge_request_id = (s.value ->> 'knowledgeRequestId')::uuid
     ) w
     left join public.messages m
       on m.workspace_id = private.current_workspace_id()
@@ -697,19 +700,14 @@ as $$
       on p.workspace_id = private.current_workspace_id()
      and p.id = coalesce(m.sender_participant_id, private.uploader_of_file(w.artefact_version_id))
    where case
-     when w.message_id is not null then m.deleted_at is null and m.redacted_at is null and m.id is not null and not exists (
-       select 1 from public.knowledge_responses kr
-        where kr.workspace_id = m.workspace_id
-          and kr.message_id = m.id
-          and pg_catalog.jsonb_array_length(kr.sources) > 0
-     )
-     when w.knowledge_request_id is not null then not exists (
-       select 1 from public.messages own
-        where own.workspace_id = private.current_workspace_id()
-          and own.id = p_answer_message_id
-          and own.knowledge_request_id = w.knowledge_request_id
-     )
-     else true
+     when w.message_id is not null then m.id is not null and m.id is distinct from p_answer_message_id
+       and m.deleted_at is null and m.redacted_at is null and not exists (
+         select 1 from public.knowledge_responses kr
+          where kr.workspace_id = m.workspace_id
+            and kr.message_id = m.id
+            and (kr.outcome not in ('answered', 'partial') or pg_catalog.jsonb_array_length(kr.sources) > 0)
+       )
+     else w.artefact_version_id is not null or w.url is not null
    end
 $$;
 
@@ -1025,7 +1023,7 @@ language sql
 stable
 set search_path = ''
 as $$
-  select o.id, coalesce(o.body, o.title, c.claim), c.reason
+  select o.id, coalesce(o.body, o.summary, o.title, c.claim), c.reason
     from public.memory_conflicts c
     left join public.memory_records o
       on o.workspace_id = c.workspace_id
@@ -1096,7 +1094,8 @@ returns table (
   ends_at timestamptz,
   confirmed_by_participant_id uuid,
   confirmed_at timestamptz,
-  is_disputed boolean
+  is_disputed boolean,
+  is_said_to_be_wrong boolean
 )
 language sql
 stable
@@ -1143,7 +1142,7 @@ as $$
         partition by s.place order by s.common desc, s.confirmed_at desc nulls last, s.created_at desc) as rank
       from shared s
   )
-  select k.place, k.rank, r.id, r.title, r.body, t.author_participant_id,
+  select k.place, k.rank, r.id, r.title, coalesce(r.body, r.summary, r.title), t.author_participant_id,
       case when t.is_first then r.answer_message_id end, r.created_at, r.ends_at,
       r.confirmed_by_participant_id, r.confirmed_at, exists (
         select 1
@@ -1151,13 +1150,71 @@ as $$
          where c.workspace_id = r.workspace_id
            and c.status = 'open'
            and (c.memory_id = r.id or c.conflicting_memory_id = r.id)
-      )
+      ), r.status = 'disputed'
     from ranked k
     join public.memory_records r
       on r.workspace_id = private.current_workspace_id()
      and r.id = k.id
    cross join lateral private.author_of_text(r.id) t
    where k.rank <= least(greatest(coalesce(p_limit, 3), 1), 10)
+$$;
+
+create or replace function private.lock_sources_in_tx(p_memory_id uuid, p_sources jsonb)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_workspace_id uuid := private.current_workspace_id();
+  v_message_ids uuid[] := array(
+    select (s.value ->> 'messageId')::uuid
+      from pg_catalog.jsonb_array_elements(p_sources) s
+     where s.value ->> 'kind' = 'message'
+  );
+  v_question_ids uuid[] := array(
+    select (s.value ->> 'knowledgeRequestId')::uuid
+      from pg_catalog.jsonb_array_elements(p_sources) s
+     where s.value ->> 'kind' = 'knowledge_request'
+  );
+begin
+  if private.current_principal_kind() = 'machine' then
+    perform private.lock_active_connection(v_workspace_id, private.current_connection_id());
+  end if;
+  perform 1
+    from public.participants p
+   where p.workspace_id = v_workspace_id
+     and p.id = private.current_participant_id()
+   for share;
+  perform 1
+    from public.conversations c
+   where c.workspace_id = v_workspace_id
+     and c.id in (
+       select r.conversation_id from public.memory_records r
+        where r.workspace_id = v_workspace_id and r.id = p_memory_id
+       union
+       select m.conversation_id from public.messages m
+        where m.workspace_id = v_workspace_id and m.id = any(v_message_ids)
+       union
+       select kr.conversation_id from public.knowledge_requests kr
+        where kr.workspace_id = v_workspace_id and kr.id = any(v_question_ids)
+     )
+   order by c.id::text
+   for share;
+  perform 1
+    from public.knowledge_requests kr
+   where kr.workspace_id = v_workspace_id
+     and kr.id = any(v_question_ids)
+   order by kr.id::text
+   for share;
+  perform 1
+    from public.messages m
+   where m.workspace_id = v_workspace_id
+     and m.id = any(v_message_ids)
+   order by m.id::text
+   for share;
+end;
 $$;
 
 create or replace function private.move_sources_of_fact()
@@ -1207,18 +1264,21 @@ begin
     return null;
   end if;
   perform pg_catalog.set_config('nech.workspace_id', new.workspace_id::text, true);
-  select pg_catalog.array_agg(r.id) into v_facts
-    from public.memory_records r
-   where r.workspace_id = new.workspace_id
-     and r.stands_on_message_ids is not null
-     and (r.ends_at is null or r.ends_at > pg_catalog.now())
-     and new.id = any(r.stands_on_message_ids)
-     and private.lost_its_sources(r.workspace_id, r.stands_on_message_ids);
+  v_facts := array(
+    select r.id
+      from public.memory_records r
+     where r.workspace_id = new.workspace_id
+       and r.stands_on_message_ids is not null
+       and new.id = any(r.stands_on_message_ids)
+     order by r.id::text
+     for no key update
+  );
   update public.memory_records r
      set ends_at = pg_catalog.clock_timestamp()
    where r.workspace_id = new.workspace_id
      and r.id = any(v_facts)
-     and (r.ends_at is null or r.ends_at > pg_catalog.clock_timestamp());
+     and (r.ends_at is null or r.ends_at > pg_catalog.clock_timestamp())
+     and private.lost_its_sources(r.workspace_id, r.stands_on_message_ids);
   perform pg_catalog.set_config('nech.workspace_id', coalesce(v_workspace_claim, ''), true);
   return null;
 end;
@@ -1272,6 +1332,11 @@ begin
      and v.change_reason is not null;
   update public.memory_versions v
      set change_reason = null
+   where v.workspace_id = new.workspace_id
+     and v.related_memory_id = any(v_facts)
+     and v.change_reason is not null;
+  update public.memory_versions v
+     set change_reason = null
     from public.memory_records r
    where r.workspace_id = new.workspace_id
      and r.replaces_memory_id = any(v_facts || v_disputed)
@@ -1313,6 +1378,7 @@ alter function private.publish_knowledge_answer_in_tx(uuid, text, text, text, js
 alter function private.confirm_fact_in_tx(uuid, integer, text) owner to nech_memory_writer;
 alter function private.find_similar_facts(uuid[], text[], integer) owner to nech_memory_writer;
 alter function private.sources_that_count(jsonb, uuid) owner to nech_knowledge_writer;
+alter function private.lock_sources_in_tx(uuid, jsonb) owner to nech_memory_writer;
 alter function private.move_sources_of_fact() owner to nech_memory_writer;
 alter function private.end_facts_without_source() owner to nech_memory_writer;
 alter function private.redact_facts_of_answer() owner to nech_compliance_writer;
@@ -1330,6 +1396,7 @@ revoke all on function
   private.author_of_text(uuid),
   private.describe_facts(uuid[]),
   private.sources_that_count(jsonb, uuid),
+  private.lock_sources_in_tx(uuid, jsonb),
   private.move_sources_of_fact(),
   private.end_facts_without_source(),
   private.redact_facts_of_answer()
@@ -1371,6 +1438,7 @@ grant update (reason, claim, resolution_note) on table public.memory_conflicts t
 grant execute on function private.uploader_of_file(uuid) to nech_knowledge_writer;
 grant execute on function private.save_kept_answer_in_tx(uuid, uuid, text, uuid, uuid, text, text, text[], jsonb, uuid[], boolean, timestamptz) to nech_knowledge_writer;
 grant execute on function private.confirm_fact_in_tx(uuid, integer, text) to nech_tenant;
+grant execute on function private.lock_sources_in_tx(uuid, jsonb) to nech_tenant;
 grant execute on function private.find_similar_facts(uuid[], text[], integer) to nech_tenant;
 grant execute on function private.open_disagreement(uuid) to nech_tenant;
 grant execute on function private.author_of_text(uuid) to nech_tenant, nech_memory_writer;

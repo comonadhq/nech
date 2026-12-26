@@ -3,7 +3,10 @@ import { showHiddenCharacters } from "../../lib/approval-text";
 import { formatUtcDateTime } from "../../lib/shared";
 
 export type Fact = NonNullable<MemoryRecordDto["fact"]>;
-type FactRecord = Pick<MemoryRecordDto, "confirmedAt" | "status" | "body">;
+type FactRecord = Pick<
+  MemoryRecordDto,
+  "confirmedAt" | "status" | "body" | "replacesMemoryId"
+>;
 
 const dateOf = (iso: string): string => `${formatUtcDateTime(iso)} UTC`;
 
@@ -27,8 +30,10 @@ export function factStateText(
 export const canConfirmFact = ({
   status,
   body,
-}: Pick<FactRecord, "status" | "body">): boolean =>
-  (status === "active" || status === "proposed") && body !== "[redacted]";
+  replacesMemoryId,
+}: Pick<FactRecord, "status" | "body" | "replacesMemoryId">): boolean =>
+  body !== "[redacted]" &&
+  (status === "active" || (status === "proposed" && replacesMemoryId === null));
 
 export function confirmRefusalText({
   status,
@@ -37,11 +42,20 @@ export function confirmRefusalText({
   readonly status: number | null;
   readonly failure: Pick<ApiErrorDto, "code"> | null;
 }): string {
-  if (status !== 409)
-    return "Nech could not save this. Press again. One press counts only one time.";
-  return failure?.code === "MEMORY_VERSION_CONFLICT"
-    ? "This fact changed since you opened it. Read it again before you press."
-    : "Nobody can confirm this fact now. Its source is gone, or its chat is in the archive.";
+  switch (status) {
+    case 402:
+      return "This Workspace is read-only now. You can confirm this when it is not.";
+    case 403:
+      return "You cannot confirm this fact.";
+    case 404:
+      return "You cannot read this any more, or it is gone.";
+    case 409:
+      return failure?.code === "MEMORY_VERSION_CONFLICT"
+        ? "This fact changed since you opened it. Read it again before you press."
+        : "Nobody can confirm this fact now. Its source is gone, or its chat is in the archive.";
+    default:
+      return "Nech could not save this. Press again. One press counts only one time.";
+  }
 }
 
 export function citedFactText({

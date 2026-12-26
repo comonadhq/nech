@@ -1387,6 +1387,11 @@ const SIMILAR_FACTS_STEP = {
     "Do the facts in similarFacts say the same as your answer? If one of them is wrong, call dispute_memory with its memoryId, your reason, and the memoryId in keptFact as conflictingMemoryId. A person then decides.",
 } as const;
 
+const CUT_FACT_STEP =
+  "A fact with isAnswerCut goes on: read it with get_memory before you use it.";
+const WRONG_FACT_STEP =
+  "Somebody said that a fact with isSaidToBeWrong is wrong. Do not use it before a person decided.";
+
 interface WithSimilarFacts {
   readonly similarFacts?: readonly SimilarFact[];
 }
@@ -1399,10 +1404,19 @@ const similarFactsOf = ({ similarFacts = [] }: WithSimilarFacts) =>
 const similarFactsStep = (
   reader: keyof typeof SIMILAR_FACTS_STEP,
   items: readonly WithSimilarFacts[],
-) =>
-  items.some(({ similarFacts = [] }) => similarFacts.length > 0)
-    ? { nextStep: SIMILAR_FACTS_STEP[reader] }
-    : {};
+) => {
+  const facts = items.flatMap(({ similarFacts = [] }) => similarFacts);
+  if (facts.length === 0) return {};
+  return {
+    nextStep: [
+      SIMILAR_FACTS_STEP[reader],
+      ...(facts.some(({ isAnswerCut }) => isAnswerCut) ? [CUT_FACT_STEP] : []),
+      ...(facts.some(({ isSaidToBeWrong }) => isSaidToBeWrong)
+        ? [WRONG_FACT_STEP]
+        : []),
+    ].join(" "),
+  };
+};
 
 export function toKnowledgeResponseWireRecord(
   response: KnowledgeResponseSnapshot,

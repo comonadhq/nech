@@ -1547,6 +1547,10 @@ export async function transitionMemoryInTx(
   try {
     await tx.execute(sql`set local lock_timeout = '2s'`);
     await tx.execute(sql`set local statement_timeout = '5s'`);
+    if (input.sources !== null)
+      await tx.execute(
+        sql`select private.lock_sources_in_tx(${input.memoryId}::uuid, ${JSON.stringify(input.sources)}::text::jsonb)`,
+      );
     rows = await tx.execute(sql`
       select
         outcome,
@@ -1810,6 +1814,8 @@ export interface SimilarFactRecord extends FactStateRecord {
   readonly memoryId: MemoryId;
   readonly question: string;
   readonly answer: string;
+  readonly isAnswerCut: boolean;
+  readonly isSaidToBeWrong: boolean;
   readonly saidByParticipantId: ParticipantId;
   readonly keptAt: Date;
   readonly confirmedByParticipantId: ParticipantId | null;
@@ -1885,7 +1891,9 @@ function readSimilarFact(
     !keptAt.ok ||
     keptAt.value === null ||
     typeof row.question !== "string" ||
-    typeof row.answer !== "string"
+    typeof row.answer !== "string" ||
+    typeof row.is_answer_cut !== "boolean" ||
+    typeof row.is_said_to_be_wrong !== "boolean"
   )
     return undefined;
   return {
@@ -1893,6 +1901,8 @@ function readSimilarFact(
     memoryId: memoryId.value,
     question: row.question,
     answer: row.answer,
+    isAnswerCut: row.is_answer_cut,
+    isSaidToBeWrong: row.is_said_to_be_wrong,
     saidByParticipantId: saidBy.value,
     keptAt: keptAt.value,
     confirmedByParticipantId: confirmedBy.value,
@@ -1933,6 +1943,8 @@ export async function findFactsForQuestionsInTx(
     )
     select f.place, f.memory_id, f.question,
         left(f.answer, ${SIMILAR_FACT_CHARACTERS}::integer) as answer,
+        char_length(f.answer) > ${SIMILAR_FACT_CHARACTERS}::integer as is_answer_cut,
+        f.is_said_to_be_wrong,
         f.said_by_participant_id, said.display_name as said_by_display_name,
         by.display_name as confirmed_by_display_name,
         f.answer_message_id, f.kept_at, f.ends_at,
@@ -1963,7 +1975,9 @@ export async function findCitedFactsInTx(
   if (messageIds.length === 0) return { ok: true, value: [] };
   const rows = await tx.execute(sql`
     select r.id as memory_id, r.title as question,
-        left(r.body, ${SIMILAR_FACT_CHARACTERS}::integer) as answer,
+        left(coalesce(r.body, r.summary, r.title), ${SIMILAR_FACT_CHARACTERS}::integer) as answer,
+        char_length(coalesce(r.body, r.summary, r.title)) > ${SIMILAR_FACT_CHARACTERS}::integer as is_answer_cut,
+        r.status = 'disputed' as is_said_to_be_wrong,
         d.said_by_participant_id, p.display_name as said_by_display_name,
         by.display_name as confirmed_by_display_name,
         d.answer_message_id, r.created_at as kept_at, r.ends_at,

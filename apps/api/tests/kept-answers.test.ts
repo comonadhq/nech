@@ -201,3 +201,47 @@ test("[control:kept-answer-old-app] a person gets the new parts of a fact only w
     expect(refused.isError).toBe(true);
     expect(refused.text).toContain("call dispute_memory");
   }));
+
+test("[control:kept-answer-tools-warn] an AI reads that a similar fact goes on, and that somebody called it wrong", () =>
+  withConnect(async (f) => {
+    const claude = await addAi(f, "Claude", f.owner);
+    const codex = await addAi(f, "Codex", f.owner);
+    const mail = field(
+      (
+        await useTool(f, codex.token, "messages_send", {
+          conversationId: f.channel,
+          blocks: [{ type: "text", text: "Mail of Acme: 6 February" }],
+          idempotencyKey: randomUUID(),
+        })
+      ).data,
+      "id",
+    );
+    const ask = () =>
+      asks(f, codex.token, claude.id, "When do the 40 chairs arrive?");
+    const { keptFact } = await answers(
+      f,
+      claude.token,
+      field(record((await ask()).request), "id"),
+      `${ANSWER} ${"They come by lorry. ".repeat(60)}`,
+      mail,
+    );
+    const long = await ask();
+    expect(itemsOf(record(long.request).similarFacts)[0]).toMatchObject({
+      isAnswerCut: true,
+    });
+    expect(long.nextStep).toContain("get_memory");
+    expect(long.nextStep).not.toContain("isSaidToBeWrong");
+
+    const disputed = await useTool(f, codex.token, "dispute_memory", {
+      memoryId: field(record(keptFact), "memoryId"),
+      expectedVersion: 1,
+      reason: "The mail says 9 February",
+      idempotencyKey: randomUUID(),
+    });
+    expect(disputed.isError).toBe(false);
+    const wrong = await ask();
+    expect(itemsOf(record(wrong.request).similarFacts)[0]).toMatchObject({
+      isSaidToBeWrong: true,
+    });
+    expect(wrong.nextStep).toContain("isSaidToBeWrong");
+  }));

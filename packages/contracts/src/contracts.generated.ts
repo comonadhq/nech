@@ -6636,6 +6636,8 @@ export interface KnowledgeRequestSummaryDto {
       readonly text: string | null;
     } | null;
     readonly endsAt: string | null;
+    readonly isAnswerCut?: true;
+    readonly isSaidToBeWrong?: true;
     readonly keptAt: string;
     readonly memoryId: string;
     readonly question: string;
@@ -6695,6 +6697,8 @@ export interface AskKnowledgeResponseDto {
         readonly text: string | null;
       } | null;
       readonly endsAt: string | null;
+      readonly isAnswerCut?: true;
+      readonly isSaidToBeWrong?: true;
       readonly keptAt: string;
       readonly memoryId: string;
       readonly question: string;
@@ -6751,6 +6755,8 @@ export interface ListKnowledgeRequestsResponseDto {
         readonly text: string | null;
       } | null;
       readonly endsAt: string | null;
+      readonly isAnswerCut?: true;
+      readonly isSaidToBeWrong?: true;
       readonly keptAt: string;
       readonly memoryId: string;
       readonly question: string;
@@ -6783,6 +6789,8 @@ export interface GetKnowledgeRequestResponseDto {
       readonly text: string | null;
     } | null;
     readonly endsAt: string | null;
+    readonly isAnswerCut?: true;
+    readonly isSaidToBeWrong?: true;
     readonly keptAt: string;
     readonly memoryId: string;
     readonly question: string;
@@ -6819,6 +6827,8 @@ export interface GetKnowledgeRequestResponseDto {
         readonly text: string | null;
       } | null;
       readonly endsAt: string | null;
+      readonly isAnswerCut?: true;
+      readonly isSaidToBeWrong?: true;
       readonly keptAt: string;
       readonly memoryId: string;
       readonly question: string;
@@ -6929,6 +6939,8 @@ export interface AnswerKnowledgeResponseDto {
       readonly text: string | null;
     } | null;
     readonly endsAt: string | null;
+    readonly isAnswerCut?: true;
+    readonly isSaidToBeWrong?: true;
     readonly keptAt: string;
     readonly memoryId: string;
     readonly question: string;
@@ -8659,6 +8671,8 @@ export interface OversightListEntitiesResponseDto {
         readonly text: string | null;
       } | null;
       readonly endsAt: string | null;
+      readonly isAnswerCut?: true;
+      readonly isSaidToBeWrong?: true;
       readonly keptAt: string;
       readonly memoryId: string;
       readonly question: string;

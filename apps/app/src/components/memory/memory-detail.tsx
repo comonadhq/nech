@@ -161,6 +161,7 @@ export function MemoryDetail({
                 void reload();
                 onChange();
               }}
+              onStale={() => void reload()}
               onWrong={() => {
                 setAction(record.status === "proposed" ? "reject" : "dispute");
                 setOpened(detailData);

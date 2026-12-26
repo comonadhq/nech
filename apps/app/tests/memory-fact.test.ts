@@ -22,6 +22,12 @@ const CONFIRMED = {
 };
 const confirmedAt = "2026-12-25T09:00:00.000Z";
 
+const RECORD = {
+  status: "active",
+  body: "On 6 February.",
+  replacesMemoryId: null,
+} as const;
+
 describe("the state of a fact", () => {
   test("[control:kept-answer-page-text] one sentence says who confirmed a fact, or when it ends", () => {
     expect(factStateText(FACT, { confirmedAt: null }, NOW)).toBe(
@@ -57,11 +63,14 @@ describe("the state of a fact", () => {
   test("[control:kept-answer-page-buttons] a person can confirm an active or proposed fact that still has its text", () => {
     const states = (
       ["active", "proposed", "disputed", "archived"] as const
-    ).map((status) => canConfirmFact({ status, body: "On 6 February." }));
+    ).map((status) => canConfirmFact({ ...RECORD, status }));
     expect(states).toEqual([true, true, false, false]);
-    expect(canConfirmFact({ status: "active", body: "[redacted]" })).toBe(
-      false,
-    );
+    expect(canConfirmFact({ ...RECORD, body: "[redacted]" })).toBe(false);
+    const replacesMemoryId = "00000000-0000-4000-8000-000000000002";
+    expect(canConfirmFact({ ...RECORD, replacesMemoryId })).toBe(true);
+    expect(
+      canConfirmFact({ ...RECORD, status: "proposed", replacesMemoryId }),
+    ).toBe(false);
   });
 
   test("[control:kept-answer-page-refused] a refused press says if a second look or a second press helps", () => {
@@ -69,6 +78,9 @@ describe("the state of a fact", () => {
       [
         [409, "MEMORY_VERSION_CONFLICT"],
         [409, "INVALID_TRANSITION"],
+        [402, "QUOTA_EXCEEDED"],
+        [404, "MEMORY_UNAVAILABLE"],
+        [403, "FORBIDDEN"],
         [503, "INTERNAL_ERROR"],
       ] as const
     ).map(([status, code]) =>
@@ -77,6 +89,9 @@ describe("the state of a fact", () => {
     expect(refused).toEqual([
       "This fact changed since you opened it. Read it again before you press.",
       "Nobody can confirm this fact now. Its source is gone, or its chat is in the archive.",
+      "This Workspace is read-only now. You can confirm this when it is not.",
+      "You cannot read this any more, or it is gone.",
+      "You cannot confirm this fact.",
       "Nech could not save this. Press again. One press counts only one time.",
     ]);
   });

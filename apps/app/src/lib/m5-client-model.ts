@@ -718,6 +718,8 @@ const similarFacts = optional(
       memoryId: id,
       question: string,
       answer: string,
+      isAnswerCut: optional(oneOf(true)),
+      isSaidToBeWrong: optional(oneOf(true)),
       saidByParticipantId: id,
       keptAt: timestamp,
       confirmedByParticipantId: nullable(id),

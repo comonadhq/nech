@@ -4,7 +4,8 @@ import { toolAccess } from "./tool-access";
 
 const PROMPT = `Use Nech memory in this project.
 Before you ask me a question, look for the answer with search_memories.
-When I confirm an answer, save it with create_memory and give the message as its source.
+Nech keeps an answer with a source in a channel by itself.
+When I confirm something else, save it with create_memory and give the message as its source.
 If a record exists, correct it with update_memory. Do not make a second one.
 Use the scope conversation for this channel. Use workspace only for what all members may know.
 Save a decision as a proposal and tell me who can confirm it. Never save secrets.`;

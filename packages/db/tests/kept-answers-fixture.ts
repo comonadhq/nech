@@ -1,4 +1,4 @@
-import type { ConversationId, MessageId } from "@nech/auth";
+import type { ConversationId, KnowledgeRequestId, MessageId } from "@nech/auth";
 import {
   answerKnowledgeRequest,
   askKnowledge,
@@ -126,6 +126,7 @@ export async function change(
     readonly replacedVersion?: number;
     readonly tags?: readonly string[];
     readonly sources?: readonly MessageId[];
+    readonly questions?: readonly KnowledgeRequestId[];
   } = {},
 ) {
   const isUpdate = action === "update";
@@ -140,7 +141,15 @@ export async function change(
       tags: isUpdate ? (options.tags ?? []) : null,
       knowledgeDomains: isUpdate ? [] : null,
       sources:
-        options.sources === undefined ? null : toSources(options.sources),
+        options.sources === undefined && options.questions === undefined
+          ? null
+          : [
+              ...toSources(options.sources ?? []),
+              ...(options.questions ?? []).map((knowledgeRequestId) => ({
+                kind: "knowledge_request" as const,
+                knowledgeRequestId,
+              })),
+            ],
       relatedMemoryId: options.related?.id ?? null,
       resolution: action === "resolve" ? "kept" : null,
       reason:
