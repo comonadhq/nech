@@ -214,7 +214,7 @@ test("[control:chat-files-e2e-leave] files and text wait while the person looks 
     { name: "offer.csv", type: "text/csv", text: "Table,300" },
   ]);
   await composerOf(page).fill("Half a thought");
-  await page.getByRole("tab", { name: "Tasks" }).click();
+  await page.getByRole("tab", { name: "Memory" }).click();
   await expect(composerOf(page)).toBeHidden();
   await page.getByRole("tab", { name: "Threads" }).click();
   await expect(tilesOf(page)).toHaveCount(1);
