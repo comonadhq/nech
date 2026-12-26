@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/true-public-pages.md"],
+  "tests": [
+    "apps/web/tests/yes-claims.test.ts",
+    "apps/web/tests/next-wave-seo.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "TRUE-PAGES-01",
+      "controls": ["public-yes-claims"]
+    },
+    {
+      "criterion": "TRUE-PAGES-02",
+      "controls": ["public-yes-claims", "next-wave-seo"]
+    }
+  ],
+  "exemptions": []
+}
