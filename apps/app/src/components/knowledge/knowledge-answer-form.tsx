@@ -70,12 +70,14 @@ export const listUnsentTexts = ({
 
 function listUnsentDetails({
   note,
+  asOfDate,
   uncertaintiesText,
   sources,
 }: KnowledgeDraft): readonly (readonly [string, string])[] {
   return (
     [
       ["Note", note],
+      ["True on this date", asOfDate],
       ["Uncertainties", uncertaintiesText],
       ["Sources", sources.map(nameSource).join("\n")],
     ] as const
@@ -115,7 +117,7 @@ export function KnowledgeAnswerForm({
   const { guard, tellGuard } = useDecisionGuard(knowledgeRequestId);
   const isReady = mayDecide(guard, knowledgeRequestId);
   const [hasDetailsAtFirst] = React.useState(
-    () => draft.asOfDate !== "" || listUnsentDetails(draft).length > 0,
+    () => listUnsentDetails(draft).length > 0,
   );
   const wasSending = React.useRef(draft.isSending);
   React.useLayoutEffect(() => {

@@ -118,6 +118,8 @@
         "moved-text-each-card",
         "moved-text-closed-card",
         "unsent-answer-arrived",
+        "unsent-answer-details",
+        "unsent-answer-all-fields",
         "unsent-answer-stays",
         "unsent-answer-unknown",
         "one-side-cause-of-a-reply",

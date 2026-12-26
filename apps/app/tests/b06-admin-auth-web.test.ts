@@ -2353,6 +2353,170 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     20_000,
   );
 
+  const FILE_ID = "ab000000-0000-4000-8000-0000000000cd";
+  const typedAnswer = (typed: Partial<KnowledgeDraft>): KnowledgeDraft => ({
+    outcome: "answered",
+    answer: "The blue one",
+    note: "",
+    asOfDate: "",
+    sources: [],
+    uncertaintiesText: "",
+    pending: null,
+    isSending: false,
+    isUnknown: false,
+    refusal: null,
+    ...typed,
+  });
+  const openAnswered = async (
+    dom: Parameters<Parameters<typeof withMountedDom>[0]>[0],
+    draft: KnowledgeDraft,
+    response: Partial<ReturnType<typeof makeResponse>>,
+  ) => {
+    const answers = createItemMemory<KnowledgeDraft>();
+    answers.write(PART_ID, draft);
+    const page = await dom.mount(
+      wrapProviders(
+        React.createElement(KnowledgeDetailCard, {
+          answers,
+          workspaceSlug: "team",
+          chats: { channels: [] },
+          viewerParticipantId: PART_ID,
+          detail: {
+            ...makeQuestion(PART_ID, "responded"),
+            response: { ...makeResponse("The blue one"), ...response },
+          },
+          detailError: "",
+          cancelBusy: false,
+          cancelError: "",
+          onSaved: () => {},
+          onCancel: async () => {},
+        }),
+        { chrome: SAMPLE_CHROME },
+      ),
+    );
+    await flushDom();
+    const fields = walkNodes(page.container)
+      .filter((node) => node.attrs.get("data-slot") === "textarea")
+      .map((node) => node.value);
+    const text = page.container.textContent;
+    await page.unmount();
+    return { isKept: answers.read(PART_ID) !== undefined, fields, text };
+  };
+  const web = (url: string) => ({ kind: "url", url }) as const;
+
+  test.each<
+    readonly [
+      string,
+      Partial<KnowledgeDraft>,
+      Partial<ReturnType<typeof makeResponse>>,
+      string,
+    ]
+  >([
+    [
+      "a different doubt",
+      { uncertaintiesText: "The price can change." },
+      { uncertainties: ["I did not ask Bob."] },
+      "The price can change.",
+    ],
+    [
+      "a date, and a normal reply arrived",
+      { asOfDate: "2026-12-20" },
+      { asOfAt: "2026-12-26T09:00:00.000Z" },
+      "2026-12-20",
+    ],
+    [
+      "a different source",
+      { sources: [web("https://acme.example/blue")] },
+      {
+        sources: [
+          {
+            index: 0,
+            redacted: false,
+            verified: false,
+            ...web("https://acme.example/red"),
+          },
+        ],
+      },
+      "https://acme.example/blue",
+    ],
+  ])(
+    "[control:unsent-answer-details] the same words with %s keep the text of the person, and the page shows it",
+    async (_what, typed, arrived, shown) => {
+      await withMountedDom(async (dom) => {
+        const { isKept, fields, text } = await openAnswered(
+          dom,
+          typedAnswer(typed),
+          arrived,
+        );
+        expect(isKept).toBe(true);
+        expect(fields).toEqual(["The blue one", shown]);
+        expect(text).toContain("This text did not go out.");
+      });
+    },
+    20_000,
+  );
+
+  test("[control:unsent-answer-all-fields] after a lost answer with each field, the page knows that the text arrived in the form of the server", async () => {
+    await withMountedDom(async (dom) => {
+      const { isKept, fields, text } = await openAnswered(
+        dom,
+        typedAnswer({
+          answer: " The blue one ",
+          note: " Bob has the key. ",
+          asOfDate: "2026-12-20",
+          uncertaintiesText: " The price can change. \n\n I did not ask Bob.",
+          sources: [
+            { kind: "message", messageId: FILE_ID.toUpperCase() },
+            {
+              kind: "artefact_version",
+              artefactVersionId: FILE_ID.toUpperCase(),
+            },
+            web("https://acme.example/Blue"),
+          ],
+          isUnknown: true,
+        }),
+        {
+          note: "Bob has the key.",
+          asOfAt: "2026-12-20T00:00:00.000Z",
+          uncertainties: ["The price can change.", "I did not ask Bob."],
+          sources: [
+            {
+              index: 0,
+              redacted: false,
+              kind: "message",
+              messageId: FILE_ID,
+              conversationId: CONN_ID,
+              senderParticipantId: PART_ID,
+              postedAt: "2026-12-19T09:00:00.000Z",
+            },
+            {
+              index: 1,
+              redacted: false,
+              kind: "artefact_version",
+              artefactId: CONN_ID,
+              artefactVersionId: FILE_ID,
+              versionNumber: 1,
+              conversationId: CONN_ID,
+              filename: "offer.pdf",
+              detectedMimeType: "application/pdf",
+              sizeBytes: 40_000,
+              sha256: "a".repeat(64),
+            },
+            {
+              index: 2,
+              redacted: false,
+              verified: false,
+              ...web("https://acme.example/Blue"),
+            },
+          ],
+        },
+      );
+      expect(isKept).toBe(false);
+      expect(fields).toEqual([]);
+      expect(text).not.toContain("did not go out");
+    });
+  }, 20_000);
+
   test.each([
     { answer: "I send it soon.", isKept: true },
     { answer: "The blue one", isKept: false },

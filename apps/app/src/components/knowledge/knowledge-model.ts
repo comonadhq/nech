@@ -95,9 +95,38 @@ export function buildKnowledgeAnswerPayload(
   };
 }
 
+type StoredAnswer = NonNullable<GetKnowledgeRequestResponseDto["response"]>;
+
+function isStoredAs(
+  source: Source,
+  stored: StoredAnswer["sources"][number] | undefined,
+): boolean {
+  if (stored === undefined || stored.redacted) return false;
+  switch (source.kind) {
+    case "url":
+      return stored.kind === "url" && stored.url === source.url;
+    case "message":
+      return (
+        stored.kind === "message" &&
+        stored.messageId === source.messageId.toLowerCase()
+      );
+    case "artefact_version":
+      return (
+        stored.kind === "artefact_version" &&
+        stored.artefactVersionId === source.artefactVersionId.toLowerCase()
+      );
+    case "knowledge_request":
+      return false;
+    default: {
+      const unhandled: never = source;
+      return unhandled;
+    }
+  }
+}
+
 export function didAnswerArrive(
   input: KnowledgeAnswerFormInput,
-  response: GetKnowledgeRequestResponseDto["response"] | undefined,
+  response: StoredAnswer | null | undefined,
 ): boolean {
   if (response === undefined || response === null) return false;
   const sent = buildKnowledgeAnswerPayload(input);
@@ -106,8 +135,16 @@ export function didAnswerArrive(
   return (
     sent.answer.trim() === (response.answer ?? "").trim() &&
     (sent.note ?? "").trim() === (response.note ?? "").trim() &&
+    (sent.asOfAt === undefined ||
+      Date.parse(sent.asOfAt) === Date.parse(response.asOfAt ?? "")) &&
     sent.uncertainties.length === response.uncertainties.length &&
-    sent.sources.length === response.sources.length
+    sent.uncertainties.every(
+      (line, index) => line.trim() === response.uncertainties[index],
+    ) &&
+    sent.sources.length === response.sources.length &&
+    sent.sources.every((source, index) =>
+      isStoredAs(source, response.sources[index]),
+    )
   );
 }
 
