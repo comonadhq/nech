@@ -281,6 +281,30 @@ test("[control:app-upload-door-apart] a file of the app arrives while links have
   );
 });
 
+test("[control:app-upload-early-start] a new start while Nech puts the old file into the storage ends the old file, and one file is there", async () => {
+  const inStorage = Promise.withResolvers<void>();
+  const goOn = Promise.withResolvers<void>();
+  await withApi(
+    async (api, f) => {
+      const file = fileOf(f);
+      const sending = Promise.resolve(api.put(await start(api, file), TEXT));
+      await inStorage.promise;
+      const next = await start(api, file);
+      goOn.resolve();
+      expect((await sending).status).toBe(404);
+      expect(api.objects()).toEqual([]);
+      expect((await api.put(next, TEXT)).status).toBe(201);
+      expect(api.objects()).toHaveLength(1);
+    },
+    {
+      beforeStore: () => {
+        inStorage.resolve();
+        return goOn.promise;
+      },
+    },
+  );
+});
+
 test("[control:app-upload-stop-line] a closed upload loses its slot while its line still sends", async () => {
   const inner = createFileReceiver();
   const nextQuestions: number[] = [];
