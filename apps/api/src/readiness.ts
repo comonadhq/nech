@@ -1,3 +1,5 @@
+import type { Result } from "@nech/auth";
+
 export function createDrainState() {
   return {
     draining: false,
@@ -34,6 +36,7 @@ export interface ReadinessProbes {
   db: () => Promise<boolean>;
   realtime: () => boolean;
   storage: () => Promise<boolean>;
+  pictures: () => Promise<boolean>;
 }
 export function cachedStorageProbe(
   probe: ReadinessProbes["storage"],
@@ -54,6 +57,27 @@ export function cachedStorageProbe(
     return cached;
   };
 }
+export function firstPictureProbe(
+  draw: () => Promise<Result<null, string>>,
+  tellWhyNot: (reason: string) => void,
+  now = Date.now,
+): ReadinessProbes["pictures"] {
+  let isDrawn = false;
+  const told = new Set<string>();
+  const drawAgain = cachedStorageProbe(async () => {
+    const drawn = await draw().catch(() => ({
+      ok: false as const,
+      error: "The picture process could not start.",
+    }));
+    isDrawn = drawn.ok;
+    if (!drawn.ok && !told.has(drawn.error)) {
+      told.add(drawn.error);
+      tellWhyNot(drawn.error);
+    }
+    return drawn.ok;
+  }, now);
+  return async () => isDrawn || drawAgain();
+}
 export function healthResponse() {
   return Response.json(
     { ok: true },
@@ -64,17 +88,17 @@ export async function evaluateReadiness(
   probes: ReadinessProbes,
   state: DrainState,
 ) {
-  const [db, realtime, storage] = await Promise.all(
-    [probes.db, probes.realtime, probes.storage].map((probe) =>
+  const [db, realtime, storage, pictures] = await Promise.all(
+    [probes.db, probes.realtime, probes.storage, probes.pictures].map((probe) =>
       Promise.resolve()
         .then(probe)
         .catch(() => false),
     ),
   );
   const { draining } = state;
-  const ok = Boolean(db && realtime && storage && !draining);
+  const ok = Boolean(db && realtime && storage && pictures && !draining);
   return Response.json(
-    { ok, checks: { db, realtime, storage, draining } },
+    { ok, checks: { db, realtime, storage, pictures, draining } },
     {
       status: ok ? 200 : 503,
       headers: { "cache-control": "no-store", "X-Robots-Tag": "noindex" },

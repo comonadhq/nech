@@ -1,4 +1,9 @@
-import { spawn } from "node:child_process";
+import {
+  spawn,
+  type ChildProcess,
+  type ChildProcessByStdio,
+} from "node:child_process";
+import { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import {
   PictureMaker,
@@ -11,20 +16,28 @@ import {
   type PictureForm,
   type PictureShape,
 } from "@nech/domain";
+import type { Result } from "@nech/auth";
 import { Effect, Layer } from "effect";
 import { memoryShares, type MemoryShares } from "./memory-shares";
+import { LIMITS_REFUSED_CODE } from "./process-limits";
 
 const CHILD = fileURLToPath(new URL("./picture-child.ts", import.meta.url));
 const PICTURE_TIMEOUT_MS = 10_000;
 const MAX_MADE_PICTURE_BYTES = 8_000_000;
 const MAX_REMEMBERED_BYTES = 48_000_000;
 
+type ChildProcessWithPipes = ChildProcessByStdio<Writable, Readable, null>;
 type Drawn =
   | { readonly kind: "picture"; readonly bytes: Uint8Array }
   | { readonly kind: "refused" }
+  | { readonly kind: "no_limits" }
   | { readonly kind: "stopped" };
 
+const hasPipes = (child: ChildProcess): child is ChildProcessWithPipes =>
+  child.stdin instanceof Writable && child.stdout instanceof Readable;
+
 function drawInChild(
+  script: string,
   bytes: Uint8Array,
   { longestSide, maxBytes }: PictureForm,
   shape: PictureShape,
@@ -35,7 +48,7 @@ function drawInChild(
     const child = spawn(
       process.execPath,
       [
-        CHILD,
+        script,
         String(longestSide),
         String(shape.width * shape.height),
         String(maxBytes ?? MAX_MADE_PICTURE_BYTES),
@@ -48,6 +61,8 @@ function drawInChild(
         stdio: ["pipe", "pipe", "ignore"],
       },
     );
+    child.on("error", () => resolve({ kind: "stopped" }));
+    if (!hasPipes(child)) return;
     const parts: Buffer[] = [];
     let length = 0;
     child.stdout.on("data", (part: Buffer) => {
@@ -56,9 +71,10 @@ function drawInChild(
       else parts.push(part);
     });
     child.stdin.on("error", () => child.kill("SIGKILL"));
-    child.on("error", () => resolve({ kind: "stopped" }));
     child.on("close", (code) => {
-      if (code === null) resolve({ kind: "stopped" });
+      if (code === null || length > MAX_MADE_PICTURE_BYTES)
+        resolve({ kind: "stopped" });
+      else if (code === LIMITS_REFUSED_CODE) resolve({ kind: "no_limits" });
       else if (code !== 0 || length === 0) resolve({ kind: "refused" });
       else resolve({ kind: "picture", bytes: Buffer.concat(parts) });
     });
@@ -66,11 +82,54 @@ function drawInChild(
   });
 }
 
+const FIRST_PICTURE = Buffer.from(
+  "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
+  "base64",
+);
+
+export async function drawFirstPicture(
+  child: string = CHILD,
+): Promise<Result<null, string>> {
+  const drawn = await drawInChild(
+    child,
+    FIRST_PICTURE,
+    { longestSide: 1, maxBytes: null },
+    { width: 1, height: 1 },
+    PICTURE_TIMEOUT_MS,
+    new AbortController().signal,
+  );
+  switch (drawn.kind) {
+    case "picture":
+      return { ok: true, value: null };
+    case "no_limits":
+      return {
+        ok: false,
+        error: "The kernel refused the limits of the picture process.",
+      };
+    case "refused":
+      return {
+        ok: false,
+        error: "The picture process could not read the built-in picture.",
+      };
+    case "stopped":
+      return {
+        ok: false,
+        error: "The picture process stopped before its first picture.",
+      };
+    default: {
+      const unhandled: never = drawn;
+      return unhandled;
+    }
+  }
+}
+
 export function createPictureMaker({
+  child = CHILD,
   maxRememberedBytes = MAX_REMEMBERED_BYTES,
   timeoutMs = PICTURE_TIMEOUT_MS,
   shares = memoryShares,
 }: {
+  readonly child?: string;
   readonly maxRememberedBytes?: number;
   readonly timeoutMs?: number;
   readonly shares?: MemoryShares;
@@ -124,7 +183,7 @@ export function createPictureMaker({
     },
     make: ({ key, bytes, form, shape }) =>
       Effect.promise((signal) =>
-        drawInChild(bytes, form, shape, timeoutMs, signal),
+        drawInChild(child, bytes, form, shape, timeoutMs, signal),
       ).pipe(
         Effect.flatMap((drawn): Effect.Effect<Uint8Array, PictureFailure> => {
           switch (drawn.kind) {
@@ -139,6 +198,7 @@ export function createPictureMaker({
                   reason: "Nech cannot show this file as a picture",
                 }),
               );
+            case "no_limits":
             case "stopped":
               return Effect.fail(
                 new StorageUnavailable({

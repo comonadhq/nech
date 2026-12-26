@@ -32,6 +32,8 @@ test("[control:b24-runbooks] operators can find the trigger, procedure and recov
   }
 });
 
+const RELEASE_COMMAND = "bun apps/api/src/check-first-picture.ts";
+
 test("[control:b24-deploy-templates] the API image and Fly checks allow time to drain", () => {
   const docker = readFileSync("Dockerfile", "utf8").replace(/\\\r?\n/g, " ");
   const instructions = docker.split(/\r?\n/u).map((line) => line.trim());
@@ -116,6 +118,10 @@ test("[control:b24-deploy-templates] the API image and Fly checks allow time to 
       ready: { type: "http", port: 3701, method: "GET", path: "/ready" },
     },
   });
+  expect(config.deploy).toEqual({
+    strategy: "rolling",
+    release_command: RELEASE_COMMAND,
+  });
   if (!isRecord(config.build) || typeof config.build.dockerfile !== "string")
     throw new Error("Invalid Fly build configuration");
   const resolvedDockerfile = resolve(
@@ -127,6 +133,25 @@ test("[control:b24-deploy-templates] the API image and Fly checks allow time to 
   expect(config.kill_timeout).toBeGreaterThan(
     Number(config.env.NECH_DRAIN_SECONDS) + 12,
   );
+});
+
+test("[control:release-first-picture] a release stops before it changes a machine when the new image cannot draw a picture", async () => {
+  const run = async (before: readonly string[]) => {
+    const [, ...rest] = RELEASE_COMMAND.split(" ");
+    const { exitCode, stdout, stderr } = Bun.spawnSync(
+      [...before, process.execPath, ...rest],
+      { env: { PATH: process.env.PATH }, stdout: "pipe", stderr: "pipe" },
+    );
+    return [exitCode, stdout.toString(), stderr.toString()];
+  };
+  expect(await run([])).toEqual([0, "This image draws pictures here.\n", ""]);
+  if (process.platform !== "linux" || process.arch !== "x64") return;
+  expect(
+    await run([
+      process.execPath,
+      "packages/runtime/tests/kernel-without-limits.ts",
+    ]),
+  ).toEqual([1, "", "The kernel refused the limits of the picture process.\n"]);
 });
 
 test("Fly template pins 2 shared CPUs and 1 GB RAM and redaction hides webhook-signature", () => {

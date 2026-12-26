@@ -5,6 +5,10 @@ kill_timeout = 30
 [build]
 dockerfile = "../../Dockerfile"
 
+[deploy]
+strategy = "rolling"
+release_command = "bun apps/api/src/check-first-picture.ts"
+
 [[vm]]
 cpu_kind = "shared"
 cpus = 2

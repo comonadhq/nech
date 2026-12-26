@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/picture-process-limits.md"],
+  "tests": [
+    "apps/api/tests/b24-readiness.test.ts",
+    "packages/runtime/tests/process-limits.test.ts",
+    "tests/b24-ops-assets.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "PICTURE-REACH-01",
+      "controls": [
+        "picture-process-limits",
+        "picture-process-real",
+        "picture-process-entries"
+      ]
+    },
+    {
+      "criterion": "PICTURE-SAME-01",
+      "controls": ["picture-process-formats"]
+    },
+    {
+      "criterion": "PICTURE-NONE-01",
+      "controls": [
+        "picture-process-refused",
+        "picture-process-kernel",
+        "picture-process-start",
+        "picture-process-bounds"
+      ]
+    },
+    {
+      "criterion": "PICTURE-READY-01",
+      "controls": [
+        "ready-first-picture",
+        "picture-process-first",
+        "b24-readiness",
+        "lost-release"
+      ]
+    },
+    {
+      "criterion": "PICTURE-RELEASE-01",
+      "controls": [
+        "release-first-picture",
+        "b24-deploy-templates",
+        "b24-runbooks"
+      ]
+    }
+  ],
+  "exemptions": []
+}

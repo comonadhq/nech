@@ -636,3 +636,4 @@ export {
   memoryShares,
   type MemoryShares,
 } from "./memory-shares";
+export { drawFirstPicture } from "./picture-maker";
