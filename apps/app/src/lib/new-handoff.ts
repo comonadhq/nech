@@ -260,17 +260,23 @@ export const listCleanFiles = (
           ],
   );
 
-export type SharedChatIds = ReadonlySet<string> | undefined;
-
-export const canGetFile = (
-  { conversationId }: PickedFile,
-  sharedChatIds: SharedChatIds,
-): boolean => sharedChatIds === undefined || sharedChatIds.has(conversationId);
+export function listChatsWithout(
+  open: readonly { readonly conversationId: string }[],
+  shared: readonly { readonly conversationId: string }[] | undefined,
+): ReadonlySet<string> {
+  if (shared === undefined) return new Set();
+  const both = new Set(shared.map(({ conversationId }) => conversationId));
+  return new Set(
+    open
+      .map(({ conversationId }) => conversationId)
+      .filter((conversationId) => !both.has(conversationId)),
+  );
+}
 
 export function findHandoffProblem(
   draft: NewHandoffDraft,
   chat: ChatChoice | null,
-  sharedChatIds: SharedChatIds,
+  chatsWithoutPerson: ReadonlySet<string>,
 ): FieldProblem<HandoffField> | null {
   return findFirst<HandoffField>([
     [
@@ -299,9 +305,9 @@ export function findHandoffProblem(
     ["facts", findFactRule(draft.facts)],
     [
       "facts",
-      draft.files.every((file) => canGetFile(file, sharedChatIds))
-        ? null
-        : "A file cannot go to this person or AI. Remove it.",
+      draft.files.some((file) => chatsWithoutPerson.has(file.conversationId))
+        ? "A file cannot go to this person or AI. Remove it."
+        : null,
     ],
     ["decisions", findLinesRule(draft.decisions)],
     ["constraints", findLinesRule(draft.constraints)],

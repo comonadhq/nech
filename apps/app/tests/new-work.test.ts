@@ -5,6 +5,7 @@ import {
   EMPTY_HANDOFF,
   findHandoffProblem,
   hasMoreThanNeeded,
+  listChatsWithout,
   listCleanFiles,
   listFactsFor,
   readGoal,
@@ -299,7 +300,7 @@ describe("work that goes on to somebody", () => {
   ] as const)(
     "[control:b06-pass-on-problem] each part that is missing or wrong is named (%#)",
     (unfinished, field, text) => {
-      expect(findHandoffProblem(unfinished, channel, undefined)).toEqual({
+      expect(findHandoffProblem(unfinished, channel, new Set())).toEqual({
         field,
         text,
       });
@@ -417,7 +418,7 @@ describe("work that goes on to somebody", () => {
       personId: "bob",
       summary: "Flights are done.",
     };
-    expect(findHandoffProblem(short, channel, undefined)).toBeNull();
+    expect(findHandoffProblem(short, channel, new Set())).toBeNull();
     expect(buildHandoffMessage(short, channel).payload).toMatchObject({
       objective: "Trip",
       expectedResult: "Say when it is finished, and what the result is.",
@@ -477,29 +478,40 @@ describe("work that goes on to somebody", () => {
     ]);
   });
 
-  test("[control:b06-pass-on-file] a file from a chat that the person is not in stops the send", () => {
+  test("[control:b06-pass-on-file] a file from an open chat that the person is not in stops the send, and the server decides about an archived chat", () => {
     const file = {
       id: "f1",
       name: "Costs.pdf",
       versionId: "v1",
       conversationId: "finance",
     };
-    const find = (shared: readonly string[] | undefined) =>
+    const chats = (...ids: readonly string[]) =>
+      ids.map((conversationId) => ({ conversationId }));
+    const find = (open: readonly string[], shared?: readonly string[]) =>
       findHandoffProblem(
         { ...draft, facts: [], files: [file] },
         channel,
-        shared === undefined ? undefined : new Set(shared),
-      );
-    expect(find(["c1"])).toEqual({
-      field: "facts",
-      text: "A file cannot go to this person or AI. Remove it.",
-    });
-    expect([find(["c1", "finance"]), find(undefined)]).toEqual([null, null]);
+        listChatsWithout(
+          chats(...open),
+          shared === undefined ? undefined : chats(...shared),
+        ),
+      )?.text ?? null;
+    expect([
+      find(["c1", "finance"], ["c1"]),
+      find(["c1", "finance"], ["c1", "finance"]),
+      find(["c1"], ["c1"]),
+      find(["c1", "finance"]),
+    ]).toEqual([
+      "A file cannot go to this person or AI. Remove it.",
+      null,
+      null,
+      null,
+    ]);
   });
 
   test("[control:b06-pass-on-ready] complete work has no problem", () => {
     expect(
-      findHandoffProblem({ ...draft, facts: [fact] }, channel, undefined),
+      findHandoffProblem({ ...draft, facts: [fact] }, channel, new Set()),
     ).toBeNull();
   });
 });
