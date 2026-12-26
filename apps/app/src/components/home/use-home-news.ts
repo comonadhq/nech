@@ -56,6 +56,12 @@ export function useHomeNews({
       isNewsOfHomeRow(news.item, homePath) &&
       allRows?.some(({ id }) => id === news.item.itemId) === false,
     clear,
+    clearFor: (itemId: string) =>
+      change((now) =>
+        now.kind === "not_decided" && now.item.itemId !== itemId
+          ? now
+          : NO_NEWS,
+      ),
     showDone: (text: string) => change(() => ({ kind: "done", text })),
     tellNotDecided: (itemId: string, notDecided: NotDecided) =>
       stores.tellNotDecided({

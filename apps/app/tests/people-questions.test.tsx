@@ -751,12 +751,27 @@ function HomePage({
   readonly view: WorkspaceShellView;
   readonly askedId?: string;
 }) {
-  const { newQuestions } = useDecisionStores().find(
+  const stores = useDecisionStores();
+  const { newQuestions } = stores.find(
     view.workspace.id,
     view.viewer.participantId,
   );
   return (
     <>
+      <button
+        type="button"
+        onClick={() =>
+          stores.tellNotDecided({
+            workspaceId: view.workspace.id,
+            itemId: "guest",
+            href: "/w/northwind/agents",
+            itemName: "Harbour orders",
+            refusal: null,
+          })
+        }
+      >
+        Lose an answer
+      </button>
       <button
         type="button"
         onClick={() =>
@@ -856,6 +871,17 @@ describe("a question dialog that the person closed before the answer came", () =
     expect(app.get("Question").value).toBe(QUESTION);
     expect(app.has("Send again")).toBe(true);
     expect(app.text()).not.toContain(UNKNOWN);
+  });
+
+  test("[control:question-notice-of-other] a press on Ask takes away the notice of the question, and no other notice", async () => {
+    const { app, loseAnswer } = await sendAndClose();
+    await loseAnswer();
+    await app.press("Ask");
+    expect(app.text()).not.toContain(UNKNOWN);
+    await app.press("Close");
+    await app.press("Lose an answer");
+    await app.press("Ask");
+    expect(app.text()).toContain("(Harbour orders)");
   });
 
   test("[control:question-notice-elsewhere] from a different page, Open goes back and shows the dialog with its text", async () => {

@@ -13,7 +13,10 @@ import { formatClock, listTicks } from "../../lib/time-band";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { AiSetupDialog } from "../ai-setup/ai-setup-dialog";
 import { AskQuestion } from "../knowledge/ask-question-dialog";
-import { useQuestionDialog } from "../knowledge/use-question-dialog";
+import {
+  nameQuestion,
+  useQuestionDialog,
+} from "../knowledge/use-question-dialog";
 import { useIsOnPage } from "../use-is-on-page";
 import { useNow } from "../use-now";
 import { useDecisionStores, useUnknownResults } from "./decision-store";
@@ -121,7 +124,7 @@ export function HomeClient({
 
   function open(row: HomeRow, { detail }: { readonly detail: number }) {
     if (detail > 0) focus.openWithOnePress();
-    news.clear();
+    news.clearFor(nameQuestion());
     address.open(row.id);
   }
   function close() {
@@ -152,7 +155,7 @@ export function HomeClient({
   const canAddAi = view.viewer.role !== "contact";
   const addAi = canAddAi ? () => setAddAiOpen(true) : null;
   function openQuestion() {
-    news.clear();
+    news.clearFor(nameQuestion());
     setIsAsking(true);
   }
   const ask = view.viewer.canSend && !isReadOnly ? openQuestion : null;
