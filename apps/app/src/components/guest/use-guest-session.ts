@@ -67,6 +67,7 @@ function readStreamErrorCode(raw: unknown): string {
 
 const NO_SESSION: FormSendResult = {
   ok: false,
+  status: 0,
   code: "NO_SESSION",
   notice: null,
 };
@@ -901,6 +902,7 @@ export function useGuestSession() {
         const hasEnded = handleApiFailure(res.status, res.code);
         return {
           ok: false,
+          status: res.status,
           code: res.code,
           notice: hasEnded ? null : describeUnsentMessage(res),
         };
@@ -934,6 +936,7 @@ export function useGuestSession() {
         const hasEnded = handleApiFailure(res.status, res.code);
         return {
           ok: false,
+          status: res.status,
           code: res.code,
           notice: hasEnded
             ? null

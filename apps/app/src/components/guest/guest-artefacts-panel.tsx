@@ -107,7 +107,7 @@ export function GuestArtefactsPanel({
       return;
     }
     setLocalError(null);
-    const isSent = await send((idempotencyKey) =>
+    const outcome = await send((idempotencyKey) =>
       onUpload({
         file: selectedFile,
         title: title.trim(),
@@ -115,7 +115,7 @@ export function GuestArtefactsPanel({
         idempotencyKey,
       }),
     );
-    if (!isSent) return;
+    if (outcome !== "sent") return;
     onDraftChange(EMPTY_UPLOAD);
     setFileInputKey((k) => k + 1);
   }

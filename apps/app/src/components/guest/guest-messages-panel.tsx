@@ -47,6 +47,13 @@ import { useFormSend, type FormSendResult } from "./use-form-send";
 
 const MAX_FILES_OF_MESSAGE = 10;
 
+interface PressedMessage {
+  readonly text: string;
+  readonly threadId: string | null;
+  readonly tickedVersionIds: readonly string[];
+  readonly versionIds: readonly string[];
+}
+
 export interface GuestMessagesPanelProps {
   readonly session: GuestSessionPublicView;
   readonly messages: readonly WebConversationMessage[];
@@ -159,16 +166,15 @@ export function GuestMessagesPanel({
   const [tickedVersionIds, setTickedVersionIds] = React.useState<
     readonly string[]
   >([]);
+  const [pressed, setPressed] = React.useState<PressedMessage | null>(null);
   const files = filterAttachableCleanArtefacts(attachableArtefacts);
   const selectedVersionIds = keepPresentFiles(tickedVersionIds, files);
   const isFull = selectedVersionIds.length >= MAX_FILES_OF_MESSAGE;
-  const hasLostFile = selectedVersionIds.length < tickedVersionIds.length;
   const surface: FileSurface = {
     kind: "guest",
     contactId: session.contactId,
   };
   const canSend = session.scopes.includes("messages:send");
-  const hasContent = draft.trim() !== "" || selectedVersionIds.length > 0;
   const isThreadOnly = session.historyMode === "thread_only";
   const targetThreadId = resolveGuestThreadTarget({
     historyMode: session.historyMode,
@@ -182,12 +188,20 @@ export function GuestMessagesPanel({
     return [pinnedRoot, ...withoutDup];
   }, [messages, pinnedRoot]);
 
+  const text = draft.trim();
+  const isSamePress =
+    pressed !== null &&
+    pressed.text === text &&
+    pressed.threadId === targetThreadId &&
+    pressed.tickedVersionIds === tickedVersionIds;
+  const versionIds = isSamePress ? pressed.versionIds : selectedVersionIds;
+  const hasLostFile =
+    !isSamePress && selectedVersionIds.length < tickedVersionIds.length;
+  const hasContent = text !== "" || versionIds.length > 0;
   const message = {
-    text: draft.trim(),
+    text,
     ...(targetThreadId !== null ? { threadRootMessageId: targetThreadId } : {}),
-    ...(selectedVersionIds.length > 0
-      ? { artefactVersionIds: selectedVersionIds }
-      : {}),
+    ...(versionIds.length > 0 ? { artefactVersionIds: versionIds } : {}),
   };
   const { notice, send } = useFormSend(
     hasContent ? JSON.stringify(message) : null,
@@ -198,10 +212,17 @@ export function GuestMessagesPanel({
   ): Promise<void> {
     event.preventDefault();
     if (!canSend || sending) return;
-    const isSent = await send((idempotencyKey) =>
+    setPressed({
+      text,
+      threadId: targetThreadId,
+      tickedVersionIds,
+      versionIds,
+    });
+    const outcome = await send((idempotencyKey) =>
       onSendMessage({ ...message, idempotencyKey }),
     );
-    if (!isSent) return;
+    if (outcome !== "unclear") setPressed(null);
+    if (outcome !== "sent") return;
     onDraftChange("");
     setTickedVersionIds([]);
   }

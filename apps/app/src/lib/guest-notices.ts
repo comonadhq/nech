@@ -8,8 +8,19 @@ const FILE_GONE_CODES: ReadonlySet<string> = new Set([
   "ARTEFACT_REVOKED",
 ]);
 
+const CODES_AFTER_THE_KEY: ReadonlySet<string> = new Set([
+  ...FILE_GONE_CODES,
+  "MESSAGE_UNAVAILABLE",
+]);
+
 const hasNoAnswer = (status: number): boolean =>
   status === 0 || status === 408 || status >= 500;
+
+export const hasNoClearAnswer = ({ status }: GuestSendFailure): boolean =>
+  status === 429 || hasNoAnswer(status);
+
+export const provesNothingArrived = ({ code }: GuestSendFailure): boolean =>
+  CODES_AFTER_THE_KEY.has(code);
 
 export function describeClosedStart(nextTryMs: number | null): string {
   if (nextTryMs === null)
