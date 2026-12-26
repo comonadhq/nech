@@ -299,7 +299,7 @@ Trigger: an admin must remove text from the messages of a Request, Handoff, Know
 
 Result: Correlated Redaction removes the text of all correlated messages of that entity. The message shows "Content redacted". It also clears the text of the entity, for example the title and the body of a Request. For a Handoff, it revokes the exported Artefacts. For an open Knowledge Request, it ends the request as cancelled. It also deletes each text of an AI that waits below the message. The change is permanent and writes an Audit Event.
 
-The state of the entity stays. Files in the Library and normal replies in the thread stay too. A fact from an answer ends when it stands only on these messages, also a confirmed one. A fact that somebody wrote in Memory keeps its text. An Approval that somebody gave still counts. A copy that left the chat stays too, such as a sent email, a Workspace export or the ZIP file of a different Handoff.
+The state of the entity stays. Files in the Library and normal replies in the thread stay too. A fact from a different answer ends when it stands only on these messages, also a confirmed one. Its text stays, and a link still opens it. To remove this text, redact the question of that answer. A fact that somebody wrote in Memory keeps its text too. An Approval that somebody gave still counts. A copy that left the chat stays too, such as a sent email, a Workspace export or the ZIP file of a different Handoff.
 
 Failure paths:
 

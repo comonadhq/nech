@@ -23,7 +23,7 @@ const REDACTED = {
 };
 
 const KEPT = [
-  "A fact that Nech kept from an answer ends when it stands only on these messages. A fact that somebody wrote in Memory keeps its text.",
+  "A fact that Nech kept from a different answer ends when it stands only on these messages, but its text stays, and a link still opens it. To remove this text, redact the question of that answer. A fact that somebody wrote in Memory keeps its text too.",
   "A copy that left the chat stays, such as a sent email, a workspace export or a ZIP file.",
 ] as const;
 
