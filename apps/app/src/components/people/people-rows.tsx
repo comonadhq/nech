@@ -190,14 +190,14 @@ function Row({
     case "guest": {
       const { guest } = row;
       const note = describeGuestNote(guest);
+      const company =
+        guest.isAddressKnown || guest.state === "waits" ? guest.address : null;
       return (
         <ListRow
           {...common}
           title={guest.name}
           state={guest.mayLetIn ? "waits for you" : undefined}
-          description={[guest.place, guest.address, note]
-            .filter(Boolean)
-            .join(". ")}
+          description={[guest.place, company, note].filter(Boolean).join(". ")}
           isQuiet={guest.state !== "waits"}
           lead={
             <ParticipantAvatar
@@ -207,11 +207,7 @@ function Row({
               senderKind="external_contact"
             />
           }
-          quietText={
-            guest.isAddressKnown || guest.state === "waits"
-              ? (guest.address ?? undefined)
-              : undefined
-          }
+          quietText={company ?? undefined}
           age={<LastMessage at={guest.lastMessageAt} nowMs={nowMs} />}
           narrowNote={
             <>
