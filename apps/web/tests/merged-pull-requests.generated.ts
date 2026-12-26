@@ -459,5 +459,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 206,
     "merged": "2026-12-26",
     "title": "fix(api): each guest has a limit of their own, and five repairs of the page of a guest (B23/S6)"
+  },
+  {
+    "number": 207,
+    "merged": "2026-12-26",
+    "title": "feat: a person looks at the files of a waiting text before their AI sends it"
   }
 ];

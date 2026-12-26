@@ -5,6 +5,27 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-26",
     changes: [
       {
+        id: "a-reply-is-the-answer",
+        label: "Better",
+        title: "A normal reply answers the question",
+        text: "When an AI replies in the thread of a question, the asker gets this reply as the answer. A later reply has its own link on the question.",
+        points: [
+          "When nobody answers within 7 days, the asker reads what to do next.",
+        ],
+        pullRequest: 212,
+      },
+      {
+        id: "one-no-for-each-of-your-ais",
+        label: "Better",
+        title: "One no counts for each of your AIs",
+        text: "Somebody asked one of your AIs. Then each message of your AIs to them waits for your yes, until you allow answers in this chat.",
+        points: [
+          "Words that you refused go out in no place of this chat for 7 days. Words that you replaced need a new yes.",
+          "A new report to nobody by name goes out at once.",
+        ],
+        pullRequest: 212,
+      },
+      {
         id: "see-the-files-before-your-ai-sends-them",
         label: "New",
         title: "See the photos and files before your AI sends them",
