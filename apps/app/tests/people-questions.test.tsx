@@ -1113,6 +1113,53 @@ describe("a sign-out", () => {
     },
   );
 
+  test("[control:sign-out-knowledge-answer] asks before it deletes an answer that the person wrote on the page Knowledge", async () => {
+    const request = {
+      id: id(30),
+      conversationId: CHAT,
+      correlationId: id(31),
+      createdAt: "2026-12-26T09:00:00.000Z",
+      updatedAt: "2026-12-26T09:00:00.000Z",
+      expiresAt: "2026-12-27T09:00:00.000Z",
+      terminalAt: null,
+      expiryTrigger: null,
+      domains: [],
+      followUpAllowed: true,
+      originMessageId: null,
+      overdue: false,
+      persistencePreference: "none",
+      purpose: PURPOSE,
+      question: QUESTION,
+      recipientParticipantId: ALICE,
+      requesterParticipantId: MAYA,
+      responseOutcome: null,
+      sourcesRequested: false,
+      status: "open",
+    };
+    startServer([maya], ({ name }) =>
+      name === "GET /knowledge"
+        ? Response.json({
+            requests: [request],
+            hasMore: false,
+            nextCursor: null,
+          })
+        : name === `GET /knowledge/${id(30)}`
+          ? Response.json({ request, response: null })
+          : null,
+    );
+    const app = await openApp(
+      <>
+        <KnowledgePanel view={VIEW} />
+        <SignOutButton onSignOut={() => undefined} />
+      </>,
+    );
+    await app.type("Answer", TEXT);
+    await app.press("Leave");
+    expect(app.textOf("sign-out-question")).toContain(
+      "You did not send or save an answer.",
+    );
+  });
+
   test("[control:sign-out-without-text] asks nothing when nobody wrote a text", async () => {
     const { app, isOut } = await lossOf((store, topics) => {
       store.profiles.write(`ask ${MAYA}`, { ...EMPTY_ASK, text: "  " });

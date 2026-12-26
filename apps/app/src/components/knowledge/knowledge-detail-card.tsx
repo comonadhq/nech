@@ -3,11 +3,15 @@
 import type { GetKnowledgeRequestResponseDto } from "@nech/contracts";
 import { Alert, Badge } from "@nech/ui";
 import * as React from "react";
+import type { ItemMemory } from "../../lib/item-memory";
 import { formatUtcDateTime } from "../../lib/shared";
 import { forgetDecidedItem } from "../home/use-agent-reports";
 import { useOptionalQueryClient, useOptionalWorkspaceId } from "../providers";
 import { ConfirmAction } from "../workspace-chrome";
-import { KnowledgeAnswerForm } from "./knowledge-answer-form";
+import {
+  KnowledgeAnswerForm,
+  type KnowledgeDraft,
+} from "./knowledge-answer-form";
 import {
   canAnswerKnowledgeRequest,
   canCancelKnowledgeRequest,
@@ -18,6 +22,7 @@ import { SourceList } from "./source-controls";
 export function KnowledgeDetailCard({
   workspaceSlug,
   viewerParticipantId,
+  answers,
   detail,
   detailError,
   cancelBusy,
@@ -27,6 +32,7 @@ export function KnowledgeDetailCard({
 }: {
   readonly workspaceSlug: string;
   readonly viewerParticipantId: string;
+  readonly answers: ItemMemory<KnowledgeDraft>;
   readonly detail: GetKnowledgeRequestResponseDto | undefined;
   readonly detailError: string;
   readonly cancelBusy: boolean;
@@ -69,6 +75,7 @@ export function KnowledgeDetailCard({
           {canAnswerKnowledgeRequest(request, viewerParticipantId) ? (
             <KnowledgeAnswerForm
               key={request.id}
+              memory={answers}
               workspaceSlug={workspaceSlug}
               knowledgeRequestId={request.id}
               onSaved={() => {

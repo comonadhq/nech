@@ -77,7 +77,7 @@ export function KnowledgeAnswerForm({
 }: {
   readonly workspaceSlug: string;
   readonly knowledgeRequestId: string;
-  readonly memory?: ItemMemory<KnowledgeDraft>;
+  readonly memory: ItemMemory<KnowledgeDraft>;
   readonly foldsDetails?: boolean;
   readonly isClosed?: boolean;
   readonly onSaved: () => void;
