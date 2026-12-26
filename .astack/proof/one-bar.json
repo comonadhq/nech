@@ -1,0 +1,250 @@
+{
+  "version": 1,
+  "change": "one-bar",
+  "base": "06f39aec492e2f8277252a640d2b875b58d86d8b",
+  "scope": [
+    {
+      "path": ".astack/archive/guest-own-limit.json",
+      "obligation": "PHONE-BAR-01"
+    },
+    {
+      "path": ".astack/one-bar-links.json",
+      "obligation": "PHONE-BAR-01"
+    },
+    {
+      "path": ".astack/proof/guest-own-limit.json",
+      "obligation": "PHONE-BAR-01"
+    },
+    {
+      "path": ".astack/proof/one-bar.json",
+      "obligation": "PHONE-BAR-01"
+    },
+    {
+      "path": "apps/app/e2e/chat-head.spec.ts",
+      "obligation": "PHONE-BAR-01"
+    },
+    {
+      "path": "apps/app/e2e/home-reports.spec.ts",
+      "obligation": "PHONE-BAR-01"
+    },
+    {
+      "path": "apps/app/e2e/one-bar.spec.ts",
+      "obligation": "PHONE-BAR-01"
+    },
+    {
+      "path": "apps/app/e2e/web-shell.spec.ts",
+      "obligation": "PHONE-BAR-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/page.tsx",
+      "obligation": "PHONE-BAR-04"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/work/page.tsx",
+      "obligation": "PHONE-BAR-04"
+    },
+    {
+      "path": "apps/app/src/components/chrome/frame-page-bar.tsx",
+      "obligation": "PHONE-BAR-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/mobile-shell-bar.tsx",
+      "obligation": "PHONE-BAR-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/use-page-name-focus.ts",
+      "obligation": "PHONE-BAR-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/connections-workspace-view.tsx",
+      "obligation": "PHONE-BAR-04"
+    },
+    {
+      "path": "apps/app/src/components/home/home-header.tsx",
+      "obligation": "PHONE-BAR-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/oversight-conversation-client.tsx",
+      "obligation": "PHONE-BAR-04"
+    },
+    {
+      "path": "apps/app/src/components/work/work-approvals.tsx",
+      "obligation": "PHONE-BAR-01"
+    },
+    {
+      "path": "apps/app/src/components/work/work-header.tsx",
+      "obligation": "PHONE-BAR-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "PHONE-BAR-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "PHONE-BAR-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "PHONE-BAR-01"
+    },
+    {
+      "path": "docs/adr/0037-app-themes-and-five-destinations.md",
+      "obligation": "PHONE-BAR-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/B21.md",
+      "obligation": "PHONE-BAR-01"
+    },
+    {
+      "path": "docs/product/workflows/access-and-navigation.md",
+      "obligation": "PHONE-BAR-01"
+    },
+    {
+      "path": "formal/OneBar.cfg",
+      "obligation": "PHONE-BAR-01"
+    },
+    {
+      "path": "formal/OneBar.tla",
+      "obligation": "PHONE-BAR-01"
+    },
+    {
+      "path": "packages/ui/src/components/page-bar.tsx",
+      "obligation": "PHONE-BAR-02"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "PHONE-BAR-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/app-redesign/B21.md",
+    "aggregate": {
+      "path": "apps/app/src/components/chrome/frame-page-bar.tsx",
+      "symbol": "FramePageBarProps"
+    },
+    "terms": ["Workspace", "Channel", "Approval"],
+    "invariants": [
+      {
+        "name": "A phone shows one bar on each page",
+        "modelRef": "APhoneHasOneBar"
+      },
+      {
+        "name": "A phone has the menu button, or Back when an item is open",
+        "modelRef": "APhoneAlwaysHasAWayOut"
+      },
+      {
+        "name": "A page ends at the lower edge of the screen",
+        "modelRef": "ThePageEndsAtTheLowerEdge"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/one-bar-links.json",
+      "criteria": [
+        "PHONE-BAR-01",
+        "PHONE-BAR-02",
+        "PHONE-BAR-03",
+        "PHONE-BAR-04"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0037-app-themes-and-five-destinations.md",
+        "decision": "D4"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Where the menu button of a phone stands, and which height the frame takes from a page.",
+    "callersKnow": [
+      "A page gives its name, its numbers and its buttons to FramePageBar.",
+      "A page uses --shell-top for its height."
+    ],
+    "deletionTest": "Without FramePageBar, each of the four pages opens the drawer by itself, and the frame needs a list of the pages with their own bar.",
+    "alternatives": [
+      {
+        "name": "A list of the pages with their own bar",
+        "rejectedBecause": "Each new page must join it, and a page that is not in it shows two bars."
+      },
+      {
+        "name": "One bar of the frame for all pages",
+        "rejectedBecause": "The numbers and the buttons of a page then need a way into the frame."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/components/chrome/mobile-shell-bar.tsx",
+          "symbol": "WorkspaceChromeShell"
+        },
+        "modelAction": "Draw"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/chrome/frame-page-bar.tsx",
+          "symbol": "FramePageBar"
+        },
+        "modelAction": "Draw"
+      }
+    ],
+    "omitted": [
+      "The drawer and the quick switcher. B01MobileShell has them.",
+      "The place of the focus after a page change. A browser test has it."
+    ]
+  },
+  "model": {
+    "module": "formal/OneBar.tla",
+    "config": "formal/OneBar.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Four pages with their own bar and two without it, on a phone and on a wide screen, with the sidebar shown or hidden, and with an open item, in each order of these steps."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "APhoneHasOneBar",
+      "APhoneAlwaysHasAWayOut",
+      "ThePageEndsAtTheLowerEdge"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/OneBar.tla",
+      "action": "Draw",
+      "original": "frameBar' = (onPhone /\\ newPage \\notin PagesWithTheirOwnBar)",
+      "replacement": "frameBar' = onPhone",
+      "defect": "N01: The frame shows its bar above a page that has its own",
+      "expect": {
+        "kind": "invariant",
+        "name": "APhoneHasOneBar"
+      }
+    },
+    {
+      "file": "formal/OneBar.tla",
+      "action": "Draw",
+      "original": "THEN IF newPage \\in PagesWithTheirOwnBar THEN 0 ELSE BarHeight",
+      "replacement": "THEN BarHeight",
+      "defect": "N02: A page subtracts a fixed height, also when the frame shows no bar",
+      "expect": {
+        "kind": "invariant",
+        "name": "ThePageEndsAtTheLowerEdge"
+      }
+    },
+    {
+      "file": "formal/OneBar.tla",
+      "action": "Draw",
+      "original": "ELSE IF hasItem THEN \"back\" ELSE \"menu\"",
+      "replacement": "ELSE IF hasItem THEN \"none\" ELSE \"menu\"",
+      "defect": "N03: An open item covers the bar of the page and has no Back",
+      "expect": {
+        "kind": "invariant",
+        "name": "APhoneAlwaysHasAWayOut"
+      }
+    }
+  ],
+  "limits": [
+    "The browser controls ran in Chromium only, and nobody saw the bar on a real phone."
+  ]
+}
