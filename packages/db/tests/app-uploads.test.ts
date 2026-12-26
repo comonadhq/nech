@@ -418,6 +418,46 @@ test("[control:app-upload-day] a stored file counts with its own size for the da
     must(await start(f, { limits, sizeBytes: 15 * MIB }));
   }));
 
+test("[control:app-upload-person] the amount of one day is for the person in all Workspaces, and a different person has their own", () =>
+  withUploads((f) =>
+    withUploads(async (second) => {
+      const limits = { ...LIMITS, bytesInOneDay: FILM };
+      const token = signHumanTestJwt(f.user);
+      const participant = randomUUID();
+      await second.admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name)
+        values (${participant}, ${second.ws}, 'human', 'member', ${f.user}, 'Ada')`;
+      await second.admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+        values (${second.ws}, ${second.conv}, ${participant}, 'member')`;
+      const samePerson = must(
+        await authenticateHumanJwt(
+          createTestHumanJwtVerifier(),
+          createPgCredentialLookupStore(second.db),
+          token,
+          second.ws,
+        ),
+      );
+      await send(f, { limits, sizeBytes: 10 * MIB });
+      must(await start(second, { limits, sizeBytes: 15 * MIB }, samePerson));
+      expect(await start(f, { limits, sizeBytes: 1 })).toEqual(reached("day"));
+      expect(await start(second, { limits, sizeBytes: 1 }, samePerson)).toEqual(
+        reached("day"),
+      );
+      must(await start(second, { limits }));
+
+      const three = { ...LIMITS, bytesInOneDay: 25 * MIB + 3 };
+      const answers = await Promise.all(
+        [f, f, f, second, second, second].map((place) =>
+          start(
+            place,
+            { limits: three, sizeBytes: 1 },
+            place === f ? f.human : samePerson,
+          ),
+        ),
+      );
+      expect(answers.filter(({ ok }) => ok)).toHaveLength(3);
+    }),
+  ));
+
 test("[control:app-upload-limits] open uploads, starts and the space of all have a limit", () =>
   withUploads(async (f) => {
     const two = { ...LIMITS, openForOneCaller: 2 };
@@ -590,6 +630,35 @@ test("[control:app-upload-close] a closed upload stores nothing, and the close n
       ok: true,
       value: { storedArtefactId: null },
     });
+  }));
+
+test("[control:app-upload-close] a person who left the chat can end an upload, and does not learn about a stored file", () =>
+  withUploads(async (f) => {
+    const [kept, open_] = [newKey(), newKey()];
+    await send(f, { requestKey: kept });
+    must(await start(f, { requestKey: open_ }));
+    await f.admin`update public.conversation_members set revoked_at = now()
+      where conversation_id = ${f.conv} and participant_id = ${f.owner}`;
+    for (const requestKey of [kept, open_])
+      expect(await close(f, requestKey)).toEqual({
+        ok: true,
+        value: { storedArtefactId: null },
+      });
+    expect((await countRows(f)).open).toBe(0);
+  }));
+
+test("[control:app-upload-chats] the same key in two chats is two uploads", () =>
+  withUploads(async (f) => {
+    const requestKey = newKey();
+    const elsewhere = await f.channel();
+    const here = must(await start(f, { requestKey }));
+    const there = must(
+      await start(f, { requestKey, conversationId: elsewhere }),
+    );
+    must(await open(f, here.rawToken));
+    must(await close(f, requestKey, f.human, elsewhere));
+    must(await open(f, here.rawToken));
+    expect(await open(f, there.rawToken)).toEqual(NOT_FOUND);
   }));
 
 test("[control:app-upload-close] nobody closes a link with the key of an upload", () =>

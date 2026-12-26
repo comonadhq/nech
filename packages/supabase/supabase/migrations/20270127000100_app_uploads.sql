@@ -27,6 +27,41 @@ create unique index if not exists upload_addresses_open_request_key
   on private.upload_addresses (workspace_id, conversation_id, owner_participant_id, request_key)
   where purpose = 'app' and used_at is null and closed_at is null;
 
+create or replace function private.app_upload_bytes_today(p_owner_participant_id uuid, p_except_address_id uuid)
+returns bigint
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  with owner as (
+    select p.workspace_id, p.id, p.user_id
+      from public.participants p
+     where p.id = p_owner_participant_id
+  ), same_person as (
+    select owner.workspace_id, owner.id from owner
+    union
+    select p.workspace_id, p.id
+      from owner
+      join public.participants p
+        on p.user_id = owner.user_id
+       and p.kind = 'human'
+       and p.revoked_at is null
+  )
+  select coalesce(pg_catalog.sum(case
+           when a.used_size_bytes is not null then a.used_size_bytes
+           when a.closed_at is null
+            and a.expires_at > pg_catalog.clock_timestamp() - interval '3 minutes'
+            and a.id is distinct from p_except_address_id then a.declared_size_bytes
+         end), 0)::bigint
+    from same_person
+    join private.upload_addresses a
+      on a.workspace_id = same_person.workspace_id
+     and a.owner_participant_id = same_person.id
+     and a.purpose = 'app'
+     and a.created_at > pg_catalog.clock_timestamp() - interval '24 hours'
+$$;
+
 create or replace function private.upload_refusal(
   p_workspace_id uuid,
   p_owner_participant_id uuid,
@@ -54,17 +89,16 @@ as $$
        and av.storage_deleted_at is null
      where a.workspace_id = p_workspace_id
   ), today as (
-    select coalesce(pg_catalog.sum(case
-             when a.used_size_bytes is not null then a.used_size_bytes
-             when a.closed_at is null
-              and a.expires_at > pg_catalog.clock_timestamp() - interval '3 minutes'
-              and a.id is distinct from p_except_address_id then a.declared_size_bytes
-           end), 0) as bytes
+    select coalesce(pg_catalog.sum(a.used_size_bytes) filter (where p_is_guest or p_purpose = 'link'), 0)
+           + case when p_is_guest or p_purpose = 'app'
+               then private.app_upload_bytes_today(p_owner_participant_id, p_except_address_id)
+               else 0
+             end as bytes
       from private.upload_addresses a
      where a.workspace_id = p_workspace_id
        and a.owner_participant_id = p_owner_participant_id
+       and a.purpose = 'link'
        and a.created_at > pg_catalog.clock_timestamp() - interval '24 hours'
-       and (p_is_guest or a.purpose = p_purpose)
   )
   select case
     when today.bytes + p_more_bytes > p_bytes_a_day then 'too_many_today'
@@ -253,7 +287,10 @@ begin
     return;
   end if;
 
-  perform pg_catalog.pg_advisory_xact_lock(9251, pg_catalog.hashtext(v_owner_id::text));
+  perform pg_catalog.pg_advisory_xact_lock(9251, pg_catalog.hashtext(coalesce(p.user_id, p.id)::text))
+     from public.participants p
+    where p.workspace_id = v_workspace_id
+      and p.id = v_owner_id;
   update private.upload_addresses a
      set closed_at = pg_catalog.clock_timestamp()
    where a.workspace_id = v_workspace_id
@@ -385,6 +422,11 @@ begin
   return query select 'ok'::text, (
     select av.artefact_id
       from public.artefact_versions av
+      join public.conversation_members cm
+        on cm.workspace_id = av.workspace_id
+       and cm.conversation_id = av.conversation_id
+       and cm.participant_id = av.uploaded_by_participant_id
+       and cm.revoked_at is null
      where av.workspace_id = v_workspace_id
        and av.conversation_id = p_conversation_id
        and av.uploaded_by_participant_id = v_owner_id
@@ -784,12 +826,14 @@ as $$
     join owner on owner.id = readable.owner_participant_id
 $$;
 
-drop function if exists private.upload_address_refusal(uuid, uuid, boolean, bigint, bigint, bigint, bigint);
-
 grant update (closed_at) on table private.upload_addresses to nech_artefact_writer;
 grant execute on function private.has_storage_for_in_tx(bigint, bigint) to nech_artefact_writer;
 
 grant create on schema private to nech_artefact_writer, nech_auth_helper;
+
+alter function private.app_upload_bytes_today(uuid, uuid) owner to nech_auth_helper;
+revoke all on function private.app_upload_bytes_today(uuid, uuid) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
+grant execute on function private.app_upload_bytes_today(uuid, uuid) to nech_artefact_writer;
 
 alter function private.upload_refusal(uuid, uuid, boolean, text, uuid, bigint, bigint, bigint, bigint) owner to nech_artefact_writer;
 revoke all on function private.upload_refusal(uuid, uuid, boolean, text, uuid, bigint, bigint, bigint, bigint) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
