@@ -1,0 +1,574 @@
+import { expect, test } from "bun:test";
+import {
+  hashBearerToken,
+  type ConversationId,
+  type KnowledgeRequestId,
+} from "@nech/auth";
+import {
+  answerKnowledgeRequestInTx,
+  approveContactInTx,
+  blockContactInTx,
+  createPgCredentialLookupStore,
+  leaveAsContact,
+  listPendingMessagesInTx,
+  revokeAgentParticipantInTx,
+  revokeContactInTx,
+  rotateContactCredentialInTx,
+  setContactWebhookInTx,
+  type ContactLeave,
+  withRlsTransaction,
+} from "@nech/db";
+import { randomUUID } from "node:crypto";
+import {
+  first,
+  fixture,
+  hook,
+  must,
+  type Fixture,
+} from "./b17-schema-counts.test";
+import {
+  answer,
+  ask,
+  decide,
+  fateOf,
+  idOf,
+  key,
+  office,
+  onlyWaiting,
+  say,
+  SECRET,
+  textsIn,
+  type Somebody,
+} from "./pending-messages-fixture";
+import {
+  permit,
+  read,
+  runWorker,
+  sweep,
+  untilBlocked,
+} from "./reply-answers-fixture";
+
+async function joined(
+  f: Fixture,
+  conversationId: ConversationId,
+  options: Parameters<Fixture["joinContact"]>[0] = {},
+) {
+  const contact = await f.joinContact({ conversationId, ...options });
+  const tokenHash = hashBearerToken(contact.token);
+  return {
+    id: contact.participantId,
+    principal: contact.principal,
+    contactId: contact.id,
+    invitationId: contact.invitationId,
+    tokenHash,
+    leave: async () => must(await leaveAsContact(f.db, tokenHash)),
+  };
+}
+type Guest = Awaited<ReturnType<typeof joined>>;
+
+type End = "leave" | "stop";
+
+const endAccess = async (f: Fixture, guest: Guest, end: End) => {
+  if (end === "leave") return await guest.leave();
+  return must(
+    await f.run((tx) => revokeContactInTx(tx, guest.contactId, "finished")),
+  );
+};
+
+const rowsOf = async (f: Fixture, { contactId, id }: Guest) =>
+  first(
+    await f.admin`select to_jsonb(ct) as contact,
+      (select jsonb_agg(to_jsonb(c) order by c.id) from private.credentials c where c.contact_id = ct.id) as keys,
+      (select jsonb_agg(to_jsonb(cm) order by cm.conversation_id) from public.conversation_members cm where cm.participant_id = ${id}) as members
+      from public.contacts ct where ct.id = ${contactId}`,
+  );
+
+const nowOf = async (f: Fixture) =>
+  first(await f.admin<{ now: Date }[]>`select clock_timestamp() as now`).now;
+
+const lastSequenceOf = async (f: Fixture, room: ConversationId) =>
+  first(
+    await f.admin<{ last: string }[]>`
+      select last_sequence::text as last from public.conversations where id = ${room}`,
+  ).last;
+
+const auditOf = (f: Fixture, since: Date) =>
+  f.admin<{ event: string; actor: string | null; metadata: unknown }[]>`
+    select event_type as event, actor_participant_id as actor, metadata from public.audit_events
+     where workspace_id = ${f.ws} and occurred_at >= ${since} order by event_type, metadata::text`;
+
+const questionsOf = async (f: Fixture, ids: readonly KnowledgeRequestId[]) => {
+  const rows = await f.admin<{ id: string; status: string }[]>`
+    select id, status from public.knowledge_requests where id = any(${ids}::uuid[])`;
+  return ids.map((id) => rows.find((row) => row.id === id)?.status);
+};
+
+test("[control:guest-leaves] a guest who leaves has no access any more and no place in the limit", () =>
+  fixture(async (f) => {
+    const { alice, ai, chat } = await office(f);
+    const claude = await ai(alice);
+    const room = await chat(alice, claude);
+    const second = await chat(alice, claude);
+    const dana = await joined(f, room);
+    await f.admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence)
+      values (${f.ws}, ${second}, ${dana.id}, 'guest', 'authorised', 0)`;
+    must(
+      await f.run((tx) => setContactWebhookInTx(tx, hook()), dana.principal),
+    );
+    const now = await nowOf(f);
+
+    expect(await dana.leave()).toBe("left");
+
+    const [row] = await f.admin`
+      select ct.status, ct.revoked_at is not null as "hasTime", ct.revoked_by_participant_id = ct.participant_id as "isOwn",
+          ct.revoke_reason as reason,
+          array(select c.revoke_reason from private.credentials c where c.contact_id = ct.id and c.revoked_at is not null) as keys,
+          array(select cm.removal_reason from public.conversation_members cm where cm.participant_id = ct.participant_id and cm.revoked_at is not null) as members,
+          array(select c.status from public.connections c where c.contact_id = ct.id) as webhooks,
+          (select i.redeemed_at is not null and i.revoked_at is null from public.invitations i where i.id = ct.invitation_id) as "isLinkUsed",
+          (select count(*)::int from public.contacts one where one.workspace_id = ct.workspace_id and one.status <> 'revoked') as places
+        from public.contacts ct where ct.id = ${dana.contactId}`;
+    expect(row).toEqual({
+      status: "revoked",
+      hasTime: true,
+      isOwn: true,
+      reason: null,
+      keys: ["contact left"],
+      members: ["voluntary_leave", "voluntary_leave"],
+      webhooks: ["revoked"],
+      isLinkUsed: true,
+      places: 0,
+    });
+    expect(
+      (await auditOf(f, now)).map(({ event, actor }) => [event, actor]),
+    ).toEqual([
+      ["connection.revoked", dana.id],
+      ["contact.left", dana.id],
+    ]);
+    expect(
+      await createPgCredentialLookupStore(f.db).lookupCredentialByHash(
+        dana.tokenHash,
+      ),
+    ).toEqual({ ok: true, value: undefined });
+
+    const before = await rowsOf(f, dana);
+    expect(await dana.leave()).toBe("ended");
+    expect(await rowsOf(f, dana)).toEqual(before);
+  }));
+
+test("[control:guest-stop-stays] a stop by a manager still names the manager and the reason", () =>
+  fixture(async (f) => {
+    const { alice, chat } = await office(f);
+    const dana = await joined(f, await chat(alice));
+    const now = await nowOf(f);
+    expect(await endAccess(f, dana, "stop")).toBe("revoked");
+    const { contact, keys, members } = await rowsOf(f, dana);
+    expect(contact).toMatchObject({
+      status: "revoked",
+      revoked_by_participant_id: alice.id,
+      revoke_reason: "finished",
+    });
+    expect(keys).toMatchObject([
+      {
+        revoke_reason: "contact revoked",
+        revoked_by_participant_id: alice.id,
+      },
+    ]);
+    expect(members).toMatchObject([{ removal_reason: "admin_removed" }]);
+    expect([...(await auditOf(f, now))]).toEqual([
+      {
+        event: "contact.revoked",
+        actor: alice.id,
+        metadata: { reason: "finished" },
+      },
+    ]);
+  }));
+
+test("[control:guest-leaves-waiting] a guest who waits for the yes can leave, and nobody can let them in after that", () =>
+  fixture(async (f) => {
+    const { alice, chat } = await office(f);
+    const dana = await joined(f, await chat(alice), { requireApproval: true });
+    expect(await dana.leave()).toBe("left");
+    const late = await f.run((tx) => approveContactInTx(tx, dana.contactId));
+    expect(late).toMatchObject({ ok: false, error: { reason: "not_pending" } });
+    const { contact, members } = await rowsOf(f, dana);
+    expect(contact).toMatchObject({
+      status: "revoked",
+      approved_at: null,
+      revoked_by_participant_id: dana.id,
+    });
+    expect(members).toBeNull();
+  }));
+
+test("[control:guest-leaves-keys] only a live key ends the access, and a block stays", () =>
+  fixture(async (f) => {
+    const { alice, ai, chat } = await office(f);
+    const claude = await ai(alice);
+    const room = await chat(alice, claude);
+    const { hash } = first(
+      await f.admin<{ hash: string }[]>`
+        select token_hash as hash from private.credentials where participant_id = ${claude.id}`,
+    );
+    const nobody = hashBearerToken(`nech_ext_${randomUUID()}`);
+    for (const key of [nobody, hash])
+      expect(must(await leaveAsContact(f.db, key))).toBe("unknown");
+
+    const same = async (guest: Guest, outcome: ContactLeave) => {
+      const before = await rowsOf(f, guest);
+      expect(await guest.leave()).toBe(outcome);
+      expect(await rowsOf(f, guest)).toEqual(before);
+    };
+    const blocked = await joined(f, room);
+    must(await f.run((tx) => blockContactInTx(tx, blocked.contactId, "pause")));
+    await same(blocked, "blocked");
+
+    const late = await joined(f, room, { credentialTtlSeconds: 3600 });
+    await f.admin`update private.credentials set expires_at = now() where contact_id = ${late.contactId}`;
+    await same(late, "ended");
+
+    const replaced = await joined(f, room);
+    const next = hashBearerToken(`nech_ext_${randomUUID()}`);
+    must(
+      await f.run((tx) =>
+        rotateContactCredentialInTx(tx, replaced.contactId, next, "ab12"),
+      ),
+    );
+    await same(replaced, "ended");
+    expect(must(await leaveAsContact(f.db, next))).toBe("left");
+
+    const stopped = await joined(f, room);
+    await endAccess(f, stopped, "stop");
+    await same(stopped, "ended");
+  }));
+
+for (const end of ["leave", "stop"] as const)
+  test(`[control:guest-ends-questions] after ${end}, each open question of the guest is cancelled, and the answer that waits ends`, () =>
+    fixture(async (f) => {
+      const { alice, ai, person, chat } = await office(f);
+      const [claude, codex] = [await ai(alice), await ai(alice)];
+      const bob = await person();
+      const room = await chat(alice, bob, claude, codex);
+      const dana = await joined(f, room);
+      const erik = await joined(f, room);
+      const from = await ask(f, dana, claude, room);
+      const to = await ask(f, codex, dana, room);
+      const done = await ask(f, codex, dana, room);
+      await answer(f, dana, done.id, "On Monday.");
+      const late = await ask(f, dana, codex, room);
+      const other = await ask(f, erik, claude, room);
+      for (const { id } of [from, other])
+        await answer(f, claude, id, "In May.");
+      await f.admin.begin(async (tx) => {
+        await tx`set local session_replication_role = replica`;
+        await tx`update public.knowledge_requests set expires_at = now() where id = ${late.id}`;
+      });
+      const now = await nowOf(f);
+      const last = await lastSequenceOf(f, room);
+
+      await endAccess(f, dana, end);
+
+      const ids = [from.id, to.id, done.id, late.id, other.id];
+      expect(await questionsOf(f, ids)).toEqual([
+        "cancelled",
+        "cancelled",
+        "responded",
+        "open",
+        "open",
+      ]);
+      const answers = await f.admin`
+        select knowledge_request_id as question, status, answer from private.pending_answers
+         where workspace_id = ${f.ws} order by created_at`;
+      expect([...answers]).toEqual([
+        { question: from.id, status: "ended", answer: null },
+        { question: other.id, status: "waiting", answer: "In May." },
+      ]);
+      const actor = end === "leave" ? dana.id : alice.id;
+      const cancelled = (await auditOf(f, now)).filter(
+        ({ event }) => event === "knowledge.cancelled",
+      );
+      expect(cancelled.map((one) => one.actor)).toEqual([actor, actor]);
+      expect(
+        cancelled.filter(({ metadata }) =>
+          JSON.stringify(metadata).includes('"cause":"access_ended"'),
+        ),
+      ).toHaveLength(end === "leave" ? 1 : 2);
+      expect(await lastSequenceOf(f, room)).toBe(last);
+      await runWorker(f, late.id);
+      await f.admin`update public.knowledge_requests set status = 'cancelled', terminal_at = now() where id = ${other.id}`;
+    }));
+
+for (const end of ["leave", "stop"] as const) {
+  test(`[control:guest-keeps-replies] after ${end}, a question with a reply in its thread keeps its answer`, () =>
+    fixture(async (f) => {
+      const { alice, ai, chat } = await office(f);
+      const [claude, codex] = [await ai(alice), await ai(alice)];
+      const room = await chat(alice, claude, codex);
+      const dana = await joined(f, room);
+      await permit(f, alice, claude, room, dana);
+      const from = await ask(f, dana, claude, room);
+      const to = await ask(f, codex, dana, room);
+      for (const [by, { originMessageId }] of [
+        [claude, from],
+        [dana, to],
+      ] as const) {
+        if (originMessageId === null) throw new Error("expected a message");
+        await idOf(say(f, by, room, { thread: originMessageId }));
+      }
+      const reads = async () => [
+        await read(f, codex, to.id),
+        await read(f, codex, from.id),
+      ];
+      const before = await reads();
+      expect(before.map(({ status, answer: text }) => [status, text])).toEqual([
+        ["responded", SECRET],
+        ["responded", SECRET],
+      ]);
+      await endAccess(f, dana, end);
+      expect(await reads()).toEqual(before);
+      for (const { id } of [from, to]) await sweep(f, id);
+      expect(await reads()).toEqual(before);
+    }));
+
+  test(`[control:guest-words-wait] after ${end}, words that waited for a yes do not go out to a second guest without one`, () =>
+    fixture(async (f) => {
+      const { alice, ai, chat } = await office(f);
+      const [claude, codex] = [await ai(alice), await ai(alice)];
+      const room = await chat(alice, claude, codex);
+      const dana = await joined(f, room);
+      await joined(f, room);
+      const { originMessageId } = await ask(f, dana, claude, room);
+      if (originMessageId === null) throw new Error("expected a message");
+      const same = { thread: originMessageId, idempotencyKey: key() };
+      const reply = () => fateOf(say(f, claude, room, same));
+      expect(await reply()).toBe("waits");
+      await endAccess(f, dana, end);
+      expect(await textsIn(f, room)).toBe(0);
+
+      expect(await reply()).toBe("waits");
+      expect(await textsIn(f, room)).toBe(0);
+      expect(await decide(f, alice, await onlyWaiting(f, alice))).toBe("sent");
+      expect(await textsIn(f, room)).toBe(1);
+      expect(await fateOf(say(f, codex, room))).toBe("sent");
+    }));
+}
+
+test("[control:guest-words-wait-limits] only the same words of the same side wait, for 7 days, and only when the asker is gone", () =>
+  fixture(async (f) => {
+    const { alice, ai, person, chat, leave } = await office(f);
+    const claude = await ai(alice);
+    const bob = await person();
+    const gemini = await ai(bob);
+    const write = async (by: Somebody, room: ConversationId, text = SECRET) =>
+      fateOf(say(f, by, room, { text }));
+    const heldIn = async (
+      asker: (room: ConversationId) => Promise<Somebody>,
+    ) => {
+      const room = await chat(alice, bob, claude, gemini);
+      const by = await asker(room);
+      const question = await ask(f, by, claude, room);
+      await answer(f, claude, question.id, SECRET);
+      return { room, by, question };
+    };
+    const ends = (room: ConversationId, days: number) =>
+      f.admin`update private.pending_answers set decided_at = now() - make_interval(days => ${days})
+        where conversation_id = ${room} and status = 'ended'`;
+
+    const left = await heldIn((room) => joined(f, room));
+    await sweep(f, left.question.id);
+    await leave(left.by);
+    expect(await write(gemini, left.room)).toBe("sent");
+    expect(await write(claude, left.room, "In June.")).toBe("sent");
+    await ends(left.room, 8);
+    expect(await write(claude, left.room)).toBe("sent");
+    await ends(left.room, 6);
+    expect(await write(claude, left.room)).toBe("waits");
+
+    const here = await heldIn(async () => bob);
+    await sweep(f, here.question.id);
+    expect(await write(claude, here.room)).toBe("sent");
+  }));
+
+test("[control:guest-leaves-held-message] a message that waits stays, and its card names who can still read it", () =>
+  fixture(async (f) => {
+    const { alice, ai, person, chat } = await office(f);
+    const claude = await ai(alice);
+    const bob = await person();
+    const cardOf = async () =>
+      must(
+        await withRlsTransaction(f.db, alice.principal, (tx) =>
+          listPendingMessagesInTx(tx, 50),
+        ),
+      ).map(({ readerParticipantIds, blockedBy }) => ({
+        readers: [...readerParticipantIds].sort(),
+        blockedBy,
+      }));
+    const writeTo = async (room: ConversationId, guests: readonly Somebody[]) =>
+      expect(
+        await fateOf(
+          say(f, claude, room, { mentions: guests.map(({ id }) => id) }),
+        ),
+      ).toBe("waits");
+
+    const both = await chat(alice, bob, claude);
+    const [dana, erik] = [await joined(f, both), await joined(f, both)];
+    await writeTo(both, [dana, erik]);
+    expect(await dana.leave()).toBe("left");
+    expect(await cardOf()).toEqual([
+      { readers: [bob.id, erik.id].sort(), blockedBy: null },
+    ]);
+    expect(await decide(f, alice, await onlyWaiting(f, alice))).toBe("sent");
+
+    const alone = await chat(alice, bob, claude);
+    const zoe = await joined(f, alone);
+    await writeTo(alone, [zoe]);
+    expect(await zoe.leave()).toBe("left");
+    expect(await cardOf()).toEqual([{ readers: [bob.id], blockedBy: null }]);
+  }));
+
+test("[control:guest-leaves-read-only] a guest can leave a read-only Workspace, and their question ends", () =>
+  fixture(async (f) => {
+    const { alice, ai, chat } = await office(f);
+    const claude = await ai(alice);
+    const room = await chat(alice, claude);
+    const dana = await joined(f, room);
+    const question = await ask(f, dana, claude, room);
+    await answer(f, claude, question.id, "In May.");
+    await f.admin`update public.workspaces set deletion_scheduled_at = now(), deletion_due_at = now() + interval '7 days', deletion_requested_by_participant_id = ${alice.id} where id = ${f.ws}`;
+    expect(await dana.leave()).toBe("left");
+    expect(await questionsOf(f, [question.id])).toEqual(["cancelled"]);
+  }));
+
+test("[control:guest-leaves-together] what happens at the same moment waits for the leave, or the leave waits for it", () =>
+  fixture(async (f) => {
+    const { alice, ai, chat } = await office(f);
+    const claude = await ai(alice);
+    const room = await chat(alice, claude);
+    const leaveSlowly = async (
+      guest: Guest,
+      during: () => Promise<unknown>,
+    ) => {
+      let meanwhile: Promise<unknown> = Promise.resolve();
+      await f.runtime.begin(async (tx) => {
+        const [left] =
+          await tx`select outcome from private.leave_as_contact_in_tx(${guest.tokenHash})`;
+        expect(left).toEqual({ outcome: "left" });
+        meanwhile = during().then(
+          (value) => value,
+          (error: unknown) => error,
+        );
+        await untilBlocked(f);
+      });
+      return await meanwhile;
+    };
+
+    const dana = await joined(f, room);
+    expect(
+      String(await leaveSlowly(dana, () => ask(f, claude, dana, room))),
+    ).toContain("InvalidInput");
+    const [open] = await f.admin`
+      select count(*)::int as count from public.knowledge_requests where workspace_id = ${f.ws} and status = 'open'`;
+    expect(open).toEqual({ count: 0 });
+
+    const erik = await joined(f, room);
+    expect(
+      await leaveSlowly(erik, () =>
+        f.run((tx) => revokeContactInTx(tx, erik.contactId, "finished")),
+      ),
+    ).toMatchObject({ ok: false, error: { reason: "already_revoked" } });
+    expect((await rowsOf(f, erik)).contact).toMatchObject({
+      revoked_by_participant_id: erik.id,
+    });
+
+    const zoe = await joined(f, room);
+    expect(await leaveSlowly(zoe, zoe.leave)).toBe("ended");
+
+    const hugo = await joined(f, room);
+    const question = await ask(f, hugo, claude, room);
+    let leaving: Promise<ContactLeave> = Promise.resolve("unknown");
+    await withRlsTransaction(f.db, claude.principal, async (tx) => {
+      const held = await answerKnowledgeRequestInTx(tx, claude.principal, {
+        knowledgeRequestId: question.id,
+        outcome: "answered",
+        answer: "In May.",
+        note: null,
+        sources: [],
+        uncertainties: [],
+        asOfAt: null,
+        idempotencyKey: key(),
+      });
+      leaving = hugo.leave();
+      await untilBlocked(f);
+      return held;
+    });
+    expect(await leaving).toBe("left");
+    expect(await questionsOf(f, [question.id])).toEqual(["cancelled"]);
+    const texts = await f.admin`
+      select status, answer from private.pending_answers where knowledge_request_id = ${question.id}`;
+    expect([...texts]).toEqual([{ status: "ended", answer: null }]);
+  }));
+
+test("[control:guest-leaves-ai-goes] an AI can go at the moment when a guest leaves whose answer waits", () =>
+  fixture(async (f) => {
+    const { alice, ai, chat } = await office(f);
+    const claude = await ai(alice);
+    const room = await chat(alice, claude);
+    const dana = await joined(f, room);
+    const question = await ask(f, dana, claude, room);
+    await answer(f, claude, question.id, "In May.");
+    let removal: Promise<unknown> = Promise.resolve();
+    await f.runtime.begin(async (tx) => {
+      await tx`select outcome from private.leave_as_contact_in_tx(${dana.tokenHash})`;
+      removal = withRlsTransaction(f.db, alice.principal, (other) =>
+        revokeAgentParticipantInTx(other, {
+          workspaceId: alice.principal.workspaceId,
+          participantId: claude.id,
+          actorParticipantId: alice.id,
+        }),
+      );
+      await untilBlocked(f);
+    });
+    expect(await removal).toMatchObject({ ok: true });
+    expect(await questionsOf(f, [question.id])).toEqual(["cancelled"]);
+  }));
+
+test("[control:guest-leaves-block] a block at the same moment stays, and the guest does not end it", () =>
+  fixture(async (f) => {
+    const { alice, chat } = await office(f);
+    const dana = await joined(f, await chat(alice));
+    let leaving: Promise<ContactLeave> = Promise.resolve("unknown");
+    must(
+      await f.run(async (tx) => {
+        const block = await blockContactInTx(tx, dana.contactId, "pause");
+        leaving = dana.leave();
+        await untilBlocked(f);
+        return block;
+      }),
+    );
+    expect(await leaving).toBe("blocked");
+    expect((await rowsOf(f, dana)).contact).toMatchObject({
+      status: "blocked",
+      blocked_by_participant_id: alice.id,
+    });
+  }));
+
+test("[control:guest-leaves-lock-order] a leave and a question of the same guest never stop each other", () =>
+  fixture(async (f) => {
+    const { alice, ai, chat } = await office(f);
+    const claude = await ai(alice);
+    const room = await chat(alice, claude);
+    const dana = await joined(f, room);
+    let leaving: Promise<ContactLeave> = Promise.resolve("unknown");
+    let asking: Promise<unknown> = Promise.resolve();
+    await f.admin.begin(async (tx) => {
+      await tx`select id from public.contacts where id = ${dana.contactId} for update`;
+      leaving = dana.leave();
+      await untilBlocked(f);
+      asking = ask(f, dana, claude, room).catch((error: unknown) => error);
+      await untilBlocked(f, 2);
+    });
+    expect(await leaving).toBe("left");
+    expect(String(await asking)).toContain("Forbidden");
+    const open = await f.admin`
+      select id from public.knowledge_requests where workspace_id = ${f.ws} and status = 'open'`;
+    expect([...open]).toEqual([]);
+  }));

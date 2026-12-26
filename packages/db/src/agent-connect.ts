@@ -627,6 +627,31 @@ export async function redeemInvitation(
   }
 }
 
+const LEAVES = ["left", "ended", "blocked", "unknown"] as const;
+export type ContactLeave = (typeof LEAVES)[number];
+
+export async function leaveAsContact(
+  db: RlsDb,
+  tokenHash: string,
+): Promise<ConnectResult<ContactLeave>> {
+  const client = getInternalRlsClient(db);
+  if (!client) return malformed();
+  try {
+    const [row] =
+      await client`select outcome from private.leave_as_contact_in_tx(${tokenHash})`;
+    const leave = LEAVES.find((one) => one === row?.outcome);
+    return leave === undefined ? malformed() : { ok: true, value: leave };
+  } catch (error) {
+    return {
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: describeWriteFailure(error),
+      },
+    };
+  }
+}
+
 function parseContact(row: unknown) {
   if (!isRecord(row)) return undefined;
   const id = idOf(row.id, parseContactId),
