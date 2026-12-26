@@ -1,12 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import {
   buildHandoffMessage,
+  describeLink,
   EMPTY_HANDOFF,
   findHandoffProblem,
   hasMoreThanNeeded,
   listFactsFor,
   readGoal,
   startFromRequest,
+  withoutLink,
 } from "../src/lib/new-handoff";
 import {
   buildRequestMessage,
@@ -206,6 +208,25 @@ describe("work that goes on to somebody", () => {
     objective: "Five rooms",
     expectedResult: "Name of the hotel",
   };
+
+  test("[control:b06-pass-on-outside] a person outside the chat of the task gets its goal and no link, and the form says so", () => {
+    const work = { id: "r1", title: "Trip", goal: "Five rooms", chat: channel };
+    const draft = { ...EMPTY_HANDOFF, work, title: "Rooms", personId: "carol" };
+    expect(describeLink(work, true, "Carol")).toBe(
+      "This is your task in #money. It stays with you, and the result comes back to you.",
+    );
+    expect(describeLink({ ...work, chat: direct }, false, "Carol")).toBe(
+      "Carol is not in your chat with Bob, so the new task has no link to your task. Your task stays with you, and the result comes back to you.",
+    );
+    expect(withoutLink(draft)).toEqual({
+      ...draft,
+      work: null,
+      objective: "Five rooms",
+    });
+    expect(withoutLink({ ...draft, objective: "Two rooms" }).objective).toBe(
+      "Two rooms",
+    );
+  });
 
   test("[control:b06-pass-on-body] the server gets the linked task, each limit as one line, and the version of each fact", () => {
     const complete = {

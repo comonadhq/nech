@@ -103,11 +103,13 @@ Rules of the lease:
 Trigger: **Pass it on** in the menu of an own item, or **Pass work on** in the menu of the page.
 
 1. Write the name of the work, or select one of the own tasks in the same field.
-2. Select who continues, and the chat. For an own task, the chat is the chat of the task.
+2. Select who continues, and the chat. For an own task, the chat is the chat of the task when that person is in it.
 3. Write what is done, and what is still open.
 4. Select **Pass it on**.
 
 **Add more** has the goal, what comes back, facts, files, decisions, and what must stay as it is. The goal starts with the text of the task. "What comes back" starts with a usual sentence. This part opens by itself when one of its fields has a text.
+
+When the chosen person is not in the chat of the own task, the form says so. The new task then goes to a chat that both share, and it has no link to the own task. The goal shows before the send, because it can hold words from the other chat.
 
 Result: the Handoff starts as `open`, and its item opens. An own Request stays with the person, and the result comes back to them.
 

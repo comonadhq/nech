@@ -87,6 +87,28 @@ export const readExpectedResult = ({
   expectedResult,
 }: NewHandoffDraft): string => expectedResult ?? USUAL_RESULT;
 
+const describePlace = ({ kind, label }: ChatChoice): string =>
+  kind === "public_channel" || kind === "private_channel"
+    ? label
+    : `your chat with ${label}`;
+
+export function describeLink(
+  { chat }: LinkedWork,
+  isLinked: boolean,
+  personName: string,
+): string {
+  const result = "stays with you, and the result comes back to you.";
+  return isLinked
+    ? `This is your task in ${describePlace(chat)}. It ${result}`
+    : `${personName} is not in ${describePlace(chat)}, so the new task has no link to your task. Your task ${result}`;
+}
+
+export const withoutLink = (draft: NewHandoffDraft): NewHandoffDraft => ({
+  ...draft,
+  objective: readGoal(draft),
+  work: null,
+});
+
 export function hasMoreThanNeeded(draft: NewHandoffDraft): boolean {
   return (
     draft.objective !== null ||

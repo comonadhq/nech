@@ -7,6 +7,7 @@ import * as React from "react";
 import type { NotDecided } from "../../lib/decision-news";
 import {
   buildHandoffMessage,
+  describeLink,
   EMPTY_HANDOFF,
   findHandoffProblem,
   hasMoreThanNeeded,
@@ -16,6 +17,7 @@ import {
   readGoal,
   startFromHandoff,
   startFromRequest,
+  withoutLink,
   type NewHandoffDraft,
 } from "../../lib/new-handoff";
 import { pickChat } from "../../lib/new-work";
@@ -37,6 +39,7 @@ import { NewWorkPane } from "./new-work-pane";
 import { useNewWork, type CreateWork } from "./use-new-work";
 import {
   useChatChoices,
+  useChatMembers,
   usePersonChoices,
   useReaders,
 } from "./use-new-work-choices";
@@ -96,25 +99,29 @@ function HandoffForm({
   const person =
     directory.people?.find(({ id }) => id === work.draft.personId) ?? null;
   const choices = useChatChoices(view, person, false);
+  const inLinkedChat = useChatMembers(view, linked?.chat.id ?? null);
+  const isInLinkedChat =
+    person === null ||
+    inLinkedChat.members?.some(
+      ({ participantId }) => participantId === person.id,
+    );
+  const link = isInLinkedChat === false ? null : linked;
   const chat =
-    linked === null
+    link === null
       ? pickChat(choices.chats ?? [], work.draft.chatId)
-      : linked.chat;
-  const readers = useReaders(view, chat, person, directory.people);
-  const people =
-    linked === null
-      ? directory.people
-      : readers.list === undefined
-        ? undefined
-        : directory.people?.filter(({ id }) =>
-            readers.list?.some(({ participantId }) => participantId === id),
-          );
+      : isInLinkedChat === undefined
+        ? null
+        : link.chat;
+  const readersOfChat = useReaders(view, chat, person, directory.people);
+  const readers = inLinkedChat.hasFailed
+    ? { ...inLinkedChat, list: undefined }
+    : readersOfChat;
+  const hasLostLink = linked !== null && link === null;
+  const kept = hasLostLink ? withoutLink(work.draft) : work.draft;
   const draft: NewHandoffDraft = {
-    ...work.draft,
-    personId: people?.some(({ id }) => id === person?.id)
-      ? (person?.id ?? null)
-      : null,
-    facts: listFactsFor(work.draft.facts, chat),
+    ...kept,
+    personId: person?.id ?? null,
+    facts: listFactsFor(kept.facts, chat),
   };
   const isReadOnly = work.isBusy || work.isUnknown;
   const [isMoreOpen, setIsMoreOpen] = React.useState(() =>
@@ -149,15 +156,14 @@ function HandoffForm({
             />
             {linked === null ? null : (
               <p className="text-xs text-ink-secondary">
-                This is your task in {linked.chat.label}. It stays with you, and
-                the result comes back to you.
+                {describeLink(linked, !hasLostLink, person?.name ?? "")}
               </p>
             )}
           </div>
           <PersonField
             label="Who continues"
-            people={people}
-            person={draft.personId === null ? null : person}
+            people={directory.people}
+            person={person}
             problem={problemOf("person")}
             failure={directory.error}
             isReadOnly={isReadOnly}
@@ -166,11 +172,11 @@ function HandoffForm({
           />
           <div>
             <ChatField
-              chats={linked === null ? choices.chats : [linked.chat]}
+              chats={link === null || chat === null ? choices.chats : [chat]}
               chat={chat}
               hasPerson={person !== null}
-              hasFailed={linked === null && choices.hasFailed}
-              isReadOnly={isReadOnly || linked !== null}
+              hasFailed={link === null && choices.hasFailed}
+              isReadOnly={isReadOnly || link !== null}
               onRetry={choices.refresh}
               onChange={(chatId) => change({ chatId })}
             />
@@ -188,6 +194,7 @@ function HandoffForm({
             open={
               isMoreOpen ||
               needsLook ||
+              hasLostLink ||
               (problemField !== null && isInMore(problemField))
             }
             onOpenChange={setIsMoreOpen}

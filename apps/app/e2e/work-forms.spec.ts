@@ -449,6 +449,49 @@ test("[control:b06-e2e-pass-on-short] four fields are enough, and the name field
   ]);
 });
 
+test("[control:b06-e2e-pass-on-outside] a task from a direct message goes to a person who is not in it, and its goal shows before the send", async ({
+  page,
+  board,
+}) => {
+  const direct = await board.bob.api("direct-messages", {
+    participantIds: [board.alice.id],
+  });
+  const asked = await board.bob.write("requests", {
+    conversationId: field(direct, "conversationId"),
+    assigneeParticipantId: board.alice.id,
+    title: "Trip to the fair",
+    body: "Five rooms near the fair.",
+  });
+  const requestId = field(asked.request);
+  await board.alice.write("requests/accept", { requestId });
+  await board.alice.login(page);
+  await openWork(page, board, `?requestId=${requestId}`);
+  await openPassOn(page, "Pass it on");
+  await expect(pane(page)).toContainText(
+    "This is your task in your chat with Bob Member.",
+  );
+  await page.getByRole("combobox", { name: "Who continues" }).fill("Alpha");
+  await page.getByRole("option", { name: /^Alpha Bot/u }).click();
+  await expect(pane(page)).toContainText(
+    "is not in your chat with Bob Member, so the new task has no link to your task.",
+  );
+  await expect(page.getByLabel("Goal")).toHaveValue(
+    "Five rooms near the fair.",
+  );
+  await choose(page, "Chat", "#general");
+  await page.getByLabel(DONE).fill("Flights are done.");
+  await press(paneButton(page, "Pass it on"));
+  await expect(notice(page)).toHaveText("Passed on. Trip to the fair");
+  expect(await readHandoffs(board)).toMatchObject([
+    {
+      goal: "Five rooms near the fair.",
+      request: null,
+      recipient: board.bot,
+      conversation: board.general,
+    },
+  ]);
+});
+
 test("[control:b06-e2e-pass-on-fact] a fact that changed before the send is shown with its new text, and nothing goes out before the person looks at it", async ({
   page,
   board,
