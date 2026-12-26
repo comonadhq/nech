@@ -25,6 +25,7 @@ import {
 import { handleRenameWorkspacePatch } from "../src/lib/workspace-rename-route";
 import { handleWorkspaceShellGet } from "../src/lib/workspace-shell-route";
 import type { WorkspaceShellView } from "../src/lib/workspace-shell-model";
+import { renderPage } from "./render-page";
 
 const TEST_ROUTER: AppRouterInstance = {
   back: () => {},
@@ -147,7 +148,7 @@ describe("WorkspaceMenu, QuickSwitcher Workspaces, forms, and rename BFF route",
     );
     expect(createHtml).not.toContain('name="name" maxLength="120"');
 
-    const onboardingHtml = renderWithAppContext(
+    const onboardingHtml = renderPage(
       React.createElement(OnboardingView, {
         email: "alex@nech.ai",
         workspaces: makeView("owner").memberships,

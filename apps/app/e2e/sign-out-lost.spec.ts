@@ -98,12 +98,54 @@ test("[control:sign-out-lost-onboarding] the list of workspaces says the same", 
   await page.goto(`${webOrigin}/onboarding`);
   await page.route(LOGOUT, (route) => route.abort());
   await page.getByRole("button", { name: "Sign out" }).click();
-  const alert = page.getByRole("alert").filter({
-    hasText: UNKNOWN,
-  });
-  await expect(alert).toBeVisible();
+  await expect(state(page)).toContainText(UNKNOWN);
   await expect(page).toHaveURL(`${webOrigin}/onboarding`);
   await page.unroute(LOGOUT);
-  await alert.getByRole("button", { name: "Try again" }).click();
+  await state(page).getByRole("button", { name: "Try again" }).click();
   await page.waitForURL((url) => url.pathname === "/login");
+});
+
+test("[control:sign-out-onboarding-texts] the list of workspaces asks before a sign-out deletes a text and a file, and the browser does not ask once more", async ({
+  page,
+  board,
+}) => {
+  await board.alice.login(page);
+  const address = page.url();
+  await composerOf(page).fill("The offer for the fair");
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Attach files" }).click();
+  await page.getByRole("menuitem", { name: "From this device" }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "prices.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("Chair,120"),
+  });
+  await page.getByTestId("workspace-menu-trigger").click();
+  await page.getByTestId("workspace-menu-directory").click();
+  await page.waitForURL(`${webOrigin}/onboarding`);
+  const questions: string[] = [];
+  page.on("dialog", (dialog) => {
+    questions.push(dialog.type());
+    void dialog.accept();
+  });
+  const signOutHere = page.getByRole("button", { name: "Sign out" });
+  await signOutHere.click();
+  const question = page.getByTestId("sign-out-question");
+  await expect(question).toContainText(
+    "Files that you chose for a message did not go out yet. Nech forgets them when you sign out. You did not send or save a message. When you sign out, Nech deletes what you wrote.",
+  );
+  await assertZeroAxeViolations(page, "the question on the list of workspaces");
+  await question.getByRole("button", { name: "Stay here" }).click();
+  await expect(question).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(address);
+  await expect(composerOf(page)).toHaveValue("The offer for the fair");
+  await page.goForward();
+  await signOutHere.click();
+  await question.getByRole("button", { name: "Sign out" }).click();
+  await page.waitForURL((url) => url.pathname === "/login");
+  await expect(page.getByLabel("Password")).toBeVisible();
+  expect(questions).toEqual([]);
 });
