@@ -37,7 +37,10 @@ export function MessageEditForm({
             size="sm"
             variant="secondary"
             className="mt-2"
-            onClick={onKeepText}
+            onClick={({ currentTarget }) => {
+              onKeepText();
+              currentTarget.closest("form")?.querySelector("textarea")?.focus();
+            }}
           >
             Keep my text
           </Button>

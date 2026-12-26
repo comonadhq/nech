@@ -288,7 +288,8 @@ test("[control:chats-back-behind] a kept text says when somebody changed the mes
   await expect(field).toHaveValue("The van comes on Wednesday.");
   const save = message.getByRole("button", { name: "Save changes" });
   await expect(save).toBeDisabled();
-  await message.getByRole("button", { name: "Keep my text" }).click();
+  await message.getByRole("button", { name: "Keep my text" }).press("Enter");
+  await expect(field).toBeFocused();
   await save.click();
   await expect(field).toHaveCount(0);
   await expect(message).toContainText("The van comes on Wednesday.");
@@ -323,7 +324,8 @@ test("[control:chats-back-behind] a kept text says when somebody changed the mes
   await expect(body).toHaveValue("Ask Bob or Maya first.");
   const send = page.getByRole("button", { name: "Publish v3" });
   await expect(send).toBeDisabled();
-  await page.getByRole("button", { name: "Keep my text" }).click();
+  await page.getByRole("button", { name: "Keep my text" }).press("Enter");
+  await expect(body).toBeFocused();
   await send.click();
   await expect(page.getByRole("button", { name: "Publish v4" })).toBeEnabled();
   await expect(body).toHaveValue("Ask Bob or Maya first.");

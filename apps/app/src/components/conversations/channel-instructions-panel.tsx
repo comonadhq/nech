@@ -181,9 +181,13 @@ export function ChannelInstructionsPanel({
                     size="sm"
                     variant="secondary"
                     className="mt-2"
-                    onClick={() =>
-                      writeDraft({ body: draftBody, version, save: NOT_SENT })
-                    }
+                    onClick={({ currentTarget }) => {
+                      writeDraft({ body: draftBody, version, save: NOT_SENT });
+                      currentTarget
+                        .closest("form")
+                        ?.querySelector("textarea")
+                        ?.focus();
+                    }}
                   >
                     Keep my text
                   </Button>
