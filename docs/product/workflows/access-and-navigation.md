@@ -639,6 +639,8 @@ Browser storage:
 | `__Host-nech_active_workspace` cookie, or `nech_active_workspace` on HTTP | Up to 10 recent Workspaces             | 180 days                    |
 | `nech.sidebar.mode` in local storage                                      | `expanded`, `minimized` or `collapsed` | Until the browser clears it |
 
+The browser keeps no copy of a text that a person types in a chat, an answer, a request or a profile. It can fill in a name, an email and a password.
+
 ## Source map
 
 | Area                               | Files                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |

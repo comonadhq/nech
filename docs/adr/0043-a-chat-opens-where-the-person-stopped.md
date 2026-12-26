@@ -60,7 +60,8 @@ On a touch screen `Enter` adds a line, because the screen keyboard has no `Shift
 ### D8. Drafts and unsent Messages belong to one Conversation or one Thread
 
 They live in the memory of the page. The key is the Workspace, the Participant, the Conversation and the Thread. A reply therefore stays when the panel of the Thread closes or changes its form. A sign-out, an ended session or a different person on the same browser clears them.
-The browser stores no Message text, so a reload removes them.
+The app stores no Message text in the browser, so a reload removes them.
+Each text field also tells the browser to keep no copy of its text, with `autocomplete="off"`. This is the default of the UI kit. Only a name, an email and a password ask the browser for help, and a test knows each of these fields.
 
 ### D9. One send runs at a time, in the order written
 
