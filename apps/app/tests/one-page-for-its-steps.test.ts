@@ -30,30 +30,37 @@ describe("the steps of one page", () => {
     expect(() => forgetRouterTree(closed)).not.toThrow();
   });
 
-  test("[control:router-tree-same-chat] a step inside one chat drops the copy, and a step to a different page keeps it", () => {
+  test("[control:router-tree-same-chat] a step inside one chat, Home or Knowledge drops the copy, and a step to a different page keeps it", () => {
     const page = followRouterPage(OFFICE);
-    expect(page.isSameChat(OFFICE)).toBe(true);
-    expect(page.isSameChat(VAULT)).toBe(false);
+    expect(page.isSamePage(OFFICE)).toBe(true);
+    expect(page.isSamePage(VAULT)).toBe(false);
     page.load(VAULT);
     page.write(VAULT);
-    expect(page.isSameChat(VAULT)).toBe(true);
-    expect(page.isSameChat(OFFICE)).toBe(false);
+    expect(page.isSamePage(VAULT)).toBe(true);
+    expect(page.isSamePage(OFFICE)).toBe(false);
     page.step(OFFICE);
     page.write(OFFICE);
-    expect(page.isSameChat(OFFICE)).toBe(true);
-    page.step(HOME);
-    expect(page.isSameChat(HOME)).toBe(false);
-    page.step(DIRECT);
-    expect(page.isSameChat(DIRECT)).toBe(true);
+    expect(page.isSamePage(OFFICE)).toBe(true);
+    for (const [path, isOnePage] of [
+      [HOME, true],
+      [`${HOME}/knowledge`, true],
+      [DIRECT, true],
+      [`${HOME}/artefacts`, false],
+      [`${HOME}/knowledge/more`, false],
+      ["/login", false],
+    ] as const) {
+      page.step(path);
+      expect([path, page.isSamePage(path)]).toEqual([path, isOnePage]);
+    }
   });
 
   test("[control:router-tree-next-chat] while a different chat loads, each step back keeps its copy", () => {
     const page = followRouterPage(OFFICE);
     page.load(VAULT);
     for (const path of [OFFICE, VAULT])
-      expect([path, page.isSameChat(path)]).toEqual([path, false]);
+      expect([path, page.isSamePage(path)]).toEqual([path, false]);
     page.step(OFFICE);
-    expect(page.isSameChat(OFFICE)).toBe(true);
+    expect(page.isSamePage(OFFICE)).toBe(true);
   });
 
   test("[control:router-tree-unknown] after an own step or a redirect in the meantime, the app knows the page with the next write", () => {
@@ -62,14 +69,14 @@ describe("the steps of one page", () => {
       page.load(VAULT);
       page.write(written);
       for (const path of [OFFICE, VAULT, DIRECT])
-        expect([written, path, page.isSameChat(path)]).toEqual([
+        expect([written, path, page.isSamePage(path)]).toEqual([
           written,
           path,
           false,
         ]);
       page.write(written);
-      expect(page.isSameChat(written)).toBe(true);
-      expect(page.isSameChat(VAULT)).toBe(false);
+      expect(page.isSamePage(written)).toBe(true);
+      expect(page.isSamePage(VAULT)).toBe(false);
     }
   });
 

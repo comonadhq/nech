@@ -266,7 +266,9 @@ test("[control:message-files-e2e-held] a message of an AI with only a file waits
   await sendOnlyFiles(board, claude, ["offer.csv"], [dana.id]);
   const waiting = page.getByTestId("pending-answer");
   await expect(waiting).toHaveCount(1);
-  await expect(waiting.getByRole("listitem")).toContainText(["offer.csv"]);
+  await expect(
+    waiting.getByRole("link", { name: /offer\.csv.*press to download/ }),
+  ).toBeVisible();
   await expect(
     waiting.getByRole("button", { name: "Add a text" }),
   ).toBeVisible();

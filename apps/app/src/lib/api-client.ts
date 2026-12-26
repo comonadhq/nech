@@ -23,6 +23,7 @@ import {
   parseVerification,
 } from "./contacts-model";
 import { buildClientIpAttestationHeaders } from "./client-ip-attestation";
+import { HELD_TEXT_QUERY_NAME } from "./held-text-query";
 import {
   CONNECT_RESPONSE_HEADERS,
   CONNECT_TOKEN_PATTERN,
@@ -2270,13 +2271,19 @@ export async function downloadArtefactBinary(
   workspaceId: string,
   artefactId: string,
   versionNumber?: number,
-  options?: { readonly signal?: AbortSignal | undefined },
+  options?: {
+    readonly signal?: AbortSignal | undefined;
+    readonly pendingAnswerId?: string | undefined;
+  },
 ): Promise<ApiCallResult<DownloadedArtefactBinary>> {
   return downloadBinary(
     accessToken,
     workspaceId,
     `/v1/artefacts/${encodeURIComponent(artefactId)}/download`,
-    versionNumber,
+    {
+      version: versionNumber?.toString(),
+      [HELD_TEXT_QUERY_NAME]: options?.pendingAnswerId,
+    },
     options?.signal,
   );
 }
@@ -2289,7 +2296,7 @@ export function downloadWorkspaceExport(
     ctx.accessToken,
     ctx.workspaceId,
     `/v1/exports/${encodeURIComponent(exportId)}/download`,
-    undefined,
+    {},
     signal,
   );
 }
@@ -2352,14 +2359,14 @@ async function downloadBinary(
   accessToken: string,
   workspaceId: string,
   path: string,
-  versionNumber: number | undefined,
+  query: Readonly<Record<string, string | undefined>>,
   signal: AbortSignal | undefined,
 ): Promise<ApiCallResult<DownloadedArtefactBinary>> {
   const answer = await requestBinary({
     accessToken,
     workspaceId,
     path,
-    query: { version: versionNumber?.toString() },
+    query,
     signal,
   });
   if (!answer.ok) return answer;
@@ -2406,6 +2413,7 @@ export async function fetchArtefactPicture(
     readonly size: PictureSize;
     readonly versionNumber: number | undefined;
     readonly knownTag: string | null;
+    readonly pendingAnswerId?: string | undefined;
   },
   options?: { readonly signal?: AbortSignal | undefined },
 ): Promise<ApiCallResult<ArtefactPicture>> {
@@ -2413,7 +2421,11 @@ export async function fetchArtefactPicture(
     accessToken,
     workspaceId,
     path: `/v1/artefacts/${encodeURIComponent(artefactId)}/picture`,
-    query: { version: picture.versionNumber?.toString(), size: picture.size },
+    query: {
+      version: picture.versionNumber?.toString(),
+      size: picture.size,
+      [HELD_TEXT_QUERY_NAME]: picture.pendingAnswerId,
+    },
     knownTag: picture.knownTag,
     signal: options?.signal,
   });
@@ -3821,7 +3833,7 @@ export async function downloadOversightArtefactBinary(
     accessToken,
     workspaceId,
     `/v1/oversight/artefacts/${encodeURIComponent(artefactId)}/download`,
-    versionNumber,
+    { version: versionNumber?.toString() },
     options?.signal,
   );
 }

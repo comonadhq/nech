@@ -12,6 +12,7 @@ import {
   changesFilesOfGuest,
   computeGuestBootRetryDelayMs,
   computeGuestPendingPollDelayMs,
+  describeUploadRefusal,
   evaluateGuestSessionTransition,
   GUEST_CONTACT_HEADER,
   isGuestSessionExpired,
@@ -937,7 +938,8 @@ export function useGuestSession() {
           code: res.code,
           notice: hasEnded
             ? null
-            : (describeUnclearSend(res, "file") ?? res.message),
+            : (describeUnclearSend(res, "file") ??
+              describeUploadRefusal(res.code, res.message)),
         };
       }
       const liveSession = sessionRef.current;

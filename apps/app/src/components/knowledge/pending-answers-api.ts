@@ -3,8 +3,11 @@ import type {
   DecidePendingAnswerResponseDto,
   EndAnswerPermissionResponseDto,
   ListAnswerPermissionsResponseDto,
+  ListHeldFilesResponseDto,
   ListPendingAnswersResponseDto,
 } from "@nech/contracts";
+import { parseListHeldFilesResponse } from "../../lib/held-files";
+import { HELD_TEXT_QUERY_NAME } from "../../lib/held-text-query";
 import {
   parseDecidePendingAnswerResponse,
   parseEndAnswerPermissionResponse,
@@ -84,6 +87,17 @@ export const fetchPendingAnswers = (
   read(
     `${pathOf(workspaceSlug, "pending-answers")}?includeMessages=true`,
     parseListPendingAnswersResponse,
+    signal,
+  );
+
+export const fetchHeldFiles = (
+  workspaceSlug: string,
+  heldTextId: string,
+  signal: AbortSignal,
+): Promise<ListHeldFilesResponseDto> =>
+  read(
+    `${pathOf(workspaceSlug, "pending-answers/files")}?${HELD_TEXT_QUERY_NAME}=${encodeURIComponent(heldTextId)}`,
+    parseListHeldFilesResponse,
     signal,
   );
 

@@ -393,6 +393,35 @@ function parseFileFacts({
   };
 }
 
+export function parseFileBlock(
+  item: Readonly<Record<string, unknown>>,
+): ArtefactRefBlockDto | undefined {
+  if (
+    typeof item.artefactId !== "string" ||
+    typeof item.versionId !== "string" ||
+    typeof item.versionNumber !== "number" ||
+    !Number.isSafeInteger(item.versionNumber) ||
+    item.versionNumber < 1 ||
+    typeof item.filename !== "string" ||
+    typeof item.detectedMimeType !== "string" ||
+    !isNonNegativeInt(item.sizeBytes) ||
+    typeof item.sha256 !== "string"
+  ) {
+    return undefined;
+  }
+  return {
+    type: "artefact_ref",
+    artefactId: item.artefactId,
+    versionId: item.versionId,
+    versionNumber: item.versionNumber,
+    filename: item.filename,
+    detectedMimeType: item.detectedMimeType,
+    sizeBytes: item.sizeBytes,
+    sha256: item.sha256,
+    ...parseFileFacts(item),
+  };
+}
+
 function parseKnownStoredBlock(item: unknown): StoredBlockDto | undefined {
   if (!isRecord(item) || typeof item.type !== "string" || item.type === "") {
     return undefined;
@@ -418,33 +447,7 @@ function parseKnownStoredBlock(item: unknown): StoredBlockDto | undefined {
     }
     return undefined;
   }
-  if (item.type === "artefact_ref") {
-    if (
-      typeof item.artefactId === "string" &&
-      typeof item.versionId === "string" &&
-      typeof item.versionNumber === "number" &&
-      Number.isSafeInteger(item.versionNumber) &&
-      item.versionNumber >= 1 &&
-      typeof item.filename === "string" &&
-      typeof item.detectedMimeType === "string" &&
-      isNonNegativeInt(item.sizeBytes) &&
-      typeof item.sha256 === "string"
-    ) {
-      const ref: ArtefactRefBlockDto = {
-        type: "artefact_ref",
-        artefactId: item.artefactId,
-        versionId: item.versionId,
-        versionNumber: item.versionNumber,
-        filename: item.filename,
-        detectedMimeType: item.detectedMimeType,
-        sizeBytes: item.sizeBytes,
-        sha256: item.sha256,
-        ...parseFileFacts(item),
-      };
-      return ref;
-    }
-    return undefined;
-  }
+  if (item.type === "artefact_ref") return parseFileBlock(item);
   if (item.type === "handoff_ref") {
     if (
       typeof item.handoffId === "string" &&
