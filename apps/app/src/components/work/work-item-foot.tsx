@@ -321,7 +321,7 @@ export function WorkItemFoot({
                 size="lg"
                 variant="ghost"
                 className={BUTTON_CLASS}
-                disabled={isBusy}
+                disabled={isBusy || unresolved !== null}
                 onClick={() => {
                   press.setHint(null);
                   onChoose(null);

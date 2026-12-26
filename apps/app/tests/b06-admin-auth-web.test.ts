@@ -1975,6 +1975,48 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     });
   }, 20_000);
 
+  test("[control:b06-go-back] a question with an unknown result stays in view until the person sent it again", async () => {
+    await withMountedDom(async (dom) => {
+      const waiting = makeWaitingRequest(
+        "00000000-0000-4000-8000-0000000000bb",
+      );
+      dom.setFetch(async (input, init) => {
+        if (init?.method === "POST") throw new Error("no network");
+        return answerTask(waiting, input);
+      });
+      const page = await dom.mount(
+        wrapProviders(renderTask(waiting.item, createDecisionStore()), {
+          chrome: SAMPLE_CHROME,
+        }),
+      );
+      const button = (text: string) => findButtonByText(page.container, text);
+      const field = () =>
+        walkNodes(page.container).find((node) => node.tagName === "TEXTAREA");
+      const press = async (text: string) => {
+        await React.act(
+          () =>
+            new Promise<void>((done) => setTimeout(done, READY_AFTER_MS + 50)),
+        );
+        await clickNode(button(text));
+        await flushDom();
+      };
+      for (
+        let turn = 0;
+        turn < 40 && button("Send back") === undefined;
+        turn += 1
+      )
+        await flushDom();
+      await press("Send back");
+      expect(button("Go back")?.hasAttribute("disabled")).toBe(false);
+      await setInputValue(field(), "Add a test");
+      await press("Send back");
+      expect(page.container.textContent).toContain("The result is unknown.");
+      expect(button("Go back")?.hasAttribute("disabled")).toBe(true);
+      expect(field()?.value).toBe("Add a test");
+      await page.unmount();
+    });
+  }, 20_000);
+
   test("[control:b05-answered-task] a task that no longer needs the person says so while its row stays in Needs you", () => {
     const { item } = makeWaitingRequest(CONV_ID);
     const { conversation, from } = item;
