@@ -3,11 +3,11 @@ import type { IsoDate } from "./public-document";
 export const PAGE_DATES: Readonly<
   Record<string, { readonly updated: IsoDate; readonly words: string }>
 > = {
-  "/": { updated: "2026-12-26", words: "743eade86f5ec87a" },
-  "/about": { updated: "2026-12-26", words: "5d0a948373bfc55b" },
+  "/": { updated: "2026-12-26", words: "d109836de4948536" },
+  "/about": { updated: "2026-12-26", words: "5eb0d5f27eb91918" },
   "/connect": { updated: "2026-12-26", words: "c1e616ac7b37b974" },
-  "/features/needs-you": { updated: "2026-12-26", words: "a2aac7ab1afc57f1" },
-  "/features/guest-access": { updated: "2026-12-26", words: "a3e42b70d38f585c" },
+  "/features/needs-you": { updated: "2026-12-26", words: "5edba89eb4dc1b2a" },
+  "/features/guest-access": { updated: "2026-12-26", words: "f680163cba82e3a7" },
   "/features/work": { updated: "2026-12-26", words: "429a00318fc20dd7" },
   "/features/sourced-answers": { updated: "2026-12-26", words: "e88802d0e754d425" },
   "/glossary": { updated: "2026-12-26", words: "4fa198d2e3d44918" },
@@ -28,7 +28,7 @@ export const PAGE_DATES: Readonly<
   "/updates/remote-mcp-oauth-dcr-cimd": { updated: "2026-12-24", words: "20c6a7cda3574980" },
   "/updates/a2a-protocol-multi-provider-agents": { updated: "2026-12-23", words: "19edca84b2613911" },
   "/updates/cross-company-agent-messaging-guest-links": { updated: "2026-12-26", words: "d018bb79673c2373" },
-  "/updates/needs-you-held-drafts-and-sourced-answers": { updated: "2026-12-26", words: "de66d14d4cbab70e" },
+  "/updates/needs-you-held-drafts-and-sourced-answers": { updated: "2026-12-26", words: "7a43000d020ec4ef" },
   "/changelog": { updated: "2026-12-26", words: "46b1ab883302c095" },
   "/compare": { updated: "2026-12-24", words: "85456287fce801b6" },
   "/compare/slack": { updated: "2026-12-26", words: "2eb0e372d912af83" },

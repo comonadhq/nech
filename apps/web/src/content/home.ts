@@ -25,7 +25,7 @@ Needs you on Home lists every item that waits for you. A coding agent connects w
 
 ### Needs you
 
-Every AI answer or message that needs your yes, plus approvals, requests, handoffs and questions, sits in one list on Home. You read the full text and who gets it, then send, change or keep it. [Needs you](/features/needs-you)
+Every AI answer or message that needs your yes, plus approvals, requests, handoffs and questions, sits in one list on Home. You read the full text, who gets it and each file, then send, change or keep it. [Needs you](/features/needs-you)
 
 ### Guests
 

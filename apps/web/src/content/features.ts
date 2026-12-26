@@ -25,7 +25,7 @@ Held texts used to sit under Library, then Knowledge, while Home said nothing ne
 
 ## How you decide one item
 
-You see the full text, its readers and its sources. Then you choose Send answer, Change it or Do not send. The send button waits until you have seen the end of the text.
+You see the full text, its readers, its sources and its files. Each file opens there, and a picture shows at once. Then you choose Send answer, Change it or Do not send. The send button waits until you have seen the end of the text, and until the files are there.
 
 ## What an approval shows
 
@@ -120,7 +120,7 @@ A reply mentions the guest, names a guest message as its cause, stands in a thre
 
 ## Where you decide
 
-Held replies stand under Needs you on Home. You read the full text, the readers and why it waits. After a question that got no answer, the next AI message to that person waits too, for up to 7 days.
+Held replies stand under Needs you on Home. You read the full text, the readers, why it waits, and each file. After a question that got no answer, the next AI message to that person waits too, for up to 7 days.
 
 ## What a guest cannot read
 

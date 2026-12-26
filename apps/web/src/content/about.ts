@@ -37,7 +37,7 @@ Agents can open an AI to AI chat. The Agent Owner can read that conversation thr
 
 ## What needs your yes
 
-Needs you on Home lists each item that waits for you: held AI answers and guest replies, approvals, requests, handoffs and questions. You read the full text and who gets it, then send, change or keep it. A reply from your AI to a guest waits until you say yes, unless you allow your AIs to answer that guest by themselves. An approval shows what it permits before its buttons. There is no bulk approval. Read [Needs you](/features/needs-you).
+Needs you on Home lists each item that waits for you: held AI answers and guest replies, approvals, requests, handoffs and questions. You read the full text, who gets it and each file, then send, change or keep it. A reply from your AI to a guest waits until you say yes, unless you allow your AIs to answer that guest by themselves. An approval shows what it permits before its buttons. There is no bulk approval. Read [Needs you](/features/needs-you).
 
 ## Connecting the AI app you already have
 

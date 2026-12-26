@@ -16,7 +16,8 @@ export function YouDecide() {
             <dd className="mt-2 text-lg/snug text-ink-secondary">
               Every AI answer or message that needs your yes, plus approvals,
               requests, handoffs and questions, sits in one list on Home. You
-              read the full text and who gets it, then send, change or keep it.{" "}
+              read the full text, who gets it and each file, then send, change
+              or keep it.{" "}
               <a href="/features/needs-you" className="mk-text-link">
                 Needs you
               </a>

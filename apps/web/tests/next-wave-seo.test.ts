@@ -233,6 +233,9 @@ describe("[control:next-wave-seo] existing pages, entity data and new routes", (
     expect(pageMarkdown(publicPage("/features/sourced-answers"))).not.toContain(
       "Only channel members read a fact",
     );
+    expect(pageMarkdown(publicPage("/features/needs-you"))).toContain(
+      "Each file opens there",
+    );
     for (const path of NEW_PATHS)
       expect(pageMarkdown(publicPage("/updates"))).toContain(path);
   });
