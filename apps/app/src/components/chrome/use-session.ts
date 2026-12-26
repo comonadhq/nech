@@ -42,7 +42,9 @@ export function useSession(
       }
       setSession("open");
       setStreamTurn((turn) => turn + 1);
-      void queryClient.invalidateQueries();
+      void queryClient.invalidateQueries({
+        predicate: ({ state }) => state.data === undefined,
+      });
       return false;
     },
   };
