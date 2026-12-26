@@ -8,34 +8,17 @@ import {
   MAX_ARTEFACT_UPLOAD_BYTES,
 } from "../src/artefacts";
 import { removePrivateFileData } from "../src/private-file-data";
-
-const latin1 = (value: string) => Buffer.from(value, "latin1");
-const u16 = (value: number) => Buffer.from([value >> 8, value & 0xff]);
-const u32 = (value: number) => {
-  const bytes = Buffer.alloc(4);
-  bytes.writeUInt32BE(value);
-  return bytes;
-};
-const PLACE = "51.5074N 0.1278W";
-
-function exifTiff(orientation: number | null): Buffer {
-  const entry = (tag: number, type: number, count: number, value: Buffer) =>
-    Buffer.concat([u16(tag), u16(type), u32(count), value]);
-  const entries = [
-    ...(orientation === null
-      ? []
-      : [entry(0x0112, 3, 1, Buffer.concat([u16(orientation), u16(0)]))]),
-    entry(0x8825, 4, 1, u32(0)),
-  ];
-  return Buffer.concat([
-    latin1("MM\0*"),
-    u32(8),
-    u16(entries.length),
-    ...entries,
-    u32(0),
-    latin1(PLACE),
-  ]);
-}
+import {
+  box,
+  exifTiff,
+  latin1,
+  phonePhoto,
+  PLACE,
+  u16,
+  u32,
+  VERSION_0,
+  VERSION_2,
+} from "./support/phone-photo";
 
 const segment = (marker: number, body: Buffer) =>
   Buffer.concat([Buffer.from([0xff, marker]), u16(body.length + 2), body]);
@@ -82,55 +65,6 @@ const webp = (...chunks: readonly Buffer[]) =>
   riffChunk("RIFF", Buffer.concat([latin1("WEBP"), ...chunks]));
 const extended = (flags: number) =>
   riffChunk("VP8X", Buffer.concat([Buffer.from([flags]), Buffer.alloc(9)]));
-
-const box = (type: string, ...body: readonly Buffer[]) => {
-  const content = Buffer.concat([...body]);
-  return Buffer.concat([u32(content.length + 8), latin1(type), content]);
-};
-const VERSION_0 = Buffer.alloc(4);
-const VERSION_2 = Buffer.from([2, 0, 0, 0]);
-
-function iPhonePhoto(): { bytes: Buffer; exifAt: number; exif: Buffer } {
-  const exif = Buffer.concat([u32(6), latin1("Exif\0\0"), exifTiff(6)]);
-  const pixels = latin1("pixels of the photo");
-  const item = (id: number, type: string, more = "") =>
-    box("infe", VERSION_2, u16(id), u16(0), latin1(type), latin1(`\0${more}`));
-  const head = (exifAt: number) =>
-    Buffer.concat([
-      box("ftyp", latin1("heic\0\0\0\0mif1heic")),
-      box(
-        "meta",
-        VERSION_0,
-        box("iinf", VERSION_0, u16(2), item(1, "hvc1"), item(2, "Exif")),
-        box(
-          "iloc",
-          VERSION_0,
-          Buffer.from([0x44, 0x00]),
-          u16(2),
-          Buffer.concat([
-            u16(1),
-            u16(0),
-            u16(1),
-            u32(exifAt + exif.length),
-            u32(pixels.length),
-          ]),
-          Buffer.concat([
-            u16(2),
-            u16(0),
-            u16(1),
-            u32(exifAt),
-            u32(exif.length),
-          ]),
-        ),
-      ),
-    ]);
-  const exifAt = head(0).length + 8;
-  return {
-    bytes: Buffer.concat([head(exifAt), box("mdat", exif, pixels)]),
-    exifAt,
-    exif,
-  };
-}
 
 describe("[control:files-private-data] Nech removes the place from a photo", () => {
   test("a photo keeps its colours, its pixels and its rotation", () => {
@@ -282,7 +216,7 @@ describe("[control:files-private-data] Nech removes the place from a photo", () 
   });
 
   test("an iPhone photo keeps its length, and only the private part is empty", () => {
-    const { bytes, exifAt, exif } = iPhonePhoto();
+    const { bytes, exifAt, exif } = phonePhoto();
     const before = Buffer.from(bytes);
     const cleaned = removePrivateFileData(bytes, "image/heic");
     if (cleaned.kind !== "removed") throw new Error("expected a change");
@@ -364,7 +298,7 @@ describe("[control:files-private-data] Nech removes the place from a photo", () 
   });
 
   test("a photo with a small film inside keeps only the photo", () => {
-    const { bytes } = iPhonePhoto();
+    const { bytes } = phonePhoto();
     const film = box("mpvd", box("moov", boxes.header, boxes.place));
     const notes = box("sefd", latin1("MCC_Data 234"));
     const cleaned = removePrivateFileData(
@@ -475,7 +409,7 @@ describe("[control:files-damaged-photo] A damaged photo never goes out with its 
   });
 
   test("each cut of a photo ends, and none of them keeps the place", () => {
-    const heic = iPhonePhoto().bytes;
+    const heic = phonePhoto().bytes;
     const jpeg = Buffer.concat([START, exifSegment(6), TABLES, PIXELS, END]);
     for (const [bytes, type] of [
       [jpeg, "image/jpeg"],
