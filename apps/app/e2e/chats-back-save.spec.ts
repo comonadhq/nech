@@ -52,6 +52,11 @@ async function leaveAndComeBack(page: Page, board: Board): Promise<void> {
   await page.waitForURL(addressOf(board, "channels/general"));
 }
 
+const useOldBrowser = (page: Page) =>
+  page.addInitScript(() => {
+    Object.defineProperty(window, "navigation", { value: undefined });
+  });
+
 test.use({ viewport: PHONE });
 
 test("[control:edit-save-return] an edit that still saves is closed after a return, so no later word gets lost", async ({
@@ -209,9 +214,7 @@ for (const link of ["the chat", "a thread", "nothing"] as const)
     page,
     board,
   }) => {
-    await page.addInitScript(() => {
-      Object.defineProperty(window, "navigation", { value: undefined });
-    });
+    await useOldBrowser(page);
     const chat = addressOf(board, "channels/general");
     const offer = await board.alice.message("The offer for the fair");
     await board.alice.message(
@@ -236,9 +239,15 @@ for (const link of ["the chat", "a thread", "nothing"] as const)
     else await thread.getByRole("button", { name: "Close thread" }).click();
     await expect(thread).toBeHidden();
     await expect(page).toHaveURL(chat);
+    if (link === "nothing") {
+      await page.getByRole("tab", { name: "Members" }).click();
+      await expect(page).toHaveURL(`${chat}?view=members`);
+    }
     await backToChats(page).click();
     await expect(page).toHaveURL(addressOf(board, "chats"));
     if (link !== "nothing") return;
+    await page.waitForTimeout(PLACE_IS_STEADY_MS);
+    await expect(page).toHaveURL(addressOf(board, "chats"));
     await page.goBack();
     await expect(page).toHaveURL(addressOf(board, "work"));
   });

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { isRecord } from "../../lib/shared";
+import { isStepBelow, noteStepBelow } from "../../lib/step-below";
 import { findStepOfChats } from "../../lib/step-of-chats";
 
 export interface ChatsPlace {
@@ -16,13 +16,6 @@ export interface ChatSteps {
   readonly readPlace: () => ChatsPlace | null;
   readonly keepPlace: (place: ChatsPlace) => void;
 }
-
-const STEP_BELOW = "nechStepBelow";
-
-const readStepBelow = (): unknown => {
-  const state: unknown = window.history.state;
-  return isRecord(state) ? state[STEP_BELOW] : undefined;
-};
 
 function goToStep(key: string): void {
   const { committed, finished } = window.navigation.traverseTo(key);
@@ -53,10 +46,7 @@ export function useChatSteps(
       lastPathRef.current === chatsHref &&
       !isStepRef.current
     )
-      window.history.replaceState(
-        { ...window.history.state, [STEP_BELOW]: chatsHref },
-        "",
-      );
+      noteStepBelow(chatsHref);
     lastPathRef.current = pathname;
     isStepRef.current = false;
   }, [chatsHref, pathname]);
@@ -81,7 +71,7 @@ export function useChatSteps(
           goToStep(key);
           return;
         }
-        if (readStepBelow() !== chatsHref) return;
+        if (!isStepBelow(chatsHref)) return;
         press.preventDefault();
         window.history.back();
       },
