@@ -748,6 +748,10 @@
       "obligation": "WORK-PAGE-01"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "WORK-PAGE-02"
+    },
+    {
       "path": "apps/web/src/content/handoffs.ts",
       "obligation": "WORK-PAGE-02"
     },
