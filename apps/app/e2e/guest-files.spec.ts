@@ -184,7 +184,7 @@ test("[control:guest-page-quiet] a message changes neither an empty list of file
       route.request().method() === "POST"
         ? route.fulfill({
             status: 422,
-            json: { error: { code: "REFUSED", message: "Nech refused it." } },
+            json: { error: { code: "REFUSED", message: "machine words" } },
           })
         : route.continue(),
     );
@@ -194,7 +194,7 @@ test("[control:guest-page-quiet] a message changes neither an empty list of file
       buffer: Buffer.from("Table,300"),
     });
     await files.getByRole("button", { name: "Upload file" }).click();
-    await expect(files).toContainText("Nech refused it.");
+    await expect(files).toContainText("Nech did not take this file.");
     const seen = await files.evaluateHandle((panel) => {
       const texts: string[] = [];
       new MutationObserver(() => {
@@ -217,7 +217,8 @@ test("[control:guest-page-quiet] a message changes neither an empty list of file
     await expect(guest.getByTestId("guest-message-list")).toContainText(
       "I look at it",
     );
-    await expect(files).toContainText("Nech refused it.");
+    await expect(files).toContainText("Nech did not take this file.");
+    await expect(files).not.toContainText("machine words");
     await expect(files).toContainText("No files shared yet.");
     expect(await seen.jsonValue()).toEqual([]);
   } finally {

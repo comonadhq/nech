@@ -6,8 +6,8 @@ import { GuestEnd } from "../src/components/guest/guest-end";
 import { GuestMessagesPanel } from "../src/components/guest/guest-messages-panel";
 import { describeLeaving } from "../src/components/guest/guest-leave";
 import {
-  describeUnclearSend,
   describeUnloaded,
+  describeUnsentFile,
   describeUnsentMessage,
 } from "../src/lib/guest-notices";
 import type { GuestSessionPublicView } from "../src/lib/guest-session-model";
@@ -161,21 +161,31 @@ test.each([
 );
 
 test("[control:guest-notice-words] a guest reads what to do when a file or the page gets no answer", () => {
+  const busy = "Nech takes no more from you for a moment.";
+  const lost = { status: 0, code: "NETWORK_ERROR" };
+  const limited = { status: 429, code: "RATE_LIMITED" };
   expect(
-    describeUnclearSend({ status: 0, code: "NETWORK_ERROR" }, "file"),
-  ).toBe(
+    [
+      lost,
+      limited,
+      { status: 402, code: "QUOTA_EXCEEDED" },
+      { status: 413, code: "PAYLOAD_TOO_LARGE" },
+      { status: 409, code: "CONFLICT" },
+    ].map((failure) => describeUnsentFile(failure)),
+  ).toEqual([
     'No answer from the server. Press "Upload file" again. The same file arrives only once. If this happens again, choose the file again or take a smaller one.',
-  );
+    `${busy} Wait a minute, then press "Upload file" again.`,
+    "This workspace cannot take this file now. Ask the person who invited you.",
+    "This file is too large. Choose a smaller one.",
+    "Nech did not take this file. Try a different file, or ask the person who sent your link if this chat still takes files.",
+  ]);
   expect(
-    describeUnclearSend({ status: 413, code: "PAYLOAD_TOO_LARGE" }, "file"),
-  ).toBeNull();
-  expect(
-    [0, 429, 404].map((status) =>
-      describeUnloaded({ status, code: "" }, "messages"),
+    [lost, limited, { status: 404, code: "NOT_FOUND" }].map((failure) =>
+      describeUnloaded(failure, "messages"),
     ),
   ).toEqual([
     'Nech could not load the messages. Check your connection, then press "Refresh".',
-    'Nech takes no more from you for a moment. Wait a minute, then press "Refresh".',
+    `${busy} Wait a minute, then press "Refresh".`,
     'Nech could not load the messages. Press "Refresh" to try again.',
   ]);
 });

@@ -4,8 +4,8 @@ import type { ArtefactListItemDto } from "@nech/contracts";
 import * as React from "react";
 import {
   describeClosedStart,
-  describeUnclearSend,
   describeUnloaded,
+  describeUnsentFile,
   describeUnsentMessage,
 } from "../../lib/guest-notices";
 import {
@@ -938,9 +938,7 @@ export function useGuestSession() {
           ok: false,
           status: res.status,
           code: res.code,
-          notice: hasEnded
-            ? null
-            : (describeUnclearSend(res, "file") ?? res.message),
+          notice: hasEnded ? null : describeUnsentFile(res),
         };
       }
       const liveSession = sessionRef.current;

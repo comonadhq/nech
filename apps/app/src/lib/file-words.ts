@@ -27,6 +27,7 @@ export function appUploadRefusal(file: {
   readonly name: string;
   readonly size: number;
 }): string | null {
+  if (file.size === 0) return `${file.name} is empty. Choose a different file.`;
   if (file.size <= APP_UPLOAD_MAX_BYTES) return null;
   return `${file.name} has ${megabytes(file.size)}. The app takes files of up to ${megabytes(APP_UPLOAD_MAX_BYTES)}. Choose a smaller file.`;
 }
