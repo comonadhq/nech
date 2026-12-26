@@ -90,6 +90,23 @@ function withUploads(run: (f: Fixture) => Promise<void>) {
 
 type Started = StartedAppUpload & { readonly rawToken: string };
 
+const uploadOf = (
+  f: Fixture,
+  overrides: Partial<StartAppUploadRecord>,
+): StartAppUploadRecord => ({
+  tokenHash: TOKENS.make().tokenHash,
+  requestKey: newKey(),
+  conversationId: f.conv,
+  title: "Film of the trip",
+  description: null,
+  filename: "trip.mp4",
+  declaredMimeType: "video/mp4",
+  sizeBytes: FILM,
+  lifeSeconds: 900,
+  limits: LIMITS,
+  ...overrides,
+});
+
 async function start(
   f: Fixture,
   overrides: Partial<StartAppUploadRecord> = {},
@@ -97,19 +114,10 @@ async function start(
 ): Promise<Result<Started, unknown>> {
   const token = TOKENS.make();
   const started = await withRlsTransaction(f.db, owner, (tx) =>
-    startAppUploadInTx(tx, {
-      tokenHash: token.tokenHash,
-      requestKey: newKey(),
-      conversationId: f.conv,
-      title: "Film of the trip",
-      description: null,
-      filename: "trip.mp4",
-      declaredMimeType: "video/mp4",
-      sizeBytes: FILM,
-      lifeSeconds: 900,
-      limits: LIMITS,
-      ...overrides,
-    }),
+    startAppUploadInTx(
+      tx,
+      uploadOf(f, { ...overrides, tokenHash: token.tokenHash }),
+    ),
   );
   return started.ok
     ? { ok: true, value: { ...started.value, rawToken: token.rawToken } }
@@ -444,17 +452,21 @@ test("[control:app-upload-person] the amount of one day is for the person in all
       );
       must(await start(second, { limits }));
 
-      const three = { ...LIMITS, bytesInOneDay: 25 * MIB + 3 };
-      const answers = await Promise.all(
-        [f, f, f, second, second, second].map((place) =>
-          start(
-            place,
-            { limits: three, sizeBytes: 1 },
-            place === f ? f.human : samePerson,
-          ),
-        ),
-      );
-      expect(answers.filter(({ ok }) => ok)).toHaveLength(3);
+      for (const place of [f, second])
+        await place.admin`delete from private.upload_addresses where workspace_id = ${place.ws}`;
+      const last = { limits: { ...LIMITS, bytesInOneDay: FILM } };
+      const inside = Promise.withResolvers<void>();
+      const held = withRlsTransaction(f.db, f.human, async (tx) => {
+        const started = await startAppUploadInTx(tx, uploadOf(f, last));
+        inside.resolve();
+        await untilOneWaits(second, "start_app_upload_in_tx");
+        return started;
+      });
+      await inside.promise;
+      expect(
+        await start(second, { ...last, sizeBytes: 1 }, samePerson),
+      ).toEqual(reached("day"));
+      must(await held);
     }),
   ));
 
