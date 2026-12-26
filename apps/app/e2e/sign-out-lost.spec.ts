@@ -14,6 +14,15 @@ const LOGOUT = "**/api/auth/logout";
 
 const state = (page: Page) => page.getByTestId("sign-out-state");
 
+async function signOutAndLoseTexts(page: Page): Promise<void> {
+  await signOut(page);
+  const question = page.getByTestId("sign-out-question");
+  await expect(question).toContainText(
+    "You did not send or save a message. When you sign out, Nech deletes what you wrote.",
+  );
+  await question.getByRole("button", { name: "Sign out" }).click();
+}
+
 test("[control:sign-out-lost] when the sign-out does not arrive, the page says so and keeps the text, and a new try ends the session", async ({
   page,
   board,
@@ -23,7 +32,7 @@ test("[control:sign-out-lost] when the sign-out does not arrive, the page says s
   await composerOf(page).fill(text);
   const address = page.url();
   await page.route(LOGOUT, (route) => route.abort());
-  await signOut(page);
+  await signOutAndLoseTexts(page);
   await expect(state(page)).toContainText(UNKNOWN);
   await expect(state(page)).toContainText(
     "Your texts stay here until you are signed out.",
@@ -49,7 +58,7 @@ test("[control:sign-out-lost] when the sign-out does not arrive, the page says s
       body: JSON.stringify({ error: { code: "FORBIDDEN", message: "No." } }),
     }),
   );
-  await signOut(page);
+  await signOutAndLoseTexts(page);
   await expect(state(page)).toContainText("You are still signed in");
   await page.unroute(LOGOUT);
   await state(page).getByRole("button", { name: "Try again" }).click();

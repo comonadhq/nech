@@ -11,7 +11,10 @@ import {
   type AiTopicsDraft,
   type AiTopicsDrafts,
 } from "../src/components/ai-topics/ai-topics-draft";
-import { ChatMemoryProvider } from "../src/components/chat-memory-provider";
+import {
+  ChatMemoryProvider,
+  useChatMemory,
+} from "../src/components/chat-memory-provider";
 import { useSignOutQuestion } from "../src/components/chrome/sign-out-question";
 import {
   DecisionStoresProvider,
@@ -41,6 +44,11 @@ import {
 } from "../src/components/work/use-new-work";
 import { WorkspaceChromeProvider } from "../src/components/workspace-chrome";
 import { createDecisionDraft } from "../src/lib/approvals-model";
+import {
+  threadScopeOf,
+  type ChatMemory,
+  type ChatScope,
+} from "../src/lib/chat-memory";
 import { NOT_SENT } from "../src/lib/draft-save";
 import { EMPTY_HELD_DRAFT } from "../src/lib/held-draft";
 import { createItemMemory } from "../src/lib/item-memory";
@@ -1035,7 +1043,20 @@ const emptyAnswer: KnowledgeDraft = {
   refusal: null,
 };
 
-type Write = (store: DecisionStore, topics: AiTopicsDrafts) => void;
+type Write = (
+  store: DecisionStore,
+  topics: AiTopicsDrafts,
+  chats: ChatMemory,
+) => void;
+
+const OFFICE_CHAT: ChatScope = {
+  workspaceId: WORKSPACE,
+  workspaceSlug: "northwind",
+  participantId: ALICE,
+  conversationId: CHAT,
+  label: "#office",
+  href: "/w/northwind/channels/office",
+};
 
 function SignOutPage({
   write,
@@ -1045,10 +1066,11 @@ function SignOutPage({
   readonly onSignOut: () => void;
 }) {
   const store = useDecisionStores().find(WORKSPACE, ALICE);
+  const chats = useChatMemory();
   const [topics] = React.useState(createItemMemory<AiTopicsDraft | null>);
   return (
     <AiTopicsDraftsProvider value={topics}>
-      <button type="button" onClick={() => write(store, topics)}>
+      <button type="button" onClick={() => write(store, topics, chats)}>
         Write it
       </button>
       <SignOutButton onSignOut={onSignOut} />
@@ -1097,6 +1119,20 @@ describe("a sign-out", () => {
   } as const;
 
   test.each<readonly [string, Write]>([
+    [
+      "a message",
+      (_, __, chats) => chats.setDraft(OFFICE_CHAT, { text: TEXT }),
+    ],
+    [
+      "a message",
+      (_, __, chats) =>
+        chats.setDraft(threadScopeOf(OFFICE_CHAT, id(30)), { text: TEXT }),
+    ],
+    [
+      "a message",
+      (_, __, chats) =>
+        chats.setDraft(OFFICE_CHAT, { artefactVersionIds: [id(40)] }),
+    ],
     [
       "a question",
       ({ profiles }) =>
@@ -1169,8 +1205,9 @@ describe("a sign-out", () => {
       (_, topics) => topics.write(CLAUDE, { ...TOPICS_OPEN, sentence: TEXT }),
     ],
     [
-      "a question, a reply and a new request",
-      ({ profiles, newQuestions, replies, newRequests }) => {
+      "a message, a question, a reply and a new request",
+      ({ profiles, newQuestions, replies, newRequests }, _, chats) => {
+        chats.setDraft(OFFICE_CHAT, { text: TEXT });
         profiles.write(`ask ${MAYA}`, { ...EMPTY_ASK, text: TEXT });
         newQuestions.write(
           "question anybody",
@@ -1242,7 +1279,8 @@ describe("a sign-out", () => {
   });
 
   test("[control:sign-out-without-text] asks nothing when nobody wrote a text", async () => {
-    const { app, isOut } = await lossOf((store, topics) => {
+    const { app, isOut } = await lossOf((store, topics, chats) => {
+      chats.setDraft(OFFICE_CHAT, { text: " \n", isAlsoForChannel: true });
       store.profiles.write(`ask ${MAYA}`, { ...EMPTY_ASK, text: "  " });
       store.profiles.write(ALICE, startProfileDraft("details", maya));
       store.newQuestions.write("question anybody", startNewWork(emptyQuestion));

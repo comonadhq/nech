@@ -85,6 +85,7 @@ export interface ChatMemory {
     files: readonly ChosenFile[],
   ) => void;
   readonly remove: (scope: ChatScope, key: string) => void;
+  readonly hasUnsentDraft: () => boolean;
   readonly hasUnsentWork: () => boolean;
   readonly countUnsent: () => number;
   readonly takeAllFilesBack: () => Promise<void>;
@@ -369,6 +370,11 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
       refused.delete(key);
       void letFilesGo(scope, entry);
     },
+    hasUnsentDraft: () =>
+      [...drafts.values()].some(
+        ({ text, artefactVersionIds }) =>
+          text.trim() !== "" || artefactVersionIds.length > 0,
+      ),
     hasUnsentWork: () =>
       [...drafts.values()].some(({ files }) => filesToSend(files).length > 0) ||
       [...outboxes.values()].some((outbox) =>

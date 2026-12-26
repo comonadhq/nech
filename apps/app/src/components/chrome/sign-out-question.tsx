@@ -18,6 +18,7 @@ import { useDecisionStores } from "../home/decision-store";
 import { describeLostTexts, type LostText } from "../home/texts-to-lose";
 
 const LONGEST_WAIT_MS = 5_000;
+const MESSAGE: LostText = "a message";
 const TOPICS: LostText = "the topics of an AI";
 
 function endOfWait(): Promise<void> {
@@ -115,6 +116,7 @@ export function useSignOutQuestion(signOut: () => Promise<SignOutOutcome>): {
   const hasTypedAiTopics = useHasTypedAiTopics();
   const listLost = (): readonly string[] => {
     const texts = [
+      ...(memory.hasUnsentDraft() ? [MESSAGE] : []),
       ...stores.listTextsToLose(),
       ...(hasTypedAiTopics() ? [TOPICS] : []),
     ];

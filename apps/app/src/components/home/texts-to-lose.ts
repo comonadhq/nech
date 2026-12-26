@@ -6,6 +6,7 @@ import { hasUnsavedText } from "../people/profile-draft";
 import type { DecisionStore } from "./decision-store";
 
 export type LostText =
+  | "a message"
   | "a question"
   | "an answer"
   | "a reply"
