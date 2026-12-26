@@ -52,6 +52,7 @@ This extends `0005 D1`. No `B17` path locks a `channels` row.
 `GET /connect/:token` and `GET /v1/connect/:token/manifest` never change the Invitation and never echo the token.
 Every answer sets `Cache-Control: no-store`, `Pragma: no-cache`, `Referrer-Policy: no-referrer`, and `X-Robots-Tag: noindex`.
 Every unusable token gets the same 404 `INVITE_UNAVAILABLE`. Per-IP limits allow 60 reads and 10 redemptions each minute, and bodies over 16 KiB get 413.
+The web server signs the address of each client with `NECH_INTERNAL_CLIENT_IP_SECRET`, and the API counts this address. A call with no valid signature counts for the address that sends it.
 
 `POST /v1/connect/:token/redeem` runs `private.redeem_invitation_in_tx` in one transaction:
 
