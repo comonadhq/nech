@@ -65,7 +65,7 @@ Failure paths: a slug conflict, a permission error or a network error shows in t
 
 ### Change or archive a channel
 
-Trigger: a channel manager selects Settings in the header.
+Trigger: a channel manager selects More in the header, and then Channel settings.
 
 1. The manager changes the name, slug or purpose and selects Save changes.
 2. Or, the manager selects Archive channel. No confirmation follows.
@@ -152,7 +152,7 @@ Failure paths:
 
 Trigger: the user selects Reply in thread, View thread or the latest reply bar.
 
-1. The thread opens in a side panel on desktop and in a drawer on mobile.
+1. The thread opens in a side panel on desktop and in a drawer on mobile. The back button closes it and keeps the chat.
 2. The app loads up to 100 replies for each page.
 3. The user writes a reply. In a channel, the user can also select "Also send to channel".
 4. The user presses the send key of the composer, or selects Send reply.
@@ -223,7 +223,7 @@ Failure paths: an error shows in the bar.
 
 ### Find a message
 
-Trigger: the user selects Search in the header, or opens Quick switch with Cmd or Ctrl and K.
+Trigger: the user selects the search button in the header, or opens Quick switch with Cmd or Ctrl and K.
 
 1. The user enters text and submits the search. The user can limit it to the current conversation.
 2. The user selects Open on a result.
@@ -249,7 +249,7 @@ Trigger: a message has a picture.
 
 1. The user presses the picture. It opens large on the full window.
 2. The user goes to the next or the previous picture with the buttons, the arrow keys or a swipe.
-3. The user closes the view with Close or Escape. The focus goes back to the picture in the message.
+3. The user closes the view with Close, Escape or the back button of the phone. The focus goes back to the picture in the message.
 
 Result: the user sees the loaded pictures of the chat in the order of the messages. The number of all pictures shows only when all messages are loaded.
 
@@ -315,31 +315,34 @@ Failure paths: during the virus check, the place says "Shows here after the viru
 
 ### Conversation header
 
-| Function       | What it does                                                           | Who                           | Route or endpoint                                             |
-| -------------- | ---------------------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------- |
-| Title          | Shows the channel slug or the names of the other members               | All                           | `GET /shell`                                                  |
-| Kind badge     | Shows Public, Private, Direct message or Group DM                      | All                           | `GET /shell`                                                  |
-| Archived badge | Marks an archived channel                                              | All                           | `GET /shell`                                                  |
-| Purpose        | Shows the channel purpose on one line                                  | All, channels only            | `GET /shell`                                                  |
-| Policy         | Opens the Policy page for the channel                                  | All, channels only            | `/w/[workspaceSlug]/governance?scope=channel&conversationId=` |
-| Search         | Opens the Search messages dialog                                       | All                           | Client                                                        |
-| Share          | Opens the Share dialog and shows the external member count             | Channel manager, open channel | Client                                                        |
-| Settings       | Opens Channel settings. The fields are disabled in an archived channel | Channel manager               | Client                                                        |
-| Refresh        | Reloads the conversation, the open thread and the revisions            | All                           | `GET /shell`                                                  |
-| New thread     | Opens the Threads view and focuses the main composer                   | All, not archived             | Client                                                        |
+The header has one bar and one row of tabs. On a phone, the bar also has the button for the navigation, and the frame shows no bar of its own.
+
+| Function           | What it does                                                                                           | Who                                     | Route or endpoint                                             |
+| ------------------ | ------------------------------------------------------------------------------------------------------ | --------------------------------------- | ------------------------------------------------------------- |
+| Open navigation    | Opens the drawer with the sidebar                                                                      | All, narrow screen only                 | Client                                                        |
+| Title              | Shows the channel slug or the names of the other members. A private channel has a lock in place of `#` | All                                     | `GET /shell`                                                  |
+| Guests             | Shows the number of guests after the title. No name and no width hides it                              | All, chats with a guest                 | `GET /shell`                                                  |
+| Members in numbers | Shows the number of people and AIs, and "Archived". A number with no room goes away as a whole         | All, channels and group direct messages | `GET /shell`                                                  |
+| Person of an AI    | Shows "AI of" and the person. In a chat with no message of the AI, the people directory has the name   | All, direct message with one AI         | `GET /shell`                                                  |
+| Share              | Opens the Share dialog. On a phone, it stands in the menu                                              | Channel manager, open channel           | Client                                                        |
+| Search messages    | Opens the Search messages dialog                                                                       | All                                     | Client                                                        |
+| More               | Opens the menu. Its first lines show the full name, the kind, all numbers and the purpose              | All                                     | `GET /shell`                                                  |
+| Channel settings   | Opens Channel settings from the menu. The fields are disabled in an archived channel                   | Channel manager                         | Client                                                        |
+| Policy             | Opens the Policy page for the channel from the menu                                                    | All, channels only                      | `/w/[workspaceSlug]/governance?scope=channel&conversationId=` |
+| Refresh            | Reloads the conversation, the open thread and the revisions from the menu                              | All                                     | `GET /shell`                                                  |
 
 ### Conversation views
 
-| Function            | What it does                                               | Who                                     | Route or endpoint                      |
-| ------------------- | ---------------------------------------------------------- | --------------------------------------- | -------------------------------------- |
-| Threads             | Shows the feed and the composer                            | All                                     | `/w/...` with no `view`                |
-| Tasks               | Shows requests for this conversation                       | All                                     | `?view=tasks`, `GET /requests`         |
-| Knowledge           | Shows knowledge requests for this conversation             | All                                     | `?view=knowledge`, `GET /knowledge`    |
-| Memory              | Shows conversation memory                                  | All                                     | `?view=memory`, `GET /memories`        |
-| Members             | Shows the members. The label includes the count            | All                                     | `?view=members`                        |
-| Instructions        | Shows Channel Instructions. The label includes the version | All, channels only                      | `?view=instructions`                   |
-| Channel Audit       | Shows audit events for the channel                         | Workspace owner or admin, channels only | `?view=audit`, `GET /compliance/audit` |
-| Resize thread panel | Changes the width of the thread panel                      | All, desktop only                       | Client                                 |
+| Function            | What it does                                   | Who                                     | Route or endpoint                      |
+| ------------------- | ---------------------------------------------- | --------------------------------------- | -------------------------------------- |
+| Threads             | Shows the feed and the composer                | All                                     | `/w/...` with no `view`                |
+| Tasks               | Shows requests for this conversation           | All                                     | `?view=tasks`, `GET /requests`         |
+| Knowledge           | Shows knowledge requests for this conversation | All                                     | `?view=knowledge`, `GET /knowledge`    |
+| Memory              | Shows conversation memory                      | All                                     | `?view=memory`, `GET /memories`        |
+| Members             | Shows the members                              | All                                     | `?view=members`                        |
+| Instructions        | Shows Channel Instructions                     | All, channels only                      | `?view=instructions`                   |
+| Channel Audit       | Shows audit events for the channel             | Workspace owner or admin, channels only | `?view=audit`, `GET /compliance/audit` |
+| Resize thread panel | Changes the width of the thread panel          | All, desktop only                       | Client                                 |
 
 Tasks, Knowledge and Memory use the same panels as the standalone pages, locked to this conversation. Their internal functions belong to those areas.
 
@@ -590,7 +593,7 @@ Realtime events cover created, updated and deleted messages, read cursors, chann
 | `thread`        | The UUID of the root message. It opens the thread                                                                  |
 | `message`       | The UUID of a message in that thread. It has an effect only with `thread`                                          |
 
-A thread that the user opens from the feed does not change the URL. Search results in another conversation and Quick switch results do set `thread`. View changes replace the current history entry.
+A thread that the user opens sets `thread` in the URL, and an open picture sets `picture` or `threadPicture`. Each one is a step of the history, so the back button of the browser closes it. A button that closes a layer goes back to the chat without it, also when a link opened a thread above an open thread. A reload shows the same layer again. A picture of an older message, which the first view does not have, closes at a reload. A sign-in and a new name of the channel keep the layer. Search results in another conversation and Quick switch results do set `thread`. View changes replace the current history entry.
 
 ## Source map
 

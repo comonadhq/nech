@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/chat-head.md"],
+  "tests": [
+    "apps/app/tests/conversation-head.test.ts",
+    "apps/app/e2e/chat-head.spec.ts",
+    "apps/app/e2e/files.spec.ts",
+    "apps/app/tests/one-page-for-its-steps.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "HEAD-SPACE-01",
+      "controls": [
+        "chat-head-e2e-space",
+        "chat-head-e2e-one-bar",
+        "chat-head-e2e-tab-in-view"
+      ]
+    },
+    {
+      "criterion": "HEAD-WHO-01",
+      "controls": [
+        "chat-head-e2e-long-name",
+        "chat-head-e2e-direct",
+        "chat-head-counts",
+        "chat-head-kind",
+        "chat-head-person",
+        "chat-head-person-source",
+        "chat-head-e2e-first-message"
+      ]
+    },
+    {
+      "criterion": "HEAD-MENU-01",
+      "controls": [
+        "chat-head-e2e-menu",
+        "chat-head-e2e-roles",
+        "chat-head-e2e-live"
+      ]
+    },
+    {
+      "criterion": "HEAD-BACK-01",
+      "controls": [
+        "files-picture-back",
+        "files-picture-return",
+        "chat-head-e2e-turn",
+        "chat-head-e2e-search",
+        "chat-head-e2e-link",
+        "chat-head-e2e-rename",
+        "chat-head-e2e-same-load",
+        "files-picture-reload",
+        "files-picture-old-browser",
+        "router-tree-forgotten",
+        "router-tree-name"
+      ]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "files-chat-picture",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/files.spec.ts."
+    },
+    {
+      "control": "files-picture-failure",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/files.spec.ts."
+    }
+  ]
+}

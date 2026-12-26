@@ -5,6 +5,7 @@ import {
   AlertDescription,
   AlertTitle,
   Button,
+  cn,
   Drawer,
   DrawerBackdrop,
   DrawerClose,
@@ -22,6 +23,7 @@ import type { RealtimeConnectionStatus } from "../../lib/realtime-client";
 import { workspaceNavigation } from "../../lib/navigation-model";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { QuickSwitcher } from "../quick-switcher";
+import { FrameNavigationProvider } from "./frame-page-bar";
 import {
   DESKTOP_MEDIA_QUERY,
   INITIAL_MOBILE_NAV_STATE,
@@ -53,7 +55,7 @@ export function MobileShellBar({
   return (
     <header
       data-testid="mobile-shell-bar"
-      className="sticky top-0 z-30 flex h-12 items-center justify-between gap-2 border-b border-sidebar-border bg-sidebar px-3 text-sidebar-ink md:hidden"
+      className="sticky top-0 z-30 flex h-12 items-center justify-between gap-2 border-b border-sidebar-border bg-sidebar px-3 text-sidebar-ink group-has-[[data-slot=frame-page-bar]]/frame:hidden md:hidden"
     >
       <Button
         type="button"
@@ -267,6 +269,14 @@ export function WorkspaceChromeShell({
   const handleOpenQuickSwitch = () =>
     dispatchNav({ type: "quick_set", open: true });
 
+  const frameNavigation = React.useMemo(
+    () => ({
+      isOpen: navState.drawerOpen,
+      open: () => dispatchNav({ type: "drawer_set", open: true }),
+    }),
+    [navState.drawerOpen],
+  );
+
   return (
     <ShellFrame sidebarMode={frameSidebarMode}>
       {desktopRenderMode === "expanded" ? (
@@ -332,11 +342,12 @@ export function WorkspaceChromeShell({
         agentDms={agentDms}
       />
       <div
-        className={
+        className={cn(
+          "group/frame min-w-0 max-md:[--shell-top:3rem] max-md:has-[[data-slot=frame-page-bar]]:[--shell-top:0rem]",
           desktopRenderMode === "collapsed"
-            ? "min-w-0 [--shell-top:3rem]"
-            : "min-w-0 [--shell-top:0rem]"
-        }
+            ? "md:[--shell-top:3rem]"
+            : "md:[--shell-top:0rem]",
+        )}
       >
         {desktopRenderMode === "collapsed" ? (
           <DesktopSidebarRestoreBar
@@ -355,7 +366,7 @@ export function WorkspaceChromeShell({
           workspaceName={view.workspace.name}
           title={mobileTitle}
           drawerOpen={navState.drawerOpen}
-          onOpenDrawer={() => dispatchNav({ type: "drawer_set", open: true })}
+          onOpenDrawer={frameNavigation.open}
           onOpenQuickSwitch={handleOpenQuickSwitch}
         />
         {realtimeStatus === "revoked" ? (
@@ -376,7 +387,9 @@ export function WorkspaceChromeShell({
           groups={workspaceNavigation({ view, hasOwnedAgents: showAgentDms })}
           pathname={pathname}
         />
-        {children}
+        <FrameNavigationProvider value={frameNavigation}>
+          {children}
+        </FrameNavigationProvider>
       </div>
     </ShellFrame>
   );

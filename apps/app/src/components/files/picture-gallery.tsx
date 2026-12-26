@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryState } from "nuqs";
 import * as React from "react";
 import type { ClientTimeContext } from "../../lib/message-feed-model";
 import {
@@ -9,9 +10,12 @@ import {
   type SentPicture,
 } from "../../lib/shared-files";
 import type { WebConversationMessage } from "../../lib/workspace-shell-model";
+import { useAddressEntry } from "../use-address-entry";
 import { PictureDialog } from "./picture-dialog";
 
 type OpenPicture = (pictureKey: string, pressed: HTMLElement) => void;
+
+const subscribeNever = (): (() => void) => () => undefined;
 
 const GalleryContext = React.createContext<OpenPicture | null>(null);
 
@@ -23,77 +27,101 @@ export function useOpenPicture(): OpenPicture {
   return openPicture;
 }
 
-interface LargeView {
-  readonly pictureKey: string;
-  readonly lastShown: SentPicture | null;
-  readonly pressed: HTMLElement;
+interface PressedPlace {
+  readonly picture: HTMLElement;
   readonly list: HTMLElement | null;
-  readonly isOpen: boolean;
+}
+
+function findPlace(
+  pressed: PressedPlace | null,
+  shown: SentPicture,
+): HTMLElement | null {
+  if (pressed?.picture.isConnected === true) return pressed.picture;
+  return (
+    document.querySelector<HTMLElement>(
+      `[data-version-id="${CSS.escape(shown.file.versionId)}"]`,
+    ) ??
+    pressed?.list ??
+    null
+  );
 }
 
 export function PictureGallery({
+  addressName = "picture",
   messages,
   hasMoreMessages,
   surface,
   timeContext,
   children,
 }: {
+  readonly addressName?: "picture" | "threadPicture";
   readonly messages: readonly WebConversationMessage[];
   readonly hasMoreMessages: boolean;
   readonly surface: FileSurface;
   readonly timeContext: ClientTimeContext;
   readonly children: React.ReactNode;
 }): React.JSX.Element {
-  const [largeView, setLargeView] = React.useState<LargeView | null>(null);
-  const openPicture = React.useCallback<OpenPicture>((pictureKey, pressed) => {
-    const list = pressed.parentElement?.closest<HTMLElement>("[tabindex]");
-    setLargeView({
-      pictureKey,
-      lastShown: null,
-      pressed,
-      list: list ?? null,
-      isOpen: true,
-    });
-  }, []);
+  const [openKey, setOpenKey] = useQueryState(addressName);
+  const { isLeaving, open, close } = useAddressEntry({
+    layer: addressName,
+    isOpen: openKey !== null,
+    write: (patch) => void setOpenKey(patch[addressName] ?? null),
+  });
+  const isInBrowser = React.useSyncExternalStore(
+    subscribeNever,
+    () => true,
+    () => false,
+  );
+  const [pressed, setPressed] = React.useState<PressedPlace | null>(null);
+  const [shown, setShown] = React.useState<SentPicture | null>(null);
+  const openPicture = React.useCallback<OpenPicture>(
+    (pictureKey, picture) => {
+      const list = picture.parentElement?.closest<HTMLElement>("[tabindex]");
+      setPressed({ picture, list: list ?? null });
+      open({ [addressName]: pictureKey });
+    },
+    [addressName, open],
+  );
 
-  const pictures =
-    largeView === null ? [] : listSentPictures(messages, surface.kind);
-  const place = pictures.findIndex(({ key }) => key === largeView?.pictureKey);
+  const key = openKey ?? shown?.key ?? null;
+  const pictures = key === null ? [] : listSentPictures(messages, surface.kind);
+  const place = pictures.findIndex((picture) => picture.key === key);
   const present = pictures[place];
-  if (
-    largeView !== null &&
-    present !== undefined &&
-    largeView.lastShown?.key !== present.key
-  ) {
-    setLargeView({ ...largeView, lastShown: present });
+  if (openKey !== null && present !== undefined && shown?.key !== present.key) {
+    setShown(present);
   }
-  const picture = present ?? largeView?.lastShown ?? null;
+  const isUnknown =
+    openKey !== null && present === undefined && shown?.key !== openKey;
+  React.useEffect(() => {
+    if (isUnknown) close({ [addressName]: null });
+  }, [isUnknown, close, addressName]);
 
   return (
     <GalleryContext.Provider value={openPicture}>
       {children}
-      {largeView !== null && picture !== null ? (
+      {shown === null || !isInBrowser ? null : (
         <PictureDialog
-          isOpen={largeView.isOpen}
-          picture={picture}
-          addresses={fileAddressesOf(picture.file, surface)}
+          isOpen={openKey !== null && !isUnknown && !isLeaving}
+          picture={present ?? shown}
+          addresses={fileAddressesOf((present ?? shown).file, surface)}
           place={place}
           total={pictures.length}
           hasMore={hasMoreMessages}
           timeContext={timeContext}
-          findFocus={() =>
-            largeView.pressed.isConnected ? largeView.pressed : largeView.list
-          }
+          findFocus={() => findPlace(pressed, shown)}
           onStep={(step) => {
             const next = pictures[place + step];
             if (present !== undefined && next !== undefined) {
-              setLargeView({ ...largeView, pictureKey: next.key });
+              open({ [addressName]: next.key });
             }
           }}
-          onClose={() => setLargeView({ ...largeView, isOpen: false })}
-          onClosed={() => setLargeView(null)}
+          onClose={() => close({ [addressName]: null })}
+          onClosed={() => {
+            setShown(null);
+            setPressed(null);
+          }}
         />
-      ) : null}
+      )}
     </GalleryContext.Provider>
   );
 }

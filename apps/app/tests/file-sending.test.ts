@@ -573,6 +573,30 @@ describe("A message with files", () => {
     expect(refused.calls).toEqual(["upload a:0"]);
   });
 
+  test("[control:chat-files-still-unknown] a file with a lost answer stays unknown after a refusal, and only a stored file ends this", async () => {
+    const nextTry: readonly (readonly [UploadOutcome, readonly string[]])[] = [
+      [{ kind: "no-access" }, ["still there a.jpg"]],
+      [{ kind: "refused", reason: "Too large" }, ["still there a.jpg"]],
+      [stored("a"), ["take back artefact-a"]],
+    ];
+    for (const [second, callsAfter] of nextTry) {
+      const outcomes: UploadOutcome[] = [{ kind: "no-answer" }, second];
+      const run = createHarness({
+        upload: async () => outcomes.shift() ?? second,
+        scanOf: () => VIRUS,
+      });
+      run.memory.openChat(office);
+      run.write("a");
+      await settle();
+      run.memory.retry(office, "key");
+      await settle();
+      expect(run.status()?.kind).toBe("failed");
+      run.memory.remove(office, "key");
+      await settle();
+      expect(run.calls.slice(2)).toEqual([...callsAfter]);
+    }
+  });
+
   test("[control:chat-files-stopped-stays] a message that the person stopped goes out only with its own Retry", async () => {
     const gate = Promise.withResolvers<void>();
     const run = createHarness({
