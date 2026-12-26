@@ -188,6 +188,25 @@ test("[control:pending-message-next-far] many own questions of the AI after the 
     expect((await onlyWaiting(f, alice)).reason).toBe("next");
   }));
 
+test("[control:pending-message-next-other-ai] a question of a second AI after the words of a guest does not let the first AI write freely", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat, guest } = await office(f);
+    const bob = await person();
+    const claude = await ai(alice);
+    const codex = await ai(alice);
+    const room = await chat(alice, bob, claude, codex);
+    const dana = await guest(room);
+    await idOf(say(f, dana, room, { text: "When is she away?" }));
+    await ask(f, codex, alice, room);
+    expect(await fateOf(say(f, claude, room))).toBe("waits");
+    expect((await onlyWaiting(f, alice)).reason).toBe("next");
+    await forget(f);
+    await ask(f, bob, codex, room);
+    expect(await fateOf(say(f, claude, room, { text: "Build green" }))).toBe(
+      "sent",
+    );
+  }));
+
 test("[control:pending-message-refused-words] a refused text gets the same clear words in an edit and in a link", () =>
   fixture(async (f) => {
     const { alice, person, ai, chat, guest } = await office(f);
