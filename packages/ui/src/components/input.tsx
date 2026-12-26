@@ -7,6 +7,7 @@ import {
 } from "@ui-sdk/react/input";
 import type * as React from "react";
 import { cn } from "../lib/cn";
+import { useOnlyTypedText } from "../lib/use-only-typed-text";
 
 type UiInputProps = React.ComponentProps<typeof UiInput>;
 
@@ -15,11 +16,14 @@ export interface InputProps extends Omit<UiInputProps, "className"> {
 }
 
 export function Input({
+  ref,
   className,
   ...props
 }: InputProps): React.JSX.Element | null {
   return (
     <UiInput
+      ref={useOnlyTypedText(ref)}
+      autoComplete="off"
       className={cn(
         "flex h-10 w-full rounded-md border border-edge bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted transition-colors hover:border-edge-strong focus-visible:border-accent disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:opacity-60",
         className,

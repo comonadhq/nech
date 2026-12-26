@@ -139,6 +139,7 @@ export {
 export { useSendKey, type SendKey } from "./components/send-key";
 export { cn } from "./lib/cn";
 export { isElementVisibleInScrollAncestors } from "./lib/scroll-visibility";
+export { keepOnlyTypedText, TYPED_TEXT_SCRIPT } from "./lib/typed-text";
 export {
   Command,
   CommandInput,

@@ -514,5 +514,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 234,
     "merged": "2026-12-26",
     "title": "fix(app): a typed text stays when the members of the chat change"
+  },
+  {
+    "number": 237,
+    "merged": "2026-12-26",
+    "title": "feat(api): a file arrives over a slow line and holds no place while it arrives"
   }
 ];

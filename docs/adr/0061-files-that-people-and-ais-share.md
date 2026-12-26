@@ -4,7 +4,7 @@ Status: Accepted
 Date: 2026-12-25
 Supersedes: none
 Amends: 0012, 0024
-Amended by: 0070, 0076
+Amended by: 0070, 0076, 0078
 
 ## Context
 
@@ -48,6 +48,8 @@ The page of a file names the reason of a refusal, and it uses the word "virus" o
 Nech refuses a file when it cannot read the structure and finds signs of private data. The error says the next step.
 So Nech never stores a photo with a place that it saw and could not remove.
 
+While the bytes of a large file arrive, they stand in a temporary file on the machine of the API (`ADR 0078` D1). This is work and no storage. The file has no name, only the processes of the API can open it, and it ends with them.
+
 The function runs in the process of the API, so its work has limits:
 
 - It decodes no pixel, and it holds one copy of the file.
@@ -57,7 +59,7 @@ The function runs in the process of the API, so its work has limits:
 ### D3. The app takes 4 MB until the upload goes directly to the API
 
 Both upload forms refuse a larger file before the upload, with the size of the file and the limit. REST keeps 25 MiB.
-A later decision of this record sends the file from the browser directly to the API.
+`ADR 0078` D4 sends a larger file from the browser directly to the API, in its second step.
 
 ### D4. A picture shows inside its message, and Nech asks for the access on each view
 

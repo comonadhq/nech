@@ -13,6 +13,7 @@ import {
 import { createPgCredentialLookupStore } from "@nech/db";
 import { UPLOAD_LIMITS, type UploadLimits } from "@nech/domain";
 import { createLogger } from "@nech/observability/logger";
+import { createMetrics } from "@nech/observability/metrics";
 import {
   createMemoryArtefactObjectStore,
   createProcessRuntime,
@@ -26,8 +27,18 @@ import {
   createTestHumanJwtVerifier,
   signHumanTestJwt,
 } from "../../../packages/db/tests/test-env";
-import { SLOWEST_UPLOAD, type SlowestSpeed } from "../src/file-places";
+import {
+  createFilePlaces,
+  FILE_PLACE_LIMITS,
+  type FilePlaces,
+} from "../src/file-places";
+import {
+  createFileReceiver,
+  RECEIVER_LIMITS,
+  type FileReceiver,
+} from "../src/file-receiver";
 import { atMostOncePerDay, createApiApp, serveApi } from "../src/main";
+import type { UploadMetrics } from "../src/upload-address";
 import { createAppRouter, listProjectedDoors } from "../src/router";
 import { field, record } from "./b17-connect-routes.test";
 
@@ -83,7 +94,9 @@ interface Options {
   readonly beforeStore?: () => Promise<void>;
   readonly onStorageNearlyFull?: () => void;
   readonly log?: (line: unknown) => void;
-  readonly slowestUpload?: SlowestSpeed;
+  readonly fileReceiver?: FileReceiver;
+  readonly uploadMetrics?: UploadMetrics;
+  readonly filePlaces?: FilePlaces;
 }
 
 async function withApi(
@@ -116,6 +129,7 @@ async function openApi(f: Fixture, options: Options) {
   let lookups = 0;
   let charges = 0;
   let areGuestsDenied = false;
+  let areLookupsBroken = false;
   const lookupStore = createPgCredentialLookupStore(f.db);
   const runtime = createProcessRuntime(
     createRlsProcessLayer(f.db, {
@@ -132,7 +146,12 @@ async function openApi(f: Fixture, options: Options) {
       ...runtime,
       openUploadAddress: (...args) => {
         lookups += 1;
-        return runtime.openUploadAddress(...args);
+        return areLookupsBroken
+          ? Promise.resolve({
+              ok: false,
+              error: { _tag: "AuthUnavailable", reason: "no database" },
+            })
+          : runtime.openUploadAddress(...args);
       },
     },
     lookupStore: {
@@ -150,7 +169,9 @@ async function openApi(f: Fixture, options: Options) {
     jwtVerifier: createTestHumanJwtVerifier(),
     webOrigin: WEB_ORIGIN,
     trustProxy: true,
-    slowestUpload: options.slowestUpload,
+    fileReceiver: options.fileReceiver,
+    uploadMetrics: options.uploadMetrics,
+    filePlaces: options.filePlaces,
     ...(options.log
       ? {
           logger: createLogger({
@@ -219,6 +240,9 @@ async function openApi(f: Fixture, options: Options) {
     },
     lookups: () => lookups,
     charges: () => charges,
+    breakLookups: (isBroken: boolean) => {
+      areLookupsBroken = isBroken;
+    },
     denyGuests: () => {
       areGuestsDenied = true;
     },
@@ -857,9 +881,15 @@ test("[control:upload-address-guest-day] a guest reaches its smaller day, and a 
   ));
 
 test("[control:upload-address-slow-door] the door ends a body that creeps, and the address then takes the file", () => {
-  expect(SLOWEST_UPLOAD).toEqual({
-    afterMs: 15_000,
-    bytesInOneSecond: 32_768,
+  expect(RECEIVER_LIMITS).toEqual({
+    slotsOfLinks: 8,
+    linksOfOneWorkspace: 4,
+    slotsOfOneMember: 2,
+    slotsOfOneGuest: 1,
+    waitingOfOneCaller: 2,
+    longestWaitMs: 30_000,
+    longestMs: 600_000,
+    slowest: { afterMs: 15_000, bytesInOneSecond: 32_768 },
   });
   return withApi(
     async (api) => {
@@ -884,7 +914,375 @@ test("[control:upload-address-slow-door] the door ends a body that creeps, and t
       expect(api.objects()).toEqual([]);
       expect((await api.put(token, "x")).status).toBe(201);
     },
-    { slowestUpload: { afterMs: 200, bytesInOneSecond: 1_000 } },
+    {
+      fileReceiver: createFileReceiver({
+        limits: {
+          ...RECEIVER_LIMITS,
+          slowest: { afterMs: 200, bytesInOneSecond: 1_000 },
+        },
+      }),
+    },
+  );
+});
+
+function heldLine() {
+  const line =
+    Promise.withResolvers<ReadableStreamDefaultController<Uint8Array>>();
+  const body = new ReadableStream<Uint8Array>({
+    start: (controller) => {
+      controller.enqueue(new TextEncoder().encode("a"));
+      line.resolve(controller);
+    },
+  });
+  return { body, line: line.promise };
+}
+
+async function untilTrue(isTrue: () => boolean) {
+  const end = performance.now() + 5_000;
+  while (!isTrue() && performance.now() < end) await Bun.sleep(5);
+  expect(isTrue()).toBe(true);
+}
+
+const withShortWait = () =>
+  createFileReceiver({ limits: { ...RECEIVER_LIMITS, longestWaitMs: 20 } });
+
+test("[control:file-receiver-slow] ten slow senders with links hold no place, and a small file arrives at once", async () => {
+  const fileReceiver = withShortWait();
+  await withApi(
+    async (api, f) => {
+      const waiting: {
+        readonly line: ReadableStreamDefaultController<Uint8Array>;
+        readonly answer: Promise<number>;
+      }[] = [];
+      const refused: Response[] = [];
+      const refusedTokens: string[] = [];
+      for (let sender = 0; sender < 5; sender += 1) {
+        const ai = await agentToken(f);
+        for (const token of [
+          await api.secret(ai.token),
+          await api.secret(ai.token),
+        ]) {
+          const { body, line } = heldLine();
+          const before = fileReceiver.senders();
+          const call = Promise.resolve(api.put(token, body));
+          const first = await Promise.race([
+            call,
+            untilTrue(() => fileReceiver.senders() > before).then(
+              () => "holds a slot" as const,
+            ),
+          ]);
+          if (first === "holds a slot")
+            waiting.push({
+              line: await line,
+              answer: call.then(({ status }) => status),
+            });
+          else {
+            refused.push(first);
+            refusedTokens.push(token);
+          }
+        }
+      }
+      expect([waiting.length, refused.length]).toEqual([4, 6]);
+      for (const response of refused) {
+        expect(response.status).toBe(503);
+        expect(response.headers.get("retry-after")).toBe("5");
+      }
+      const [again = ""] = refusedTokens;
+      for (let turn = 0; turn < 10; turn += 1)
+        expect((await api.put(again, "x")).status).toBe(503);
+
+      const small = new FormData();
+      small.append("file", new Blob(["chair;240"]), "offer.csv");
+      small.append("conversationId", f.conv);
+      small.append("idempotencyKey", randomUUID());
+      small.append("title", "Offer");
+      const startedAt = performance.now();
+      const stored = await api.app.request("/v1/artefacts/upload", {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${api.human}`,
+          "x-nech-workspace-id": f.ws,
+        },
+        body: small,
+      });
+      expect(stored.status).toBe(201);
+      expect(performance.now() - startedAt).toBeLessThan(10_000);
+
+      for (const { line } of waiting) line.close();
+      expect(await Promise.all(waiting.map((one) => one.answer))).toEqual([
+        201, 201, 201, 201,
+      ]);
+      expect((await api.put(again, "x")).status).toBe(201);
+      expect(fileReceiver.senders()).toBe(0);
+    },
+    { fileReceiver },
+  );
+});
+
+test("[control:file-receiver-guest] a guest sends one file at a time, and a member two", async () => {
+  const fileReceiver = withShortWait();
+  await withApi(
+    async (api, f) => {
+      const { token: guest } = await f.joinContact();
+      for (const [owner, atOnce] of [
+        [guest, 1],
+        [api.human, 2],
+      ] as const) {
+        const open: {
+          readonly line: ReadableStreamDefaultController<Uint8Array>;
+          readonly answer: Promise<Response>;
+        }[] = [];
+        for (let sender = 0; sender < atOnce; sender += 1) {
+          const { body, line } = heldLine();
+          const token = await api.secret(owner);
+          open.push({
+            answer: Promise.resolve(api.put(token, body)),
+            line: await line,
+          });
+          await untilTrue(() => fileReceiver.senders() === sender + 1);
+        }
+        const oneMore = await api.put(await api.secret(owner), "x");
+        expect(oneMore.status).toBe(503);
+        for (const { line } of open) line.close();
+        for (const { answer: stored } of open)
+          expect((await stored).status).toBe(201);
+      }
+    },
+    { fileReceiver },
+  );
+});
+
+const endOfCredential = (f: Fixture, ai: string, seconds: number) =>
+  f.admin`update private.credentials set expires_at = now() + make_interval(secs => ${seconds})
+    where workspace_id = ${f.ws} and participant_id = ${ai}`;
+
+test("[control:file-receiver-late] the bytes stop with the sign-in of the AI, go on after its renewal, and stop three minutes after the link", async () => {
+  const inner = createFileReceiver();
+  const questions: (() => Promise<number | null>)[] = [];
+  const ends: number[] = [];
+  const answers: (number | null)[] = [];
+  let beforeTheQuestion: () => Promise<unknown> = () => Promise.resolve();
+  const fileReceiver: FileReceiver = {
+    ...inner,
+    receive: (request, options) => {
+      questions.push(options.askForMoreTime);
+      ends.push(options.endsAt);
+      return inner.receive(request, {
+        ...options,
+        endsAt: Date.now(),
+        askForMoreTime: async () => {
+          await beforeTheQuestion();
+          const moment = await options.askForMoreTime();
+          answers.push(moment);
+          return moment;
+        },
+      });
+    },
+  };
+  await withApi(
+    async (api, f) => {
+      const ai = await agentToken(f);
+      const [late, renewed, ended] = [
+        await api.secret(ai.token),
+        await api.secret(ai.token),
+        await api.secret(),
+      ];
+      beforeTheQuestion = () => endOfCredential(f, ai.participant, 0);
+      const refused = heldLine();
+      expect(await answer(await api.put(late, refused.body))).toEqual({
+        status: 404,
+        body: {
+          error: {
+            code: "ARTEFACT_UNAVAILABLE",
+            message:
+              "This upload link ended before the file was complete. Nothing was saved. Ask for a new link.",
+          },
+        },
+      });
+
+      expect(answers).toEqual([null]);
+
+      const [signIn] = await f.admin<{ ends: number }[]>`
+        update private.credentials set expires_at = date_trunc('second', now()) + interval '5 minutes'
+         where workspace_id = ${f.ws} and participant_id = ${ai.participant}
+        returning extract(epoch from expires_at)::float8 * 1000 as ends`;
+      beforeTheQuestion = () => endOfCredential(f, ai.participant, 3_600);
+      const { body, line } = heldLine();
+      const stored = Promise.resolve(api.put(renewed, body));
+      await untilTrue(() => answers.length === 2);
+      expect(ends.at(-1)).toBe(signIn?.ends);
+      expect(answers[1]).toBeGreaterThan(signIn?.ends ?? Infinity);
+      (await line).close();
+      expect((await stored).status).toBe(201);
+      beforeTheQuestion = () => Promise.resolve();
+
+      expect((await api.put(ended, "")).status).toBe(400);
+      const ask = questions.at(-1);
+      if (ask === undefined) throw new Error("no question");
+      const setEnd = async (seconds: number) => {
+        const [row] = await f.admin<{ late: number }[]>`
+          update private.upload_addresses
+             set created_at = now() - interval '20 minutes',
+                 expires_at = date_trunc('second', now()) + make_interval(secs => ${seconds})
+           where workspace_id = ${f.ws} and used_at is null
+             and token_hash = ${hashBearerToken(ended)}
+          returning extract(epoch from expires_at)::float8 * 1000 as late`;
+        return row?.late;
+      };
+      const later = await setEnd(60);
+      expect(later).toBeGreaterThan(Date.now());
+      expect(await ask()).toBe(later ?? 0);
+      await setEnd(-60);
+      const soon = async () => {
+        const startedAt = Date.now();
+        const moment = (await ask()) ?? 0;
+        expect(moment).toBeGreaterThanOrEqual(startedAt + 5_000);
+        expect(moment).toBeLessThanOrEqual(Date.now() + 5_000);
+      };
+      await soon();
+      api.breakLookups(true);
+      await soon();
+      api.breakLookups(false);
+      const almost = await setEnd(-178);
+      expect(await ask()).toBe((almost ?? 0) + 180_000);
+      await setEnd(-181);
+      expect(await ask()).toBeNull();
+      expect(inner.senders()).toBe(0);
+    },
+    { fileReceiver },
+  );
+});
+
+test("[control:file-receiver-no-place] a complete file that finds no place saves nothing, and its last try says so", async () => {
+  const filePlaces = createFilePlaces({
+    ...FILE_PLACE_LIMITS,
+    places: 0,
+    longestWaitMs: 5,
+  });
+  const metrics = createMetrics();
+  await withApi(
+    async (api) => {
+      const token = await api.secret();
+      for (let turn = 1; turn < 10; turn += 1) {
+        const busy = await api.put(token, "x");
+        expect([busy.status, busy.headers.get("retry-after")]).toEqual([
+          503,
+          "5",
+        ]);
+      }
+      const last = await api.put(token, "x");
+      expect(last.headers.get("retry-after")).toBeNull();
+      expect(await answer(last)).toEqual({
+        status: 404,
+        body: {
+          error: {
+            code: "ARTEFACT_UNAVAILABLE",
+            message:
+              "Nech had no place for this file, and this link has no more tries. Nothing was saved. Ask for a new link.",
+          },
+        },
+      });
+      expect(api.objects()).toEqual([]);
+      const { counters, histograms } = metrics.snapshot();
+      expect(counters).toEqual({ uploads_without_place_total: 10 });
+      expect(histograms.upload_place_wait_ms?.count).toBe(10);
+    },
+    { filePlaces, uploadMetrics: metrics },
+  );
+});
+
+test("[control:file-receiver-disk] a disk that takes no file is in the log and in the numbers", async () => {
+  const lines: unknown[] = [];
+  const metrics = createMetrics();
+  await withApi(
+    async (api) => {
+      expect(await answer(await api.put(await api.secret(), "x"))).toEqual({
+        status: 503,
+        body: {
+          error: {
+            code: "STORAGE_UNAVAILABLE",
+            message:
+              "Nech could not take this file. Nothing was saved. Try again in some seconds.",
+          },
+        },
+      });
+      expect(metrics.snapshot().counters).toEqual({
+        uploads_without_disk_total: 1,
+      });
+      const text = JSON.stringify(lines);
+      expect(text).toContain("The disk took no file of an upload");
+      expect(text).toContain("ENOENT");
+    },
+    {
+      fileReceiver: createFileReceiver({ folder: "/no/such/folder" }),
+      log: (line) => lines.push(line),
+      uploadMetrics: metrics,
+    },
+  );
+});
+
+test("[control:file-receiver-times] a member and their AI read the time of each part, and nobody else does", async () => {
+  const metrics = createMetrics();
+  await withApi(
+    async (api, f) => {
+      const timesOf = (response: Response) => {
+        const header = response.headers.get("server-timing");
+        return header === null
+          ? null
+          : header.split(", ").map((part) => {
+              const [name = "", time = ""] = part.split(";dur=");
+              expect(time).toMatch(/^[0-9]+$/);
+              return [name, Number(time)] as const;
+            });
+      };
+      const ai = await agentToken(f);
+      const ofTheAi = await api.secret(ai.token);
+      for (const token of [ofTheAi, await api.secret()]) {
+        const stored = await api.put(token, "x");
+        expect(stored.status).toBe(201);
+        const times = timesOf(stored);
+        expect(times?.map(([name]) => name)).toEqual([
+          "read",
+          "rights",
+          "check",
+          "storage",
+          "transaction",
+        ]);
+        expect(new Map(times).get("storage")).toBeGreaterThanOrEqual(120);
+      }
+      const again = await api.put(ofTheAi, "x");
+      expect([again.status, timesOf(again)]).toEqual([200, null]);
+      const other = await api.put(ofTheAi, "y");
+      expect([other.status, timesOf(other)]).toEqual([409, null]);
+      const guest = (await f.joinContact()).token;
+      const ofTheGuest = await api.put(await api.secret(guest), "x");
+      expect([ofTheGuest.status, timesOf(ofTheGuest)]).toEqual([201, null]);
+
+      const broken = new ReadableStream({
+        start: (c) => c.error(new Error("the line broke")),
+      });
+      expect((await api.put(await api.secret(), broken)).status).toBe(400);
+      const { counters, histograms } = metrics.snapshot();
+      expect(counters).toEqual({ uploads_broken_total: 1 });
+      expect(
+        Object.fromEntries(
+          Object.entries(histograms).map(([name, { count }]) => [name, count]),
+        ),
+      ).toEqual({
+        upload_slot_wait_ms: 6,
+        upload_receiving_ms: 5,
+        upload_place_wait_ms: 5,
+        upload_read_ms: 5,
+        upload_rights_ms: 5,
+        upload_check_ms: 5,
+        upload_storage_ms: 3,
+        upload_transaction_ms: 3,
+      });
+    },
+    {
+      beforeStore: () => Bun.sleep(130),
+      uploadMetrics: metrics,
+    },
   );
 });
 
