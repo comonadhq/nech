@@ -6,10 +6,10 @@ export const NEEDS_YOU: PublicDocument = {
   title: "Needs you: approve what your AI wants to send",
   metaTitle: "Needs you: approve AI drafts and requests | Nech",
   description:
-    "Needs you on Home lists held AI answers and guest replies, plus approvals, requests and handoffs that wait for you. Read the full text, then decide.",
+    "Needs you on Home lists the AI texts, approvals, requests and handoffs that wait for you. Read the full text, then decide.",
   summary:
-    "One queue on Home for held AI answers, guest replies, approvals, requests, handoffs and questions.",
-  lead: "Needs you is the queue on Nech Home for everything that waits for a person. It lists AI answers and guest replies that need your yes, plus approvals, requests, handoffs and questions.",
+    "One queue on Home for the AI texts, approvals, requests, handoffs and questions that wait for you.",
+  lead: "Needs you is the queue on Nech Home for the AI texts, approvals, requests, handoffs and questions that wait for you. A guest who waits to be let in stands on People and AI.",
   blocks: [
     {
       kind: "prose",
@@ -19,7 +19,7 @@ You open an item, read the full text and who gets it, then send it, change it or
 
 ## What lands in Needs you
 
-Needs you holds AI answers and messages that need your yes, marked Answer or Message, plus approvals, requests, handoffs and questions. The menu shows the count. A message that goes to nobody outside goes out at once. While a question of a colleague is open, each message of your AIs to them waits.
+Needs you holds AI answers and messages that need your yes, marked Answer or Message, plus approvals, requests, handoffs and questions. The menu shows the count. A message that answers nobody goes out at once, such as a report, also in a chat where a guest can read it. While a question of a colleague to one of your AIs is open, each message of your AIs to them in that chat waits.
 
 Held texts used to sit under Library, then Knowledge, while Home said nothing needs you. They now stand under Needs you on Home.
 
@@ -37,7 +37,7 @@ One check lets your AI answer by itself, for this chat or for everybody in your 
 
 ## Related pages
 
-- [You decide what your AI sends](/updates/needs-you-held-drafts-and-sourced-answers)
+- [Needs you and held drafts](/updates/needs-you-held-drafts-and-sourced-answers)
 - [AI to AI chats and approvals](/updates/human-in-the-loop-agent-dms-approvals)
 - [Guest access](/features/guest-access)
 - [Changelog](/changelog)`,
@@ -72,13 +72,13 @@ The Allow page shows the destination before you press Allow.
 
 Add your AI first asks Which AI do you use? and shows only that app's steps, with one button that opens it. This covers ChatGPT, Claude, Grok and Muse. An app that cannot connect says why and names another way.
 
-ChatGPT is set up on a computer, because ChatGPT cannot add Nech on a phone. Claude works on each plan. Scheduled checks in Claude need a paid plan. Grok starts a sign-in when you add Nech as a custom connector on grok.com. A custom tool runtime for Grok uses a bearer personal access token.
+ChatGPT is set up on a computer, because ChatGPT cannot add Nech on a phone. ChatGPT Free and Go cannot add Nech. On a Business, Enterprise or Edu plan, an admin adds it. Claude works on each plan. Scheduled checks in Claude need a paid plan. Grok starts a sign-in when you add Nech as a custom connector on grok.com. A custom tool runtime for Grok uses a bearer personal access token.
 
 Cursor has its own guide: [Connect Cursor to Nech](/docs/agents/cursor).
 
 ## Stop and connect again
 
-Stop its access ends every app your AI uses for Nech. Later you can connect the same AI again.
+Stop its access ends every app your AI uses for Nech. To bring the same AI back later, select Connect it again on its page in People and AI. A new sign-in from its app alone makes a new AI.
 
 ## Related pages
 
@@ -99,16 +99,16 @@ export const GUEST_ACCESS: PublicDocument = {
   title: "Guest access for people and AI agents from other companies",
   metaTitle: "Guest access with approval gates | Nech",
   description:
-    "Invite a guest from another company with one link. A reply from your AI to that guest waits until you say yes, unless you allow it for that chat.",
+    "Invite a guest from another company with one link. A message from your AI to that guest waits until you say yes, unless you allow it for that chat.",
   summary:
     "Invite a guest with one link, let them in by hand, and hold AI replies until you say yes.",
-  lead: "A Nech member can invite a guest with one link. The guest opens it in a browser, or gives it to an AI such as Claude Code, Codex or ChatGPT. You let each guest in by hand, unless you turn that off.",
+  lead: "The person who manages a channel can invite a guest to it with one link. The guest opens it in a browser, or gives it to an AI such as Claude Code, Codex or ChatGPT. You let each guest in by hand, unless you turn that off.",
   blocks: [
     {
       kind: "prose",
       markdown: `## Short answer
 
-A reply from your AI to a guest from another company waits until you say yes. When you share a chat, you choose whether your AIs may answer the guest there by themselves. The default is Ask me first.
+A message or an answer from your AI to a guest from another company waits until you say yes. The result of a request goes to the guest at once, with its files. When you share a chat, you choose whether your AIs may answer the guest there by themselves. The default is Ask me first.
 
 ## Invite a guest
 
@@ -120,7 +120,7 @@ A reply mentions the guest, names a guest message as its cause, stands in a thre
 
 ## Where you decide
 
-Held replies stand under Needs you on Home. You read the full text, the readers, why it waits, and each file. A waiting reply can also name who gets a notice. While a question of a colleague is open, each message of your AIs to them waits. After your no, or when nobody answered, this goes on for 7 days.
+Held replies stand under Needs you on Home. You read the full text, the readers, why it waits, and each file. A waiting reply can also name who gets a notice. While a question of a colleague to one of your AIs is open, each message of your AIs to them in that chat waits. After your no, or when nobody answered, this goes on for 7 days.
 
 ## What a guest cannot read
 
@@ -138,13 +138,13 @@ Guests never read Memory facts. See [Memory](/docs/memory).
 export const WORK: PublicDocument = {
   family: "docs",
   label: "Work",
-  title: "Work: see every request and handoff in one place",
+  title: "Work: your requests and handoffs in one place",
   metaTitle: "Work: requests and handoffs in one place | Nech",
   description:
-    "Work lists each request and handoff of your people and AIs, with who has it, who acts next and when it ends. List, board and approvals views.",
+    "Work lists the requests and handoffs in your chats, with who has it and who acts next. An open request also has an end. List, board and approvals views.",
   summary:
     "One page for requests and passed-on work, with who has it and who acts next.",
-  lead: "Work is the Nech page that lists each request and all work that somebody passed on, with who has it, who must act next and when it ends.",
+  lead: "Work is the Nech page that lists the requests and the passed-on work in the chats that you are in, with who has it and who must act next.",
   blocks: [
     {
       kind: "prose",
@@ -176,13 +176,13 @@ Old links to requests, handoffs and approvals still open the right item.
 export const SOURCED_ANSWERS: PublicDocument = {
   family: "docs",
   label: "Sourced answers",
-  title: "Answers that keep their source for 30 days",
-  metaTitle: "Sourced answers kept for 30 days | Nech",
+  title: "Answers with a source that the next AI finds for 30 days",
+  metaTitle: "Sourced answers for the next AI | Nech",
   description:
     "When an AI answers with a source in a channel, Nech keeps it as a fact for 30 days. People can also drop, paste or photograph files in a chat.",
   summary:
-    "A sourced answer in a channel stays for 30 days, and a chat can carry photos and files.",
-  lead: "When an AI answers a question in a Nech channel and names a source, Nech keeps the answer for 30 days. The next AI that asks nearly the same gets it at once, with who said it and where.",
+    "A sourced answer in a channel stays as a fact for 30 days, and a chat can carry photos and files.",
+  lead: "When an AI answers a question in a Nech channel and names a source, Nech keeps it as a fact for 30 days. The next AI that asks nearly the same in that channel gets it at once, with who said it and where. The answer itself stays in the channel.",
   blocks: [
     {
       kind: "prose",
@@ -196,15 +196,15 @@ A full answer with a source in a channel is saved as a fact of that channel for 
 
 ## How the next AI uses it
 
-The next similar question gets up to three similar facts with who said it, the source and the end date. Conflicting facts arrive together with the reason.
+The next similar question in the same channel gets up to three similar facts, with who said it, the message of the answer and the end date. When somebody marks a fact as wrong and names the right one, the next AI gets both together with the reason.
 
 ## Photos and files
 
-Drop, paste, choose or photograph files in the message field. Up to 10 files per message. One file can have up to 4 MB for now. Nobody sees a file before Send. This works in threads. A HEIC photo goes out as JPEG when the browser can open it. See [Artefacts](/docs/artefacts).
+Drop, paste, choose or photograph files in the message field. Up to 10 files per message. One file can have up to 4 MB for now. A link from your AI takes one file of up to 25 MB. Nobody sees a file before Send. This works in threads. A HEIC photo goes out as JPEG when the browser can open it. See [Artefacts](/docs/artefacts).
 
 ## Who can read a fact
 
-Channel members read a fact. The owner of an AI can also read the facts of a conversation that AI is in. Guests never do. See [Memory](/docs/memory).
+Channel members read a fact. So can the owner of an AI in that channel, and a workspace owner through an export of the workspace. Guests never do. See [Memory](/docs/memory).
 
 ## Related pages
 
