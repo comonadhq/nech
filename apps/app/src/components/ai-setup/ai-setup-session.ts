@@ -6,7 +6,7 @@ import {
 } from "@nech/contracts";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { askForTopics } from "../ai-topics/ai-topics-api";
-import { isEarlyTopicsReply } from "../../lib/early-topics-reply";
+import { hasTopics, isEarlyTopicsReply } from "../../lib/early-topics-reply";
 import { fetchKnowledgeDetail } from "../knowledge/knowledge-api";
 import { fetchConnectionApprovals } from "./ai-setup-api";
 import { forgetSetupStart, rememberSetupStart } from "./ai-setup-memory";
@@ -93,12 +93,13 @@ async function sendTestQuestion(
     signal,
     limit,
   });
+  const earlier = earlierQuestionId === undefined ? {} : { earlierQuestionId };
   if (!asked.ok) {
     return {
       kind: "failed",
       message: asked.message,
       sendAgain: false,
-      ...(earlierQuestionId === undefined ? {} : { earlierQuestionId }),
+      ...earlier,
     };
   }
   const { conversationId, request } = asked;
@@ -107,13 +108,38 @@ async function sendTestQuestion(
     conversationId,
     knowledgeRequestId: request.id,
     question: toSetupQuestion(request, null),
+    ...earlier,
   };
+}
+
+type SentQuestion = Extract<AiSetupQuestionState, { readonly kind: "sent" }>;
+
+async function readTopicsOfEarlier(
+  workspaceSlug: string,
+  earlierQuestionId: string | undefined,
+  signal: AbortSignal,
+): Promise<SentQuestion | null> {
+  if (earlierQuestionId === undefined) return null;
+  const { request, response } = await fetchKnowledgeDetail({
+    workspaceSlug,
+    knowledgeRequestId: earlierQuestionId,
+    signal,
+  });
+  const answer = response?.answer ?? null;
+  return hasTopics(answer)
+    ? {
+        kind: "sent",
+        conversationId: request.conversationId,
+        knowledgeRequestId: request.id,
+        question: toSetupQuestion(request, answer),
+      }
+    : null;
 }
 
 async function readAnswer(
   workspaceSlug: string,
   snapshot: AiSetupSnapshot,
-  sent: Extract<AiSetupQuestionState, { readonly kind: "sent" }>,
+  sent: SentQuestion,
   signal: AbortSignal,
 ): Promise<AiSetupSnapshot> {
   const detail = await fetchKnowledgeDetail({
@@ -121,17 +147,32 @@ async function readAnswer(
     knowledgeRequestId: sent.knowledgeRequestId,
     signal,
   });
-  const read: AiSetupSnapshot = {
+  const question: AiSetupQuestion = isEarlyTopicsReply(
+    detail,
+    Date.parse(snapshot.observedAt),
+  )
+    ? { status: "no_topics" }
+    : toSetupQuestion(detail.request, detail.response?.answer ?? null);
+  const late =
+    question.status === "responded"
+      ? null
+      : await readTopicsOfEarlier(
+          workspaceSlug,
+          sent.earlierQuestionId,
+          signal,
+        );
+  return endWhenAnswered(workspaceSlug, {
     ...snapshot,
-    question: {
-      ...sent,
-      question: isEarlyTopicsReply(detail, Date.parse(snapshot.observedAt))
-        ? { status: "no_topics" }
-        : toSetupQuestion(detail.request, detail.response?.answer ?? null),
-    },
-  };
-  if (isAnswered(read)) forgetSetupStart(workspaceSlug);
-  return read;
+    question: late ?? { ...sent, question },
+  });
+}
+
+function endWhenAnswered(
+  workspaceSlug: string,
+  snapshot: AiSetupSnapshot,
+): AiSetupSnapshot {
+  if (isAnswered(snapshot)) forgetSetupStart(workspaceSlug);
+  return snapshot;
 }
 
 export async function advanceAiSetup({
@@ -166,6 +207,14 @@ export async function advanceAiSetup({
   if (question.kind === "sent" && question.sendAgain !== true) {
     return readAnswer(workspaceSlug, snapshot, question, signal);
   }
+  const earlierQuestionId = findEarlierQuestion(question);
+  const late = await readTopicsOfEarlier(
+    workspaceSlug,
+    earlierQuestionId,
+    signal,
+  );
+  if (late !== null)
+    return endWhenAnswered(workspaceSlug, { ...snapshot, question: late });
   if (question.kind === "failed" && !question.sendAgain) return snapshot;
   const progress = resolveSnapshotProgress(snapshot);
   if (progress.kind !== "signed_in" && progress.kind !== "no_topics")
@@ -173,7 +222,7 @@ export async function advanceAiSetup({
   const sent = await sendTestQuestion(
     workspaceSlug,
     progress.approval,
-    findEarlierQuestion(question),
+    earlierQuestionId,
     signal,
     limit,
   );

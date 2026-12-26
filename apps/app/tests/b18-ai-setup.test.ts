@@ -84,6 +84,7 @@ function makeServer() {
     approvals: readonly ClientApproval[];
     answer: string | null;
     isReply: boolean;
+    isSecondReply: boolean;
     secondAnswer: string | null;
     approvalsStatus: number;
     questionStatus: number;
@@ -95,6 +96,7 @@ function makeServer() {
     approvals: [],
     answer: null,
     isReply: false,
+    isSecondReply: true,
     secondAnswer: null,
     approvalsStatus: 200,
     questionStatus: 201,
@@ -180,7 +182,9 @@ function makeServer() {
           answer === null
             ? null
             : {
-                id: state.isReply ? MESSAGE_ID : RESPONSE_ID,
+                id: (isSecond ? state.isSecondReply : state.isReply)
+                  ? MESSAGE_ID
+                  : RESPONSE_ID,
                 messageId: MESSAGE_ID,
                 createdAt: at(20),
                 responderParticipantId: AI_ID,
@@ -750,6 +754,89 @@ describe("B18 Add your AI dialog", () => {
     } finally {
       restoreWindow();
     }
+  });
+
+  const HELLO = "Hello! I am ready.";
+  const TOPICS = "I see the mail of Mia.\nTopics: mail";
+  const openWithHello = async () => {
+    const dialog = openDialog();
+    await settle();
+    server.state.now = 8;
+    server.state.approvals = [makeApproval({ signedInAt: at(7) })];
+    await nextPoll();
+    server.state.isReply = true;
+    server.state.answer = HELLO;
+    server.state.now = 100;
+    await nextPoll();
+    return dialog;
+  };
+  const pressSendAgain = async (dialog: ReturnType<typeof openDialog>) => {
+    const again = sendTestQuestionAgain(client, dialog.setup);
+    await settle();
+    await again;
+  };
+  const progressOf = (dialog: ReturnType<typeof openDialog>) =>
+    resolveSnapshotProgress(dialog.data() ?? null);
+
+  test.each([
+    { second: "no answer", secondAnswer: null },
+    { second: "a reply with no topics", secondAnswer: "See above." },
+  ])(
+    "[control:b18-late-topics] topics that come late for the first question count, when the second one has $second",
+    async ({ secondAnswer }) => {
+      const dialog = await openWithHello();
+      await pressSendAgain(dialog);
+      server.state.secondAnswer = secondAnswer;
+      server.state.answer = TOPICS;
+      await nextPoll();
+      expect(progressOf(dialog)).toMatchObject({
+        kind: "answered",
+        answer: TOPICS,
+      });
+      dialog.close();
+    },
+  );
+
+  test("[control:b18-late-without-topics] a late answer with no topics to the first question hides no topics of the second one", async () => {
+    const dialog = await openWithHello();
+    await pressSendAgain(dialog);
+    server.state.isReply = false;
+    server.state.answer = "I do not know.";
+    await nextPoll();
+    expect(progressOf(dialog).kind).toBe("signed_in");
+    server.state.secondAnswer = TOPICS;
+    await nextPoll();
+    expect(progressOf(dialog)).toMatchObject({
+      kind: "answered",
+      answer: TOPICS,
+    });
+    dialog.close();
+  });
+
+  test("[control:b18-topics-before-send] when the topics are there before the second question goes out, Nech sends no second one", async () => {
+    const dialog = await openWithHello();
+    server.state.questionStatus = 503;
+    await pressSendAgain(dialog);
+    expect(dialog.data()?.question.kind).toBe("failed");
+    server.state.questionStatus = 201;
+    server.state.answer = TOPICS;
+    const before = server.questions().length;
+    await nextPoll();
+    expect(progressOf(dialog).kind).toBe("answered");
+    expect(server.questions()).toHaveLength(before);
+    dialog.close();
+
+    server = makeServer();
+    globalThis.fetch = Object.assign(server.fetchStub, {
+      preconnect: realFetch.preconnect,
+    });
+    client.clear();
+    const other = await openWithHello();
+    server.state.answer = TOPICS;
+    await pressSendAgain(other);
+    expect(progressOf(other).kind).toBe("answered");
+    expect(server.questions()).toHaveLength(1);
+    other.close();
   });
 
   test("[control:b18-answered-while-closed] an answer that came while the dialog was closed starts a new setup for the next AI", async () => {

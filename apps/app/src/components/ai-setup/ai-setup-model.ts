@@ -20,6 +20,7 @@ export type AiSetupQuestionState =
       readonly knowledgeRequestId: string;
       readonly question: AiSetupQuestion;
       readonly sendAgain?: boolean;
+      readonly earlierQuestionId?: string;
     };
 
 export interface AiSetupSnapshot {
