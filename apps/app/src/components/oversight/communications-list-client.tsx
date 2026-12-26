@@ -39,6 +39,7 @@ import {
   type WebOversightSearchResponse,
   identifyOversightSender,
 } from "../../lib/oversight-model";
+import { buildPeopleHref } from "../../lib/people-address";
 import { formatSenderName } from "../../lib/sender-person";
 import { UUID_PATTERN } from "../../lib/return-url";
 import {
@@ -48,6 +49,7 @@ import {
 } from "../../lib/shared";
 import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import { peopleDirectoryQuery } from "../agents/use-people-directory";
+import { BackToPeople } from "../connections/back-to-people";
 import { useOptionalWorkspaceId } from "../providers";
 import { Choice } from "../workspace-chrome";
 
@@ -236,6 +238,14 @@ export function CommunicationsListClient({
     <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
+          <BackToPeople
+            workspaceSlug={workspaceSlug}
+            agentId={
+              ownedAgents.find(
+                ({ participantId }) => participantId === validAgentId,
+              )?.participantId ?? null
+            }
+          />
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-semibold">AI to AI</h1>
             <Badge tone="accent">Read-only</Badge>
@@ -492,9 +502,9 @@ function EmptyList({
       ) : reason === "no_ai" ? (
         <Button
           variant="secondary"
-          render={<Link href={`/w/${encodedSlug}/connections`} />}
+          render={<Link href={buildPeopleHref(encodedSlug, {})} />}
         >
-          Open Connections
+          Open People and AI
         </Button>
       ) : null}
     </div>

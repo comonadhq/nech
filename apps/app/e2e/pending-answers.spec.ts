@@ -16,6 +16,7 @@ import {
   test,
   type Board,
 } from "./support/harness";
+import { openPeople, peopleRowLink } from "./support/people";
 
 const THEMES = ["light", "dark"] as const;
 const WIDTHS = [1440, 390] as const;
@@ -180,11 +181,8 @@ test("[control:pending-answer-permit] one check lets the AI answer by itself, an
     response: { answer: "Yes, 10 percent." },
   });
 
-  await page.goto(`${board.url}agents`);
-  await page
-    .getByRole("button", { name: /Claude/ })
-    .first()
-    .click();
+  await openPeople(page, board);
+  await peopleRowLink(page, "Claude").click();
   await page
     .getByRole("button", {
       name: "End: Everybody in Board, in each chat with no guest",

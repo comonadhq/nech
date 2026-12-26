@@ -20,14 +20,13 @@ export default async function WorkspaceCommunicationsPage({
   searchParams,
 }: CommunicationsPageProps) {
   const { workspaceSlug } = await params;
+  const target = workspaceTarget(
+    `/w/${workspaceSlug}/communications`,
+    await searchParams,
+  );
+  const signIn = `/login?next=${encodeURIComponent(target)}`;
   const chrome = await loadWorkspaceChrome(workspaceSlug);
-  if (chrome.kind === "unauthenticated") {
-    const nextTarget = workspaceTarget(
-      `/w/${workspaceSlug}/communications`,
-      await searchParams,
-    );
-    redirect(`/login?next=${encodeURIComponent(nextTarget)}`);
-  }
+  if (chrome.kind === "unauthenticated") redirect(signIn);
   if (chrome.kind === "not_found") notFound();
   if (chrome.kind === "unavailable") {
     return <WorkspaceUnavailable message={chrome.message} />;
@@ -43,11 +42,7 @@ export default async function WorkspaceCommunicationsPage({
     }),
   ]);
   if (!listed.ok) {
-    if (listed.status === 401) {
-      redirect(
-        `/login?next=${encodeURIComponent(`/w/${workspaceSlug}/communications`)}`,
-      );
-    }
+    if (listed.status === 401) redirect(signIn);
     return <WorkspaceUnavailable message={listed.message} />;
   }
 

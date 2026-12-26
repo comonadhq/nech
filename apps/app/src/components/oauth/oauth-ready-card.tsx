@@ -382,7 +382,7 @@ export function OAuthReadyCard({
           </Button>
         </div>
         <p className="text-xs text-ink-muted">
-          You can stop this access at any time in Connections.
+          You can stop this access at any time. Open this AI in People and AI.
         </p>
       </CardContent>
     </Card>

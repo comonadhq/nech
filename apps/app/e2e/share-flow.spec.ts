@@ -11,11 +11,14 @@ import {
   closeContext,
   field,
   isRecord,
+  press,
   randomClientAddress,
   test,
   webOrigin,
 } from "./support/harness";
 import { addAi, joinGeneral, type Ai } from "./support/ai";
+import { choosePageAction, peopleRowLink } from "./support/people";
+import { notice, pane, paneButton } from "./support/work";
 import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
 
 const run = promisify(execFile);
@@ -494,13 +497,20 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expectCleanPage(tab, "waiting guest " + colorScheme);
 
       await page.goto(`${webOrigin}/w/${board.slug}/contacts`);
-      await expect(page.getByText("Maya Lopez")).toBeVisible();
-      await expectCleanPage(page, "contacts " + colorScheme);
-      await page.getByRole("tab", { name: "Invitations" }).click();
-      await expect(page.getByText("Used", { exact: true })).toBeVisible();
-      await expectCleanPage(page, "invitations " + colorScheme);
-      await page.getByRole("tab", { name: "Contacts" }).click();
-      await page.getByRole("button", { name: "Approve" }).click();
+      const guest = peopleRowLink(page, "Maya Lopez");
+      await expect(guest).toHaveText("Maya Lopez, waits for you");
+      await expectCleanPage(page, "guests " + colorScheme);
+      await choosePageAction(page, /^Invite links \(2 open\)$/u);
+      await pane(page)
+        .getByRole("button", { name: /^Before/u })
+        .click();
+      await expect(pane(page).getByText("Used", { exact: true })).toBeVisible();
+      await expectCleanPage(page, "invite links " + colorScheme);
+      await page.keyboard.press("Escape");
+      await expect(pane(page)).toHaveCount(0);
+      await guest.click();
+      await press(paneButton(page, "Let it in"));
+      await expect(notice(page)).toContainText("Maya Lopez is in now.");
       await expect(tab.getByTestId("guest-messages-panel")).toBeVisible({
         timeout: 40_000,
       });

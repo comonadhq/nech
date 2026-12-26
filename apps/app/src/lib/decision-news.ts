@@ -1,3 +1,6 @@
+export const HAS_NEWER_TEXT =
+  "You have a newer text here. Nech did not replace it.";
+
 export interface NotDecided {
   readonly itemName: string;
   readonly refusal: string | null;
@@ -8,6 +11,16 @@ export interface NotDecidedItem extends NotDecided {
   readonly itemId: string;
   readonly href: string;
 }
+
+export type ItemPlace = Pick<NotDecidedItem, "workspaceId" | "itemId">;
+
+export const buildHomeRowHref = (homePath: string, itemId: string): string =>
+  `${homePath}?report=${itemId}`;
+
+export const isNewsOfHomeRow = (
+  { href, itemId }: Pick<NotDecidedItem, "href" | "itemId">,
+  homePath: string,
+): boolean => href === buildHomeRowHref(homePath, itemId);
 
 export const isNewsOfPage = (
   { href }: Pick<NotDecidedItem, "href">,

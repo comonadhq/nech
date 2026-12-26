@@ -296,11 +296,11 @@ test("[control:b21-web-adapters-model] credential states exclude secrets and old
 
   const afterLoadErr = nextHeldWakesNotice(
     { kind: "none" },
-    { kind: "load-error", text: "Could not load held wakes." },
+    { kind: "load-error", text: "Could not load the wake-ups." },
   );
   expect(afterLoadErr).toEqual({
     kind: "load-error",
-    text: "Could not load held wakes.",
+    text: "Could not load the wake-ups.",
   });
   const afterReleaseErr = nextHeldWakesNotice(afterLoadErr, {
     kind: "release",

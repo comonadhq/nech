@@ -12,6 +12,7 @@ import { statuses } from "../../lib/approvals-model";
 import type { WorkChip, WorkPlace } from "../../lib/work-address";
 import { formatWorkParty } from "../../lib/work-row";
 import { forgetDecidedItem, useKnownReports } from "../home/use-agent-reports";
+import { FilterPopover } from "../list-page/filter-popover";
 import { useOptionalWorkspaceId } from "../providers";
 import { Choice } from "../workspace-chrome";
 import { ApprovalPane } from "./approval-pane";
@@ -20,13 +21,7 @@ import { useApprovals } from "./use-approvals";
 import { useParties } from "./use-parties";
 import { useWorkFrame, type WorkPageProps } from "./use-work-frame";
 import { useWorkNames } from "./use-work-names";
-import {
-  buildOptions,
-  EVERY,
-  FilterPopover,
-  nameChat,
-  readChoice,
-} from "./work-filters";
+import { buildOptions, EVERY, nameChat, readChoice } from "./work-filters";
 import { WorkFilterLine } from "./work-header";
 import { ApprovalsEmpty, WorkFailed, WorkLoading } from "./work-states";
 

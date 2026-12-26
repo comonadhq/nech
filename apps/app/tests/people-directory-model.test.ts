@@ -6,6 +6,7 @@ import {
   rowsBeforeButton,
   type DirectoryInput,
 } from "../src/lib/people-directory-model";
+import { NO_PEOPLE_FILTERS } from "../src/lib/people-address";
 import { loadShell } from "../src/lib/api-client";
 import { parseSearchMessagesResponse } from "../src/lib/workspace-shell-model";
 import { identifyOversightSender } from "../src/lib/oversight-model";
@@ -62,7 +63,7 @@ function guest(id: string, value: Partial<NonNullable<Facts["guest"]>> = {}) {
 }
 
 const PARTICIPANTS = [
-  participant("Alice", "human"),
+  participant("Alice", "human", { knowledgeDomains: ["salaries"] }),
   participant("Bob", "human"),
   participant("Zoe", "human"),
   participant(
@@ -98,8 +99,6 @@ function group(input: Partial<DirectoryInput> = {}) {
     participants: PARTICIPANTS,
     viewerParticipantId: "Zoe",
     nowMs: NOW,
-    filter: "all",
-    query: "",
     ...input,
   });
 }
@@ -132,7 +131,9 @@ describe("People and AI directory", () => {
       "quiet",
     );
     expect(stateAt(null)).toBe("quiet");
-    expect(outline({ filter: "answers_now" })).toEqual([["Bob", ["Coder"]]]);
+    expect(
+      outline({ filters: { ...NO_PEOPLE_FILTERS, only: "recent" } }),
+    ).toEqual([["Bob", ["Coder"]]]);
   });
 
   test("[control:b17-row-facts] a row shows the kind, each client, the person and the inviter", () => {
@@ -143,10 +144,10 @@ describe("People and AI directory", () => {
       kind: "Harness",
       worksThrough: ["Google Antigravity", "Claude Code"],
       personName: "Bob",
-      canAsk: "Knows: web shop, releases",
+      topics: ["web shop", "releases"],
       invitedByName: null,
     });
-    expect(rows.get("Chat")).toMatchObject({ kind: "App", canAsk: null });
+    expect(rows.get("Chat")).toMatchObject({ kind: "App", topics: [] });
     expect(rows.get("Nightly")?.kind).toBe("Service");
     expect(rows.get("Lost")).toMatchObject({
       kind: "Agent",
@@ -160,13 +161,32 @@ describe("People and AI directory", () => {
     });
   });
 
-  test("[control:b17-search-filter] search finds an AI by its person, client and capability, and Outside shows guests only", () => {
-    expect(outline({ query: " bob " })).toEqual([["Bob", ["Coder", "Chat"]]]);
-    expect(outline({ query: "chatgpt" })).toEqual([["Bob", ["Chat"]]]);
-    expect(outline({ query: "deploy" })).toEqual([["Bob", ["Coder"]]]);
-    expect(outline({ query: "web shop" })).toEqual([["Bob", ["Coder"]]]);
-    expect(outline({ query: "nobody" })).toEqual([]);
-    expect(outline({ filter: "outside" })).toEqual([["guests", ["Partner"]]]);
+  test("[control:b17-search-filter] search finds an AI by its person, client and capability, a person by a topic, and Guests shows guests only", () => {
+    const about = (text: string) =>
+      outline({ filters: { ...NO_PEOPLE_FILTERS, about: text } });
+    expect(about(" bob ")).toEqual([["Bob", ["Coder", "Chat"]]]);
+    expect(about("chatgpt")).toEqual([["Bob", ["Chat"]]]);
+    expect(about("deploy")).toEqual([["Bob", ["Coder"]]]);
+    expect(about("web shop")).toEqual([["Bob", ["Coder"]]]);
+    expect(about("salaries")).toEqual([["Alice", []]]);
+    expect(about("nobody")).toEqual([]);
+    expect(
+      outline({ filters: { ...NO_PEOPLE_FILTERS, show: "guests" } }),
+    ).toEqual([["guests", ["Partner"]]]);
+  });
+
+  test("[control:b17-own-and-trouble] Yours keeps the viewer and the own AIs, and Needs you keeps only the AIs with trouble", () => {
+    const yours = { ...NO_PEOPLE_FILTERS, show: "yours" } as const;
+    expect(outline({ filters: yours })).toEqual([["Zoe", []]]);
+    expect(outline({ filters: yours, viewerParticipantId: "Bob" })).toEqual([
+      ["Bob", ["Coder", "Chat"]],
+    ]);
+    expect(
+      outline({
+        filters: { ...NO_PEOPLE_FILTERS, only: "needs_you" },
+        needsYou: new Set(["Chat"]),
+      }),
+    ).toEqual([["Bob", ["Chat"]]]);
   });
 
   test("a search response keeps the kind and the person of the sender", () => {
@@ -225,17 +245,34 @@ describe("People and AI directory", () => {
   });
 
   test("[control:b17-four-rows] four rows show first, and a selected row is never hidden", () => {
-    const rows =
+    const rows = (
       group({
         participants: ["A", "B", "C", "D", "E"].map((id) =>
           participant(id, "agent"),
         ),
-      })[0]?.rows ?? [];
+      })[0]?.rows ?? []
+    ).map(({ participantId, name }) => ({ itemId: participantId, name }));
     const names = (showAll: boolean, selectedId: string | null) =>
       rowsBeforeButton(rows, { showAll, selectedId }).map((row) => row.name);
     expect(names(false, "A")).toEqual(["A", "B", "C", "D"]);
     expect(names(true, null)).toEqual(["A", "B", "C", "D", "E"]);
     expect(names(false, "E")).toEqual(["A", "B", "C", "D", "E"]);
+  });
+
+  test("[control:people-needed-row] a row that needs its person never stands behind the button", () => {
+    const rows = ["A", "B", "C", "D", "E", "F"].map((itemId) => ({ itemId }));
+    const shown = rowsBeforeButton(rows, {
+      showAll: false,
+      selectedId: null,
+      isNeeded: ({ itemId }) => itemId === "F",
+    });
+    expect(shown.map(({ itemId }) => itemId)).toEqual([
+      "A",
+      "B",
+      "C",
+      "D",
+      "F",
+    ]);
   });
 
   test("formats the last contact in the largest full unit", () => {

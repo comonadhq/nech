@@ -215,15 +215,14 @@ const WORKSPACE_VIEW_LABELS: Readonly<Record<string, string>> = {
   governance: "Governance",
   adapters: "Adapters",
   communications: "AI to AI",
-  agents: "Agents",
+  agents: "People and AI",
   knowledge: "Knowledge",
   memory: "Memory",
   requests: "Requests",
   artefacts: "Artefacts",
   handoffs: "Handoffs",
   billing: "Billing",
-  connections: "Connections",
-  contacts: "Contacts",
+  connections: "Connections and keys",
   activity: "Activity",
 };
 

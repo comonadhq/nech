@@ -1,5 +1,6 @@
 import type * as React from "react";
 import { cn } from "../lib/cn";
+import { hasContent } from "../lib/has-content";
 import { DETAIL_TEXT } from "../lib/list-text";
 
 export type ListColumnStep = "compact" | "medium" | "wide";
@@ -9,6 +10,7 @@ export interface ListColumn {
   readonly label: string;
   readonly width: string;
   readonly from: ListColumnStep;
+  readonly elseIn?: string | undefined;
   readonly isPlot?: boolean | undefined;
 }
 
@@ -16,6 +18,12 @@ const SHOWN_FROM: Readonly<Record<ListColumnStep, string>> = {
   compact: "@min-[32rem]/list:flex",
   medium: "@min-[46rem]/list:flex",
   wide: "@min-[60rem]/list:flex",
+};
+
+const SHOWN_UNTIL: Readonly<Record<ListColumnStep, string>> = {
+  compact: "flex @min-[32rem]/list:hidden",
+  medium: "flex @min-[46rem]/list:hidden",
+  wide: "flex @min-[60rem]/list:hidden",
 };
 
 export const AGE_WIDTH = "w-14 shrink-0 text-right tabular-nums";
@@ -66,6 +74,10 @@ export function ListCells<const Columns extends readonly ListColumn[]>({
   cells,
 }: ListCellsProps<Columns>): React.JSX.Element {
   const contents = new Map<string, React.ReactNode>(Object.entries(cells));
+  const listVisitors = (host: string) =>
+    columns.filter(
+      ({ id, elseIn }) => elseIn === host && hasContent(contents.get(id)),
+    );
   return (
     <ColumnTracks
       columns={columns}
@@ -73,7 +85,24 @@ export function ListCells<const Columns extends readonly ListColumn[]>({
         DETAIL_TEXT,
         "text-ink-secondary [&_:is(a,button)]:pointer-events-auto [&_:is(a,button)]:relative [&_:is(a,button)]:z-10",
       )}
-      content={({ id }) => contents.get(id)}
+      content={(column) => (
+        <>
+          {contents.get(column.id)}
+          {listVisitors(column.id).map(({ id, from, width }) => (
+            <span
+              key={id}
+              data-visiting-column={id}
+              style={{ maxWidth: width }}
+              className={cn(
+                "ml-auto min-w-0 shrink-0 items-center gap-1.5 pl-2",
+                SHOWN_UNTIL[from],
+              )}
+            >
+              {contents.get(id)}
+            </span>
+          ))}
+        </>
+      )}
     />
   );
 }

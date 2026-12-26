@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { cn } from "../lib/cn";
+import { hasContent } from "../lib/has-content";
 import { ANY_DIRECTION, CONTROL_TEXT, DETAIL_TEXT } from "../lib/list-text";
 import {
   Collapsible,
@@ -14,6 +15,7 @@ export interface ListGroupFold {
   readonly onOpenChange: (isOpen: boolean) => void;
   readonly openWord: string;
   readonly closeWord: string;
+  readonly keptRow?: React.ReactNode;
 }
 
 export interface ListGroupProps {
@@ -124,6 +126,11 @@ export function ListGroup({
           <CollapsiblePanel className="mt-0 text-ink">
             {fold.isOpen ? content : null}
           </CollapsiblePanel>
+          {fold.isOpen || !hasContent(fold.keptRow) ? null : (
+            <ul role="list" aria-labelledby={headingId}>
+              {fold.keptRow}
+            </ul>
+          )}
         </Collapsible>
       )}
     </section>

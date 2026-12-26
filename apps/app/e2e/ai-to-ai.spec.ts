@@ -241,6 +241,11 @@ test("[control:b03-list-states] the list filters, says what is missing, and reco
   await expect(page.getByTestId("oversight-list-empty")).toContainText(
     "You have no active AI in this Workspace",
   );
+  await expect(
+    page
+      .getByTestId("oversight-list-empty")
+      .getByRole("link", { name: "Open People and AI" }),
+  ).toHaveAttribute("href", `/w/${board.slug}/agents`);
   await seedTalk(board);
   await page.reload();
   await expect(

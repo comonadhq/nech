@@ -109,7 +109,7 @@ export function describeOwnerChange<Id extends string>(
       recipientParticipantId: nextOwner.participantId,
       text: composeText(names, (write) => {
         const agent = write(agentName);
-        return `Nech sends this message for ${write(changedBy.displayName)}, who made you the owner of the AI ${agent}. You can read the Conversations of ${agent}, also the Messages from before this change. Each access of ${agent} that you did not make ended. If ${agent} stopped, open Connections and connect it again.`;
+        return `Nech sends this message for ${write(changedBy.displayName)}, who made you the owner of the AI ${agent}. You can read the Conversations of ${agent}, also the Messages from before this change. Each access of ${agent} that you did not make ended. If ${agent} stopped, connect it again in People and AI.`;
       }),
     });
   }

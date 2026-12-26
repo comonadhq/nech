@@ -1,29 +1,27 @@
 "use client";
 
 import { ColumnHeads, ListPage, ListPlot, useShortcut } from "@nech/ui";
-import { useRouter } from "next/navigation";
 import * as React from "react";
 import {
   findClockOffsetMs,
   findNextNeed,
   type HomeRow,
 } from "../../lib/agent-reports-model";
-import {
-  isNewsOfPage,
-  type NotDecided,
-  type NotDecidedItem,
-} from "../../lib/decision-news";
 import type { AiSetupLinks } from "../../lib/env";
 import { layoutHome } from "../../lib/home-layout";
 import { formatClock, listTicks } from "../../lib/time-band";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { AiSetupDialog } from "../ai-setup/ai-setup-dialog";
 import { AskQuestion } from "../knowledge/ask-question-dialog";
+import {
+  nameQuestion,
+  useQuestionDialog,
+} from "../knowledge/use-question-dialog";
 import { useIsOnPage } from "../use-is-on-page";
 import { useNow } from "../use-now";
 import { useDecisionStores, useUnknownResults } from "./decision-store";
 import { HomeBar, HomeFilterLine } from "./home-header";
-import { HomeNotice, NO_NEWS } from "./home-news";
+import { HomeNotice } from "./home-news";
 import { HomePane, MissingRow } from "./home-pane";
 import { HomeRows, HomeRowsEnd } from "./home-rows";
 import {
@@ -36,11 +34,12 @@ import { useNeedsYouCount } from "./needs-you-count";
 import { BandHours, BandScale } from "./time-band";
 import { useAgentReports } from "./use-agent-reports";
 import { useHomeAddress } from "./use-home-address";
+import { useHomeNews } from "./use-home-news";
 import { useListFocus } from "../list-page/use-list-focus";
 import { useHomeRows } from "./use-home-rows";
 import { useMayUseKeys } from "../list-page/use-may-use-keys";
+import { usePageWidth } from "../list-page/use-page-width";
 import { useRowSearch } from "./use-row-search";
-import { useStateForKey } from "../list-page/use-state-for-key";
 
 function useLastKnown<T>(value: T | undefined): T | undefined {
   const [last, setLast] = React.useState(value);
@@ -50,22 +49,6 @@ function useLastKnown<T>(value: T | undefined): T | undefined {
 
 const NO_LAYOUT = layoutHome(0, false);
 
-function usePageWidth(): readonly [
-  number | null,
-  React.RefCallback<HTMLElement>,
-] {
-  const [width, setWidth] = React.useState<number | null>(null);
-  const measure = React.useCallback((element: HTMLElement | null) => {
-    if (element === null) return;
-    const read = () => setWidth(element.clientWidth);
-    read();
-    const observer = new ResizeObserver(read);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  return [width, measure];
-}
-
 export function HomeClient({
   view,
   aiSetupLinks,
@@ -73,8 +56,6 @@ export function HomeClient({
   readonly view: WorkspaceShellView;
   readonly aiSetupLinks: AiSetupLinks;
 }): React.JSX.Element {
-  const router = useRouter();
-  const homePath = `/w/${view.workspace.slug}`;
   const address = useHomeAddress();
   const { filters, hasFilter, openId } = address;
   const data = useAgentReports(view.workspace.slug, filters);
@@ -95,15 +76,22 @@ export function HomeClient({
     data,
   );
   const focus = useListFocus({ openId, hasRows: firstPage !== undefined });
-  const [news, changeNews] = useStateForKey(address.viewKey, NO_NEWS);
-  const stores = useDecisionStores();
-  const workspaceId = view.workspace.id;
-  const store = stores.find(workspaceId, view.viewer.participantId);
+  const news = useHomeNews({
+    workspace: view.workspace,
+    viewKey: address.viewKey,
+    openId,
+    allRows: data.isComplete && !hasFilter ? latest : undefined,
+    onOpenRow: address.open,
+  });
+  const store = useDecisionStores().find(
+    view.workspace.id,
+    view.viewer.participantId,
+  );
   const unknownResults = useUnknownResults(store);
   const mayUseKeys = useMayUseKeys();
   const allNeeds = useNeedsYouCount();
   const [addAiOpen, setAddAiOpen] = React.useState(false);
-  const [isAsking, setIsAsking] = React.useState(false);
+  const [isAsking, setIsAsking] = useQuestionDialog(view.workspace.id);
   const ownNowMs = useNow();
   const knownPage = useLastKnown(firstPage);
   const observedAtMs =
@@ -136,7 +124,7 @@ export function HomeClient({
 
   function open(row: HomeRow, { detail }: { readonly detail: number }) {
     if (detail > 0) focus.openWithOnePress();
-    changeNews(() => NO_NEWS);
+    news.clearFor(nameQuestion());
     address.open(row.id);
   }
   function close() {
@@ -148,7 +136,7 @@ export function HomeClient({
     const { sections } = current.current;
     await data.forget(decidedId);
     if (!isOnPage.current) return;
-    changeNews(() => ({ kind: "done", text }));
+    news.showDone(text);
     list.dropRow(decidedId);
     if (current.current.openId !== decidedId) return;
     const next = findNextNeed(sections, decidedId);
@@ -159,34 +147,6 @@ export function HomeClient({
       address.moveOpenTo(next.id);
     }
   }
-  function tellNotDecided(itemId: string, notDecided: NotDecided) {
-    stores.tellNotDecided({
-      ...notDecided,
-      workspaceId,
-      itemId,
-      href: `${homePath}?report=${itemId}`,
-    });
-  }
-  React.useEffect(
-    () =>
-      stores.tellOnHome({
-        workspaceId,
-        show: (item: NotDecidedItem) => {
-          if (current.current.openId !== item.itemId)
-            changeNews(() => ({ kind: "not_decided", item }));
-        },
-      }),
-    [stores, workspaceId, changeNews],
-  );
-  const isNewsItemOver =
-    news.kind === "not_decided" &&
-    isNewsOfPage(news.item, homePath) &&
-    data.isComplete &&
-    !hasFilter &&
-    latest?.some(({ id }) => id === news.item.itemId) === false;
-  React.useEffect(() => {
-    if (openId !== null) stores.forgetNotDecided(openId);
-  }, [stores, openId]);
 
   const total = Object.values(firstPage?.counts ?? {}).reduce(
     (sum, count) => sum + count,
@@ -194,11 +154,16 @@ export function HomeClient({
   );
   const canAddAi = view.viewer.role !== "contact";
   const addAi = canAddAi ? () => setAddAiOpen(true) : null;
-  const ask =
-    view.viewer.canSend && !isReadOnly ? () => setIsAsking(true) : null;
+  function openQuestion() {
+    news.clearFor(nameQuestion());
+    setIsAsking(true);
+  }
+  const ask = view.viewer.canSend && !isReadOnly ? openQuestion : null;
   const shownNowMs = nowMs ?? observedAtMs;
   const layout =
-    pageWidth === null ? NO_LAYOUT : layoutHome(pageWidth, openId !== null);
+    pageWidth === null
+      ? NO_LAYOUT
+      : layoutHome(pageWidth.px, openId !== null, pageWidth.remPx);
   const ticks = listTicks(shownNowMs);
   const isEmpty =
     total === 0 && list.sections.every(({ rows }) => rows.length === 0);
@@ -237,7 +202,9 @@ export function HomeClient({
           }
           onClose={close}
           onDecided={(text) => void showAfterDecision(active.id, text)}
-          onNotDecided={(news) => tellNotDecided(active.id, news)}
+          onNotDecided={(notDecided) =>
+            news.tellNotDecided(active.id, notDecided)
+          }
           onChanged={() => void data.refresh()}
         />
       );
@@ -312,13 +279,9 @@ export function HomeClient({
                 ? null
                 : { text: data.error, onRetry: () => void data.refresh() }
             }
-            news={news}
-            isItemOver={isNewsItemOver}
-            onOpenItem={(item) => {
-              changeNews(() => NO_NEWS);
-              if (isNewsOfPage(item, homePath)) address.open(item.itemId);
-              else router.push(item.href);
-            }}
+            news={news.news}
+            isItemOver={news.isItemOver}
+            onOpenItem={news.openItem}
             newOrder={
               list.hasNewOrder
                 ? {
@@ -393,10 +356,7 @@ export function HomeClient({
         <AskQuestion
           view={view}
           onCreated={() =>
-            changeNews(() => ({
-              kind: "done",
-              text: "Question sent. The answer comes to All questions.",
-            }))
+            news.showDone("Question sent. The answer comes to All questions.")
           }
           onClose={() => setIsAsking(false)}
         />

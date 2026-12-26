@@ -8,7 +8,9 @@ import * as React from "react";
 import { mergePaginatedItems } from "../lib/list-sync";
 import * as model from "../lib/m5-client-model";
 import { UUID_PATTERN } from "../lib/return-url";
+import { EMPTY_TAG_LIST } from "../lib/tag-list";
 import type { WorkspaceShellView } from "../lib/workspace-shell-model";
+import { TagListField } from "./chrome/tag-field";
 import { CreateMemoryDialog } from "./memory/create-memory-dialog";
 import { fetchMemoriesPage } from "./memory/memory-api";
 import { MemoryDetail } from "./memory/memory-detail";
@@ -25,7 +27,6 @@ import {
   Check,
   Choice,
   conversationOptions,
-  MultiChoice,
   TextField,
   useWorkspaceEvent,
 } from "./workspace-chrome";
@@ -69,8 +70,10 @@ function MemoryPanelBody({
   const [filterKinds, setKinds] = React.useState<
     readonly MemoryRecordDto["kind"][]
   >([]);
-  const [tags, setTags] = React.useState<readonly string[]>([]);
-  const [domains, setDomains] = React.useState<readonly string[]>([]);
+  const [tagFilter, setTagFilter] = React.useState(EMPTY_TAG_LIST);
+  const [domainFilter, setDomainFilter] = React.useState(EMPTY_TAG_LIST);
+  const { tags } = tagFilter;
+  const { tags: domains } = domainFilter;
   const [query, setQuery] = React.useState("");
   const [creating, setCreating] = React.useState(false);
 
@@ -200,30 +203,19 @@ function MemoryPanelBody({
         </Tabs>
       ) : null}
       <div className="grid gap-3 md:grid-cols-3">
-        <TextField
-          label="Search memories"
-          value={query}
-          onChange={(value) => {
-            setQuery(value);
-            onSelect(null);
-          }}
-        />
-        <MultiChoice
+        <TextField label="Search memories" value={query} onChange={setQuery} />
+        <TagListField
           label="Filter tags"
+          isFilter
           limit={16}
-          values={tags}
-          onChange={(values) => {
-            setTags(values);
-            onSelect(null);
-          }}
+          list={tagFilter}
+          onChange={setTagFilter}
         />
-        <MultiChoice
+        <TagListField
           label="Filter knowledge domains"
-          values={domains}
-          onChange={(values) => {
-            setDomains(values);
-            onSelect(null);
-          }}
+          isFilter
+          list={domainFilter}
+          onChange={setDomainFilter}
         />
       </div>
       <fieldset className="flex flex-wrap gap-3">
@@ -233,14 +225,13 @@ function MemoryPanelBody({
             key={status}
             label={status}
             checked={checked.includes(status)}
-            onChange={(on) => {
-              onSelect(null);
+            onChange={(on) =>
               setChecked(
                 on
                   ? [...checked, status]
                   : checked.filter((item) => item !== status),
-              );
-            }}
+              )
+            }
           />
         ))}
       </fieldset>
@@ -251,14 +242,13 @@ function MemoryPanelBody({
             key={kind}
             label={kind}
             checked={filterKinds.includes(kind)}
-            onChange={(on) => {
-              onSelect(null);
+            onChange={(on) =>
               setKinds(
                 on
                   ? [...filterKinds, kind]
                   : filterKinds.filter((item) => item !== kind),
-              );
-            }}
+              )
+            }
           />
         ))}
       </fieldset>

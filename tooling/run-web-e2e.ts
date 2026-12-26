@@ -271,7 +271,13 @@ async function waitForHttpReady(
   );
 }
 
-export const E2E_PARTS = ["app-1", "app-2", "website-1", "website-2"] as const;
+export const E2E_PARTS = [
+  "app-1",
+  "app-2",
+  "app-3",
+  "website-1",
+  "website-2",
+] as const;
 type E2ePart = (typeof E2E_PARTS)[number];
 
 export interface E2ePlan {
@@ -308,18 +314,14 @@ export function planE2eRun(args: readonly string[]): E2ePlan {
     };
   const part = flag.slice("--part=".length);
   if (!isE2ePart(part))
-    throw new Error(
-      `unknown part ${part}, use app-1, app-2, website-1 or website-2`,
-    );
+    throw new Error(`unknown part ${part}, use one of ${E2E_PARTS.join(", ")}`);
   switch (part) {
     case "app-1":
     case "app-2":
+    case "app-3":
       return {
         builds: ["apps/app"],
-        appTestArgs: [
-          part === "app-1" ? "--shard=1/2" : "--shard=2/2",
-          ...testArgs,
-        ],
+        appTestArgs: [`--shard=${part.slice("app-".length)}/3`, ...testArgs],
         websiteTestArgs: null,
       };
     case "website-1":

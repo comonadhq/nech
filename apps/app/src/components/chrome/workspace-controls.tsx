@@ -9,15 +9,6 @@ import {
   AlertDialogTitle,
   Button,
   Checkbox,
-  Combobox,
-  ComboboxChip,
-  ComboboxChipRemove,
-  ComboboxChips,
-  ComboboxContent,
-  ComboboxCreate,
-  ComboboxInput,
-  ComboboxItem,
-  ComboboxList,
   Input,
   Label,
   Select,
@@ -104,86 +95,6 @@ export function Check({
         onCheckedChange={(next) => onChange(next === true)}
       />
       <Label htmlFor={id}>{label}</Label>
-    </div>
-  );
-}
-
-export function MultiChoice({
-  label,
-  values,
-  options,
-  onChange,
-  limit = 8,
-}: {
-  readonly label: string;
-  readonly values: readonly string[];
-  readonly options?: readonly { readonly id: string; readonly label: string }[];
-  readonly onChange: (values: readonly string[]) => void;
-  readonly limit?: number;
-}) {
-  const [query, setQuery] = React.useState("");
-  const id = React.useId();
-  const display = (value: string) =>
-    options?.find((o) => o.id === value)?.label ?? value;
-  const add = (text: string) => {
-    const tag = text.trim().toLowerCase();
-    if (
-      values.length < limit &&
-      /^[a-z0-9](?:[a-z0-9._:-]{0,62}[a-z0-9])?$/.test(tag)
-    ) {
-      onChange([...new Set([...values, tag])]);
-      setQuery("");
-    }
-  };
-  return (
-    <div className="space-y-1">
-      <Label htmlFor={id}>{label}</Label>
-      <Combobox<string, true>
-        multiple
-        maxSelected={limit}
-        value={[...values]}
-        onValueChange={onChange}
-        query={query}
-        onQueryChange={setQuery}
-        itemToLabel={display}
-      >
-        <ComboboxChips>
-          {values.map((v) => (
-            <ComboboxChip key={v} value={v}>
-              {display(v)}
-              <ComboboxChipRemove aria-label={"Remove " + display(v)}>
-                ×
-              </ComboboxChipRemove>
-            </ComboboxChip>
-          ))}
-          <ComboboxInput
-            id={id}
-            aria-label={label}
-            placeholder={
-              options ? "Find a memory" : "Type a tag and press Enter"
-            }
-            onKeyDown={(event) => {
-              if (!options && ["Enter", ","].includes(event.key)) {
-                event.preventDefault();
-                add(query);
-              }
-            }}
-          />
-        </ComboboxChips>
-        <ComboboxContent>
-          <ComboboxList aria-label={label}>
-            {options ? (
-              options.map((o) => (
-                <ComboboxItem key={o.id} value={o.id} label={o.label}>
-                  {o.label}
-                </ComboboxItem>
-              ))
-            ) : (
-              <ComboboxCreate onCreate={add}>Add {query}</ComboboxCreate>
-            )}
-          </ComboboxList>
-        </ComboboxContent>
-      </Combobox>
     </div>
   );
 }

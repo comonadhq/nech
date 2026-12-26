@@ -1,5 +1,4 @@
 import ContactsPage from "../src/app/w/[workspaceSlug]/contacts/page";
-import config from "../next.config";
 import { NextRequest } from "next/server";
 import * as authServer from "../src/lib/supabase-server";
 import * as api from "../src/lib/api-client";
@@ -18,7 +17,7 @@ import {
 } from "../src/components/workspace-chrome";
 import { CONTACT_SCOPES } from "@nech/domain";
 import * as shell from "../src/lib/workspace-shell";
-import { workspaceNavigation } from "../src/lib/navigation-model";
+import { listPeopleShortcuts } from "../src/lib/navigation-model";
 import {
   canOpenContactsView,
   contactActionsFor,
@@ -26,25 +25,28 @@ import {
   parseContacts,
   type ContactRow,
 } from "../src/lib/contacts-model";
-import { ContactsTabPanel } from "../src/components/contacts/contacts-tab-panel";
 import {
   buildShareInput,
   createShareForm,
 } from "../src/components/contacts/share-model";
+import { GuestPane } from "../src/components/people/guest-pane";
+import { listGuestActions } from "../src/components/people/guest-words";
+import { groupGuests, type GuestRow } from "../src/lib/guest-rows";
 import { expect, test, spyOn } from "bun:test";
 import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import {
   planRefresh,
   createRefreshConsumer,
 } from "../src/lib/realtime-refresh";
 import { sanitizeReturnUrl } from "../src/lib/return-url";
+import { renderPage } from "./render-page";
 
-function navigationViews(view: shell.WorkspaceShellView) {
-  return workspaceNavigation({ view, hasOwnedAgents: false }).flatMap(
-    ({ views }) => views,
-  );
+function findGuestsHref(view: shell.WorkspaceShellView) {
+  return listPeopleShortcuts({ view, hasOwnedAgents: false }).find(
+    ({ name }) => name === "Guests",
+  )?.href;
 }
+const GUESTS_HREF = "/w/acme-team/agents?show=guests";
 
 const workspaceId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const conversationId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -174,18 +176,14 @@ test("[control:b18-contacts-gating] workspace navigation and actions require pos
   };
   for (const view of [admin, owner, otherOwner]) {
     expect(canOpenContactsView(view)).toBe(true);
-    expect(navigationViews(view).find((v) => v.name === "Contacts")?.href).toBe(
-      "/w/acme-team/contacts",
-    );
+    expect(findGuestsHref(view)).toBe(GUESTS_HREF);
   }
   for (const view of [
     member,
     { ...member, channels: [{ ...owned, archivedAt: contact.createdAt }] },
   ]) {
     expect(canOpenContactsView(view)).toBe(false);
-    expect(navigationViews(view).some((v) => v.name === "Contacts")).toBe(
-      false,
-    );
+    expect(findGuestsHref(view)).toBeUndefined();
   }
   const actions = (view: shell.WorkspaceShellView, row: ContactRow) =>
     [...contactActionsFor(view, row)].sort();
@@ -239,26 +237,45 @@ test("[control:b18-contacts-gating] workspace navigation and actions require pos
     "revoke",
     "rotate",
   ]);
-  expect(sanitizeReturnUrl("/w/acme-team/contacts")).toBe(
-    "/w/acme-team/contacts",
-  );
-  const lookup = spyOn(shell, "loadWorkspaceChrome").mockResolvedValue({
-    kind: "ok",
-    accessToken: "local",
-    viewerRole: "member",
-    view: member,
+  expect(sanitizeReturnUrl("/w/acme-team/contacts")).toBe(GUESTS_HREF);
+  await expect(ContactsPage(context)).rejects.toMatchObject({
+    digest: expect.stringContaining(`;${GUESTS_HREF};`),
   });
-  const previous = process.env.__NEXT_EXPERIMENTAL_AUTH_INTERRUPTS;
-  if (config.experimental?.authInterrupts)
-    process.env.__NEXT_EXPERIMENTAL_AUTH_INTERRUPTS = "1";
-  try {
-    await expect(ContactsPage(context)).rejects.toThrow("403");
-  } finally {
-    lookup.mockRestore();
-    if (previous === undefined)
-      delete process.env.__NEXT_EXPERIMENTAL_AUTH_INTERRUPTS;
-    else process.env.__NEXT_EXPERIMENTAL_AUTH_INTERRUPTS = previous;
-  }
+});
+
+const NOW = Date.parse("2026-12-26T09:00:00.000Z");
+const groupOf = (
+  view: shell.WorkspaceShellView,
+  row: ContactRow,
+  nowMs: number,
+) => groupGuests({ view, contacts: [row], directory: [], nowMs });
+
+function guestOf(view: shell.WorkspaceShellView, row: ContactRow): GuestRow {
+  const { waiting, inside, stopped } = groupOf(view, row, NOW);
+  const [guest] = [...waiting, ...inside, ...stopped];
+  if (guest === undefined) throw new Error("the guest has no row");
+  return guest;
+}
+
+test("a guest leaves the group Guests at the moment when its access ends", () => {
+  const end = "2026-12-26T09:00:05.000Z";
+  const row: ContactRow = { ...contact, status: "active", hardExpiresAt: end };
+  const names = (nowMs: number) => {
+    const { inside, stopped } = groupOf(
+      { ...member, channels: [{ ...channel, viewerRole: "owner" }] },
+      row,
+      nowMs,
+    );
+    return {
+      inside: inside.map(({ name }) => name),
+      stopped: stopped.map(({ name, state }) => `${name}, ${state}`),
+    };
+  };
+  expect(names(Date.parse(end) - 1)).toEqual({ inside: ["Bot"], stopped: [] });
+  expect(names(Date.parse(end))).toEqual({
+    inside: [],
+    stopped: ["Bot, ended"],
+  });
 });
 
 test("[control:guest-token-page] the page offers a new token as the API permits it, and else says who can replace the token", () => {
@@ -275,7 +292,7 @@ test("[control:guest-token-page] the page offers a new token as the API permits 
   const active: ContactRow = { ...contact, status: "active" };
   const refused: ContactRow = { ...active, canReplaceCredential: false };
   const sentence =
-    "This guest is also in a Channel that you do not manage. A person who manages each Channel of the guest can replace the token.";
+    "This guest is also in a channel that you do not manage. Only a person who manages each of its channels can make a new key.";
   for (const [view, row, actions, showsSentence] of [
     [owner, refused, ["revoke", "verifyDomain"], true],
     [admin, refused, ["block", "revoke", "verifyDomain"], true],
@@ -289,22 +306,30 @@ test("[control:guest-token-page] the page offers a new token as the API permits 
     ],
     [owner, active, ["revoke", "rotate", "verifyDomain"], false],
   ] as const) {
-    expect([...contactActionsFor(view, row)].sort()).toEqual([...actions]);
-    const html = renderToStaticMarkup(
-      createElement(ContactsTabPanel, {
-        workspaceName: "Acme",
-        current: view,
-        contacts: { contacts: [row] },
-        busy: false,
-        channelName: () => "#research",
+    const guest = guestOf(view, row);
+    expect([...listGuestActions(view, guest)].sort()).toEqual([...actions]);
+    const html = renderPage(
+      createElement(GuestPane, {
+        view,
+        guest,
+        headingRef: null,
+        nowMs: NOW,
+        hrefOf: () => "?open",
+        onOpen: () => {},
+        onClose: () => {},
+        onNews: () => {},
+        onChanged: async () => {},
+        isBusy: false,
+        error: null,
+        onErrorClosed: () => {},
         onAct: async () => {},
       }),
     );
     expect(html.includes(sentence)).toBe(showsSentence);
-    expect(html.includes("Rotate credential")).toBe(
-      actions.some((action) => action === "rotate"),
+    expect(html.includes('aria-label="More actions"')).toBe(
+      actions.some((action) => action === "rotate" || action === "block"),
     );
-    expect(html.includes("Revoke")).toBe(row.status !== "revoked");
+    expect(html.includes("Stop its access")).toBe(row.status !== "revoked");
   }
 });
 

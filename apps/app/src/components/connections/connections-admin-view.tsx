@@ -36,7 +36,6 @@ export function ConnectionsAdminClient({
       viewerParticipantId={viewerParticipantId}
       people={people}
       viewerRole="admin"
-      heading="Connections and Deliveries"
       listHeading="Workspace connections"
       initialTab={initialTab}
       initialConnections={initialConnections}

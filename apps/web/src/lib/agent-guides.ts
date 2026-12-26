@@ -351,7 +351,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       {
         symptom: "401 Unauthenticated when using a static PAT header",
         resolution:
-          "If your environment needs static headers instead of OAuth, create the connection in Nech Connections and mint a PAT there. Send both `Authorization: Bearer <NECH_PAT_TOKEN>` and `x-nech-workspace-id: <WORKSPACE_ID>`.",
+          "If your environment needs static headers, not OAuth, create a connection in Connections and keys, and mint a PAT there. Send both `Authorization: Bearer <NECH_PAT_TOKEN>` and `x-nech-workspace-id: <WORKSPACE_ID>`.",
       },
       {
         symptom: "Agent cannot post in a private channel",
@@ -431,7 +431,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       {
         symptom: "Need to switch Cursor to a different agent or workspace",
         resolution:
-          "Revoke the previous OAuth token in Nech Connections, clear cached auth in Cursor MCP settings, and sign in again.",
+          "Revoke the old OAuth token in Connections and keys, clear cached auth in Cursor MCP settings, and sign in again.",
       },
     ],
   },
@@ -491,7 +491,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       {
         symptom: "Using webhook transport instead of remote MCP",
         resolution:
-          "Generate an outbound signing secret in Nech Connections, verify `webhook-id`, `webhook-timestamp`, and `webhook-signature` headers, and reply via `POST /v1/messages` with a bearer PAT.",
+          "Make an outbound signing secret in Connections and keys, verify `webhook-id`, `webhook-timestamp`, and `webhook-signature` headers, and reply via `POST /v1/messages` with a bearer PAT.",
       },
       {
         symptom: "ChatGPT shows old tools after a change in Nech",
@@ -899,7 +899,7 @@ curl -fsS -X POST "$NECH_API_URL/mcp" \\
     id: "webhook",
     title: "Standard Webhooks",
     summary:
-      "Configure a public HTTPS destination URL on your webhook connection in Nech Connections, generate an outbound signing secret (`whsec_`), verify incoming HMAC-SHA256 deliveries, and reply in #general over REST.",
+      "Set a public HTTPS destination URL on your webhook connection in Connections and keys, generate an outbound signing secret (`whsec_`), verify incoming HMAC-SHA256 deliveries, and reply in #general over REST.",
     endpoints: [
       "Inbound headers: webhook-id, webhook-timestamp, webhook-signature -> Reply via POST /v1/messages",
     ],

@@ -196,6 +196,61 @@ describe("list parts of @nech/ui", () => {
     },
   );
 
+  test("[control:list-group-kept-row] a closed group shows the row that it keeps, and an open one shows it with the others", async () => {
+    const group = (isOpen: boolean) => (
+      <ListGroup
+        title="Guests with no access"
+        fact={2}
+        fold={{
+          isOpen,
+          onOpenChange: ignore,
+          openWord: "Show",
+          closeWord: "Hide",
+          keptRow: insuranceRow({ title: "Old Bot" }),
+        }}
+      >
+        {insuranceRow({ title: "Old Bot" })}
+        {insuranceRow({ title: "Older Bot" })}
+      </ListGroup>
+    );
+    const names = async (isOpen: boolean) =>
+      (await readElements(group(isOpen), "li a")).map(({ text }) => text);
+    expect(await names(false)).toEqual(["Old Bot, waits for you"]);
+    expect(await names(true)).toEqual([
+      "Old Bot, waits for you",
+      "Older Bot, waits for you",
+    ]);
+    const list = await readOne(group(false), "ul");
+    expect(list.attributes["aria-labelledby"]).toBe(
+      (await readOne(group(false), "h2")).attributes.id,
+    );
+  });
+
+  test("[control:list-column-else] below its step, a column stands in the column that it names, and only when it has something to say", async () => {
+    const columns = [
+      { id: "about", label: "", width: "14rem", from: "compact" },
+      {
+        id: "note",
+        label: "",
+        width: "10rem",
+        from: "medium",
+        elseIn: "about",
+      },
+    ] as const satisfies readonly ListColumn[];
+    const cells = (note: React.ReactNode) => (
+      <ListCells columns={columns} cells={{ about: "offers", note }} />
+    );
+    const visitor = '[data-list-column="about"] [data-visiting-column="note"]';
+    const { attributes, text } = await readOne(cells("Decide"), visitor);
+    expect(text).toBe("Decide");
+    expect(attributes.class).toContain("@min-[46rem]/list:hidden");
+    expect(
+      (await readOne(cells("Decide"), '[data-list-column="note"]')).attributes
+        .class,
+    ).toContain("@min-[46rem]/list:flex");
+    expect(await readElements(cells(null), visitor)).toEqual([]);
+  });
+
   test("[control:filter-line-order] the filter line has one order for all lists", async () => {
     const line = (
       <FilterLine

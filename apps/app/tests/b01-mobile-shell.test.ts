@@ -451,7 +451,13 @@ describe("B01 mobile shell model and chrome", () => {
     ).toBe("Claude Ops (your AI) and Sam Taylor");
     expect(
       resolveMobileHeaderTitle("/w/acme/connections", SAMPLE_VIEW, []),
-    ).toBe("Connections");
+    ).toBe("Connections and keys");
+    expect(resolveMobileHeaderTitle("/w/acme/agents", SAMPLE_VIEW, [])).toBe(
+      "People and AI",
+    );
+    expect(
+      resolveMobileHeaderTitle("/w/acme/communications", SAMPLE_VIEW, []),
+    ).toBe("AI to AI");
     expect(resolveMobileHeaderTitle("/w/acme", SAMPLE_VIEW, [])).toBe(
       SAMPLE_VIEW.workspace.name,
     );
@@ -513,6 +519,9 @@ describe("B01 mobile shell model and chrome", () => {
     expect(openDrawerHtml).toContain("left-0");
     expect(openDrawerHtml).toContain("border-r");
     expect(openDrawerHtml).toContain('aria-label="Close navigation"');
+    expect(openDrawerHtml).toMatch(
+      /href="\/w\/acme\/communications"[^>]*>See all conversations</,
+    );
     expect(
       openDrawerHtml.match(/<nav[^>]*aria-label="Workspace navigation"/g),
     ).toHaveLength(1);
