@@ -89,7 +89,7 @@ export function describeUploadAddress(address: {
       "If you can run commands, run the command with the path of the file. If it breaks, run the same command again.",
       "The answer has a versionId. Nech checks each file for viruses, so wait until get_artefact says clean. Then send the file with messages_send and artefactVersionIds.",
       "If you cannot run commands, give the link to your user outside Nech. Your user opens it and chooses the file. Ask your user if this is the file that they sent, and then look at it with view_artefact.",
-      `The command and the link are secrets, so never post them in Nech. They take one file and end at ${end} UTC.`,
+      `The command and the link are secrets. Give them only to your user or your own script, and never post them in Nech. They take one file in ten tries at most, and they end at ${end} UTC.`,
     ].join(" "),
   };
 }

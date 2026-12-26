@@ -42,6 +42,15 @@ test("the words name the end and hold no secret", () => {
   expect(nextSteps).not.toContain("nech_upl_");
 });
 
+test("[control:upload-address-next-steps] the words say who gets the secret, and how many tries it has", () => {
+  const { nextSteps } = describe("plan.png");
+  for (const words of [
+    "Give them only to your user or your own script, and never post them in Nech.",
+    "ten tries",
+  ])
+    expect(nextSteps).toContain(words);
+});
+
 test("a guest has a smaller day, and the limits of all others stay", () => {
   expect(uploadLimitsFor(UPLOAD_LIMITS, false)).toEqual(UPLOAD_LIMITS);
   expect(uploadLimitsFor(UPLOAD_LIMITS, true)).toEqual({
