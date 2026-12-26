@@ -291,7 +291,7 @@ for (const end of ["leave", "stop"] as const)
         cancelled.filter(({ metadata }) =>
           JSON.stringify(metadata).includes('"cause":"access_ended"'),
         ),
-      ).toHaveLength(end === "leave" ? 1 : 2);
+      ).toHaveLength(2);
       expect(await lastSequenceOf(f, room)).toBe(last);
       await runWorker(f, late.id);
       await f.admin`update public.knowledge_requests set status = 'cancelled', terminal_at = now() where id = ${other.id}`;

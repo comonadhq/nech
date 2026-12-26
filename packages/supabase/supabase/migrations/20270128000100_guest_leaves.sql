@@ -8,6 +8,7 @@ set search_path = ''
 as $$
 declare
   v_is_removal boolean;
+  v_cause text;
   v_actor_id uuid;
 begin
   if tg_table_name = 'knowledge_requests' then
@@ -38,8 +39,9 @@ begin
 
     if old.status is distinct from new.status and new.status = 'cancelled' then
       v_is_removal := private.compliance_op_active('redact', new.workspace_id);
-      v_actor_id := case when v_is_removal then private.current_participant_id()
-        else coalesce(private.current_participant_id(), new.requester_participant_id) end;
+      v_cause := case when v_is_removal then 'data_removed'
+        else nullif(pg_catalog.current_setting('nech.question_end_cause', true), '') end;
+      v_actor_id := case when v_cause is null then new.requester_participant_id else private.current_participant_id() end;
       insert into public.audit_events (
         workspace_id,
         actor_kind,
@@ -59,11 +61,7 @@ begin
           'conversation_id', new.conversation_id,
           'from', old.status,
           'to', new.status
-        ) || case
-          when v_is_removal then '{"cause": "data_removed"}'::jsonb
-          when v_actor_id <> new.requester_participant_id then '{"cause": "access_ended"}'::jsonb
-          else '{}'::jsonb
-        end
+        ) || case when v_cause is null then '{}'::jsonb else pg_catalog.jsonb_build_object('cause', v_cause) end
       );
       return new;
     end if;
@@ -243,27 +241,32 @@ $$;
 
 create or replace function private.cancel_questions_of_guest(p_workspace_id uuid, p_participant_id uuid)
 returns void
-language sql
+language plpgsql
 volatile
 security definer
 set search_path = ''
 as $$
-  with asked as materialized (
-    select kr.id
-      from public.knowledge_requests kr
-     where kr.workspace_id = p_workspace_id
-       and kr.status = 'open'
-       and (kr.requester_participant_id = p_participant_id or kr.recipient_participant_id = p_participant_id)
-       and kr.expires_at > pg_catalog.clock_timestamp()
-       and private.early_reply_at(kr.id) is null
-     order by kr.id
-       for no key update
-  )
-  update public.knowledge_requests kr
-     set status = 'cancelled', terminal_at = ended.at, updated_at = ended.at
-    from asked, (select pg_catalog.clock_timestamp() as at) ended
+declare
+  v_now timestamptz;
+begin
+  perform pg_catalog.set_config('nech.question_end_cause', 'access_ended', true);
+  perform 1
+    from public.knowledge_requests kr
    where kr.workspace_id = p_workspace_id
-     and kr.id = asked.id
+     and kr.status = 'open'
+     and (kr.requester_participant_id = p_participant_id or kr.recipient_participant_id = p_participant_id)
+   order by kr.id
+     for no key update;
+  v_now := pg_catalog.clock_timestamp();
+  update public.knowledge_requests kr
+     set status = 'cancelled', terminal_at = v_now, updated_at = v_now
+   where kr.workspace_id = p_workspace_id
+     and kr.status = 'open'
+     and (kr.requester_participant_id = p_participant_id or kr.recipient_participant_id = p_participant_id)
+     and kr.expires_at > v_now
+     and private.early_reply_at(kr.id) is null;
+  perform pg_catalog.set_config('nech.question_end_cause', '', true);
+end;
 $$;
 
 create or replace function private.end_access_of_contact(
