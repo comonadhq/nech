@@ -3,6 +3,7 @@ import type {
   GetRequestStatusResponseDto,
   ListArtefactsResponseDto,
 } from "@nech/contracts";
+import { readStoredText } from "./approval-text";
 import { findLimitProblem } from "./item-actions";
 import { parseNewlineItems } from "./m4-client-model";
 import {
@@ -189,7 +190,9 @@ export function startFromRequest(
   { request, responses, transitions }: GetRequestStatusResponseDto,
   chat: ChatChoice,
 ): NewHandoffDraft {
-  const { id, title, body } = request;
+  const { id } = request;
+  const title = readStoredText(request.title);
+  const body = readStoredText(request.body);
   const newest = responses.toSorted((a, b) => a.attempt - b.attempt).at(-1);
   const wish =
     request.awaiting === "assignee"
@@ -198,14 +201,19 @@ export function startFromRequest(
           .findLast(({ action }) => action === "return")?.note
       : null;
   const summary = [
-    newest?.text?.trim() ?? "",
+    readStoredText(newest?.text?.trim() ?? ""),
     wish === null || wish === undefined ? "" : `What must change:\n${wish}`,
   ]
     .filter((part) => part !== "")
     .join("\n\n");
   return {
     ...EMPTY_HANDOFF,
-    work: { id, title, goal: isShort(body, MAX_GOAL) ? body : null, chat },
+    work: {
+      id,
+      title,
+      goal: body !== "" && isShort(body, MAX_GOAL) ? body : null,
+      chat,
+    },
     title,
     chatId: chat.id,
     summary: isShort(summary, MAX_LONG_TEXT) ? summary : "",
@@ -216,19 +224,23 @@ export function startFromHandoff(
   { handoff }: GetHandoffResponseDto,
   chat: ChatChoice,
 ): NewHandoffDraft {
-  const { requestId, title, objective, resultSummary } = handoff;
-  const summary = [handoff.summary, resultSummary ?? ""].join("\n\n").trim();
+  const { requestId } = handoff;
+  const title = readStoredText(handoff.title);
+  const oldSummary = readStoredText(handoff.summary);
+  const summary = [oldSummary, readStoredText(handoff.resultSummary ?? "")]
+    .join("\n\n")
+    .trim();
   return {
     ...EMPTY_HANDOFF,
     work:
       requestId === null ? null : { id: requestId, title, goal: null, chat },
     title,
     chatId: chat.id,
-    summary: isShort(summary, MAX_LONG_TEXT) ? summary : handoff.summary,
-    objective,
-    expectedResult: handoff.expectedResult,
-    decisions: handoff.decisions.join("\n"),
-    constraints: handoff.constraints.join("\n"),
+    summary: isShort(summary, MAX_LONG_TEXT) ? summary : oldSummary,
+    objective: readStoredText(handoff.objective),
+    expectedResult: readStoredText(handoff.expectedResult),
+    decisions: handoff.decisions.map(readStoredText).join("\n"),
+    constraints: handoff.constraints.map(readStoredText).join("\n"),
   };
 }
 

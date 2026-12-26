@@ -31,6 +31,9 @@ export function showHiddenCharacters(text: string): string {
   });
 }
 
+export const readStoredText = (text: string): string =>
+  text === REMOVED_TEXT ? "" : text;
+
 export const showStoredText = (text: string): string =>
   text === REMOVED_TEXT ? "Removed by an admin" : showHiddenCharacters(text);
 

@@ -361,6 +361,16 @@ describe("work that goes on to somebody", () => {
     ).toBe("Trip");
   });
 
+  test("[control:b06-pass-on-removed] a task with a removed content starts an empty form, and not one with the word of the server", () => {
+    const removed = { ...request, title: "[redacted]", body: "[redacted]" };
+    const started = startFromRequest({ ...detail, request: removed }, channel);
+    expect([started.title, readGoal(started), started.summary]).toEqual([
+      "",
+      "",
+      "",
+    ]);
+  });
+
   test("[control:b06-pass-on-came-back] a task that came back goes on with its last result and with what must change", () => {
     const step = (seq: number, note: string) => ({
       id: `step-${seq}`,

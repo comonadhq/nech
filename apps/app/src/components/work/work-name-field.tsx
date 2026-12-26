@@ -11,7 +11,7 @@ import {
   FieldLabel,
 } from "@nech/ui";
 import type * as React from "react";
-import { showHiddenCharacters } from "../../lib/approval-text";
+import { readStoredText, showStoredText } from "../../lib/approval-text";
 import type { LinkedWork, NewHandoffDraft } from "../../lib/new-handoff";
 
 export function WorkNameField({
@@ -47,7 +47,11 @@ export function WorkNameField({
         onValueChange={(id) => {
           const task = tasks.find((one) => one.id === id);
           if (task !== undefined)
-            onChange({ title: task.title, work: task, chatId: task.chat.id });
+            onChange({
+              title: readStoredText(task.title),
+              work: task,
+              chatId: task.chat.id,
+            });
         }}
       >
         <ComboboxInput
@@ -63,7 +67,7 @@ export function WorkNameField({
               {tasks.map(({ id, title: name, chat }) => (
                 <ComboboxItem key={id} value={id} label={name}>
                   <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                    {showHiddenCharacters(name)}
+                    {showStoredText(name)}
                   </span>
                   <span className="max-w-1/2 truncate text-ink-muted">
                     {chat.label}
