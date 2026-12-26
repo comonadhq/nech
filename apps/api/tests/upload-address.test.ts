@@ -548,33 +548,69 @@ test("[control:upload-address-broken] an empty, a false, a broken and a too larg
     expect((await api.put(token, "x")).status).toBe(201);
   }));
 
-test("[control:upload-address-late-end] an owner who leaves while the bytes arrive stores nothing", async () => {
-  const leaving: { now?: () => Promise<unknown> } = {};
-  await withApi(
-    async (api, f) => {
-      const token = await api.secret();
-      leaving.now = () =>
-        f.admin`update public.conversation_members set revoked_at = now() where workspace_id = ${f.ws} and participant_id = ${f.owner}`;
-      expect(await answer(await api.put(token, "x"))).toEqual({
-        status: 404,
-        body: ENDED,
-      });
-      expect(api.objects()).toEqual([]);
-      expect(
-        await f.admin`select id from public.artefacts where workspace_id = ${f.ws}`,
-      ).toHaveLength(0);
-      expect(await answer(await api.look(token))).toEqual({
-        status: 404,
-        body: ENDED,
-      });
-    },
-    {
-      beforeStore: async () => {
-        await leaving.now?.();
-      },
-    },
-  );
-});
+const ENDS_OF_THE_RIGHT: ReadonlyMap<
+  string,
+  (f: Fixture, ai: string, colleague: string) => Promise<unknown>
+> = new Map([
+  [
+    "leaves the chat",
+    (f, ai) =>
+      f.admin`update public.conversation_members set revoked_at = now() where workspace_id = ${f.ws} and participant_id = ${ai}`,
+  ],
+  [
+    "loses the access",
+    (f, ai) =>
+      f.admin`update private.credentials set revoked_at = now() where workspace_id = ${f.ws} and participant_id = ${ai}`,
+  ],
+  [
+    "gets a different person who made its sign-in",
+    (f, ai, colleague) =>
+      f.admin`update public.participants set owner_participant_id = ${colleague} where workspace_id = ${f.ws} and id = ${ai}`,
+  ],
+]);
+for (const [what, end] of ENDS_OF_THE_RIGHT)
+  for (const moment of ["the bytes arrive", "the store saves them"] as const)
+    test(`[control:upload-address-late-end] an AI that ${what} while ${moment} stores nothing`, async () => {
+      const leaving: { now: () => Promise<unknown> } = {
+        now: () => Promise.resolve(),
+      };
+      await withApi(
+        async (api, f) => {
+          const ai = await agentToken(f);
+          const colleague = randomUUID();
+          await f.admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name)
+            values (${colleague}, ${f.ws}, 'human', 'member', ${randomUUID()}, 'Bob')`;
+          await f.admin`update private.credentials set created_by_participant_id = ${colleague}
+            where workspace_id = ${f.ws} and participant_id = ${ai.participant}`;
+          const token = await api.secret(ai.token);
+          const parts = ["a", "b"];
+          const isEarly = moment === "the bytes arrive";
+          if (!isEarly) leaving.now = () => end(f, ai.participant, colleague);
+          const body = new ReadableStream<Uint8Array>({
+            async pull(c) {
+              const part = parts.shift();
+              if (part === undefined) return c.close();
+              if (part === "b" && isEarly)
+                await end(f, ai.participant, colleague);
+              c.enqueue(new TextEncoder().encode(part));
+            },
+          });
+          expect(await answer(await api.put(token, body))).toEqual({
+            status: 404,
+            body: ENDED,
+          });
+          expect(api.objects()).toEqual([]);
+          expect(
+            await f.admin`select id from public.artefacts where workspace_id = ${f.ws}`,
+          ).toHaveLength(0);
+          expect(await answer(await api.look(token))).toEqual({
+            status: 404,
+            body: ENDED,
+          });
+        },
+        { beforeStore: () => leaving.now().then(() => undefined) },
+      );
+    });
 
 test("[control:upload-address-budget] a guest pays for the making and for the use from the same budget as today", () =>
   withApi(async (api, f) => {

@@ -19,6 +19,7 @@ create table if not exists private.upload_addresses (
   workspace_id uuid not null,
   conversation_id uuid not null,
   owner_participant_id uuid not null,
+  person_participant_id uuid null,
   principal_kind text not null,
   credential_id uuid null,
   token_hash text not null,
@@ -239,10 +240,12 @@ begin
   end if;
 
   insert into private.upload_addresses (
-    workspace_id, conversation_id, owner_participant_id, principal_kind, credential_id,
-    token_hash, title, filename, declared_mime_type, created_at, expires_at
+    workspace_id, conversation_id, owner_participant_id, person_participant_id, principal_kind,
+    credential_id, token_hash, title, filename, declared_mime_type, created_at, expires_at
   ) values (
-    v_workspace_id, p_conversation_id, v_owner_id, v_kind,
+    v_workspace_id, p_conversation_id, v_owner_id,
+    (select p.owner_participant_id from public.participants p where p.workspace_id = v_workspace_id and p.id = v_owner_id),
+    v_kind,
     case when v_kind = 'human' then null else v_credential_id end,
     p_token_hash, pg_catalog.btrim(p_title, E' \t\r\n'), pg_catalog.btrim(p_filename, E' \t\r\n'),
     pg_catalog.lower(pg_catalog.btrim(p_declared_mime_type, E' \t\r\n')),
@@ -320,6 +323,7 @@ as $$
   join public.participants p
     on p.workspace_id = a.workspace_id
    and p.id = a.owner_participant_id
+   and p.owner_participant_id is not distinct from a.person_participant_id
    and p.revoked_at is null
   join public.conversations c
     on c.workspace_id = a.workspace_id
@@ -496,7 +500,14 @@ begin
      for update;
   if not found
      or v_address.expires_at <= pg_catalog.clock_timestamp() - interval '30 minutes'
-     or not (p_version_id = any (v_address.try_version_ids)) then
+     or not (p_version_id = any (v_address.try_version_ids))
+     or not exists (
+       select 1
+         from public.participants p
+        where p.workspace_id = v_workspace_id
+          and p.id = v_owner_id
+          and p.owner_participant_id is not distinct from v_address.person_participant_id
+     ) then
     return query select 'address_unavailable'::text;
     return;
   end if;
