@@ -1,0 +1,294 @@
+{
+  "version": 1,
+  "change": "picture-process-limits",
+  "base": "d779cada32a83e292c98403e5bfefac42f18a2f4",
+  "scope": [
+    {
+      "path": ".astack/archive/phone-tabs-and-chats.json",
+      "obligation": "PICTURE-REACH-01"
+    },
+    {
+      "path": ".astack/picture-process-limits-links.json",
+      "obligation": "PICTURE-REACH-01"
+    },
+    {
+      "path": ".astack/proof/phone-tabs-and-chats.json",
+      "obligation": "PICTURE-REACH-01"
+    },
+    {
+      "path": ".astack/proof/picture-process-limits.json",
+      "obligation": "PICTURE-REACH-01"
+    },
+    {
+      "path": "apps/api/src/check-first-picture.ts",
+      "obligation": "PICTURE-RELEASE-01"
+    },
+    {
+      "path": "apps/api/src/main.ts",
+      "obligation": "PICTURE-READY-01"
+    },
+    {
+      "path": "apps/api/src/readiness.ts",
+      "obligation": "PICTURE-READY-01"
+    },
+    {
+      "path": "apps/api/tests/b24-readiness.test.ts",
+      "obligation": "PICTURE-READY-01"
+    },
+    {
+      "path": "apps/web/tests/changelog.test.ts",
+      "obligation": "PICTURE-REACH-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "PICTURE-REACH-01"
+    },
+    {
+      "path": "docs/adr/0024-vendor-egress-limits-scanners-restore-and-docs.md",
+      "obligation": "PICTURE-READY-01"
+    },
+    {
+      "path": "docs/adr/0061-files-that-people-and-ais-share.md",
+      "obligation": "PICTURE-REACH-01"
+    },
+    {
+      "path": "docs/plans/picture-process-limits.md",
+      "obligation": "PICTURE-REACH-01"
+    },
+    {
+      "path": "docs/runbooks/incident.md",
+      "obligation": "PICTURE-READY-01"
+    },
+    {
+      "path": "docs/runbooks/rollout-rollback.md",
+      "obligation": "PICTURE-RELEASE-01"
+    },
+    {
+      "path": "formal/PictureLimits.cfg",
+      "obligation": "PICTURE-REACH-01"
+    },
+    {
+      "path": "formal/PictureLimits.tla",
+      "obligation": "PICTURE-REACH-01"
+    },
+    {
+      "path": "infrastructure/fly/fly.toml",
+      "obligation": "PICTURE-RELEASE-01"
+    },
+    {
+      "path": "packages/db/tests/upload-addresses.test.ts",
+      "obligation": "PICTURE-REACH-01"
+    },
+    {
+      "path": "packages/runtime/src/index.ts",
+      "obligation": "PICTURE-REACH-01"
+    },
+    {
+      "path": "packages/runtime/src/picture-child.ts",
+      "obligation": "PICTURE-REACH-01"
+    },
+    {
+      "path": "packages/runtime/src/picture-maker.ts",
+      "obligation": "PICTURE-NONE-01"
+    },
+    {
+      "path": "packages/runtime/src/process-limits.ts",
+      "obligation": "PICTURE-REACH-01"
+    },
+    {
+      "path": "packages/runtime/tests/kernel-without-limits.ts",
+      "obligation": "PICTURE-NONE-01"
+    },
+    {
+      "path": "packages/runtime/tests/other-entries-probe.ts",
+      "obligation": "PICTURE-REACH-01"
+    },
+    {
+      "path": "packages/runtime/tests/picture-without-descriptors.ts",
+      "obligation": "PICTURE-NONE-01"
+    },
+    {
+      "path": "packages/runtime/tests/process-limits-probe.ts",
+      "obligation": "PICTURE-REACH-01"
+    },
+    {
+      "path": "packages/runtime/tests/process-limits.test.ts",
+      "obligation": "PICTURE-REACH-01"
+    },
+    {
+      "path": "tests/b24-ops-assets.test.ts",
+      "obligation": "PICTURE-RELEASE-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "PICTURE-REACH-01"
+    }
+  ],
+  "domain": {
+    "context": "Platform",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/picture-process-limits.md",
+    "aggregate": {
+      "path": "packages/runtime/src/process-limits.ts",
+      "symbol": "ProcessLimits"
+    },
+    "terms": ["Artefact"],
+    "invariants": [
+      {
+        "name": "The process opens and changes nothing outside its input and its output",
+        "modelRef": "NothingIsReached"
+      },
+      {
+        "name": "No picture comes from a process without its limits",
+        "modelRef": "NoPictureWithoutLimits"
+      },
+      {
+        "name": "The API stays alive when the process cannot start",
+        "modelRef": "TheApiStaysAlive"
+      },
+      {
+        "name": "A machine is ready only when it can draw",
+        "modelRef": "ReadyMeansThatItDraws"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/picture-process-limits-links.json",
+      "criteria": [
+        "PICTURE-REACH-01",
+        "PICTURE-SAME-01",
+        "PICTURE-NONE-01",
+        "PICTURE-READY-01",
+        "PICTURE-RELEASE-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0061-files-that-people-and-ais-share.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0024-vendor-egress-limits-scanners-restore-and-docs.md",
+        "decision": "D6"
+      },
+      {
+        "file": "docs/adr/0024-vendor-egress-limits-scanners-restore-and-docs.md",
+        "decision": "D7"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Which calls of the system the decoder needs, how the kernel gets the list, and which systems have such a list.",
+    "callersKnow": [
+      "The process calls one function before its first byte. The answer is set, not needed or refused."
+    ],
+    "deletionTest": "Without the function, each program that decodes a file of a stranger writes the filter of the kernel itself.",
+    "alternatives": [
+      {
+        "name": "A list of refused calls",
+        "rejectedBecause": "Nobody can prove that such a list is complete."
+      },
+      {
+        "name": "A second user for the process",
+        "rejectedBecause": "The image must then start with more rights, and the process still opens files that each user can read."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/runtime/src/process-limits.ts",
+          "symbol": "limitThisProcess"
+        },
+        "modelAction": "SetLimits"
+      },
+      {
+        "concrete": {
+          "path": "packages/runtime/src/picture-maker.ts",
+          "symbol": "drawInChild"
+        },
+        "modelAction": "FailToStart"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/readiness.ts",
+          "symbol": "firstPictureProbe"
+        },
+        "modelAction": "Tell"
+      }
+    ],
+    "omitted": [
+      "The names of the calls. The test asks the kernel for each number below 1,000 that is not on the list.",
+      "The threads. The test reads the state of each thread of the process that draws.",
+      "The time and the memory of the process, which this change leaves as they are.",
+      "The temporary machine of a release. A test runs its command, also on a kernel that refuses the limits."
+    ]
+  },
+  "model": {
+    "module": "formal/PictureLimits.tla",
+    "config": "formal/PictureLimits.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One process at a time, three inputs, a kernel with and without the list, and free descriptors that come and go."
+    ],
+    "fairness": [
+      "A process that starts goes on until its answer, and the API then reads the answer."
+    ],
+    "invariants": [
+      "TypeOK",
+      "NothingIsReached",
+      "NoPictureWithoutLimits",
+      "TheApiStaysAlive",
+      "ReadyMeansThatItDraws"
+    ],
+    "properties": ["EachRequestEnds"]
+  },
+  "negative": [
+    {
+      "file": "formal/PictureLimits.tla",
+      "action": "Reach",
+      "original": "~isLimited",
+      "replacement": "isLimited",
+      "defect": "N01: The list has a call that reaches something outside",
+      "expect": {
+        "kind": "invariant",
+        "name": "NothingIsReached"
+      }
+    },
+    {
+      "file": "formal/PictureLimits.tla",
+      "action": "RefuseLimits",
+      "original": "/\\ child' = \"ended\"\n  /\\ answer' = \"a reason\"",
+      "replacement": "/\\ child' = \"ended\"\n  /\\ answer' = \"a picture\"",
+      "defect": "N02: The process draws after a refusal of the kernel",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoPictureWithoutLimits"
+      }
+    },
+    {
+      "file": "formal/PictureLimits.tla",
+      "action": "FailToStart",
+      "original": "api' = \"up\"",
+      "replacement": "api' = \"down\"",
+      "defect": "N03: Nobody listens for the error of the start",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheApiStaysAlive"
+      }
+    },
+    {
+      "file": "formal/PictureLimits.tla",
+      "action": "Tell",
+      "original": "isReady \\/ answer = \"a picture\"",
+      "replacement": "isReady \\/ answer /= \"none\"",
+      "defect": "N04: A machine is ready after each answer of the process",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReadyMeansThatItDraws"
+      }
+    }
+  ],
+  "limits": [
+    "The model has no real kernel. The tests run the real process here and in the image of the API.",
+    "Nobody ran the list on a machine at Fly before the release. The first picture of the ready check shows it there."
+  ]
+}
