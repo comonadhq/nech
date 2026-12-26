@@ -2,7 +2,7 @@ import type { ChangeDay, PublicDocument } from "./public-document";
 
 const DAYS: readonly ChangeDay[] = [
   {
-    date: "2026-12-26",
+    date: "2026-12-27",
     changes: [
       {
         id: "redact-asks-first",
@@ -32,6 +32,11 @@ const DAYS: readonly ChangeDay[] = [
         text: "An export holds about 100 MB of files. When some did not fit, the export says so, and so does the question before you delete the workspace.",
         pullRequest: 241,
       },
+    ],
+  },
+  {
+    date: "2026-12-26",
+    changes: [
       {
         id: "see-where-your-ai-also-wrote",
         label: "New",
