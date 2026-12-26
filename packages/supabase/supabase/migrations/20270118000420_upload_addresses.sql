@@ -701,14 +701,26 @@ as $$
     join owner on owner.id = readable.owner_participant_id
 $$;
 
-create or replace function private.artefact_ids_in_messages(p_artefact_ids uuid[])
+create or replace function private.artefact_ids_in_use(p_artefact_ids uuid[])
 returns table (artefact_id uuid)
 language sql
 volatile
 security definer
 set search_path = ''
 as $$
-  select distinct r.artefact_id
+  with file as materialized (
+    select a.workspace_id, a.id, a.conversation_id, a.request_id, v.id as version_id,
+           pg_catalog.jsonb_build_array(
+             pg_catalog.jsonb_build_object('kind', 'artefact_version', 'artefactVersionId', v.id)) as source
+      from public.artefacts a
+      join public.artefact_versions v
+        on v.workspace_id = a.workspace_id
+       and v.artefact_id = a.id
+     where a.workspace_id = (select private.current_workspace_id())
+       and a.id = any (p_artefact_ids)
+       and (select private.current_principal_kind()) is distinct from 'external-contact'
+  )
+  select r.artefact_id
     from private.message_artefact_refs r
     join public.messages m
       on m.workspace_id = r.workspace_id
@@ -716,8 +728,61 @@ as $$
    where r.workspace_id = (select private.current_workspace_id())
      and r.artefact_id = any (p_artefact_ids)
      and r.conversation_id in (select private.member_conversation_ids_without_window('messages:read'))
-     and (m.approval_id is null
-       or private.principal_can_read_message_approval(m.workspace_id, m.conversation_id, m.id))
+     and (m.approval_id is null or private.is_approval_visible_to_principal(m.workspace_id, m.approval_id))
+  union
+  select hi.artefact_id
+    from public.handoff_items hi
+   where hi.workspace_id = (select private.current_workspace_id())
+     and hi.artefact_id = any (p_artefact_ids)
+     and hi.conversation_id in (select private.member_conversation_ids_without_window('handoffs:read'))
+  union
+  select file.id
+    from file
+    cross join lateral (
+      select kr.workspace_id, kr.conversation_id
+        from public.knowledge_responses kr
+       where kr.sources @> file.source
+      offset 0
+    ) as answer
+   where answer.workspace_id = file.workspace_id
+     and answer.conversation_id in (select private.member_conversation_ids_without_window('knowledge:read'))
+  union
+  select file.id
+    from file
+   where file.request_id is not null
+     and file.conversation_id in (select private.member_conversation_ids_without_window('requests:read'))
+  union
+  select file.id
+    from file
+    cross join lateral (
+      select ap.id
+        from public.approvals ap
+       where ap.workspace_id = file.workspace_id
+         and ap.artefact_version_id = file.version_id
+         and ap.status in ('pending', 'clarification_requested', 'approved')
+         and ap.expires_at > pg_catalog.clock_timestamp()
+      offset 0
+    ) as approval
+   where private.is_approval_visible_to_principal(file.workspace_id, approval.id)
+  union
+  select file.id
+    from file
+    cross join lateral (
+      select mv.workspace_id, mv.memory_id, mv.version
+        from public.memory_versions mv
+       where mv.sources @> file.source
+      offset 0
+    ) as fact
+    join public.memory_records mr
+      on mr.workspace_id = file.workspace_id
+     and mr.workspace_id = fact.workspace_id
+     and mr.id = fact.memory_id
+     and mr.current_version = fact.version
+     and mr.status in ('proposed', 'active', 'disputed')
+   where (select private.has_scope('memory:read'))
+     and (mr.scope = 'workspace'
+       or mr.owner_participant_id = (select private.current_participant_id())
+       or mr.conversation_id in (select private.member_conversation_ids_without_window('memory:read')))
 $$;
 
 create or replace function private.list_ended_upload_addresses_in_tx(
@@ -1128,7 +1193,9 @@ grant select (id, workspace_id, size_bytes, blob_deleted_at) on table public.wor
 grant execute on function private.is_workspace_writable(uuid) to nech_auth_helper;
 grant execute on function private.shares_conversation_with(uuid, uuid) to nech_artefact_writer;
 grant execute on function private.member_conversation_ids_without_window(text) to nech_artefact_writer;
-grant execute on function private.principal_can_read_message_approval(uuid, uuid, uuid) to nech_artefact_writer;
+grant execute on function private.member_conversation_ids_without_window(text) to nech_compliance_writer;
+grant execute on function private.is_approval_visible_to_principal(uuid, uuid) to nech_compliance_writer;
+grant execute on function private.has_scope(text) to nech_compliance_writer;
 
 grant create on schema private to nech_artefact_writer, nech_auth_helper, nech_billing_writer, nech_compliance_writer;
 
@@ -1178,9 +1245,9 @@ alter function private.has_storage_for_in_tx(bigint, bigint) owner to nech_billi
 revoke all on function private.has_storage_for_in_tx(bigint, bigint) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
 grant execute on function private.has_storage_for_in_tx(bigint, bigint) to nech_tenant, nech_worker;
 
-alter function private.artefact_ids_in_messages(uuid[]) owner to nech_artefact_writer;
-revoke all on function private.artefact_ids_in_messages(uuid[]) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
-grant execute on function private.artefact_ids_in_messages(uuid[]) to nech_tenant;
+alter function private.artefact_ids_in_use(uuid[]) owner to nech_compliance_writer;
+revoke all on function private.artefact_ids_in_use(uuid[]) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_artefact_writer, nech_mcp_events_writer, nech_oversight_reader;
+grant execute on function private.artefact_ids_in_use(uuid[]) to nech_tenant;
 
 alter function private.list_ended_upload_addresses_in_tx(integer, uuid, integer) owner to nech_compliance_writer;
 revoke all on function private.list_ended_upload_addresses_in_tx(integer, uuid, integer) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_mcp_events_writer, nech_oversight_reader;

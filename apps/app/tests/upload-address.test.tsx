@@ -270,8 +270,8 @@ describe("[control:upload-address-page] the page behind an upload link", () => {
   });
 });
 
-test("[control:upload-address-list] the list of files names a file that no message shows, and an older API says nothing", () => {
-  const item = (isInMessage?: boolean) =>
+test("[control:upload-address-list] the list of files names a file that nobody uses in the chats of the reader, and an older API says nothing", () => {
+  const item = (isInUse?: boolean) =>
     parseArtefactListItem({
       id: "10000000-0000-4000-8000-000000000001",
       conversationId: "20000000-0000-4000-8000-000000000001",
@@ -288,11 +288,11 @@ test("[control:upload-address-list] the list of files names a file that no messa
       createdAt: "2026-12-25T14:00:00.000Z",
       updatedAt: "2026-12-25T14:00:00.000Z",
       latestVersion: null,
-      ...(isInMessage === undefined ? {} : { isInMessage }),
+      ...(isInUse === undefined ? {} : { isInUse }),
     });
-  expect(item(false)?.isInMessage).toBe(false);
-  expect(item(true)?.isInMessage).toBe(true);
-  expect(item()).not.toHaveProperty("isInMessage");
+  expect(item(false)?.isInUse).toBe(false);
+  expect(item(true)?.isInUse).toBe(true);
+  expect(item()).not.toHaveProperty("isInUse");
 });
 
 test("[control:upload-address-list-words] the list and the page of a file show the two words only when they are true", () => {
@@ -354,9 +354,9 @@ test("[control:upload-address-list-words] the list and the page of a file show t
         onLoadMore={() => undefined}
       />,
     );
-  expect(list(file({ isInMessage: false }))).toContain("not in a message");
-  for (const more of [{}, { isInMessage: true }])
-    expect(list(file(more))).not.toContain("not in a message");
+  expect(list(file({ isInUse: false }))).toContain("not used in your chats");
+  for (const more of [{}, { isInUse: true }])
+    expect(list(file(more))).not.toContain("not used in your chats");
 
   const detail = (artefact: ReturnType<typeof file>) =>
     renderPage(

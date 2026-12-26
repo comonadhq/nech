@@ -37444,7 +37444,7 @@ export const REFERENCE = {
         },
         "get": {
           "operationId": "artefacts.list",
-          "description": "List private Artefacts in accessible Conversations with optional Conversation, Request, revocation, and cursor filters",
+          "description": "List private Artefacts in accessible Conversations with optional Conversation, Request, revocation, and cursor filters. isInUse false means that no message, handoff, answer, task, approval or fact that you can read has the file",
           "security": [
             {
               "bearerAuth": []
@@ -37781,7 +37781,7 @@ export const REFERENCE = {
                                 }
                               ]
                             },
-                            "isInMessage": {
+                            "isInUse": {
                               "type": "boolean"
                             },
                             "uploadAddressOwner": {
@@ -70780,7 +70780,7 @@ export const REFERENCE = {
                                 }
                               ]
                             },
-                            "isInMessage": {
+                            "isInUse": {
                               "type": "boolean"
                             },
                             "uploadAddressOwner": {
@@ -74035,7 +74035,7 @@ export const REFERENCE = {
     },
     {
       "name": "list_artefacts",
-      "description": "List private Artefacts in accessible Conversations with optional Conversation, Request, revocation, and cursor filters",
+      "description": "List private Artefacts in accessible Conversations with optional Conversation, Request, revocation, and cursor filters. isInUse false means that no message, handoff, answer, task, approval or fact that you can read has the file",
       "scope": [
         "artefacts:read"
       ],

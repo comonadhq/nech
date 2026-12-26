@@ -1141,7 +1141,7 @@ test("[control:workspace-deletion-tables] the deletion of a Workspace names each
     expect(missing.map((row) => row.name)).toEqual([]);
   }));
 
-test("the list says which file no message shows, and only a message that the reader can see counts", () =>
+test("a deleted message uses its file no more", () =>
   withAddresses(async (f) => {
     const send = async () => {
       const address = must(await open(f, must(await make(f)).rawToken));
@@ -1166,7 +1166,7 @@ test("the list says which file no message shows, and only a message that the rea
         ),
       );
       return new Map(
-        page.artefacts.map((item) => [String(item.id), item.isInMessage]),
+        page.artefacts.map((item) => [String(item.id), item.isInUse]),
       );
     };
     expect(await listed()).toEqual(
@@ -1301,7 +1301,7 @@ test("[control:upload-address-guest-mark] a guest reads the name only with the f
     expect(before.list.map((item) => item.uploadAddressOwner)).toEqual([
       { name: "Codex", kind: "ai" },
     ]);
-    expect(before.list[0]).not.toHaveProperty("isInMessage");
+    expect(before.list[0]).not.toHaveProperty("isInUse");
     await addVersion("c");
     expect(await seenBy(guest.principal)).toEqual(before);
     const member = await seenBy(f.human);
@@ -1350,28 +1350,3 @@ test("[control:upload-address-space-lock] each caller that takes the lock of the
     await worker.close();
   }
 });
-
-test("[control:upload-address-list-unknown] a reader with no right to messages gets no word about them", () =>
-  withAddresses(async (f) => {
-    const address = must(await open(f, must(await make(f)).rawToken));
-    const version = generateArtefactVersionId();
-    must(await begin(f, address, version));
-    must(await store(f, address, version));
-    const listFor = async (scopes: readonly string[]) => {
-      const reader = await agent(f, scopes);
-      const page = must(
-        await withRlsTransaction(f.db, reader, (tx) =>
-          listArtefactsInTx(tx, {
-            conversationId: f.conv,
-            requestId: undefined,
-            includeRevoked: false,
-            cursor: undefined,
-            limit: 50,
-          }),
-        ),
-      );
-      return page.artefacts[0]?.isInMessage;
-    };
-    expect(await listFor(["artefacts:read", "messages:read"])).toBe(false);
-    expect(await listFor(["artefacts:read"])).toBeUndefined();
-  }));

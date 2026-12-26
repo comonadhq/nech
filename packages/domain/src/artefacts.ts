@@ -1394,7 +1394,7 @@ export const ArtefactListItemWireSchema = Schema.Struct({
   createdAt: IsoUtcTimestampSchema,
   updatedAt: IsoUtcTimestampSchema,
   latestVersion: Schema.NullOr(ArtefactVersionWireSchema),
-  isInMessage: Schema.optionalKey(Schema.Boolean),
+  isInUse: Schema.optionalKey(Schema.Boolean),
   uploadAddressOwner: Schema.optionalKey(UploadAddressOwnerWireSchema),
 });
 
@@ -1750,7 +1750,7 @@ export interface ArtefactSummarySnapshot {
 
 export interface ArtefactListItemSnapshot extends ArtefactSummarySnapshot {
   readonly latestVersion: ArtefactVersionSnapshot | null;
-  readonly isInMessage?: boolean;
+  readonly isInUse?: boolean;
 }
 
 export interface PublishedArtefactSnapshot {
@@ -2254,9 +2254,7 @@ export function toArtefactListItemWireRecord(
       item.latestVersion === null
         ? null
         : toArtefactVersionWireRecord(item.latestVersion),
-    ...(item.isInMessage === undefined
-      ? {}
-      : { isInMessage: item.isInMessage }),
+    ...(item.isInUse === undefined ? {} : { isInUse: item.isInUse }),
   };
 }
 

@@ -96,7 +96,7 @@ export interface ArtefactSummaryRecord {
 
 export interface ArtefactListItemRecord extends ArtefactSummaryRecord {
   readonly latestVersion: ArtefactVersionRecord | null;
-  readonly isInMessage?: boolean;
+  readonly isInUse?: boolean;
 }
 
 export interface PublishedArtefactRecord {
@@ -1164,7 +1164,8 @@ export async function listArtefactsInTx(
     const scopeCheck = await tx.execute(
       sql`select private.has_scope('artefacts:read') as allowed, private.is_active_principal() as active,
         private.current_principal_kind() = 'external-contact' as is_guest,
-        private.has_scope('messages:read') as reads_messages`,
+        private.has_scope('messages:read') and private.has_scope('handoffs:read')
+          and private.has_scope('knowledge:read') and private.has_scope('requests:read') as reads_each_use`,
     );
     const firstCheck = scopeCheck[0];
     if (!isRecord(firstCheck) || firstCheck.allowed !== true) {
@@ -1180,8 +1181,8 @@ export async function listArtefactsInTx(
       };
     }
 
-    const readsMessages =
-      firstCheck.reads_messages === true && firstCheck.is_guest !== true;
+    const readsEachUse =
+      firstCheck.reads_each_use === true && firstCheck.is_guest !== true;
     const conditions: SQL[] = [];
     if (query.conversationId !== undefined) {
       conditions.push(eq(artefacts.conversationId, query.conversationId));
@@ -1228,7 +1229,7 @@ export async function listArtefactsInTx(
         readonly uploadAddressOwner: unknown;
       }
     >();
-    const inMessages = new Set<string>();
+    const inUse = new Set<string>();
     if (summaries.length > 0) {
       const ids = summaries.map((item) => item.id);
       const { owners, isOfFile } = ownersOfAddresses(ids);
@@ -1236,7 +1237,7 @@ export async function listArtefactsInTx(
         .selectDistinctOn([artefactVersions.artefactId], {
           ...PUBLIC_ARTEFACT_VERSION_COLUMNS,
           readsFirstVersion: sql<boolean>`min(${artefactVersions.versionNumber}) over (partition by ${artefactVersions.artefactId}) = 1`,
-          isInMessage: sql<boolean>`${artefactVersions.artefactId} in (select artefact_id from private.artefact_ids_in_messages(${idsForSql(ids)}::uuid[]))`,
+          isInUse: sql<boolean>`${artefactVersions.artefactId} in (select artefact_id from private.artefact_ids_in_use(${idsForSql(ids)}::uuid[]))`,
           uploadAddressOwner: UPLOAD_ADDRESS_OWNER,
         })
         .from(artefactVersions)
@@ -1248,7 +1249,7 @@ export async function listArtefactsInTx(
         );
 
       for (const verRow of versionRows) {
-        if (verRow.isInMessage) inMessages.add(verRow.artefactId);
+        if (verRow.isInUse) inUse.add(verRow.artefactId);
         const parsedVer = parseSelectedVersionRow(verRow);
         if (!parsedVer.ok) return parsedVer;
         seenByArtefact.set(parsedVer.value.artefactId, {
@@ -1261,13 +1262,11 @@ export async function listArtefactsInTx(
 
     const items: ArtefactListItemRecord[] = summaries.map((summary) => {
       const seen = seenByArtefact.get(summary.id);
-      const inMessage = readsMessages
-        ? { isInMessage: inMessages.has(summary.id) }
-        : {};
+      const isInUse = readsEachUse ? { isInUse: inUse.has(summary.id) } : {};
       return seen === undefined
-        ? { ...summary, latestVersion: null, ...inMessage }
+        ? { ...summary, latestVersion: null, ...isInUse }
         : {
-            ...inMessage,
+            ...isInUse,
             ...asReaderSees(summary, seen.newest, {
               isGuest: firstCheck.is_guest === true,
               readsFirstVersion: seen.readsFirstVersion,

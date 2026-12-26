@@ -29,7 +29,7 @@ Done when. The command of the answer works in a shell, and a person with no sess
 - In. The tool, the door for the bytes, the page behind the link, and the limits for files of all Workspaces.
 - In. The worker that removes bytes that no file owns, and the space for exports.
 - Out. The upload of the app and a command of the CLI. They use the address later.
-- Out. The end of a file that no message shows. `files-and-mockups` S7 has it.
+- Out. The end of a file that nobody uses. `files-and-mockups` S7 has it.
 
 ## Decisions
 
@@ -75,7 +75,7 @@ Exit.
 - `[criterion:UPLOAD-SECRET-01]` Given the secret of an address, when somebody uses it at a different door, then the door refuses it. No log has it.
 - `[criterion:UPLOAD-LIMIT-01]` Given a file above a limit or an upload that broke, when it ends, then Nech keeps none of its bytes.
 - `[criterion:UPLOAD-SEND-01]` Given the command or the link, when the line breaks and somebody sends the file again, then it goes in one time.
-- `[criterion:UPLOAD-GUEST-01]` Given a version that waits, when a guest reads the file and the list, then nothing changed for them.
+- `[criterion:UPLOAD-GUEST-01]` Given a version that waits or a use in a closed chat, when a reader opens the list, then nothing tells them.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
 Baseline. An AI sends 1 MiB at most, and each byte goes through its context.
 

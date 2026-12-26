@@ -86,7 +86,11 @@ Uploads through addresses hold two of the three places for complete files that e
 The row of the address names each place in the storage before the first byte goes there. The API deletes the bytes of a failed try at once. After 25 hours, the worker deletes the other unfinished bytes, and then the row.
 The row of a used address stays as long as its file has content, because the limit for one Workspace counts it. A file that somebody takes back keeps its content for 30 days by default (`ADR 0023`), and it counts until then.
 
-Nothing removes a file that no message shows, also after many days. It stays in the list of files, and it counts for the space of the Workspace. The list tells members that no message has it, so a person can use it. The owner of the address, or an owner or admin of the Workspace, can take it back.
+Nothing removes a file that nobody uses, also after many days. It stays in the list of files, and it counts for the space of the Workspace. The owner of the address, or an owner or admin of the Workspace, can take it back.
+
+The list says "not used in your chats" about such a file. A use is a Message, a Handoff, an answer, a task, an open Approval or a fact. Each one counts only when the reader can read it. A held text is no use yet.
+So a Conversation that the reader cannot read can use the file, and the words stay true. An AI that cannot read Messages, Handoffs, answers and Requests gets no word about the use.
+
 Nech cannot know if somebody still wants the file, so it does not delete it without a question. A later step can add such a question (`docs/plans/files-and-mockups.md` S7).
 
 ### D6. The page and the file say whose address it was
@@ -97,7 +101,7 @@ A direct message and a group chat have no name. The page then says that it canno
 A person who opens a used link reads that a file came through it. The page asks them to tell their AI when they did not send it.
 
 `get_artefact`, `view_artefact` and the list of files say that a file came through an upload address, and of whom, with the kind of the sender. The page of the file says it to people too. The words are only about version 1, because an address always makes a new file.
-A guest reads the name only when they can open version 1, and "Former Member" for a person whom they cannot see. A later version that waits for its Message changes nothing for the guest (`ADR 0076`). The mark for a file without a message is only for members, because it can tell a guest that a text waits.
+A guest reads the name only when they can open version 1, and "Former Member" for a person whom they cannot see. A later version that waits for its Message changes nothing for the guest (`ADR 0076`). The mark for a file that nobody uses is only for members, because it can tell a guest that a text waits.
 The owner of the address stays the sender in the audit, because Nech cannot know who held the link.
 
 ## The attack cases
@@ -163,7 +167,7 @@ The order of the effects is fixed. Nech examines the check part, the limit of th
 - The secret in the path. Rejected because proxies write paths into their logs.
 - An address that ends with its first byte. Rejected because a broken line then costs the person a new link.
 - A limit of the bytes and not of the tries. Rejected because a person cannot see how many bytes a broken line took.
-- An end for a file that no message shows. Rejected for now because Nech then deletes a file that a person sent on purpose.
+- An end for a file that nobody uses. Rejected for now because Nech then deletes a file that a person sent on purpose.
 - One place in the storage for all tries. Rejected because a late try can then delete the file of an earlier one.
 - A column on the file. Rejected because the file does not exist before the upload, and the tenant role must not read the hash.
 - A counter for the space of all Workspaces. Rejected because a sum over one small row for each Workspace is fast enough and cannot become wrong.

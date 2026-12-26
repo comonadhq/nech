@@ -641,9 +641,7 @@ export function parseArtefactListItem(
   return {
     ...summary,
     latestVersion,
-    ...(typeof raw.isInMessage === "boolean"
-      ? { isInMessage: raw.isInMessage }
-      : {}),
+    ...(typeof raw.isInUse === "boolean" ? { isInUse: raw.isInUse } : {}),
   };
 }
 

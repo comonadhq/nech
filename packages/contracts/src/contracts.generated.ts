@@ -5148,7 +5148,7 @@ export interface ArtefactListItemDto {
   readonly createdByParticipantId: string;
   readonly description: string | null;
   readonly id: string;
-  readonly isInMessage?: boolean;
+  readonly isInUse?: boolean;
   readonly isRestricted: boolean;
   readonly latestVersion: {
     readonly artefactId: string;
@@ -5274,7 +5274,7 @@ export interface ListArtefactsResponseDto {
     readonly createdByParticipantId: string;
     readonly description: string | null;
     readonly id: string;
-    readonly isInMessage?: boolean;
+    readonly isInUse?: boolean;
     readonly isRestricted: boolean;
     readonly latestVersion: {
       readonly artefactId: string;
@@ -8650,7 +8650,7 @@ export interface OversightListEntitiesResponseDto {
     readonly createdByParticipantId: string;
     readonly description: string | null;
     readonly id: string;
-    readonly isInMessage?: boolean;
+    readonly isInUse?: boolean;
     readonly isRestricted: boolean;
     readonly latestVersion: {
       readonly artefactId: string;

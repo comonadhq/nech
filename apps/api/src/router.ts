@@ -3185,7 +3185,7 @@ export function createAppRouter() {
             name: "list_artefacts",
             title: "See files",
             description:
-              "List private Artefacts in accessible Conversations with optional Conversation, Request, revocation, and cursor filters",
+              "List private Artefacts in accessible Conversations with optional Conversation, Request, revocation, and cursor filters. isInUse false means that no message, handoff, answer, task, approval or fact that you can read has the file",
           },
           scope: "artefacts:read",
           contract: {

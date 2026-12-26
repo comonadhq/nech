@@ -176,8 +176,8 @@ export function ArtefactsListCard({
                             {item.latestVersion.filename} · v
                             {item.latestVersion.versionNumber} ·{" "}
                             {formatByteSize(item.latestVersion.sizeBytes)}
-                            {item.isInMessage === false && !isRevoked
-                              ? " · not in a message"
+                            {item.isInUse === false && !isRevoked
+                              ? " · not used in your chats"
                               : null}
                           </span>
                         ) : null}
