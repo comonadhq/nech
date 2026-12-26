@@ -123,16 +123,13 @@ export function useChatChoices(
   };
 }
 
-export function useReaders(
+export function useChatMembers(
   view: WorkspaceShellView,
-  chat: ChatChoice | null,
-  person: PersonChoice | null,
-  people: readonly PersonChoice[] | undefined,
-): readonly Reader[] | undefined {
+  conversationId: string | null,
+) {
   const workspaceSlug = view.workspace.slug;
   const scope = useOptionalWorkspaceId() ?? workspaceSlug;
-  const conversationId = chat === null || chat.kind === "new" ? null : chat.id;
-  const { data } = useQuery({
+  const { data, isError, refetch } = useQuery({
     queryKey: ["chat-members", scope, conversationId],
     enabled: conversationId !== null,
     retry: false,
@@ -147,21 +144,47 @@ export function useReaders(
       return shell.activeConversation?.members ?? [];
     },
   });
+  return {
+    members: data,
+    hasFailed: isError,
+    refresh: () => void refetch(),
+  };
+}
+
+export interface ReadersOfChat {
+  readonly list: readonly Reader[] | undefined;
+  readonly hasFailed: boolean;
+  readonly refresh: () => void;
+}
+
+export function useReaders(
+  view: WorkspaceShellView,
+  chat: ChatChoice | null,
+  person: PersonChoice | null,
+  people: readonly PersonChoice[] | undefined,
+): ReadersOfChat {
+  const inChat = useChatMembers(
+    view,
+    chat === null || chat.kind === "new" ? null : chat.id,
+  );
   const members =
     chat?.kind === "new"
       ? [
           { ...view.viewer, kind: "human" as const },
           ...(person === null ? [] : [person.party]),
         ]
-      : data;
-  if (members === undefined || people === undefined) return undefined;
-  return members.map(({ participantId, displayName, kind }) => {
-    const known = people.find(({ id }) => id === participantId);
-    return {
-      participantId,
-      displayName,
-      kind,
-      owner: known === undefined ? null : toOwner(known.party),
-    };
-  });
+      : inChat.members;
+  const list =
+    members === undefined || people === undefined
+      ? undefined
+      : members.map(({ participantId, displayName, kind }) => {
+          const known = people.find(({ id }) => id === participantId);
+          return {
+            participantId,
+            displayName,
+            kind,
+            owner: known === undefined ? null : toOwner(known.party),
+          };
+        });
+  return { list, hasFailed: inChat.hasFailed, refresh: inChat.refresh };
 }

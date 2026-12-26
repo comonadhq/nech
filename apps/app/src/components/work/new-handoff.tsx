@@ -104,10 +104,10 @@ function HandoffForm({
   const people =
     linked === null
       ? directory.people
-      : readers === undefined
+      : readers.list === undefined
         ? undefined
         : directory.people?.filter(({ id }) =>
-            readers.some(({ participantId }) => participantId === id),
+            readers.list?.some(({ participantId }) => participantId === id),
           );
   const draft: NewHandoffDraft = {
     ...work.draft,

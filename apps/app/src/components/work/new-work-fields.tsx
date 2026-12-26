@@ -18,13 +18,9 @@ import {
 } from "@nech/ui";
 import { Eye } from "lucide-react";
 import type * as React from "react";
-import {
-  describeReaders,
-  type ChatChoice,
-  type Reader,
-} from "../../lib/new-work";
+import { describeReaders, type ChatChoice } from "../../lib/new-work";
 import { Choice } from "../workspace-chrome";
-import type { PersonChoice } from "./use-new-work-choices";
+import type { PersonChoice, ReadersOfChat } from "./use-new-work-choices";
 
 export function FormText({
   name,
@@ -205,20 +201,27 @@ export function ReadersLine({
   viewerId,
 }: {
   readonly chat: ChatChoice | null;
-  readonly readers: readonly Reader[] | undefined;
+  readonly readers: ReadersOfChat;
   readonly viewerId: string;
 }): React.JSX.Element {
+  if (readers.hasFailed)
+    return (
+      <ReadFailure
+        text="Unable to read who is in this chat."
+        onRetry={readers.refresh}
+      />
+    );
   return (
     <p
       aria-live="polite"
       data-testid="new-work-readers"
       className="flex min-h-5 items-start gap-2 text-sm text-ink-secondary"
     >
-      {chat === null || readers === undefined ? null : (
+      {chat === null || readers.list === undefined ? null : (
         <>
           <Eye aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
           <span className="min-w-0">
-            {describeReaders(chat, readers, viewerId)}
+            {describeReaders(chat, readers.list, viewerId)}
           </span>
         </>
       )}

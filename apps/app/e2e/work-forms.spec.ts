@@ -295,6 +295,24 @@ test("[control:b06-e2e-new-refused] a missing part and a refusal say what to do,
   expect(await readRequests(board)).toEqual([]);
 });
 
+test("[control:b06-e2e-readers-failed] a form that cannot read who is in the chat says it, and reads again", async ({
+  page,
+  board,
+}) => {
+  await board.alice.login(page);
+  await openWork(page, board, `?in=${board.general}&new=request`);
+  let isBroken = true;
+  await page.route("**/shell?members=1*", (route) =>
+    isBroken ? route.abort() : route.continue(),
+  );
+  await choosePerson(page, WHO, "Bob Member");
+  await choose(page, "Chat", "#general");
+  await expect(pane(page)).toContainText("Unable to read who is in this chat.");
+  isBroken = false;
+  await paneButton(page, "Try again").click();
+  await expect(readers(page)).toContainText("in #general can read it.");
+});
+
 async function saveFact(board: Board, title: string): Promise<string> {
   const { record } = await board.alice.write("memories", {
     scope: "conversation",
