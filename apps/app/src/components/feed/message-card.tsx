@@ -7,6 +7,7 @@ import {
   formatMessageTimestamp,
   type ClientTimeContext,
 } from "../../lib/message-feed-model";
+import { NOT_SENT, readSaveError } from "../../lib/draft-save";
 import {
   readMessageEdit,
   startMessageEdit,
@@ -95,7 +96,7 @@ export function MessageCard({
   const [sentEdit, setSentEdit] = React.useState<MessageEditDraft | null>(null);
   const openEdit = readMessageEdit(keptEdit, message);
   const edit = sentEdit ?? openEdit;
-  const isSaving = sentEdit !== null;
+  const isSaving = edit?.save.kind === "runs";
   const busy = isDeciding || isSaving;
   const isBehind =
     edit !== null && !isSaving && edit.revision !== message.revisionCount;
@@ -172,7 +173,9 @@ export function MessageCard({
       setActionError(builtBlocks.reason);
       return;
     }
-    setSentEdit(edit);
+    const sent: MessageEditDraft = { ...edit, save: { kind: "runs" } };
+    setSentEdit(sent);
+    writeEdit(sent);
     setActionError(null);
     try {
       const result = await submitMessageEdit({
@@ -185,11 +188,13 @@ export function MessageCard({
         explicitMentionIds: edit.mentions,
       });
       if (!result.ok) {
-        if (result.unauthorized) {
-          window.location.assign("/login");
-        } else {
-          setActionError(result.message);
-        }
+        writeEdit({
+          ...sent,
+          save: result.unauthorized
+            ? NOT_SENT
+            : { kind: "failed", message: result.message },
+        });
+        if (result.unauthorized) window.location.assign("/login");
         return;
       }
       forgetEdit();
@@ -199,6 +204,7 @@ export function MessageCard({
     }
   }
 
+  const problem = actionError ?? readSaveError(edit?.save);
   const threadTargetId =
     message.threadRootMessageId !== null
       ? message.threadRootMessageId
@@ -309,6 +315,7 @@ export function MessageCard({
                       writeEdit({
                         ...edit,
                         revision: message.revisionCount,
+                        save: NOT_SENT,
                       })
                   : undefined
               }
@@ -331,10 +338,10 @@ export function MessageCard({
             onOpenThread={onOpenThread}
           />
 
-          {actionError !== null ? (
+          {problem !== null ? (
             <div className="mt-2">
               <Alert tone="danger">
-                <AlertDescription>{actionError}</AlertDescription>
+                <AlertDescription>{problem}</AlertDescription>
               </Alert>
             </div>
           ) : null}

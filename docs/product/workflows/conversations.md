@@ -171,7 +171,7 @@ Failure paths: a failed reply stays in its thread at its place, with the reason,
 Trigger: the author selects Edit on an ordinary live message.
 
 1. The author changes the text in place.
-2. The author selects Save changes. The app sends the revision number that it loaded.
+2. The author selects Save changes. The app sends the revision number that it loaded. The field is closed until the answer comes, also when the author leaves the chat and comes back.
 3. Another reader can select View history.
 
 Result: the message shows an "Edited" badge. The Edit history dialog shows the current content and each earlier Message Revision.

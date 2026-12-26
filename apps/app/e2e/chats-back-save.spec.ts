@@ -1,10 +1,19 @@
 import { expect, type Page, type Route } from "@playwright/test";
-import { PLACE_IS_STEADY_MS, test } from "./support/harness";
-import { PHONE } from "./support/phone";
+import { chatRow } from "./support/chats";
+import {
+  PLACE_IS_STEADY_MS,
+  test,
+  webOrigin,
+  type Board,
+} from "./support/harness";
+import { backToChats, PHONE } from "./support/phone";
 
 const OLD = "The van comes on Tuesday.";
 const NEW = "The van comes on Wednesday.";
 const CHANGED = "This message changed after you started.";
+
+const addressOf = (board: Board, path: string) =>
+  `${webOrigin}/w/${board.slug}/${path}`;
 
 const field = (page: Page) => page.getByLabel("Edit message");
 
@@ -22,13 +31,62 @@ async function holdWrite(page: Page, address: string, method: string) {
   return {
     isSent: isHeld.promise,
     letGo: () => answer((route) => route.continue()),
+    fail: (message: string) =>
+      answer((route) =>
+        route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({ error: { message } }),
+        }),
+      ),
   };
 }
 
 const holdEdit = (page: Page) =>
   holdWrite(page, "**/api/workspaces/*/messages", "PATCH");
 
+async function leaveAndComeBack(page: Page, board: Board): Promise<void> {
+  await backToChats(page).click();
+  await page.waitForURL(addressOf(board, "chats"));
+  await chatRow(page, "general").click();
+  await page.waitForURL(addressOf(board, "channels/general"));
+}
+
 test.use({ viewport: PHONE });
+
+test("[control:edit-save-return] an edit that still saves is closed after a return, so no later word gets lost", async ({
+  page,
+  board,
+}) => {
+  const messageId = await board.alice.message(OLD);
+  await board.alice.login(page, "channels/general");
+  const message = page.locator(`[data-message-id="${messageId}"]`);
+  await message.getByRole("button", { name: "Edit", exact: true }).click();
+  await field(page).fill(NEW);
+
+  const lost = await holdEdit(page);
+  await message.getByRole("button", { name: "Save changes" }).click();
+  await lost.isSent;
+  await leaveAndComeBack(page, board);
+  await expect(field(page)).toHaveValue(NEW);
+  await expect(field(page)).toBeDisabled();
+  await expect(
+    message.getByRole("button", { name: "Saving..." }),
+  ).toBeDisabled();
+  await lost.fail("Nech has a problem.");
+  await expect(message).toContainText("Nech has a problem.");
+  await expect(field(page)).toHaveValue(NEW);
+
+  await field(page).fill(`${NEW} At nine.`);
+  const saved = await holdEdit(page);
+  await message.getByRole("button", { name: "Save changes" }).click();
+  await saved.isSent;
+  await leaveAndComeBack(page, board);
+  await expect(field(page)).toBeDisabled();
+  await saved.letGo();
+  await expect(field(page)).toHaveCount(0);
+  await expect(message).toContainText(`${NEW} At nine.`);
+});
 
 test("[control:edit-save-thread] an edit in a thread that closes before the answer is not open again", async ({
   page,

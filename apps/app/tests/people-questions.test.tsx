@@ -41,6 +41,7 @@ import {
 } from "../src/components/work/use-new-work";
 import { WorkspaceChromeProvider } from "../src/components/workspace-chrome";
 import { createDecisionDraft } from "../src/lib/approvals-model";
+import { NOT_SENT } from "../src/lib/draft-save";
 import { EMPTY_HELD_DRAFT } from "../src/lib/held-draft";
 import { createItemMemory } from "../src/lib/item-memory";
 import { EMPTY_HANDOFF } from "../src/lib/new-handoff";
@@ -1089,6 +1090,7 @@ describe("a sign-out", () => {
     mentions: [],
     blocks: [{ type: "text", text: "The van comes on Tuesday." }],
     revision: 0,
+    save: NOT_SENT,
   } as const;
 
   test.each<readonly [string, Write]>([

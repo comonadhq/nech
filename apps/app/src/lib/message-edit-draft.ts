@@ -1,4 +1,5 @@
 import type { TextBlockDto } from "@nech/contracts";
+import { NOT_SENT, type DraftSave } from "./draft-save";
 import {
   selectExplicitEditMentions,
   type WebConversationMessage,
@@ -9,6 +10,7 @@ export interface MessageEditDraft {
   readonly mentions: readonly string[];
   readonly blocks: readonly [TextBlockDto, ...TextBlockDto[]] | null;
   readonly revision: number;
+  readonly save: DraftSave;
 }
 
 const joinTexts = (blocks: readonly TextBlockDto[]): string =>
@@ -34,6 +36,7 @@ export function startMessageEdit({
     mentions: selectExplicitEditMentions(mentions),
     blocks: first === undefined ? null : [first, ...rest],
     revision: revisionCount,
+    save: NOT_SENT,
   };
 }
 
@@ -43,7 +46,9 @@ export function readMessageEdit(
     Pick<WebConversationMessage, "status">,
 ): MessageEditDraft | null {
   if (draft === null || message.status === "deleted") return null;
-  return draft.revision === message.revisionCount || hasChangedText(draft)
+  return draft.save.kind === "runs" ||
+    draft.revision === message.revisionCount ||
+    hasChangedText(draft)
     ? draft
     : startMessageEdit(message);
 }

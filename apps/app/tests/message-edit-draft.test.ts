@@ -27,6 +27,14 @@ describe("the edit of a message that somebody else changes in the meantime", () 
     expect(written.revision).toBe(0);
   });
 
+  test("waits for the answer of its own save, also when the new text shows first", () => {
+    const sent = {
+      ...startMessageEdit(before),
+      save: { kind: "runs" },
+    } as const;
+    expect(readMessageEdit(sent, after)).toBe(sent);
+  });
+
   test("is gone when the message is deleted, and stays the same when nothing changed", () => {
     const edit = startMessageEdit(before);
     expect(readMessageEdit(edit, message("", 0, "deleted"))).toBeNull();
