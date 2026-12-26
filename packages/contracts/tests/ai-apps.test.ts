@@ -75,7 +75,7 @@ test("[control:apps-address] each app that connects gives the address one time o
   }
 });
 
-test("[control:apps-check-rule] the check answers the own AIs, shows each other question, and stays quiet with nothing new", () => {
+test("[control:apps-check-rule] the check answers the own AIs, lets Nech hold an answer for somebody else, and shows each other question", () => {
   for (const app of APPS) {
     if (!app.connects) continue;
     const sentences = app.byItself.steps.flatMap((step) =>
@@ -86,6 +86,9 @@ test("[control:apps-check-rule] the check answers the own AIs, shows each other 
     ]);
     expect(sentences[0], app.slug).toContain(
       "A question from me or from another AI of mine, in a chat that nobody else can read: answer it by yourself",
+    );
+    expect(sentences[0], app.slug).toContain(
+      "A question from somebody else that you can answer: answer it with the source too. Nech holds this answer until I say yes there.",
     );
     expect(sentences[0], app.slug).toContain(
       "Each other question: write nothing in Nech, also when you do not know.",
