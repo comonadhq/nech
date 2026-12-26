@@ -159,6 +159,8 @@ The app always creates a new Artefact. Only the API can add a version to an Arte
 
 Result: the browser saves the file, or the badge changes to `revoked` and the download button goes away. A revocation is permanent.
 
+A person can also revoke their files when they [delete a message](./conversations.md#delete-a-message).
+
 Preview rules: only clean `text/plain`, `text/markdown`, `text/csv` and `application/json` content shows. The preview stops at 64 KiB and then shows `truncated`.
 
 Failure paths: a refused download returns a JSON error to the browser and no message in the app. The API codes are `ARTEFACT_NOT_READY`, `ARTEFACT_QUARANTINED`, `ARTEFACT_SCAN_FAILED` and `ARTEFACT_REVOKED`.

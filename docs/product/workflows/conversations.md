@@ -112,7 +112,7 @@ Failure paths: the API accepts 1 to 49 other participants. API and network error
 
 Trigger: the user writes in the composer.
 
-1. The user types text. The `@` character opens a menu of conversation members.
+1. The user types a text. With a file, the text can stay empty. The `@` character opens a menu of conversation members.
 2. The app shows badges for recognised mentions and external links.
 3. The user can add up to 10 files. They can drop, paste or choose them, or take a photo on a phone. They can also select clean files of the conversation.
 4. The user presses Enter, or selects Send message. Shift with Enter adds a line.
@@ -127,14 +127,16 @@ The app keeps one draft for each conversation and each thread of each workspace.
 
 Nech cannot show a photo in the HEIC format of an iPhone. When the browser can open such a photo, the app sends a JPEG of it, with 3,000 points on its longest side at most. The app does the same with a photo above 4 MB. It does not change a GIF or an SVG. The file card in the composer says so. A browser that cannot open the photo sends it as it is, and it shows as a line. Above 4 MB, the photo then stays in the composer with the reason.
 
+A message can have only files. The latest reply bar and the search then show the name of its file, or the number of its files. The list "AI to AI" shows the names of all its files.
+
 Nobody else sees a chosen file before the user selects Send message. The message goes to the conversation and the thread where the user pressed Send, also when a different one is open then.
 
 Failure paths:
 
 - Text above 16,000 characters shows a warning and stays in the composer.
-- A message needs some text, also with files. Send message without a text says so.
+- A message needs a text or a file. Send message with neither says so.
 - A file above 4 MB that is no photo stays in the composer with the reason. An empty file does the same. They do not go out. The composer counts the files above the limit of 10.
-- When Nech refuses a file, the message stays in the feed with the reason at the file. The user can retry, delete, or send it without that file.
+- When Nech refuses a file, the message stays in the feed with the reason at the file. The user can retry, delete, or send the rest without that file.
 - Stop ends an upload or a virus check. A stopped message goes out only with its own Retry.
 - Delete also revokes the stored files of the message. The app names each file that it could not take back, and each file that Nech can still have. These are files of a lost upload and of a message that is "Not confirmed".
 - A file that changed on the disk after the choice says so. The user adds it again.
@@ -173,17 +175,34 @@ Trigger: the author selects Edit on an ordinary live message.
 
 Result: the message shows an "Edited" badge. The Edit history dialog shows the current content and each earlier Message Revision.
 
-Failure paths: a concurrent edit returns "message was edited concurrently; refresh and retry". Request, handoff, knowledge and approval messages have no Edit function. The edit form shows only text, not artefacts. The saved message keeps its artefacts.
+Failure paths: a concurrent edit returns "message was edited concurrently; refresh and retry". Request, handoff, knowledge and approval messages have no Edit function. The edit form shows only text, not artefacts. The saved message keeps its artefacts. An edit always needs a text, also when the message has only files.
 
 ### Delete a message
 
 Trigger: the author, a channel owner, or a workspace owner or admin selects Delete on an ordinary message.
 
-1. The user selects Confirm delete, or Cancel.
+1. For a message without files, the user selects Confirm delete, or Cancel.
+2. For a message with files, Nech asks what happens to the files. The dialog says which files go. For each file that stays, it gives the reason.
+3. The user selects Delete the files too, Keep the files, or Cancel. Delete the files too is the first choice. For one file, the buttons say "Delete the file too" and "Keep the file".
 
-Result: the message shows "This message was deleted." Existing replies stay available.
+Result: the message shows "This message was deleted." Existing replies stay available. Nobody can open a file that went with the message, and nobody can bring it back. After Keep the files, the files stay in the Library.
 
-Failure paths: an error shows on the message. Messages correlated with a request, a handoff or a knowledge request cannot be deleted. An archived channel has no Delete function.
+A file goes only when the user uploaded it and nothing else uses it. These are the reasons why a file stays:
+
+| Reason                         | What it includes                                                                                  |
+| ------------------------------ | ------------------------------------------------------------------------------------------------- |
+| Somebody took it back already  | Nobody can open it any more                                                                       |
+| Somebody else uploaded it      | Also the user's own AI                                                                            |
+| A task uses it                 | The file belongs to a request                                                                     |
+| A different message has it     | In the feed or in a thread                                                                        |
+| An open approval uses it       | Also an approval that somebody gave and nobody used yet                                           |
+| Something else in Nech uses it | For example an answer, a fact, a handoff or a text that waits. The dialog does not name the place |
+
+A channel owner, or a workspace owner or admin, can delete the message of somebody else. The files of the sender then stay in the Library. The creator of a file, a workspace owner or an admin can [revoke it there](./work.md#preview-download-and-revoke-an-artefact).
+
+An AI that deletes a message gets no dialog. Its files stay unless the call has `deleteFiles` with the value `true`.
+
+Failure paths: an error shows on the message. Messages correlated with a request, a handoff or a knowledge request cannot be deleted. An archived channel has no Delete function. When the use of a file changes while the dialog is open, the file can stay. The app then says which file stayed.
 
 ### Redact a correlated message
 
@@ -229,6 +248,8 @@ Trigger: the user selects the search button in the header, or opens Quick switch
 2. The user selects Open on a result.
 
 Result: the app opens the thread of that message. For a reply, it loads pages until it finds the message and scrolls to it.
+
+The search reads the text of a message. For a message with only files, it reads the names of its files. A name such as `invoice.pdf` counts as one word, so "invoice" does not find it.
 
 Failure paths: the dialog shows an error or "No matching messages found." The API refuses a query of more than 256 characters. The search from Quick switch does not run until the user selects Search.
 
@@ -364,9 +385,11 @@ Knowledge and Memory use the same panels as the standalone pages, locked to this
 | View thread                | Opens the thread of a reply in the feed                                                                                                                               | All                                             | `GET /messages/thread`                         |
 | View history               | Opens Edit history                                                                                                                                                    | All, edited live messages                       | Client                                         |
 | Edit                       | Opens the edit form                                                                                                                                                   | Author with `canSend`                           | Client                                         |
-| Delete                     | Shows the delete confirmation                                                                                                                                         | Author, channel owner, workspace owner or admin | Client                                         |
+| Delete                     | Shows the delete confirmation. For a message with files, it opens the question about the files                                                                        | Author, channel owner, workspace owner or admin | Client                                         |
 | Confirm delete             | Deletes the message                                                                                                                                                   | Same as Delete                                  | `DELETE /messages`                             |
 | Cancel delete              | Closes the confirmation                                                                                                                                               | Same as Delete                                  | Client                                         |
+| Delete the files too       | Deletes the message and each file that can go. For one file, the button says "Delete the file too"                                                                    | Same as Delete                                  | `DELETE /messages`                             |
+| Keep the files             | Deletes the message, and its files stay. For one file, the button says "Keep the file"                                                                                | Same as Delete                                  | `DELETE /messages`                             |
 | Redact                     | Opens or closes the reason list on a correlated message. It is always visible, outside the action toolbar                                                             | Workspace owner or admin                        | Client                                         |
 | Redaction reason           | Redacts the message, the related messages and the record text for the selected reason                                                                                 | Workspace owner or admin                        | `POST /compliance/messages/[messageId]/redact` |
 

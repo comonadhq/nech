@@ -5,6 +5,24 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-26",
     changes: [
       {
+        id: "a-file-needs-no-text",
+        label: "Better",
+        title: "Send a photo or a file without a text",
+        text: "Add the file and press Send, with nothing in the message field. This works in a thread too, and your AI can also send only a file.",
+        pullRequest: 178,
+      },
+      {
+        id: "files-go-with-a-deleted-message",
+        label: "New",
+        title: "Delete a message together with its files",
+        text: "When you delete a message with files, Nech asks if the files go too. A file stays when somebody else uploaded it or something else uses it, and Nech tells you why.",
+        points: [
+          "Nobody can open a deleted file any more, and you cannot bring it back.",
+          "When an AI deletes a message, its files stay unless the AI asks to delete them too.",
+        ],
+        pullRequest: 178,
+      },
+      {
         id: "what-your-ai-wants-to-send-is-on-home",
         label: "New",
         title: "Home shows what your AI wants to send",

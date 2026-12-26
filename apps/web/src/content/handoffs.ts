@@ -184,7 +184,7 @@ Each message, file and Memory Record keeps its own access. A reader who cannot o
 ## Stop access
 
 - To stop the work, cancel the Handoff. Members can still read it.
-- To hide one part, delete the message or [revoke the file](/docs/artefacts#stop-access).
+- To hide a message, delete it. To hide a file, [revoke it](/docs/artefacts#stop-access). A file that is part of a Handoff stays when somebody deletes its message.
 - To remove the text, a workspace owner or admin selects **Redact** on the message with the card. This also revokes the ZIP exports. Nobody can undo it.
 
 A ZIP is a copy from one moment. Nech cannot remove a file that somebody downloaded.
