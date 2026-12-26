@@ -70,6 +70,7 @@ import type {
   WebStoredBlock,
   WorkspaceShellView,
 } from "../src/lib/workspace-shell-model";
+import { renderPage } from "./render-page";
 
 const APP_COMPONENTS_DIR = resolve(import.meta.dir, "..", "src", "components");
 
@@ -798,7 +799,7 @@ describe("B04 Requests, Handoffs, Artefacts, and Message Feed refactor", () => {
       false,
     );
 
-    const unsupportedHtml = renderToStaticMarkup(
+    const unsupportedHtml = renderPage(
       renderMessageBlock(
         "team",
         MSG_ID,
@@ -816,7 +817,7 @@ describe("B04 Requests, Handoffs, Artefacts, and Message Feed refactor", () => {
       blocks: [{ type: "redacted", reason: "correlated_redaction" }],
     });
     const shellView = makeShellView([liveMsg, redactedMsg]);
-    const feedHtml = renderToStaticMarkup(
+    const feedHtml = renderPage(
       React.createElement(
         WorkspaceChromeProvider,
         { value: CHROME_VALUE },

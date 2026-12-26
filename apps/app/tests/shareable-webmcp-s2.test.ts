@@ -77,6 +77,7 @@ import type {
   WebMcpModelContext,
   WebMcpToolDefinition,
 } from "../src/types/webmcp";
+import { renderPage } from "./render-page";
 
 const ORIGIN = getCanonicalWebOrigin();
 const SECRET = "s".repeat(48);
@@ -2000,7 +2001,7 @@ describe("shareable-webmcp-links S2", () => {
   });
 
   test("[control:sl-guardrails-ui] renders guardrails banner, declarative WebMCP forms without toolautosubmit, pinned lock, External badge, and clean-only artefact downloads", () => {
-    const bannerHtml = renderToStaticMarkup(
+    const bannerHtml = renderPage(
       React.createElement(GuestGuardrailsBanner, {
         session: SAMPLE_PUBLIC_VIEW,
         nowMs: NOW_MS,
@@ -2019,7 +2020,7 @@ describe("shareable-webmcp-links S2", () => {
     expect(bannerHtml).toContain("4h 0m remaining");
     expect(bannerHtml).toContain("nech_post_message");
 
-    const messagesHtml = renderToStaticMarkup(
+    const messagesHtml = renderPage(
       React.createElement(GuestMessagesPanel, {
         session: SAMPLE_PUBLIC_VIEW,
         messages: [
@@ -2068,7 +2069,7 @@ describe("shareable-webmcp-links S2", () => {
     expect(messagesHtml).toContain("Guest");
     expect(messagesHtml).not.toContain("/w/");
 
-    const artefactsHtml = renderToStaticMarkup(
+    const artefactsHtml = renderPage(
       React.createElement(GuestArtefactsPanel, {
         session: SAMPLE_PUBLIC_VIEW,
         artefacts: [
@@ -2158,7 +2159,7 @@ describe("shareable-webmcp-links S2", () => {
     );
     expect(artefactsHtml).toContain("Blocked until clean");
 
-    const confirmHtml = renderToStaticMarkup(
+    const confirmHtml = renderPage(
       React.createElement(GuestConfirmDialog, {
         request: null,
         onDecision: () => undefined,
@@ -2757,7 +2758,7 @@ describe("shareable-webmcp-links S2", () => {
   });
 
   test("[control:rich-message-guest-ssr] GuestMessagesPanel SSR renders Markdown and external links with zero workspace href targets and zero raw mention UUIDs", () => {
-    const html = renderToStaticMarkup(
+    const html = renderPage(
       React.createElement(GuestMessagesPanel, {
         session: SAMPLE_PUBLIC_VIEW,
         messages: [
@@ -2838,7 +2839,7 @@ describe("shareable-webmcp-links S2", () => {
   });
 
   test("[control:sh-guest-ui-mask] [control:sender-harness-guest-mask] masks Sender Harness, provider badges, and link brand icons to generic icons in GuestMessagesPanel", () => {
-    const guestHtml = renderToStaticMarkup(
+    const guestHtml = renderPage(
       React.createElement(GuestMessagesPanel, {
         session: SAMPLE_PUBLIC_VIEW,
         messages: [

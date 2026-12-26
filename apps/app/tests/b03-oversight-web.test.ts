@@ -106,6 +106,7 @@ import {
   handleRotateCredentialPost,
   handleSetSigningSecretPost,
 } from "../src/lib/connections-bff-routes";
+import { renderPage } from "./render-page";
 
 function navigationViews(
   ...args: Parameters<typeof workspaceNavigation>
@@ -2572,7 +2573,7 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
       nextBeforeSequence: null,
       memberships: [],
     };
-    const html = renderToStaticMarkup(
+    const html = renderPage(
       React.createElement(
         QueryClientProvider,
         { client: queryClient },

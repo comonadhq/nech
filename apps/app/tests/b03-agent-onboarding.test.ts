@@ -61,6 +61,7 @@ import {
   type WebConversationMessage,
   type WorkspaceShellView,
 } from "../src/lib/workspace-shell-model";
+import { renderPage } from "./render-page";
 
 const WS_ID = "11111111-1111-4111-8111-111111111111";
 const OWNER_ID = "22222222-2222-4222-8222-222222222222";
@@ -1951,7 +1952,7 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
       memberships: [],
     };
 
-    const feedHtml = renderToStaticMarkup(
+    const feedHtml = renderPage(
       React.createElement(
         WorkspaceChromeProvider,
         {
@@ -2015,7 +2016,7 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
       feedHtml.lastIndexOf('data-testid="message-actions-toolbar"'),
     );
 
-    const editableCardHtml = renderToStaticMarkup(
+    const editableCardHtml = renderPage(
       React.createElement(ConnectionDestinationCard, {
         canGiveAccess: true,
         connection: {
@@ -2056,7 +2057,7 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
       'data-testid="provider-inbound-lock-note"',
     );
 
-    const lockedCardHtml = renderToStaticMarkup(
+    const lockedCardHtml = renderPage(
       React.createElement(ConnectionDestinationCard, {
         canGiveAccess: true,
         connection: {

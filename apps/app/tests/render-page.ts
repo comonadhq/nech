@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -21,7 +22,9 @@ export function renderPage(
     createElement(
       AppRouterContext.Provider,
       { value: ROUTER },
-      createElement(QueryClientProvider, { client }, page),
+      createElement(NuqsTestingAdapter, {
+        children: createElement(QueryClientProvider, { client }, page),
+      }),
     ),
   );
 }
