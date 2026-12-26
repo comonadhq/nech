@@ -1,6 +1,7 @@
 import { READY_AFTER_MS } from "../../lib/decision-guard";
 
 const LATE_CLICK_REACH_PX = 24;
+const EVENTS_OF_A_PRESS = ["pointerdown", "mousedown", "click"] as const;
 
 export type PressPlace = Pick<MouseEvent, "clientX" | "clientY">;
 
@@ -26,12 +27,12 @@ export function ignoreLateClicks(
   };
   const stop = () => {
     clearTimeout(timer);
-    window.removeEventListener("mousedown", ignore, true);
-    window.removeEventListener("click", ignore, true);
+    for (const type of EVENTS_OF_A_PRESS)
+      window.removeEventListener(type, ignore, true);
   };
   const timer = setTimeout(stop, READY_AFTER_MS);
-  window.addEventListener("mousedown", ignore, true);
-  window.addEventListener("click", ignore, true);
+  for (const type of EVENTS_OF_A_PRESS)
+    window.addEventListener(type, ignore, true);
   return stop;
 }
 

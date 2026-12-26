@@ -54,7 +54,8 @@ export function useHeldWork<Row extends HeldRow, Group extends GroupOf<Row>>({
     readonly (Group & GroupOf<Row>)[] | null
   >(viewKey, null);
   const shouldHold = isItemOpen || hasRowFocus;
-  if (shouldHold && held === null && latest !== undefined && isSettled)
+  const hasRows = latest?.some(({ rows }) => rows.length > 0) === true;
+  if (shouldHold && held === null && hasRows && isSettled)
     changeHeld(() => latest);
   if (!shouldHold && held !== null) changeHeld(() => null);
   const shown = React.useMemo(

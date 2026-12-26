@@ -1,5 +1,5 @@
 import type { AiTasks } from "./ai-tasks";
-import type { AiTrouble } from "./ai-trouble";
+import { needsPerson, type AiTrouble } from "./ai-trouble";
 import type { GuestGroups, GuestRow } from "./guest-rows";
 import type { PeopleFilters } from "./people-address";
 import {
@@ -87,7 +87,9 @@ export function buildPeopleList({
     viewerParticipantId,
     nowMs,
     filters,
-    needsYou: new Set(trouble.keys()),
+    needsYou: new Set(
+      [...trouble].filter(([, it]) => needsPerson(it)).map(([id]) => id),
+    ),
   });
   const aiRows = (rows: readonly DirectoryRow[], group: string) =>
     rows.map((ai): PeopleRow => ({
@@ -149,6 +151,16 @@ export function buildPeopleList({
     ...guestGroup("guests", guests.inside),
     ...guestGroup("stopped", guests.stopped),
   ];
+}
+
+export function countNeeds(groups: readonly PeopleGroup[]): number {
+  return groups
+    .flatMap(({ rows }) => rows)
+    .filter((row) =>
+      row.type === "guest"
+        ? row.guest.mayLetIn
+        : row.type === "ai" && row.trouble !== null && needsPerson(row.trouble),
+    ).length;
 }
 
 export function findPeopleRow(

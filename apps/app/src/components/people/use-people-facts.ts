@@ -70,6 +70,11 @@ export function usePeopleFacts(view: WorkspaceShellView) {
     [page],
   );
   return {
+    isSettled: connections.isFetched && failed.isFetched,
+    readError:
+      connections.isError || failed.isError
+        ? "Unable to read which of your AIs have access."
+        : "",
     connections: known,
     trouble,
     tasks,

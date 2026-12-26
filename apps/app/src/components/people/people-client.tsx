@@ -12,7 +12,7 @@ import {
 } from "../../lib/people-list";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { AiSetupDialog } from "../ai-setup/ai-setup-dialog";
-import { ShareDialog } from "../contacts/share-dialog";
+import { OpenShareDialog } from "../contacts/share-dialog";
 import { useListFocus } from "../list-page/use-list-focus";
 import { useMayUseKeys } from "../list-page/use-may-use-keys";
 import { useRowKeys } from "../list-page/use-row-keys";
@@ -52,18 +52,28 @@ export function PeopleClient({
   const [news, setNews] = React.useState<PeopleNews | null>(null);
   const [drafts] = React.useState(createItemMemory<ProfileDraft>);
   const [isAddingAi, setIsAddingAi] = React.useState(false);
+  const [isInviting, setIsInviting] = React.useState(false);
+  const inviteRef = React.useRef<HTMLButtonElement>(null);
   const [pageWidth, measurePage] = usePageWidth();
   const isPhone = pageWidth !== null && pageWidth < PHONE_BELOW_PX;
   const nowMs = useNow() ?? 0;
-  const { list, guests, connections, openLinkCount, error, refresh } =
-    usePeopleList(view, filters, nowMs, setNews);
+  const {
+    list,
+    guests,
+    connections,
+    openLinkCount,
+    isSettled,
+    error,
+    readError,
+    refresh,
+  } = usePeopleList(view, filters, nowMs, setNews);
   const focus = useListFocus({
     openId: openKey,
     hasRows: list !== undefined,
   });
   const held = useHeldWork<PeopleRow, PeopleGroup>({
     latest: list?.shown,
-    isSettled: true,
+    isSettled,
     viewKey: address.viewKey,
     isItemOpen: openKey !== null && !address.isClosing,
     listRef: focus.listRef,
@@ -109,16 +119,10 @@ export function PeopleClient({
     mayAddAi,
     mayManageGuests: guests.mayManage,
     openLinkCount,
-    invite:
-      managedChannels.length === 0 ? null : (
-        <ShareDialog
-          workspaceSlug={slug}
-          channels={managedChannels}
-          triggerLabel="Invite"
-          onChanged={() => void guests.refresh()}
-        />
-      ),
     titleRef: focus.summaryRef,
+    inviteRef,
+    onInvite: managedChannels.length === 0 ? null : () => setIsInviting(true),
+    onChipRemoved: () => focus.summaryRef.current?.focus(),
     onChange: address.changeFilters,
     onClear: address.clearFilters,
     onAddAi: () => setIsAddingAi(true),
@@ -181,7 +185,7 @@ export function PeopleClient({
     );
   }
 
-  const failure = list === undefined || error === "" ? guests.readError : error;
+  const failure = list === undefined || error === "" ? readError : error;
   const changes =
     held.changes === 0
       ? ""
@@ -218,7 +222,7 @@ export function PeopleClient({
         }
       >
         <div ref={focus.listRef}>
-          {list === undefined ? (
+          {list === undefined || (held.groups.length === 0 && !isSettled) ? (
             error === "" ? (
               <PeopleLoading />
             ) : (
@@ -244,6 +248,16 @@ export function PeopleClient({
         </div>
       </ListPage>
       {guests.dialog}
+      <OpenShareDialog
+        open={isInviting}
+        onOpenChange={setIsInviting}
+        findFocus={() =>
+          isPhone ? focus.summaryRef.current : inviteRef.current
+        }
+        workspaceSlug={slug}
+        channels={managedChannels}
+        onChanged={() => void guests.refresh()}
+      />
       {mayAddAi ? (
         <AiSetupDialog
           open={isAddingAi}

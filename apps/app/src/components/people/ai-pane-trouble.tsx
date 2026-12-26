@@ -26,7 +26,7 @@ export function describeTrouble(
       step: CONNECT_AGAIN,
       search: "",
     };
-  if (trouble === null) return null;
+  if (trouble === null || trouble.kind === "stopped") return null;
   switch (trouble.kind) {
     case "access_ended": {
       const [reason] = connections.flatMap(

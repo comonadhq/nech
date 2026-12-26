@@ -47,12 +47,14 @@ function findOwnerName(
 
 function useFocusOfForm(
   isOpen: boolean,
+  isFresh: boolean,
 ): React.RefObject<HTMLDivElement | null> {
   const contentRef = React.useRef<HTMLDivElement>(null);
   const wasOpen = React.useRef(isOpen);
   React.useEffect(() => {
     if (wasOpen.current === isOpen) return;
     wasOpen.current = isOpen;
+    if (isOpen && !isFresh) return;
     const frame = requestAnimationFrame(() => {
       const content = contentRef.current;
       const target = isOpen
@@ -61,7 +63,7 @@ function useFocusOfForm(
       target?.focus();
     });
     return () => cancelAnimationFrame(frame);
-  }, [isOpen]);
+  }, [isOpen, isFresh]);
   return contentRef;
 }
 
@@ -79,7 +81,10 @@ export function ParticipantPane(
   const formId = React.useId();
   const [isConfirming, setIsConfirming] = React.useState(false);
   const { draft } = form;
-  const contentRef = useFocusOfForm(draft !== null);
+  const contentRef = useFocusOfForm(
+    draft !== null && profile !== undefined,
+    draft !== null && draft.edited === draft.observed,
+  );
   const frame = {
     headingRef: props.headingRef,
     chatHref: null,
@@ -119,7 +124,7 @@ export function ParticipantPane(
   const ownerDisplayName = isAi ? findOwnerName(profile, view, ai) : null;
   const through = isAi ? nameWorksThrough(profile, ai) : null;
   const { mayWrite } = rights;
-  const canAnswer = props.trouble?.kind !== "access_ended";
+  const canAnswer = props.trouble === null || props.trouble.kind === "not_sent";
 
   return (
     <PaneFrame

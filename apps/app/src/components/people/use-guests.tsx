@@ -185,6 +185,7 @@ export function useGuests(
   const known: readonly InvitationRow[] | undefined = links.data?.invitations;
   return {
     mayManage,
+    isSettled: !mayManage || contacts.isFetched,
     contacts: contacts.data?.contacts ?? NO_CONTACTS,
     links: known,
     managed: managedConversationIds(view),

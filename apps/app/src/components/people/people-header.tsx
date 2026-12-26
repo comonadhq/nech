@@ -10,16 +10,16 @@ import {
   MenuContent,
   MenuItem,
   MenuTrigger,
-  PageBar,
   PageFact,
   PageFactFilter,
   SegmentedControl,
   SegmentedControlItem,
 } from "@nech/ui";
-import { MoreHorizontal, Plus, Search } from "lucide-react";
+import { MoreHorizontal, Plus, Search, UserPlus } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import type { PeopleFilters } from "../../lib/people-address";
+import { FramePageBar } from "../chrome/frame-page-bar";
 import { FilterPopover } from "../list-page/filter-popover";
 import { Choice } from "../workspace-chrome";
 import { PEOPLE_COLUMNS } from "./people-rows";
@@ -46,7 +46,9 @@ export interface PeopleHeaderProps {
   readonly mayAddAi: boolean;
   readonly mayManageGuests: boolean;
   readonly openLinkCount: number;
-  readonly invite: React.ReactNode;
+  readonly inviteRef: React.Ref<HTMLButtonElement>;
+  readonly onInvite: (() => void) | null;
+  readonly onChipRemoved: () => void;
   readonly titleRef: React.Ref<HTMLHeadingElement>;
   readonly onChange: (next: Partial<PeopleFilters>) => void;
   readonly onClear: () => void;
@@ -92,8 +94,10 @@ function Filters({
 
 function MoreMenu({
   slug,
+  isPhone,
   mayManageGuests,
   openLinkCount,
+  onInvite,
   onEditProfile,
   onOpenLinks,
 }: PeopleHeaderProps): React.JSX.Element {
@@ -108,6 +112,9 @@ function MoreMenu({
         }
       />
       <MenuContent>
+        {isPhone && onInvite !== null ? (
+          <MenuItem onSelect={onInvite}>Invite somebody</MenuItem>
+        ) : null}
         <MenuItem onSelect={onEditProfile}>Edit my profile</MenuItem>
         {mayManageGuests ? (
           <MenuItem onSelect={onOpenLinks}>
@@ -163,7 +170,7 @@ export function PeopleBar(props: PeopleHeaderProps): React.JSX.Element {
   const { filters, numbers, onChange, onAddAi, mayAddAi } = props;
   const hasNeed = numbers !== undefined && numbers.needYou > 0;
   return (
-    <PageBar
+    <FramePageBar
       title="People and AI"
       titleRef={props.titleRef}
       facts={
@@ -200,7 +207,17 @@ export function PeopleBar(props: PeopleHeaderProps): React.JSX.Element {
       }
       actions={
         <>
-          {props.invite}
+          {props.onInvite === null ? null : (
+            <CompactButton
+              ref={props.inviteRef}
+              variant="secondary"
+              data-testid="share-trigger"
+              onClick={props.onInvite}
+            >
+              <UserPlus aria-hidden="true" className="h-3.5 w-3.5" />
+              Invite
+            </CompactButton>
+          )}
           {mayAddAi ? (
             <CompactButton variant="secondary" onClick={onAddAi}>
               <Plus aria-hidden="true" className="h-3.5 w-3.5" />
@@ -233,7 +250,7 @@ export function PeopleBar(props: PeopleHeaderProps): React.JSX.Element {
 }
 
 export function PeopleFilterLine(props: PeopleHeaderProps): React.JSX.Element {
-  const { filters, isPhone, onChange, onClear } = props;
+  const { filters, isPhone, onChange, onChipRemoved, onClear } = props;
   const [isSearching, setIsSearching] = React.useState(false);
   const shows = (
     <SegmentedControl<"all" | "yours" | "guests">
@@ -254,7 +271,10 @@ export function PeopleFilterLine(props: PeopleHeaderProps): React.JSX.Element {
       <FilterChip
         label={ONLY_WORDS[filters.only]}
         removeLabel={`Remove the filter ${ONLY_WORDS[filters.only]}`}
-        onRemove={() => onChange({ only: null })}
+        onRemove={() => {
+          onChange({ only: null });
+          onChipRemoved();
+        }}
       />
     );
   if (isPhone)

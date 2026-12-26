@@ -24,7 +24,7 @@ export default async function PeoplePage({
   switch (outcome.kind) {
     case "ok":
       return (
-        <main className="h-[calc(100dvh-3rem)] md:h-[calc(100dvh-var(--shell-top))]">
+        <main className="h-[calc(100dvh-var(--shell-top))]">
           <PeopleClient
             view={outcome.view}
             aiSetupLinks={resolveAiSetupLinks()}

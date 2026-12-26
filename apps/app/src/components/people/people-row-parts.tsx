@@ -6,6 +6,7 @@ import Link from "next/link";
 import type * as React from "react";
 import { showStoredText } from "../../lib/approval-text";
 import type { AiTasks } from "../../lib/ai-tasks";
+import { needsPerson, type AiTrouble } from "../../lib/ai-trouble";
 import type { DirectoryRow } from "../../lib/people-directory-model";
 import { WORK_MARKS } from "../work/work-row-parts";
 
@@ -47,12 +48,17 @@ export function AiSign({ ai }: { readonly ai: DirectoryRow }) {
 }
 
 export function Trouble({
-  text,
+  trouble,
   className,
 }: {
-  readonly text: string;
+  readonly trouble: AiTrouble;
   readonly className?: string | undefined;
 }) {
+  const { text } = trouble;
+  if (!needsPerson(trouble))
+    return (
+      <span className={cn("truncate text-ink-muted", className)}>{text}</span>
+    );
   return (
     <span
       className={cn(

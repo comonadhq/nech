@@ -4,9 +4,12 @@ import * as React from "react";
 import { countActiveExternalAccess } from "../contacts/external-access";
 import { usePeopleDirectory } from "../agents/use-people-directory";
 import { groupGuests } from "../../lib/guest-rows";
-import type { PeopleFilters } from "../../lib/people-address";
+import {
+  NO_PEOPLE_FILTERS,
+  type PeopleFilters,
+} from "../../lib/people-address";
 import { groupPeopleDirectory } from "../../lib/people-directory-model";
-import { buildPeopleList } from "../../lib/people-list";
+import { buildPeopleList, countNeeds } from "../../lib/people-list";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import type { PeopleNews } from "./pane-props";
 import { useGuests } from "./use-guests";
@@ -44,14 +47,12 @@ export function usePeopleList(
       trouble: facts.trouble,
       tasks: facts.tasks,
     };
+    const all = buildPeopleList({ ...common, filters: NO_PEOPLE_FILTERS });
     return {
-      all: buildPeopleList({
-        ...common,
-        filters: { show: null, only: null, about: "" },
-      }),
+      all,
       shown: buildPeopleList({ ...common, filters }),
       numbers: {
-        needYou: facts.trouble.size + guestGroups.waiting.length,
+        needYou: countNeeds(all),
         people: participants.filter(({ kind }) => kind === "human").length,
         ais: participants.filter(({ kind }) => kind === "agent").length,
         guests: guestGroups.inside.length,
@@ -88,7 +89,11 @@ export function usePeopleList(
       invitations: links ?? NO_LINKS,
       nowMs,
     }).liveLinks,
+    isSettled: guests.isSettled && facts.isSettled,
     error: directory.error,
+    readError: [guests.readError, facts.readError]
+      .filter((text) => text !== "")
+      .join(" "),
     refresh: async () => {
       await Promise.all([
         directory.refresh(),

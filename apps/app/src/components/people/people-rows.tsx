@@ -12,9 +12,10 @@ import {
 } from "@nech/ui";
 import { Globe } from "lucide-react";
 import * as React from "react";
+import { flushSync } from "react-dom";
 import type { GuestRow } from "../../lib/guest-rows";
 import type { PeoplePlace } from "../../lib/people-address";
-import { ROWS_BEFORE_BUTTON } from "../../lib/people-directory-model";
+import { rowsBeforeButton } from "../../lib/people-directory-model";
 import type { PeopleGroup, PeopleRow } from "../../lib/people-list";
 import { formatShortTime } from "../../lib/work-words";
 import {
@@ -142,7 +143,7 @@ function Row({
       const { ai, trouble, tasks } = row;
       const about =
         ai.topics.length > 0 ? ai.topics.join(", ") : (ai.description ?? "");
-      const note = trouble === null ? null : <Trouble text={trouble.text} />;
+      const note = trouble === null ? null : <Trouble trouble={trouble} />;
       return (
         <ListRow
           {...common}
@@ -170,7 +171,7 @@ function Row({
               <>
                 <span className="min-w-0 flex-1 truncate">{about}</span>
                 {trouble === null ? null : (
-                  <Trouble text={trouble.text} className="max-w-1/2 shrink-0" />
+                  <Trouble trouble={trouble} className="max-w-1/2 shrink-0" />
                 )}
               </>
             )
@@ -259,16 +260,21 @@ function PersonRows({
 }: PeopleRowsProps & { readonly group: PeopleGroup }): React.JSX.Element {
   const [showsAll, setShowsAll] = React.useState(false);
   const [person, ...rows] = group.rows;
-  const hidesOpenRow = rows
-    .slice(ROWS_BEFORE_BUTTON)
-    .some(({ itemId }) => itemId === page.activeId);
-  const shown =
-    page.showsEach || showsAll || hidesOpenRow
-      ? rows
-      : rows.slice(0, ROWS_BEFORE_BUTTON);
+  const shown = rowsBeforeButton(rows, {
+    showAll: page.showsEach || showsAll,
+    selectedId: page.activeId,
+  });
   const left = rows.length - shown.length;
+  const section = React.useRef<HTMLElement>(null);
+  function showAll() {
+    flushSync(() => setShowsAll(true));
+    const links =
+      section.current?.querySelectorAll<HTMLElement>("[data-list-row]");
+    links?.[1 + shown.length]?.focus();
+  }
   return (
     <section
+      ref={section}
       data-slot="list-group"
       className="relative border-edge [[data-slot=list-group]+&]:border-t"
     >
@@ -280,8 +286,11 @@ function PersonRows({
       </ul>
       {left === 0 ? null : (
         <ListLine>
-          <CompactButton variant="ghost" onClick={() => setShowsAll(true)}>
+          <CompactButton variant="ghost" onClick={showAll}>
             Show {left} more {left === 1 ? "AI" : "AIs"}
+            {person?.type === "person" ? (
+              <span className="sr-only"> of {person.person.name}</span>
+            ) : null}
           </CompactButton>
         </ListLine>
       )}

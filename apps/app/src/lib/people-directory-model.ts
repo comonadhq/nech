@@ -226,14 +226,14 @@ export function groupPeopleDirectory({
   ];
 }
 
-export function rowsBeforeButton(
-  rows: readonly DirectoryRow[],
+export function rowsBeforeButton<Row extends { readonly itemId: string }>(
+  rows: readonly Row[],
   options: { readonly showAll: boolean; readonly selectedId: string | null },
-): readonly DirectoryRow[] {
+): readonly Row[] {
   const first = rows.slice(0, ROWS_BEFORE_BUTTON);
   const selectedIsHidden =
-    rows.some((row) => row.participantId === options.selectedId) &&
-    !first.some((row) => row.participantId === options.selectedId);
+    rows.some(({ itemId }) => itemId === options.selectedId) &&
+    !first.some(({ itemId }) => itemId === options.selectedId);
   return options.showAll || selectedIsHidden ? rows : first;
 }
 

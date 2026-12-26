@@ -6,29 +6,26 @@ import {
 } from "@nech/contracts";
 
 export interface AiTrouble {
-  readonly kind: "access_ended" | "not_sent";
+  readonly kind: "stopped" | "access_ended" | "not_sent";
   readonly text: string;
 }
 
-const ENDED_WORDS: Readonly<Record<string, string>> = {
-  agent_owner_changed: "access ended with the new owner",
-  made_by_different_person: "connect it again",
-};
+const ENDED_BY_NECH: ReadonlySet<string | null> = new Set([
+  "agent_owner_changed",
+  "made_by_different_person",
+]);
 
 function describeEnd(
   connections: readonly ConnectionSummaryDto[],
 ): AiTrouble | null {
   const active = connections.filter(({ status }) => status === "active");
-  if (connections.length > 0 && active.length === 0)
-    return { kind: "access_ended", text: "access stopped" };
-  const reasons = active.map(
-    ({ revokeReason }) => ENDED_WORDS[revokeReason ?? ""],
-  );
-  const reason = reasons.find((word) => word !== undefined);
-  return reason === undefined || reasons.includes(undefined)
-    ? null
-    : { kind: "access_ended", text: reason };
+  if (active.length === 0) return { kind: "stopped", text: "no access" };
+  return active.every(({ revokeReason }) => ENDED_BY_NECH.has(revokeReason))
+    ? { kind: "access_ended", text: "connect it again" }
+    : null;
 }
+
+export const needsPerson = ({ kind }: AiTrouble): boolean => kind !== "stopped";
 
 export function findAiTrouble({
   viewer,
