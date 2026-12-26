@@ -157,6 +157,8 @@ test("[control:no-copy-early] a text that the person types before the page is li
   await expect(composerOf(page)).toHaveValue(TEXT);
 });
 
+const ENOUGH_FOR_A_FIRST_LOOK = " ".repeat(8_192);
+
 async function onAPageThatStillLoads(
   page: Page,
   field: string,
@@ -164,9 +166,9 @@ async function onAPageThatStillLoads(
 ): Promise<void> {
   const isDone = Promise.withResolvers<void>();
   const site = createServer(async (_request, answer) => {
-    answer.writeHead(200, { "content-type": "text/html" });
+    answer.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     answer.write(
-      `<!doctype html><head><script>${TYPED_TEXT_SCRIPT}</script></head><body>${field}`,
+      `<!doctype html><head><script>${TYPED_TEXT_SCRIPT}</script></head><body>${field}${ENOUGH_FOR_A_FIRST_LOOK}`,
     );
     await isDone.promise;
     answer.end("</body>");
