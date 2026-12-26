@@ -371,6 +371,10 @@ import {
   RespondToRequestInputSchema,
   ReturnHandoffResultInputSchema,
   ReturnRequestInputSchema,
+  CloseUploadInputSchema,
+  CloseUploadResponseSchema,
+  StartUploadInputSchema,
+  StartUploadResponseSchema,
   CreateUploadAddressInputSchema,
   CreateUploadAddressResponseSchema,
   RevokeArtefactInputSchema,
@@ -681,8 +685,12 @@ import {
   type PayloadTooLarge,
   type ProvideHandoffClarificationInput,
   type PublishArtefactCommand,
+  type CloseUploadInput,
+  type CloseUploadResponse,
   type CreateUploadAddressInput,
   type CreateUploadAddressResponse,
+  type StartUploadInput,
+  type StartUploadResponse,
   type PublishArtefactInput,
   type PublishArtefactResponse,
   type PublishedArtefactSnapshot,
@@ -2456,6 +2464,26 @@ export const createUploadAddressContract: ContractBridge<
     input: "CreateUploadAddressInput",
     output: "CreateUploadAddressResponse",
   },
+);
+
+export const startUploadContract: ContractBridge<
+  StartUploadInput,
+  StartUploadResponse
+> = createContractBridge(
+  "artefacts.startUpload",
+  StartUploadInputSchema,
+  StartUploadResponseSchema,
+  { input: "StartUploadInput", output: "StartUploadResponse" },
+);
+
+export const closeUploadContract: ContractBridge<
+  CloseUploadInput,
+  CloseUploadResponse
+> = createContractBridge(
+  "artefacts.closeUpload",
+  CloseUploadInputSchema,
+  CloseUploadResponseSchema,
+  { input: "CloseUploadInput", output: "CloseUploadResponse" },
 );
 
 export const listArtefactsContract: ContractBridge<
@@ -6471,6 +6499,22 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "CreateUploadAddressResponseDto",
       createUploadAddressContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "StartUploadInputDto",
+      startUploadContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "StartUploadResponseDto",
+      startUploadContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CloseUploadInputDto",
+      closeUploadContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CloseUploadResponseDto",
+      closeUploadContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "ListArtefactsInputDto",

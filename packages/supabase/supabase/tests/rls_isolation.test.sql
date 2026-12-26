@@ -1,6 +1,6 @@
 begin;
 
-select plan(1275);
+select plan(1280);
 
 select is(
   (
@@ -7982,6 +7982,11 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.append_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[])'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
     ('private.live_credential_in_tx(uuid, uuid)'::regprocedure, 'nech_billing_writer', true, '{nech_billing_writer,nech_auth_helper,nech_artefact_writer}'::text[]),
     ('private.upload_address_refusal(uuid, uuid, boolean, bigint, bigint, bigint, bigint)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer}'::text[]),
+    ('private.app_upload_bytes_today(uuid, uuid)'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_artefact_writer}'::text[]),
+    ('private.upload_refusal(uuid, uuid, boolean, text, uuid, bigint, bigint, bigint, bigint)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer}'::text[]),
+    ('private.start_app_upload_in_tx(text, text, uuid, text, text, text, text, bigint, integer, integer, integer, bigint, bigint, bigint)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
+    ('private.close_app_upload_in_tx(uuid, text)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
+    ('private.find_upload_address(text, integer)'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_runtime}'::text[]),
     ('private.create_upload_address_in_tx(text, uuid, text, text, text, integer, integer, integer, bigint, bigint, bigint)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
     ('private.take_upload_try_in_tx(uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
     ('private.begin_upload_try_in_tx(uuid, uuid, bigint, bigint, bigint, bigint)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
@@ -7991,7 +7996,7 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.read_upload_address(text, integer)'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_runtime}'::text[]),
     ('private.stored_bytes_of_all_workspaces()'::regprocedure, 'nech_billing_writer', true, '{nech_billing_writer}'::text[]),
     ('private.check_storage_limit_in_tx(bigint)'::regprocedure, 'nech_billing_writer', true, '{nech_billing_writer,nech_tenant,nech_worker}'::text[]),
-    ('private.has_storage_for_in_tx(bigint, bigint)'::regprocedure, 'nech_billing_writer', true, '{nech_billing_writer,nech_tenant,nech_worker}'::text[]),
+    ('private.has_storage_for_in_tx(bigint, bigint)'::regprocedure, 'nech_billing_writer', true, '{nech_billing_writer,nech_tenant,nech_worker,nech_artefact_writer}'::text[]),
     ('private.artefact_ids_in_use(uuid[])'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer,nech_tenant}'::text[]),
     ('private.list_ended_upload_addresses_in_tx(integer, uuid, integer)'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer,nech_worker}'::text[]),
     ('private.close_upload_address_in_tx(uuid, integer)'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer,nech_worker}'::text[]),
