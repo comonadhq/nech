@@ -133,7 +133,7 @@ It runs with the rights of the reader, and it names the schema of each table and
 No role of the application can make temporary objects (`ADR 0058`), so nobody can put a false table in front of it.
 
 `private.share_notices_in_thread` reads with its own rights, because a reader has no right to the keys of Messages.
-It gives the IDs of the notices in a Thread also to somebody who does not see the chat. An ID alone says nothing, and no door calls the function.
+It gives the IDs of the notices in a Thread also to somebody who does not see the chat. An ID alone says nothing, and no door returns these IDs.
 Only `find_reply_to_question` and the search for a later reply use it. Give it no third use.
 
 ### D6. One rule for Messages to a different side

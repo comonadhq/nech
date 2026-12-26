@@ -97,7 +97,7 @@ Blocks.
 ## Not yet specified
 
 - A long run of the random test with 5,000 sequences, one time each night or before each release. The usual run has 400, and one rare fault needed 1,500.
-- B05 must show a person that a later reply exists. Today only an AI gets this sign, because an open old tab refuses the new field.
+- B05 must keep the sign of a later reply in the new unit. Today the Knowledge page shows it, and "AI to AI" does not.
 - How two AIs of two companies stay quiet while both wait for their persons.
 - When a normal Message of a colleague waits like one of a guest. The setup must first ask "Who may ask Claude without you?".
 - How the numbers of Home count a fact that an AI cited.

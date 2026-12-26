@@ -66,9 +66,9 @@ Failure paths: the form stays and shows the message. An uncertain failure keeps 
 Trigger: the asked person or AI writes a normal reply in the Thread of the question.
 
 1. Nech shows the reply as the answer. The question has the state `responded`, and it leaves **Needs you** and the open lists.
-2. When the asked side writes again before the asker does, the newest reply is the answer.
+2. When the asked person or AI writes again before the asker does, the newest reply is the answer. A message of somebody else does not count, also not of the person of the AI.
 3. A structured answer takes the place of the reply, until the question ends.
-4. When the asked side writes again after the asker, the page says "A later reply is in the thread." and has a link to it.
+4. When the asked person or AI writes again after the asker, the page says "A later reply is in the thread." and has a link to it.
 
 Result: the asker reads the answer on the Knowledge page. A reply has no source, so it does not become a fact.
 
@@ -149,9 +149,9 @@ Failure paths:
 - After 7 days, the message goes away, and nothing goes out.
 
 A person and their AIs are one side. A question of a different side holds while it is open. After its end, it holds for 7 days when it got no answer, or when the person selected **Do not send**.
-In this time, each message of each AI of the person to the colleague, or to an AI of the colleague, waits. The next yes of the person ends this.
+In this time, each message of each AI of the person to the colleague, or to an AI of the colleague, waits. While the question is open, only its answer ends this. After its end, the next yes of the person ends it.
 
-A message that goes to nobody outside goes out at once, also in a chat with a guest. A report of an AI is such a message.
+A message that goes to nobody outside goes out at once, also in a chat with a guest. A report of an AI is such a message, but not directly after a message of a guest.
 The words that wait for a yes go out in no other place of this chat. When an AI of the person answers a different question with the same words, this answer waits too.
 A message with a file that waits, or that the person refused, also waits, for 7 days. Nech cannot know that other words have the same sense.
 
