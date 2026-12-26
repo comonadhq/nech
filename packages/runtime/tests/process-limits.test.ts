@@ -115,6 +115,33 @@ test("[control:picture-process-first] a machine draws its first picture, and it 
   }
 });
 
+const answerOf = async (command: string[]): Promise<unknown> => {
+  const run = Bun.spawn(command, { stdout: "pipe", stderr: "inherit" });
+  const text = await new Response(run.stdout).text();
+  return { exitCode: await run.exited, answer: JSON.parse(text || "null") };
+};
+
+test.skipIf(process.platform === "win32")(
+  "[control:picture-process-start] the API stays alive when the picture process cannot start",
+  async () => {
+    expect(
+      await answerOf([
+        "sh",
+        "-c",
+        'ulimit -n 128; exec "$0" "$1"',
+        process.execPath,
+        join(import.meta.dir, "picture-without-descriptors.ts"),
+      ]),
+    ).toEqual({
+      exitCode: 0,
+      answer: {
+        ok: false,
+        error: "The picture process stopped before its first picture.",
+      },
+    });
+  },
+);
+
 test("[control:picture-process-refused] without its limits, the process draws nothing, and the reader can try again", async () => {
   const place = folder();
   try {

@@ -1,4 +1,9 @@
-import { spawn } from "node:child_process";
+import {
+  spawn,
+  type ChildProcess,
+  type ChildProcessByStdio,
+} from "node:child_process";
+import { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import {
   PictureMaker,
@@ -21,11 +26,15 @@ const PICTURE_TIMEOUT_MS = 10_000;
 const MAX_MADE_PICTURE_BYTES = 8_000_000;
 const MAX_REMEMBERED_BYTES = 48_000_000;
 
+type ChildProcessWithPipes = ChildProcessByStdio<Writable, Readable, null>;
 type Drawn =
   | { readonly kind: "picture"; readonly bytes: Uint8Array }
   | { readonly kind: "refused" }
   | { readonly kind: "no_limits" }
   | { readonly kind: "stopped" };
+
+const hasPipes = (child: ChildProcess): child is ChildProcessWithPipes =>
+  child.stdin instanceof Writable && child.stdout instanceof Readable;
 
 function drawInChild(
   script: string,
@@ -52,6 +61,8 @@ function drawInChild(
         stdio: ["pipe", "pipe", "ignore"],
       },
     );
+    child.on("error", () => resolve({ kind: "stopped" }));
+    if (!hasPipes(child)) return;
     const parts: Buffer[] = [];
     let length = 0;
     child.stdout.on("data", (part: Buffer) => {
@@ -60,7 +71,6 @@ function drawInChild(
       else parts.push(part);
     });
     child.stdin.on("error", () => child.kill("SIGKILL"));
-    child.on("error", () => resolve({ kind: "stopped" }));
     child.on("close", (code) => {
       if (code === null) resolve({ kind: "stopped" });
       else if (code === LIMITS_REFUSED_CODE) resolve({ kind: "no_limits" });
