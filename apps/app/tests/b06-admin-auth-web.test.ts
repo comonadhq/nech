@@ -1040,7 +1040,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       expiresAt: "2026-12-25T00:00:00.000Z",
     };
     const connectHtml = renderWithProviders(
-      React.createElement(ConnectRedeemClient, { manifest }),
+      React.createElement(ConnectRedeemClient, { chatHere: null, manifest }),
     );
     expect(connectHtml).toContain(
       "Alice Owner wants to talk with you and your AI",
@@ -2883,7 +2883,12 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           );
         });
         const mounted = await dom.mount(
-          wrapProviders(React.createElement(ConnectRedeemClient, { manifest })),
+          wrapProviders(
+            React.createElement(ConnectRedeemClient, {
+              chatHere: null,
+              manifest,
+            }),
+          ),
         );
         const text = () => mounted.container.textContent;
         await clickNode(findButtonByText(mounted.container, "Harness"));
@@ -2983,9 +2988,15 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         expiresAt: "2026-12-25T00:00:00.000Z",
       };
       const connectMounted = await dom.mount(
-        wrapProviders(React.createElement(ConnectRedeemClient, { manifest }), {
-          queryClient: secretAuditClient,
-        }),
+        wrapProviders(
+          React.createElement(ConnectRedeemClient, {
+            chatHere: null,
+            manifest,
+          }),
+          {
+            queryClient: secretAuditClient,
+          },
+        ),
       );
       const displayInput = findFirstByTag(connectMounted.container, "INPUT");
       await setInputValue(displayInput, "Connected Agent");

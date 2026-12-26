@@ -476,6 +476,25 @@ describe("a result about the access of a guest", () => {
     expect(toasts.texts()).toEqual([]);
   });
 
+  test("[control:people-result-guest-second-read] after a lost answer the buttons stay closed until Nech looked at the guest again", async () => {
+    const late = waitForAnswer();
+    const server = startServer();
+    let hasStopped = false;
+    server.answer = (name) => {
+      if (name === "GET /contacts" && hasStopped) return late.promise;
+      if (name !== guestCall) return null;
+      hasStopped = true;
+      return new Response("{}", { status: 503 });
+    };
+    const app = await openApp({ view: ADMIN, address: guestAddress(HARBOUR) });
+    await app.press(STOP);
+    await app.confirm(STOP);
+    expect(app.isOff(STOP)).toBe(true);
+    await late.end(app, Response.json({ contacts: [harbour, reed] }));
+    expect(app.isOff(STOP)).toBe(false);
+    expect(app.textOf("guest-pane")).toContain("The result is unknown.");
+  });
+
   test("[control:people-result-guest-dismiss] the reason goes away when the person has read it", async () => {
     const server = startServer();
     server.answer = (name) =>

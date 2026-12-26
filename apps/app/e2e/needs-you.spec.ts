@@ -1090,13 +1090,10 @@ test("[control:b22-e2e-last-item] the late click of a double click on the last i
   await page.waitForTimeout(PLACE_IS_STEADY_MS);
   const place = await approve(page).boundingBox();
   if (place === null) throw new Error("Expected the button");
-  const middle = [
-    place.x + place.width / 2,
-    place.y + place.height / 2,
-  ] as const;
-  await page.mouse.click(...middle);
+  const overRow = [place.x + place.width / 2, place.y + 6] as const;
+  await page.mouse.click(...overRow);
   await expect(paneTitle(page)).toHaveCount(0);
-  await page.mouse.click(...middle);
+  await page.mouse.click(...overRow);
   await page.waitForTimeout(200);
   await expect(paneTitle(page)).toHaveCount(0);
   await expect(homeNotice(page)).toContainText("Approved deploy.production.");
@@ -1104,7 +1101,7 @@ test("[control:b22-e2e-last-item] the late click of a double click on the last i
     page.getByRole("heading", { name: "Home", level: 1 }),
   ).toBeFocused();
   await page.waitForTimeout(700);
-  await page.mouse.click(...middle);
+  await page.mouse.click(...overRow);
   await expect(paneTitle(page)).toHaveCount(1);
 });
 

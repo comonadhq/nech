@@ -195,6 +195,20 @@ export function useGuests(
     }
   }
 
+  async function runAndLook(
+    contact: ContactRow,
+    action: ContactAction,
+  ): Promise<Outcome> {
+    const outcome = await run(contact, action).catch(() => UNKNOWN);
+    if (outcome.ok || outcome.refusal !== null || !isLasting(action))
+      return outcome;
+    const { data, isError } = await contacts.refetch();
+    const newest = data?.contacts.find(({ id }) => id === contact.id);
+    return !isError && newest !== undefined && isInStateAfter(action, newest)
+      ? { ok: true, text: DONE_WORDS[action](contact.displayName) }
+      : outcome;
+  }
+
   const acting = useMutation({
     gcTime: 0,
     networkMode: "always",
@@ -204,7 +218,7 @@ export function useGuests(
     }: {
       readonly contact: ContactRow;
       readonly action: ContactAction;
-    }) => run(contact, action),
+    }) => runAndLook(contact, action),
   });
   const stopping = useMutation({
     mutationFn: async (invitationId: string) =>
@@ -231,22 +245,6 @@ export function useGuests(
     }
   }
 
-  async function actAndLook(
-    contact: ContactRow,
-    action: ContactAction,
-  ): Promise<Outcome> {
-    const outcome = await acting
-      .mutateAsync({ contact, action })
-      .catch(() => UNKNOWN);
-    if (outcome.ok || outcome.refusal !== null || !isLasting(action))
-      return outcome;
-    const { data, isError } = await contacts.refetch();
-    const newest = data?.contacts.find(({ id }) => id === contact.id);
-    return !isError && newest !== undefined && isInStateAfter(action, newest)
-      ? { ok: true, text: DONE_WORDS[action](contact.displayName) }
-      : outcome;
-  }
-
   async function act(contact: ContactRow, action: ContactAction) {
     if (isBusy) return;
     await tellResult(
@@ -254,7 +252,7 @@ export function useGuests(
         ...nameAccessItem(view.workspace, contact.participantId),
         itemName: nameAction(action, contact.displayName),
       },
-      actAndLook(contact, action),
+      acting.mutateAsync({ contact, action }),
     );
     acting.reset();
     await contacts.refetch();

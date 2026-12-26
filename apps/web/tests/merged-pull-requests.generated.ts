@@ -424,5 +424,20 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 190,
     "merged": "2026-12-26",
     "title": "feat: an answer with a source stays as a fact, and the next AI finds it"
+  },
+  {
+    "number": 196,
+    "merged": "2026-12-26",
+    "title": "fix(app): the main button is larger for a finger, and a form about guests waits for its result (B21/S1)"
+  },
+  {
+    "number": 198,
+    "merged": "2026-12-26",
+    "title": "fix(deploy): the migrations of a release need no access token of a person"
+  },
+  {
+    "number": 199,
+    "merged": "2026-12-26",
+    "title": "fix(app): the old link of a guest leads back into their chat (B23/S1)"
   }
 ];

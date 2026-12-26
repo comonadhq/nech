@@ -45,6 +45,11 @@
       "control": "cd-runbook",
       "kind": "regression",
       "reason": "Preserves existing regression control in shared test file tests/deploy.test.ts."
+    },
+    {
+      "control": "cd-database-address",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/deploy.test.ts."
     }
   ]
 }

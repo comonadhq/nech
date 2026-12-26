@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -536,6 +537,94 @@ describe("deploy workflow security and rollout ordering", () => {
         directory: "packages/sdk/cli",
       },
     });
+  });
+});
+
+describe("[control:cd-database-address] the job that brings the migrations to the database", () => {
+  const workflow: unknown = Bun.YAML.parse(
+    readFileSync(join(REPO_ROOT, ".github", "workflows", "deploy.yml"), "utf8"),
+  );
+  const jobs =
+    isRecord(workflow) && isRecord(workflow.jobs) ? workflow.jobs : {};
+  const job = jobs["db-migrate"];
+  if (!isRecord(job) || !Array.isArray(job.steps))
+    throw new Error("The workflow has no job db-migrate with steps");
+  const push = job.steps
+    .filter(isRecord)
+    .find(({ name }) => name === "Push Supabase database migrations");
+  if (push === undefined || typeof push.run !== "string")
+    throw new Error("The job db-migrate has no command");
+  const command = push.run;
+
+  function run(settings: Readonly<Record<string, string>>) {
+    const folder = mkdtempSync(join(tmpdir(), "nech-db-migrate-"));
+    try {
+      const seen = join(folder, "arguments");
+      writeFileSync(
+        join(folder, "supabase"),
+        `#!/bin/bash\nprintf '%s\\n' "$@" > "${seen}"\n`,
+        { mode: 0o755 },
+      );
+      const result = Bun.spawnSync(["bash", "-e", "-c", command], {
+        env: { PATH: `${folder}:${process.env.PATH ?? ""}`, ...settings },
+      });
+      return {
+        exitCode: result.exitCode,
+        log: result.stdout.toString(),
+        arguments: existsSync(seen)
+          ? readFileSync(seen, "utf8").trimEnd().split("\n")
+          : [],
+      };
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  }
+
+  test("it asks the pooler with the password of the database, and needs no token of a person", () => {
+    expect(push.env).toEqual({
+      SUPABASE_DB_PASSWORD: "${{ secrets.SUPABASE_DB_PASSWORD }}",
+      SUPABASE_POOLER_HOST: "${{ vars.SUPABASE_POOLER_HOST }}",
+      SUPABASE_PROJECT_REF: "${{ vars.SUPABASE_PROJECT_REF }}",
+    });
+    const result = run({
+      SUPABASE_DB_PASSWORD: "a/b@c:d?e#f%g h&i$j",
+      SUPABASE_POOLER_HOST: "pooler.example",
+      SUPABASE_PROJECT_REF: "abcdefghijklmnopqrst",
+    });
+    expect(result.exitCode).toBe(0);
+    expect(result.arguments).toEqual([
+      "db",
+      "push",
+      "--workdir",
+      "packages/supabase",
+      "--remote",
+      "postgresql://postgres.abcdefghijklmnopqrst:a%2Fb%40c%3Ad%3Fe%23f%25g%20h%26i%24j@pooler.example:5432/postgres?sslmode=require",
+      "--yes",
+    ]);
+  });
+
+  test("the public log hides the encoded password before the CLI starts, and has no other text", () => {
+    const result = run({
+      SUPABASE_DB_PASSWORD: "a/b",
+      SUPABASE_POOLER_HOST: "pooler.example",
+      SUPABASE_PROJECT_REF: "abcdefghijklmnopqrst",
+    });
+    expect(result.log).toBe("::add-mask::a%2Fb\n");
+  });
+
+  test.each([
+    "SUPABASE_DB_PASSWORD",
+    "SUPABASE_POOLER_HOST",
+    "SUPABASE_PROJECT_REF",
+  ])("it stops before the CLI starts when %s is empty", (missing) => {
+    const result = run({
+      SUPABASE_DB_PASSWORD: "a",
+      SUPABASE_POOLER_HOST: "pooler.example",
+      SUPABASE_PROJECT_REF: "abcdefghijklmnopqrst",
+      [missing]: "",
+    });
+    expect(result.exitCode).not.toBe(0);
+    expect(result.arguments).toEqual([]);
   });
 });
 

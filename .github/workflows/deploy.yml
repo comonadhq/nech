@@ -118,15 +118,17 @@ jobs:
           version: "3.7.0"
       - name: Push Supabase database migrations
         env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-        run: >-
-          supabase db push
-          --workdir packages/supabase
-          --remote "${SUPABASE_PROJECT_REF}"
-          --password "${SUPABASE_DB_PASSWORD}"
-          --yes
+        run: |
+          : "${SUPABASE_POOLER_HOST:?}" "${SUPABASE_PROJECT_REF:?}" "${SUPABASE_DB_PASSWORD:?}"
+          password="$(jq -nr 'env.SUPABASE_DB_PASSWORD | @uri')"
+          echo "::add-mask::${password}"
+          supabase db push \
+            --workdir packages/supabase \
+            --remote "postgresql://postgres.${SUPABASE_PROJECT_REF}:${password}@${SUPABASE_POOLER_HOST}:5432/postgres?sslmode=require" \
+            --yes
 
   deploy-scanner:
     needs: [prepare]
