@@ -23,9 +23,14 @@ set search_path = ''
 as $$
   with cards as materialized (
     select pa.id, pa.workspace_id, viewer.id as viewer_id, asked.at as asked_at,
-        case when private.participant_side(pa.agent_participant_id, asked.by_id) = 'mine'
-          then array(select private.guests_who_read(pa.conversation_id, pa.thread_root_message_id, asked.by_id))
-          else private.side_in_chat(asked.by_id, pa.conversation_id)
+        case
+          when private.participant_side(pa.agent_participant_id, asked.by_id) is distinct from 'mine'
+            then private.side_in_chat(asked.by_id, pa.conversation_id)
+          when pa.knowledge_request_id is null
+            then array(select private.guests_who_read(pa.conversation_id, pa.thread_root_message_id, asked.by_id))
+          else array(
+            select q.guest_participant_id from private.answer_audience(pa.knowledge_request_id) q where q.audience = 'guest'
+          )
         end as reader_ids,
         array(
           select p.id from public.participants p

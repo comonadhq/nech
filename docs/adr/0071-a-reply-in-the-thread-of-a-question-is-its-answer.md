@@ -216,10 +216,11 @@ Nech cannot know that other words have the same sense (D6). So the card of a tex
 
 On the card of a Message, the line ends with `after the message of Dana Reed (guest)`. The words "this message" would also fit the text that waits.
 
-- It names the first text of the AIs of this person after the question that the side of the asker can read now. Its words are the link to this text.
+- It names one text of the AIs of this person: the first one after the question that the side of the asker can read now. Its words are the link to this text.
+- The time of a text is the time of its last change. So a text that the AI changes again gives its place to an earlier one.
 - A Message that the AI changed after the question counts too. This is also true for a Message with a yes, because the person did not see the new words.
 - A text with a yes of the person, a deleted text and the notice of a Share Link do not count.
-- For a guest, only a text that this guest can read counts. For a question of an own AI, the texts for the guests who read it count.
+- For a guest, only a text that this guest can read counts. For a question of an own AI, the texts for the guests who read it count. The card and the line take these guests from the same function.
 - A Message can wait although nobody asked, for example when it only mentions a guest. Its card has no line.
 - Only the person who decides reads the line, and only for a chat that this person can open. An admin who decides for a service must be in the chat.
 - The line has no number and no warning colour, and it asks for no press. An AI that writes in the same chat all day gives this line often, and it must be easy to skip.
@@ -235,8 +236,7 @@ These times are for 300,000 Messages in 60 chats that both sides read:
 | `coalesce(edited_at, posted_at)` in the index | 60 to 77 ms | 2,900 ms                    |
 | `greatest(posted_at, edited_at)` in the index | 12 to 23 ms | 210 to 320 ms               |
 
-Keep `greatest`. With row level security, PostgreSQL 17 does not use `coalesce` as a condition of an index. It then reads each Message of the AI.
-The migration builds the index in 0.5 seconds for 400,000 Messages. Nobody can write a Message in this time.
+Keep `greatest`. With row level security, PostgreSQL 17 does not use `coalesce` as a condition of an index. It then reads each Message of the AI.The migration builds the index in 0.5 seconds for 400,000 Messages. Nobody can write a Message in this time.
 
 ## Domain and effects
 

@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
 import type { ConversationId, MessageId } from "@nech/auth";
-import { findTextsAfterQuestionInTx, withRlsTransaction } from "@nech/db";
+import {
+  deleteMessageInTx,
+  findTextsAfterQuestionInTx,
+  withRlsTransaction,
+} from "@nech/db";
 import { fixture, must, type Fixture } from "./b17-schema-counts.test";
 import {
   answer,
@@ -59,7 +63,7 @@ const change = (f: Fixture, id: string, text: string) =>
       blocks = jsonb_build_array(jsonb_build_object('type', 'text', 'text', ${text}::text)) where id = ${id}`;
   });
 
-test("[control:also-wrote-first] the card names the first text of each AI of the person after the question, where the side of the asker reads", () =>
+test("[control:also-wrote-first] the card names the first text of all AIs of the person after the question, where the side of the asker reads", () =>
   fixture(async (f) => {
     const { alice, person, ai, chat, leave } = await office(f);
     const [claude, codex] = [await ai(alice), await ai(alice)];
@@ -217,6 +221,87 @@ test("[control:also-wrote-own-side] for a question between two AIs of one person
     expect(await lineFor(f, alice, card)).toBeUndefined();
     const report = await idOf(say(f, claude, room, { text: "Build 11." }));
     expect((await lineFor(f, alice, card))?.text).toBe(report);
+  }));
+
+test("[control:also-wrote-own-side-place] for such a question, only the guests who read the question count", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat, guest } = await office(f);
+    const [claude, codex] = [await ai(alice), await ai(alice)];
+    const room = await chat(alice, await person(), claude, codex);
+    const question = await ask(f, codex, claude, room);
+    const place = question.originMessageId;
+    if (place === null) throw new Error("expected the message of the question");
+    const below = await idOf(
+      say(f, codex, room, { text: "It is for the hall.", thread: place }),
+    );
+    await guest(room, false, {
+      historyMode: "thread_only",
+      pinnedThreadRootId: place,
+    });
+    await guest(room);
+    await answer(f, claude, question.id, "She is away on Monday.");
+    const [card] = await waitingAnswersOf(f, alice);
+    if (card === undefined) throw new Error("expected a waiting answer");
+    await idOf(say(f, claude, room, { text: "Build 13." }));
+    expect((await lineFor(f, alice, card.id))?.text).toBe(below);
+    await remove(f, below);
+    expect(await lineFor(f, alice, card.id)).toBeUndefined();
+  }));
+
+test("[control:also-wrote-own-side-message] the card of a message to an own AI also counts the guests who read it", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat, guest } = await office(f);
+    const [claude, codex] = [await ai(alice), await ai(alice)];
+    const room = await chat(alice, await person(), claude, codex);
+    await guest(room);
+    const question = await ask(f, codex, claude, room);
+    if (question.originMessageId === null)
+      throw new Error("expected the message of the question");
+    await answer(f, claude, question.id, "She is away on Monday.");
+    const [card] = await waitingAnswersOf(f, alice);
+    if (card === undefined) throw new Error("expected a waiting answer");
+    expect(await decide(f, alice, card, { decision: "refuse" })).toBe(
+      "refused",
+    );
+    must(
+      await say(f, claude, room, {
+        text: "Ask her again on Tuesday.",
+        thread: question.originMessageId,
+      }),
+    );
+    const item = await onlyWaiting(f, alice);
+    expect(item.askerParticipantId).toBe(codex.id);
+    expect(await lineFor(f, alice, item.id)).toBeUndefined();
+    const text = await idOf(say(f, codex, room, { text: "Build 15." }));
+    expect((await lineFor(f, alice, item.id))?.text).toBe(text);
+  }));
+
+test("[control:also-wrote-deleted-origin] the line stays when the guest deletes the message that the text answers", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat, guest } = await office(f);
+    const [claude, bob] = [await ai(alice), await person()];
+    const room = await chat(alice, bob, claude);
+    const dana = await guest(room);
+    const asked = await idOf(say(f, dana, room, { text: "When?" }));
+    must(await say(f, claude, room, { text: "On Monday." }));
+    const [item] = await waitingMessages(f, alice);
+    if (item === undefined) throw new Error("expected a waiting message");
+    const talk = await idOf(say(f, bob, room, { text: "A new talk" }));
+    const text = await idOf(
+      say(f, claude, room, { text: "Build 14.", thread: talk }),
+    );
+    must(
+      await withRlsTransaction(f.db, dana.principal, (tx) =>
+        deleteMessageInTx(tx, dana.principal, {
+          conversationId: room,
+          messageId: asked,
+        }),
+      ),
+    );
+    const [after] = await waitingMessages(f, alice);
+    expect(after).toMatchObject({ id: item.id, askerText: null });
+    expect(after?.askerParticipantId).toBe(dana.id);
+    expect((await lineFor(f, alice, item.id))?.text).toBe(text);
   }));
 
 test("[control:also-wrote-reader] only who decides reads the line, and only for a chat that this person can open", () =>
