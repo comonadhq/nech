@@ -416,6 +416,22 @@ test(
   30_000,
 );
 
+test("[control:message-file-only-named] a deletion closes only the files that the person agreed to", () =>
+  fixture(async (f) => {
+    const { bob, room } = await fairOffice(f);
+    const [agreed, fresh] = [
+      await storeFile(f, bob, room, "roof.png"),
+      await storeFile(f, bob, room, "contract.png"),
+    ];
+    const id = await sent(f, bob, room, { files: [agreed, fresh] });
+    const answer = await removeMessage(f, bob, room, id, true, [agreed]);
+    expect(reasonsOf(answer)).toEqual([null, "kept"]);
+    expect([await isOpen(f, agreed), await isOpen(f, fresh)]).toEqual([
+      false,
+      true,
+    ]);
+  }));
+
 test("[control:message-file-two-deletions] two deletions of the last two messages with one file close it", () =>
   fixture(async (f) => {
     const { bob, room } = await fairOffice(f);

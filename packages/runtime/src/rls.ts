@@ -947,6 +947,9 @@ function createMessageTransactionScope(
             ...(command.deleteFiles !== undefined
               ? { deleteFiles: command.deleteFiles }
               : {}),
+            ...(command.artefactIds !== undefined
+              ? { artefactIds: command.artefactIds }
+              : {}),
           }),
         mapMessageMutationFailure,
       ),

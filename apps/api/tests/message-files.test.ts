@@ -211,6 +211,40 @@ test("[control:message-deletion-door] only a person reads what happens to the fi
     expect((await preview(f, f.human, "no-id")).status).toBe(400);
   }));
 
+test("[control:message-files-named] a deletion takes only the files that artefactIds names", () =>
+  withConnect(async (f) => {
+    const bob = await addPerson(f);
+    const names = ["a.png", "b.png", "c.png"];
+    const files = await Promise.all(
+      names.map((name) => storeFile(f, bob.id, name)),
+    );
+    const message = await sent(f, bob.token, {
+      blocks: [],
+      artefactVersionIds: files.map(({ version }) => version),
+    });
+    const [a, b] = files.map(({ artefact }) => artefact);
+    const bad = await remove(
+      f,
+      bob.token,
+      message,
+      `&deleteFiles=true&artefactIds=${a},no-id`,
+    );
+    expect(bad.status).toBe(400);
+    const { body } = await remove(
+      f,
+      bob.token,
+      message,
+      `&deleteFiles=true&artefactIds=${a},${b}`,
+    );
+    expect(body.files).toEqual(
+      files.map(({ artefact }, index) => ({
+        artefactId: artefact,
+        filename: names[index],
+        result: index < 2 ? "gone" : "kept",
+      })),
+    );
+  }));
+
 test("[control:message-files-tools] an AI sends only a file, reads its fate after the deletion, and reads both rules in its tools", () =>
   withConnect(async (f) => {
     const claude = await addAi(f);
@@ -256,6 +290,6 @@ test("[control:message-files-tools] an AI sends only a file, reads its fate afte
       "blocks can be [] when artefactVersionIds has a file",
     );
     expect(describe("messages_delete")).toContain(
-      "The files of the message stay. With deleteFiles true, each file that you uploaded and that nothing else uses goes for all readers. The reply names each file with gone or the reason why it stays",
+      "The files of the message stay. With deleteFiles true, each file that you uploaded and that nothing else uses goes for all readers, or only the ones that you name in artefactIds. The reply names each file with gone or the reason why it stays",
     );
   }));

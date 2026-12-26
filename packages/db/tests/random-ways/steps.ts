@@ -252,7 +252,7 @@ async function deleteMessage(scene: Scene) {
     by,
     (sp) => sp<Outcome[]>`
       select outcome || ' ' || files::text as outcome
-        from private.delete_message_with_files_in_tx(${message.chat}::uuid, ${message.id}::uuid, true)`,
+        from private.delete_message_with_files_in_tx(${message.chat}::uuid, ${message.id}::uuid, true, null)`,
   );
   return `${nameOf(scene, by.id)} deletes #${message.sequence}: ${outcomeOf(result)}`;
 }

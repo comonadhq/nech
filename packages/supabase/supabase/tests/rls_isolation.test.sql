@@ -8030,8 +8030,8 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.hash_message_content(jsonb, uuid[])'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
     ('private.lock_files_of_message_in_tx(uuid, uuid)'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer,nech_message_writer}'::text[]),
     ('private.find_file_fates(uuid, uuid[])'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer,nech_message_writer}'::text[]),
-    ('private.close_files_of_message_in_tx(uuid, uuid[], text)'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer,nech_message_writer}'::text[]),
-    ('private.delete_message_with_files_in_tx(uuid, uuid, boolean)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.close_files_of_message_in_tx(uuid, uuid[], text, uuid[])'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer,nech_message_writer}'::text[]),
+    ('private.delete_message_with_files_in_tx(uuid, uuid, boolean, uuid[])'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
     ('private.preview_message_deletion_in_tx(uuid, uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
     ('private.lookup_held_wake_for_worker(uuid, uuid)'::regprocedure, 'nech_delivery_writer', true, '{nech_delivery_writer,nech_worker_runtime}'::text[])
   ) expected(signature,owner_name,definer,roles) join pg_proc p on p.oid = expected.signature;
@@ -11024,7 +11024,7 @@ select set_config('nech.contact_id', '', true);
 select set_config('nech.auth_mode', 'supabase-jwt', true);
 set local role nech_tenant;
 select is(
-  (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1', true))
+  (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1', true, null))
     || ':' || (select count(*) from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1')),
   'forbidden_membership:0',
   '[control:message-files-isolation] the owner of a different Workspace deletes nothing and sees no file'
@@ -11033,7 +11033,7 @@ reset role;
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-0000000000f1', true);
 set local role nech_tenant;
 select is(
-  (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1', true))
+  (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1', true, null))
     || ':' || (select count(*) from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1')),
   'forbidden_scope:0',
   '[control:message-files-isolation] a Participant of a different Workspace gets nothing with the claim of this one'
@@ -11044,7 +11044,7 @@ select set_config('nech.participant_id', '20000000-0000-4000-8000-0000000000f2',
 select set_config('nech.user_id', '30000000-0000-4000-8000-0000000000f2', true);
 set local role nech_tenant;
 select is(
-  (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f2', true))
+  (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f2', true, null))
     || ':' || (select count(*) from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f2')),
   'forbidden_membership:0',
   '[control:message-files-isolation] a person who left cannot delete the own Message and sees no file of it'
@@ -11059,13 +11059,13 @@ select set_config('nech.contact_id', '50000000-0000-4000-8000-0000000000f1', tru
 select set_config('nech.auth_mode', 'external-contact-token', true);
 set local role nech_tenant;
 select is(
-  (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f2', true))
+  (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f2', true, null))
     || ':' || (select count(*) from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f2')),
   'forbidden_moderator:1',
   '[control:message-files-isolation] an External Contact cannot delete the Message of a member'
 );
 select is(
-  (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1', true))
+  (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1', true, null))
     || ':' || (select count(*) from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1')),
   'message_unavailable:0',
   '[control:message-files-isolation] an External Contact gets nothing for a Message before its history'
@@ -11074,7 +11074,7 @@ reset role;
 select set_config('nech.credential_id', '60000000-0000-4000-8000-0000000000f2', true);
 set local role nech_tenant;
 select is(
-  (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f3', true))
+  (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f3', true, null))
     || ':' || (select count(*) from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f3')),
   'forbidden_scope:1',
   '[control:message-files-isolation] an External Contact with no right to send cannot delete the own Message'
@@ -11113,7 +11113,7 @@ select is(
   '[control:message-files-isolation] the preview names the person who uploaded the file'
 );
 select is(
-  (select outcome || ':' || already_deleted || ':' || files::text from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1', true)),
+  (select outcome || ':' || already_deleted || ':' || files::text from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1', true, null)),
   'ok:false:[{"filename": "f1.png", "artefactId": "a0000000-0000-4000-8000-0000000000f1", "staysBecause": null}]',
   '[control:message-files-isolation] a member deletes the own Message with its file'
 );

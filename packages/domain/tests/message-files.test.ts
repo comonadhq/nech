@@ -112,6 +112,10 @@ test("[control:message-delete-files-input] a deletion keeps the choice about the
     [target, {}],
     [{ ...target, deleteFiles: true }, { deleteFiles: true }],
     [{ ...target, deleteFiles: false }, { deleteFiles: false }],
+    [
+      { ...target, deleteFiles: true, artefactIds: [CHAT] },
+      { deleteFiles: true, artefactIds: [CHAT] },
+    ],
   ] as const) {
     expect(await refusalOf(DeleteMessageInputSchema, input)).toBeUndefined();
     const { _tag, conversationId, messageId, ...rest } =
@@ -123,9 +127,16 @@ test("[control:message-delete-files-input] a deletion keeps the choice about the
     ]);
     expect(rest).toEqual(choice);
   }
-  expect(
-    await refusalOf(DeleteMessageInputSchema, { ...target, deleteFiles: null }),
-  ).toHaveLength(1);
+  for (const refused of [
+    { deleteFiles: null },
+    { artefactIds: [CHAT] },
+    { deleteFiles: false, artefactIds: [CHAT] },
+    { deleteFiles: true, artefactIds: ["no-id"] },
+    { deleteFiles: true, artefactIds: Array.from({ length: 11 }, () => CHAT) },
+  ])
+    expect(
+      await refusalOf(DeleteMessageInputSchema, { ...target, ...refused }),
+    ).toHaveLength(1);
 });
 
 test("[control:message-delete-files-answer] the answer names each file with its fate, and says nothing about files when there were none", async () => {

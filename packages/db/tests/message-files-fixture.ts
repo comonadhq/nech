@@ -163,14 +163,16 @@ const removalQuery = (
   conversationId: ConversationId,
   messageId: MessageId,
   deleteFiles: boolean,
+  only: readonly StoredFile[] | null,
 ) => sql`select outcome, already_deleted, files
-  from private.delete_message_with_files_in_tx(${conversationId}::uuid, ${messageId}::uuid, ${deleteFiles})`;
+  from private.delete_message_with_files_in_tx(${conversationId}::uuid, ${messageId}::uuid, ${deleteFiles},
+    ${only === null ? sql`null` : uuids(only.map(({ artefact }) => artefact))})`;
 
 export const removeMessageInTx = (
   tx: RlsTx,
   conversationId: ConversationId,
   messageId: MessageId,
-) => rowsOf(tx, removalQuery(conversationId, messageId, true));
+) => rowsOf(tx, removalQuery(conversationId, messageId, true, null));
 
 export async function removeMessage(
   f: Fixture,
@@ -178,11 +180,12 @@ export async function removeMessage(
   conversationId: ConversationId,
   messageId: MessageId,
   deleteFiles = true,
+  only: readonly StoredFile[] | null = null,
 ) {
   const [row] = await ask(
     f,
     by,
-    removalQuery(conversationId, messageId, deleteFiles),
+    removalQuery(conversationId, messageId, deleteFiles, only),
   );
   if (row === undefined) throw new Error("no answer to the deletion");
   return row;

@@ -978,7 +978,7 @@ export function createAppRouter() {
             title: "Delete a message",
             writes: "changes",
             description:
-              "Soft-delete a Message as its author, a Workspace owner or admin, or a Channel owner. The files of the message stay. With deleteFiles true, each file that you uploaded and that nothing else uses goes for all readers. The reply names each file with gone or the reason why it stays",
+              "Soft-delete a Message as its author, a Workspace owner or admin, or a Channel owner. The files of the message stay. With deleteFiles true, each file that you uploaded and that nothing else uses goes for all readers, or only the ones that you name in artefactIds. The reply names each file with gone or the reason why it stays",
           },
           scope: "messages:send",
           contract: {

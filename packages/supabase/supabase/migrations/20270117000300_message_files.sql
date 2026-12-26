@@ -1933,7 +1933,8 @@ $$;
 create or replace function private.close_files_of_message_in_tx(
   p_message_id uuid,
   p_version_ids uuid[],
-  p_keep_because text
+  p_keep_because text,
+  p_only_artefact_ids uuid[]
 )
 returns jsonb
 language plpgsql
@@ -1946,7 +1947,8 @@ declare
   v_now timestamptz := pg_catalog.clock_timestamp();
 begin
   with fates as materialized (
-    select f.place, f.artefact_id, f.filename, coalesce(f.stays_because, p_keep_because) as stays_because
+    select f.place, f.artefact_id, f.filename, coalesce(f.stays_because, p_keep_because,
+        case when f.artefact_id <> all(p_only_artefact_ids) then 'kept' end) as stays_because
       from private.find_file_fates(p_message_id, p_version_ids) f
   ), closed as (
     update public.artefacts a
@@ -1968,7 +1970,8 @@ $$;
 create or replace function private.delete_message_with_files_in_tx(
   p_conversation_id uuid,
   p_message_id uuid,
-  p_delete_files boolean
+  p_delete_files boolean,
+  p_only_artefact_ids uuid[]
 )
 returns table (
   outcome text,
@@ -2007,7 +2010,7 @@ begin
     files := private.close_files_of_message_in_tx(p_message_id, v_version_ids, case
       when p_delete_files is not true then 'kept'
       when private.has_scope('artefacts:write') is not true then 'no_right'
-    end);
+    end, p_only_artefact_ids);
   end if;
   return next;
 end;
@@ -2044,8 +2047,8 @@ grant create on schema private to nech_knowledge_writer, nech_compliance_writer,
 alter function private.hash_message_content(jsonb, uuid[]) owner to nech_knowledge_writer;
 alter function private.lock_files_of_message_in_tx(uuid, uuid) owner to nech_compliance_writer;
 alter function private.find_file_fates(uuid, uuid[]) owner to nech_compliance_writer;
-alter function private.close_files_of_message_in_tx(uuid, uuid[], text) owner to nech_compliance_writer;
-alter function private.delete_message_with_files_in_tx(uuid, uuid, boolean) owner to nech_message_writer;
+alter function private.close_files_of_message_in_tx(uuid, uuid[], text, uuid[]) owner to nech_compliance_writer;
+alter function private.delete_message_with_files_in_tx(uuid, uuid, boolean, uuid[]) owner to nech_message_writer;
 alter function private.preview_message_deletion_in_tx(uuid, uuid) owner to nech_message_writer;
 revoke create on schema private from nech_knowledge_writer, nech_compliance_writer, nech_message_writer;
 
@@ -2053,16 +2056,16 @@ revoke all on function
   private.hash_message_content(jsonb, uuid[]),
   private.lock_files_of_message_in_tx(uuid, uuid),
   private.find_file_fates(uuid, uuid[]),
-  private.close_files_of_message_in_tx(uuid, uuid[], text),
-  private.delete_message_with_files_in_tx(uuid, uuid, boolean),
+  private.close_files_of_message_in_tx(uuid, uuid[], text, uuid[]),
+  private.delete_message_with_files_in_tx(uuid, uuid, boolean, uuid[]),
   private.preview_message_deletion_in_tx(uuid, uuid)
   from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime;
 
 grant execute on function util.extract_message_blocks_text(jsonb) to nech_knowledge_writer;
 grant execute on function private.lock_files_of_message_in_tx(uuid, uuid) to nech_message_writer;
 grant execute on function private.find_file_fates(uuid, uuid[]) to nech_message_writer;
-grant execute on function private.close_files_of_message_in_tx(uuid, uuid[], text) to nech_message_writer;
-grant execute on function private.delete_message_with_files_in_tx(uuid, uuid, boolean) to nech_tenant;
+grant execute on function private.close_files_of_message_in_tx(uuid, uuid[], text, uuid[]) to nech_message_writer;
+grant execute on function private.delete_message_with_files_in_tx(uuid, uuid, boolean, uuid[]) to nech_tenant;
 grant execute on function private.preview_message_deletion_in_tx(uuid, uuid) to nech_tenant;
 
 reset lock_timeout;

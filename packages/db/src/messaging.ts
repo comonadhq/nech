@@ -405,6 +405,7 @@ export interface DeleteMessageInput {
   readonly conversationId: ConversationId;
   readonly messageId: MessageId;
   readonly deleteFiles?: boolean | undefined;
+  readonly artefactIds?: readonly string[] | undefined;
 }
 
 export interface DeletedFileRecord {
@@ -2924,7 +2925,8 @@ export async function deleteMessageInTx(
       from private.delete_message_with_files_in_tx(
         ${input.conversationId}::uuid,
         ${input.messageId}::uuid,
-        ${input.deleteFiles === true}::boolean
+        ${input.deleteFiles === true}::boolean,
+        ${input.artefactIds === undefined ? null : `{${input.artefactIds.join(",")}}`}::uuid[]
       )`,
   );
 

@@ -606,7 +606,24 @@ export const DeleteMessageInputSchema = Schema.Struct({
   conversationId: UuidStringSchema,
   messageId: UuidStringSchema,
   deleteFiles: Schema.optionalKey(Schema.Boolean),
-});
+  artefactIds: Schema.optionalKey(
+    Schema.Array(UuidStringSchema).check(
+      Schema.isMaxLength(MAX_MESSAGE_ARTEFACT_ATTACHMENTS),
+    ),
+  ),
+}).check(
+  Schema.makeFilter(
+    (input: {
+      readonly deleteFiles?: boolean;
+      readonly artefactIds?: readonly string[];
+    }) => input.artefactIds === undefined || input.deleteFiles === true,
+    {
+      description: "Name files in artefactIds only with deleteFiles true",
+      message: "Name files in artefactIds only with deleteFiles true",
+      toJsonSchema: () => ({}),
+    },
+  ),
+);
 
 export const DeleteMessageResponseSchema = Schema.Struct({
   id: UuidStringSchema,
@@ -1154,6 +1171,7 @@ export interface DeleteMessageCommand {
   readonly conversationId: ConversationId;
   readonly messageId: MessageId;
   readonly deleteFiles?: boolean | undefined;
+  readonly artefactIds?: readonly string[] | undefined;
 }
 
 export interface DeletedFileSnapshot {
@@ -1493,6 +1511,9 @@ export function parseDeleteMessageCommand(
       ...target,
       ...(input.deleteFiles !== undefined
         ? { deleteFiles: input.deleteFiles }
+        : {}),
+      ...(input.artefactIds !== undefined
+        ? { artefactIds: input.artefactIds }
         : {}),
     })),
   );

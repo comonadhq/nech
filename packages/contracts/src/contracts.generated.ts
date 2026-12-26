@@ -1655,6 +1655,7 @@ export interface EditMessageResponseDto {
 }
 
 export interface DeleteMessageInputDto {
+  readonly artefactIds?: readonly (string)[];
   readonly conversationId: string;
   readonly deleteFiles?: boolean;
   readonly messageId: string;
