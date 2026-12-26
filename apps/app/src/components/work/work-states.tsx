@@ -43,14 +43,14 @@ export function WorkFailed({
   );
 }
 
-export function WorkEmpty({
+function EmptyList({
   hasFilter,
   onClearFilters,
-  onNewRequest,
+  children,
 }: {
   readonly hasFilter: boolean;
   readonly onClearFilters: () => void;
-  readonly onNewRequest: () => void;
+  readonly children: React.ReactNode;
 }): React.JSX.Element {
   return (
     <div
@@ -59,26 +59,54 @@ export function WorkEmpty({
     >
       {hasFilter ? (
         <>
-          <p>No task matches these filters.</p>
+          <p>Nothing matches these filters.</p>
           <Button variant="secondary" onClick={onClearFilters}>
             Clear filters
           </Button>
         </>
       ) : (
-        <>
-          <p className="text-ink">
-            Ask a person or an AI for something, and see here who has it and
-            when it is done.
-          </p>
-          <Button onClick={onNewRequest}>
-            <Plus aria-hidden="true" className="h-4 w-4" />
-            New request
-          </Button>
-          <p>
-            Your AI can do this too. Tell it what you need and who has to do it.
-          </p>
-        </>
+        children
       )}
     </div>
+  );
+}
+
+export function ApprovalsEmpty(props: {
+  readonly hasFilter: boolean;
+  readonly onClearFilters: () => void;
+}): React.JSX.Element {
+  return (
+    <EmptyList {...props}>
+      <p className="text-ink">
+        An AI asks you here before it does something that you want to decide,
+        such as sending an invoice.
+      </p>
+      <p>Your answer and who gave it stay in this list.</p>
+    </EmptyList>
+  );
+}
+
+export function WorkEmpty({
+  onNewRequest,
+  ...props
+}: {
+  readonly hasFilter: boolean;
+  readonly onClearFilters: () => void;
+  readonly onNewRequest: () => void;
+}): React.JSX.Element {
+  return (
+    <EmptyList {...props}>
+      <p className="text-ink">
+        Ask a person or an AI for something, and see here who has it and when it
+        is done.
+      </p>
+      <Button onClick={onNewRequest}>
+        <Plus aria-hidden="true" className="h-4 w-4" />
+        New request
+      </Button>
+      <p>
+        Your AI can do this too. Tell it what you need and who has to do it.
+      </p>
+    </EmptyList>
   );
 }

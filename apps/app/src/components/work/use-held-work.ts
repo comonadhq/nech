@@ -1,8 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { holdWorkOrder, type HeldWork } from "../../lib/work-order";
-import type { WorkGroupDto } from "../../lib/work-words";
+import {
+  holdWorkOrder,
+  type GroupOf,
+  type HeldRow,
+  type HeldWork,
+} from "../../lib/work-order";
 import { useStateForKey } from "../list-page/use-state-for-key";
 
 function useHasRowFocus(listRef: React.RefObject<HTMLElement | null>): boolean {
@@ -28,28 +32,27 @@ function useHasRowFocus(listRef: React.RefObject<HTMLElement | null>): boolean {
   return hasFocus;
 }
 
-export interface HeldWorkRows extends HeldWork {
+export interface HeldWorkRows<Group> extends HeldWork<Group> {
   readonly takeNewOrder: () => void;
 }
 
-export function useHeldWork({
+export function useHeldWork<Row extends HeldRow, Group extends GroupOf<Row>>({
   latest,
   isSettled,
   viewKey,
   isItemOpen,
   listRef,
 }: {
-  readonly latest: readonly WorkGroupDto[] | undefined;
+  readonly latest: readonly (Group & GroupOf<Row>)[] | undefined;
   readonly isSettled: boolean;
   readonly viewKey: string;
   readonly isItemOpen: boolean;
   readonly listRef: React.RefObject<HTMLElement | null>;
-}): HeldWorkRows {
+}): HeldWorkRows<Group & GroupOf<Row>> {
   const hasRowFocus = useHasRowFocus(listRef);
-  const [held, changeHeld] = useStateForKey<readonly WorkGroupDto[] | null>(
-    viewKey,
-    null,
-  );
+  const [held, changeHeld] = useStateForKey<
+    readonly (Group & GroupOf<Row>)[] | null
+  >(viewKey, null);
   const shouldHold = isItemOpen || hasRowFocus;
   if (shouldHold && held === null && latest !== undefined && isSettled)
     changeHeld(() => latest);
@@ -58,7 +61,7 @@ export function useHeldWork({
     () =>
       held === null || latest === undefined
         ? { groups: latest ?? [], changes: 0 }
-        : holdWorkOrder(held, latest),
+        : holdWorkOrder<Row, Group & GroupOf<Row>>(held, latest),
     [held, latest],
   );
   return {

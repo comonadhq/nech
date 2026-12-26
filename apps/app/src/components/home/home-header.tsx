@@ -174,7 +174,7 @@ export function HomeBar({
         {hasAsk && onAsk !== null ? (
           <MenuItem onSelect={onAsk}>Ask a question</MenuItem>
         ) : null}
-        <MenuItem render={<Link href={`${base}/approvals`} />}>
+        <MenuItem render={<Link href={`${base}/work?view=approvals`} />}>
           All approvals
         </MenuItem>
         <MenuItem render={<Link href={`${base}/knowledge`} />}>

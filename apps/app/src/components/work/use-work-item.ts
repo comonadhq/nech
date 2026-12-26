@@ -6,7 +6,7 @@ import {
   parseGetHandoffResponse,
   parseGetRequestStatusResponse,
 } from "../../lib/m4-client-model";
-import type { WorkAddress } from "../../lib/work-address";
+import type { OpenTask } from "../../lib/work-address";
 import {
   readHandoffContent,
   readRequestContent,
@@ -20,11 +20,10 @@ import { useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceEvent } from "../workspace-chrome";
 
 const FAILURE = "Unable to read this now.";
-type OpenItem = NonNullable<WorkAddress["open"]>;
 
 export async function readWorkItem(
   workspaceSlug: string,
-  { kind, itemId }: OpenItem,
+  { kind, itemId }: OpenTask,
   signal: AbortSignal,
 ) {
   const read = { workspaceSlug, failure: FAILURE, signal };
@@ -51,7 +50,7 @@ export async function readWorkItem(
 
 export function useWorkItem(
   workspaceSlug: string,
-  { kind, itemId }: OpenItem,
+  { kind, itemId }: OpenTask,
   nameOf: NameOf,
 ) {
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;

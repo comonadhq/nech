@@ -60,7 +60,6 @@ function viewFor(options: {
 const EVERY_MEMBER = [
   "adapters",
   "agents",
-  "approvals",
   "artefacts",
   "billing",
   "connections",
@@ -125,7 +124,6 @@ describe("workspace navigation", () => {
         .filter((group) => isActiveGroup(group, pathname))
         .map(({ name }) => name);
     expect(activeAt("/w/team")).toEqual(["Home"]);
-    expect(activeAt("/w/team/approvals")).toEqual(["Home"]);
     expect(activeAt("/w/team/handoffs")).toEqual(["Work"]);
     expect(activeAt("/w/team/communications/" + id)).toEqual(["People and AI"]);
     expect(activeAt("/w/team/channels/general")).toEqual([]);

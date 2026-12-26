@@ -19,7 +19,7 @@ import {
   type NewHandoffDraft,
 } from "../../lib/new-handoff";
 import { pickChat } from "../../lib/new-work";
-import type { WorkAddress, WorkFilters } from "../../lib/work-address";
+import type { OpenTask, WorkFilters } from "../../lib/work-address";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import type { DecisionStore } from "../home/decision-store";
 import { submitHandoffCreate } from "../handoffs/handoffs-api";
@@ -256,7 +256,7 @@ function HandoffFromItem({
   from,
   ...props
 }: Omit<NewHandoffProps, "filters"> & {
-  readonly from: NonNullable<WorkAddress["open"]>;
+  readonly from: OpenTask;
 }): React.JSX.Element {
   const { view, onClose } = props;
   const workspaceSlug = view.workspace.slug;
@@ -305,7 +305,7 @@ export function NewHandoff({
   filters,
   ...props
 }: NewHandoffProps & {
-  readonly from: WorkAddress["open"];
+  readonly from: OpenTask | null;
 }): React.JSX.Element {
   const viewerId = props.view.viewer.participantId;
   const { chat: chatId, holder } = filters;

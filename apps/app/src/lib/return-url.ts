@@ -1,13 +1,16 @@
 import { WORKFLOW_STATUS_TAGS } from "@nech/contracts";
 import { statuses } from "./approvals-model";
+import { buildWorkHref } from "./old-work-addresses";
+import { UUID_PATTERN } from "./uuid-pattern";
+
+export { UUID_PATTERN };
 export const DEFAULT_AUTH_RETURN_PATH = "/";
 
 export const WORKSPACE_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,62}$/;
 export const CHANNEL_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
-export const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const WORKSPACE_PATH_PATTERN = /^\/w\/([a-z0-9][a-z0-9-]{1,62})$/;
+const WORK_PATH_PATTERN = /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/work$/;
 const WORKSPACE_CONTACTS_PATH_PATTERN =
   /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/contacts$/;
 
@@ -126,6 +129,10 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
   if (WORKSPACE_CONTACTS_PATH_PATTERN.test(parsed.pathname)) {
     return parsed.pathname;
   }
+
+  const work = WORK_PATH_PATTERN.exec(parsed.pathname);
+  if (work?.[1] !== undefined)
+    return buildWorkHref(work[1], Object.fromEntries(parsed.searchParams));
 
   const kept = new URLSearchParams();
   const keepId = (key: string) => {

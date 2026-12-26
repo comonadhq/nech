@@ -24,7 +24,7 @@ import {
   findFirstField,
   listWorkActions,
 } from "../../lib/work-actions";
-import type { WorkAddress, WorkNames } from "../../lib/work-address";
+import type { OpenTask, WorkNames } from "../../lib/work-address";
 import type { NameOf, WorkStep } from "../../lib/work-content";
 import { formatWorkParty } from "../../lib/work-row";
 import {
@@ -137,7 +137,7 @@ export function WorkItemPane({
   onNotDecided,
   onChanged,
 }: {
-  readonly open: NonNullable<WorkAddress["open"]>;
+  readonly open: OpenTask;
   readonly row: WorkRowDto | undefined;
   readonly view: WorkspaceShellView;
   readonly names: WorkNames;

@@ -52,10 +52,7 @@ export function workspaceNavigation({
       id: "home",
       name: "Home",
       href: homeHref,
-      views: [
-        { name: "Home", href: homeHref },
-        { name: "Approvals", href: `${homeHref}/approvals` },
-      ],
+      views: [{ name: "Home", href: homeHref }],
     },
     group("work", "Work", "Requests", "Handoffs"),
     group(

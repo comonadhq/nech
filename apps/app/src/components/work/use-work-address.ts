@@ -16,6 +16,7 @@ const WORK_PARAMS = {
   view: parseAsString,
   requestId: parseAsString,
   handoffId: parseAsString,
+  approvalId: parseAsString,
   new: parseAsString,
   in: parseAsString,
   holder: parseAsString,
@@ -24,6 +25,7 @@ const WORK_PARAMS = {
   kind: parseAsString,
   show: parseAsString,
   who: parseAsString,
+  answer: parseAsString,
 };
 const serializeWork = createSerializer(WORK_PARAMS);
 
@@ -53,7 +55,7 @@ export function useWorkAddress() {
     hrefOf: (place: WorkPlace) => serializeWork(write(place)),
     changeView: (next: WorkAddress["view"]) => {
       history.forgetEntry();
-      void setUrl(write({ ...LIST, view: next }));
+      void setUrl(write({ ...LIST, ...filtersFor(next, filters), view: next }));
     },
     changeFilters: (next: Partial<WorkFilters>) => {
       history.forgetEntry();
@@ -66,6 +68,21 @@ export function useWorkAddress() {
     open: history.open,
     moveOpenTo: (place: WorkPlace) => void setUrl(write(place)),
     goToList: history.goToList,
+  };
+}
+
+function filtersFor(
+  view: WorkAddress["view"],
+  { show, who }: WorkFilters,
+): Partial<WorkFilters> {
+  if (view !== "approvals") return { answer: null, holder: null };
+  const isWaiting = show === "waiting";
+  return {
+    state: null,
+    kind: null,
+    holder: null,
+    show: isWaiting ? show : null,
+    who: isWaiting ? who : null,
   };
 }
 

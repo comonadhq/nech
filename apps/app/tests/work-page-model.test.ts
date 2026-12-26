@@ -296,12 +296,39 @@ describe("the address of Work", () => {
 
   test("[control:b06-address] what a person selects comes back from the address", () => {
     const written = writeWorkAddress(readWorkAddress(everyFilter));
-    expect(written).toEqual({ ...everyFilter, handoffId: null });
+    expect(written).toEqual({
+      ...everyFilter,
+      handoffId: null,
+      approvalId: null,
+      answer: null,
+    });
     expect(
       Object.values(writeWorkAddress(readWorkAddress({}))).every(
         (value) => value === null,
       ),
     ).toBe(true);
+  });
+
+  test("[control:b06-approval-address] an approval has its own part of Work, and no filter of the tasks", () => {
+    const approval = { approvalId: id(8), answer: "declined", from: id(1) };
+    const address = readWorkAddress({
+      ...approval,
+      state: "silent",
+      kind: "handoff",
+      new: "request",
+      requestId: id(100),
+      show: "open",
+    });
+    expect(address).toEqual({
+      ...NO_WORK_FILTERS,
+      view: "approvals",
+      open: { kind: "approval", itemId: id(8) },
+      form: null,
+      starter: id(1),
+      answer: "declined",
+    });
+    expect(readWorkAddress(writeWorkAddress(address))).toEqual(address);
+    expect(readWorkAddress({ answer: "declined" }).answer).toBeNull();
   });
 
   test("[control:b06-form-address] a form has its own place, also with the task that it passes on", () => {

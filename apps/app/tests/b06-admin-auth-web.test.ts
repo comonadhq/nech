@@ -44,7 +44,6 @@ import { ActivityClient } from "../src/components/activity-client";
 import { AdaptersClient } from "../src/components/adapters-client";
 import { AdapterCredentialDialog } from "../src/components/adapters/adapter-credential-dialog";
 import { ApprovalCard, ApprovalContent } from "../src/components/approval-card";
-import { ApprovalsClient } from "../src/components/approvals-client";
 import {
   resolveSafeRedirectAndIdempotency,
   resolveWorkspaceAttemptKey,
@@ -114,7 +113,6 @@ import { WorkspaceShellClient } from "../src/components/workspace-shell-client";
 import { validateOAuthAuthorize } from "../src/lib/api-client";
 import {
   createDecisionDraft,
-  toApprovalCard,
   type DecisionDraft,
 } from "../src/lib/approvals-model";
 import { NOTHING_SHOWN, READY_AFTER_MS } from "../src/lib/decision-guard";
@@ -701,19 +699,6 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     expect(contactsHtml).toContain("Contacts");
     expect(contactsHtml).toContain("Connect limits");
 
-    const approvalsHtml = renderWithProviders(
-      React.createElement(ApprovalsClient, {
-        workspaceSlug: "team",
-        query: "tab=awaiting",
-        viewer: PART_ID,
-        items: [],
-        channels: SAMPLE_SHELL_VIEW.channels,
-      }),
-      { chrome: SAMPLE_CHROME },
-    );
-    expect(approvalsHtml).toContain("Approvals");
-    expect(approvalsHtml).toContain("Awaiting my decision");
-
     const standaloneCardHtml = renderToStaticMarkup(
       React.createElement(
         WorkspaceChromeProvider,
@@ -735,7 +720,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         nameOf: (id) => id,
         nowMs: 0,
         workspaceSlug: "team",
-        place: "page",
+        place: "chat",
         talk: null,
         threadHref: null,
         guard: NOTHING_SHOWN,
@@ -979,7 +964,6 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       "adapters-client.tsx",
       "activity-client.tsx",
       "channel-audit-panel.tsx",
-      "approvals-client.tsx",
       "approval-card.tsx",
       "billing-client.tsx",
       "login-form.tsx",
@@ -1873,7 +1857,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     });
   }, 20_000);
 
-  test("regression: real mounted ApprovalCard duplicates hydrate cleanly and ApprovalsClient aborts load-more across filter changes", async () => {
+  test("regression: real mounted ApprovalCard duplicates hydrate cleanly", async () => {
     await withMountedDom(async (dom) => {
       const client = createAppQueryClient();
       expect(client.getDefaultOptions().mutations?.gcTime).toBe(0);
@@ -1945,60 +1929,6 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       expect(cardB?.textContent).toContain("deploy.prod");
       expect(cardB?.textContent).not.toContain("Loading approval");
       await mounted.unmount();
-
-      const capturedSignalRef: { current: AbortSignal | null } = {
-        current: null,
-      };
-      dom.setFetch(
-        async (_input, init) =>
-          new Promise<Response>((_resolve, reject) => {
-            capturedSignalRef.current = init?.signal ?? null;
-            init?.signal?.addEventListener("abort", () => {
-              reject(new DOMException("Aborted", "AbortError"));
-            });
-          }),
-      );
-      const approvalCardItem = toApprovalCard(approvalFixture, 0);
-      const approvalsClient = createAppQueryClient();
-      const approvalsMounted = await dom.mount(
-        wrapProviders(
-          React.createElement(ApprovalsClient, {
-            workspaceSlug: "team",
-            query: "tab=all",
-            viewer: PART_ID,
-            items: [approvalCardItem],
-            channels: SAMPLE_SHELL_VIEW.channels,
-            initialNextCursor: "cursor-page-2",
-          }),
-          { queryClient: approvalsClient, chrome: SAMPLE_CHROME },
-        ),
-      );
-      const loadMoreBtn = findButtonByText(
-        approvalsMounted.container,
-        "Load more",
-      );
-      expect(loadMoreBtn).toBeDefined();
-      await clickNode(loadMoreBtn);
-      await flushDom();
-      expect(capturedSignalRef.current).not.toBeNull();
-      expect(capturedSignalRef.current?.aborted).toBe(false);
-
-      await approvalsMounted.rerender(
-        wrapProviders(
-          React.createElement(ApprovalsClient, {
-            workspaceSlug: "team",
-            query: "tab=all&status=pending",
-            viewer: PART_ID,
-            items: [{ ...approvalCardItem }],
-            channels: SAMPLE_SHELL_VIEW.channels,
-            initialNextCursor: null,
-          }),
-          { queryClient: approvalsClient, chrome: SAMPLE_CHROME },
-        ),
-      );
-      await flushDom();
-      expect(capturedSignalRef.current?.aborted).toBe(true);
-      await approvalsMounted.unmount();
     });
   });
 

@@ -1,20 +1,30 @@
 import type { WorkGroupDto, WorkRowDto } from "./work-words";
 
-export interface HeldWork {
-  readonly groups: readonly WorkGroupDto[];
+export interface HeldRow {
+  readonly itemId: string;
+  readonly group: string;
+  readonly changedAt: string;
+}
+
+export interface GroupOf<Row> {
+  readonly rows: readonly Row[];
+}
+
+export interface HeldWork<Group> {
+  readonly groups: readonly Group[];
   readonly changes: number;
 }
 
-export function holdWorkOrder(
-  held: readonly WorkGroupDto[],
-  latest: readonly WorkGroupDto[],
-): HeldWork {
+export function holdWorkOrder<Row extends HeldRow, Group extends GroupOf<Row>>(
+  held: readonly (Group & GroupOf<Row>)[],
+  latest: readonly (Group & GroupOf<Row>)[],
+): HeldWork<Group> {
   const latestRows = latest.flatMap(({ rows }) => rows);
   const latestById = new Map(latestRows.map((row) => [row.itemId, row]));
   const heldById = new Map(
     held.flatMap(({ rows }) => rows).map((row) => [row.itemId, row]),
   );
-  const hasNews = (row: WorkRowDto) => {
+  const hasNews = (row: Row) => {
     const before = heldById.get(row.itemId);
     return (
       before === undefined ||

@@ -11,7 +11,7 @@ export const KIND_WORDS = {
 } as const satisfies Readonly<Record<WaitingItemDto["kind"], string>>;
 
 const KIND_PAGES = {
-  approval: ["approvals", "approvalId"],
+  approval: ["work", "approvalId"],
   request: ["requests", "requestId"],
   handoff: ["handoffs", "handoffId"],
   knowledge_request: ["knowledge", "knowledgeRequestId"],

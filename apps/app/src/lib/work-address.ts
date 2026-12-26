@@ -1,5 +1,6 @@
 import type { ReadWorkResponseDto } from "@nech/contracts";
-import { UUID_PATTERN } from "./return-url";
+import { statuses, type ApprovalStatus } from "./approvals-model";
+import { UUID_PATTERN } from "./uuid-pattern";
 import {
   WORK_KIND_WORDS,
   WORK_STATE_WORDS,
@@ -39,14 +40,22 @@ export interface WorkFilters {
   readonly kind: WorkRowDto["kind"] | null;
   readonly show: (typeof WORK_SHOWS)[number] | null;
   readonly who: string | null;
+  readonly answer: ApprovalStatus | null;
+}
+
+export interface OpenTask {
+  readonly kind: WorkRowDto["kind"];
+  readonly itemId: string;
+}
+
+export interface OpenApproval {
+  readonly kind: "approval";
+  readonly itemId: string;
 }
 
 export interface WorkAddress extends WorkFilters {
   readonly view: (typeof WORK_VIEWS)[number];
-  readonly open: {
-    readonly kind: WorkRowDto["kind"];
-    readonly itemId: string;
-  } | null;
+  readonly open: OpenTask | OpenApproval | null;
   readonly form: WorkRowDto["kind"] | null;
 }
 
@@ -68,28 +77,42 @@ const readOne = <Known extends string>(
   value: string | null | undefined,
 ): Known | null => known.find((option) => option === value) ?? null;
 
-export function readWorkAddress(search: WorkSearch): WorkAddress {
+function readOpenTask(search: WorkSearch): OpenTask | null {
   const requestId = readId(search.requestId);
+  if (requestId !== null) return { kind: "request", itemId: requestId };
   const handoffId = readId(search.handoffId);
+  return handoffId === null ? null : { kind: "handoff", itemId: handoffId };
+}
+
+export function readWorkAddress(search: WorkSearch): WorkAddress {
+  const approvalId = readId(search.approvalId);
+  const view =
+    approvalId === null
+      ? (readOne(WORK_VIEWS, search.view) ?? "list")
+      : "approvals";
+  const isTaskView = view !== "approvals";
   const who = readId(search.who);
-  const show = readOne(WORK_SHOWS, search.show);
+  const show = readOne(
+    isTaskView ? WORK_SHOWS : (["waiting"] as const),
+    search.show,
+  );
   const isShowComplete = show === "open" || who !== null;
   return {
-    view: readOne(WORK_VIEWS, search.view) ?? "list",
-    open:
-      requestId !== null
-        ? { kind: "request", itemId: requestId }
-        : handoffId !== null
-          ? { kind: "handoff", itemId: handoffId }
-          : null,
-    form: readOne(WORK_KINDS, search.new),
+    view,
+    open: isTaskView
+      ? readOpenTask(search)
+      : approvalId === null
+        ? null
+        : { kind: "approval", itemId: approvalId },
+    form: isTaskView ? readOne(WORK_KINDS, search.new) : null,
     chat: readId(search.in),
     holder: readId(search.holder),
     starter: readId(search.from),
-    state: readOne(WORK_STATES, search.state),
-    kind: readOne(WORK_KINDS, search.kind),
+    state: isTaskView ? readOne(WORK_STATES, search.state) : null,
+    kind: isTaskView ? readOne(WORK_KINDS, search.kind) : null,
     show: isShowComplete ? show : null,
     who: show !== null && show !== "open" ? who : null,
+    answer: isTaskView ? null : readOne(statuses, search.answer),
   };
 }
 
@@ -99,6 +122,8 @@ export function writeWorkAddress(
   const { view, open, form, chat, holder, starter, state, kind, show, who } =
     address;
   return {
+    approvalId: open?.kind === "approval" ? open.itemId : null,
+    answer: address.answer,
     new: form,
     view: view === "list" ? null : view,
     requestId: open?.kind === "request" ? open.itemId : null,
@@ -156,6 +181,7 @@ export const NO_WORK_FILTERS: WorkFilters = {
   kind: null,
   show: null,
   who: null,
+  answer: null,
 };
 
 export interface WorkNames {
