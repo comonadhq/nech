@@ -511,6 +511,48 @@ describe("a second send after a lost answer", () => {
   });
 });
 
+const loseThenRefuse = (code: string, status: number) => {
+  const answers: ("no answer" | Response)[] = [
+    "no answer",
+    Response.json({ error: { code, message: "refused" } }, { status }),
+  ];
+  return startServer([maya], ({ name }) =>
+    name === "POST /knowledge"
+      ? (answers.shift() ?? Response.json({ request: { id: id(40) } }))
+      : null,
+  );
+};
+
+describe("a refusal that proves that nothing is stored", () => {
+  test("[control:question-refused-for-good-field] the field opens again, and the next question has a new key", async () => {
+    const server = loseThenRefuse("INVALID_INPUT", 400);
+    const app = await openApp(pane({ participantId: MAYA }));
+    await app.type(ASK_MAYA, QUESTION);
+    await app.submit("ask-field");
+    expect(app.text()).toContain("The result is unknown.");
+    await app.press("Send again");
+    expect(app.text()).not.toContain("The result is unknown.");
+    expect(app.text()).toContain(
+      "Maya Ortiz cannot get your question now. Your text is still here.",
+    );
+    await app.type(ASK_MAYA, "Which van is free?");
+    await app.submit("ask-field");
+    expect(new Set(server.keys()).size).toBe(2);
+  });
+
+  test("[control:question-refused-for-good-dialog] the dialog opens again too", async () => {
+    const server = loseThenRefuse("CONFLICT", 409);
+    const app = await openApp(pane({ participantId: MAYA }));
+    await writeInDialog(app);
+    await app.press("Send question");
+    await app.press("Send again");
+    expect(app.text()).not.toContain("The result is unknown.");
+    await app.press("Send question");
+    expect(server.keys()).toHaveLength(3);
+    expect(new Set(server.keys()).size).toBe(2);
+  });
+});
+
 test("[control:question-key-stays-new-person] after a lost answer, a new person of the AI keeps the key and the unknown result in the dialog", async () => {
   let isLost = true;
   const server = startServer([claude], ({ name }) =>

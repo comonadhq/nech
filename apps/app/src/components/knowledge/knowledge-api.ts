@@ -23,6 +23,7 @@ export type KnowledgeWriteOutcome<T> =
       readonly ok: false;
       readonly status: number | null;
       readonly message: string;
+      readonly raw?: unknown;
     };
 
 export async function fetchKnowledgeList(params: {
@@ -192,6 +193,7 @@ export async function submitKnowledgeQuestion(params: {
       ok: false,
       status: res.status,
       message: failure?.message ?? "Unable to save changes.",
+      raw,
     };
   }
   const parsed = model.parseAskKnowledgeResponse(raw);

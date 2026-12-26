@@ -102,6 +102,12 @@ Refuse ==
   /\ sending' = None
   /\ UNCHANGED <<isOpen, last, kept, stored, thrown, replaced, keys, readers>>
 
+RefuseWithNothingStored ==
+  /\ sending # None
+  /\ ~IsStored(sending)
+  /\ sending' = None
+  /\ UNCHANGED <<isOpen, last, kept, unknown, stored, thrown, replaced, keys, readers>>
+
 LoseAnswer ==
   /\ sending # None
   /\ \/ stored' = stored \cup {<<sending, key>>}
@@ -135,7 +141,8 @@ BringBack ==
 
 Next ==
   \/ Write \/ Leave \/ ComeBack \/ GiveToSomebody \/ LookAtOwner
-  \/ PressSend \/ SendAgain \/ Confirm \/ Refuse \/ LoseAnswer
+  \/ PressSend \/ SendAgain \/ Confirm \/ Refuse
+  \/ RefuseWithNothingStored \/ LoseAnswer
   \/ Discard \/ DiscardUnknown \/ BringBack
 
 Spec == Init /\ [][Next]_vars

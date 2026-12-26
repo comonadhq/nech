@@ -810,6 +810,7 @@ describe("a question from the pane", () => {
     expect(await ask()).toEqual({
       kind: "refused",
       text: "Claude cannot get your question now. Your text is still here.",
+      canBeStored: false,
     });
   });
 });

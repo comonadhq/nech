@@ -23,7 +23,10 @@ export function startNewWork<Draft>(draft: Draft): NewWorkState<Draft> {
   return { draft, sending: null, unresolved: null, refusal: null };
 }
 
-const CODES_AFTER_THE_KEY: readonly (string | null)[] = [
+const CODES_WITH_NOTHING_STORED: readonly (string | null)[] = [
+  "INVALID_INPUT",
+  "CONFLICT",
+  "REQUEST_UNAVAILABLE",
   "ARTEFACT_UNAVAILABLE",
   "MEMORY_UNAVAILABLE",
   "MEMORY_VERSION_CONFLICT",
@@ -32,7 +35,7 @@ const CODES_AFTER_THE_KEY: readonly (string | null)[] = [
 export const canBeStoredAlready = (
   isAgain: boolean,
   code: string | null,
-): boolean => isAgain && !CODES_AFTER_THE_KEY.includes(code);
+): boolean => isAgain && !CODES_WITH_NOTHING_STORED.includes(code);
 
 export function describeRefusedAgain(status: number): string {
   switch (status) {

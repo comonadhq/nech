@@ -8,11 +8,13 @@ import type { ItemMemory } from "../../lib/item-memory";
 import { describeGoneQuestion } from "../../lib/new-question";
 import { findLimitProblem } from "../../lib/item-actions";
 import { isAmbiguousSubmissionStatus } from "../../lib/m4-client-model";
+import { canBeStoredAlready } from "../../lib/new-work-state";
 import { buildPeopleHref } from "../../lib/people-address";
 import {
   describeNotSent,
   type QuestionReaders,
 } from "../../lib/question-readers";
+import { readApiErrorDto } from "../../lib/shared";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { useShownItem } from "../home/decision-store";
 import {
@@ -38,7 +40,11 @@ export type AskOutcome =
   | { readonly kind: "sent"; readonly knowledgeRequestId: string }
   | { readonly kind: "no_chat" }
   | { readonly kind: "unknown" }
-  | { readonly kind: "refused"; readonly text: string };
+  | {
+      readonly kind: "refused";
+      readonly text: string;
+      readonly canBeStored: boolean;
+    };
 
 const THING = "your question";
 
@@ -72,15 +78,19 @@ export async function sendQuestion({
   readonly key: string;
   readonly isAgain?: boolean;
 }): Promise<AskOutcome> {
-  const refuse = (status: number | null): AskOutcome => ({
-    kind: "refused",
-    text: describeRefusal(status, displayName, isAgain),
-  });
+  const refuse = (status: number | null, code: string | null): AskOutcome => {
+    const canBeStored = canBeStoredAlready(isAgain, code);
+    return {
+      kind: "refused",
+      text: describeRefusal(status, displayName, canBeStored),
+      canBeStored,
+    };
+  };
   const chat = await createDirectMessage({ workspaceSlug, participantId });
   if (!chat.ok)
     return isAmbiguousSubmissionStatus(chat.status)
       ? { kind: "no_chat" }
-      : refuse(chat.status);
+      : refuse(chat.status, null);
   const sent = await submitKnowledgeQuestion({
     workspaceSlug,
     payload: {
@@ -99,7 +109,7 @@ export async function sendQuestion({
     return { kind: "sent", knowledgeRequestId: sent.data.request.id };
   return isAmbiguousSubmissionStatus(sent.status)
     ? { kind: "unknown" }
-    : refuse(sent.status);
+    : refuse(sent.status, readApiErrorDto(sent.raw)?.code ?? null);
 }
 
 export function findQuestionProblem(text: string): string | null {
@@ -228,7 +238,11 @@ export function useAsk({
         keepNotSent({ ...now, key, state: "unknown", refusal: null });
         return;
       case "refused":
-        keepNotSent({ ...now, refusal: outcome.text });
+        keepNotSent({
+          ...now,
+          ...(outcome.canBeStored ? {} : { state: "typing", key: null }),
+          refusal: outcome.text,
+        });
         return;
       default: {
         const unhandled: never = outcome;
