@@ -550,7 +550,7 @@ describe("trouble and access", () => {
         connection(30, { revokeReason: "agent_owner_changed" }),
       ]),
     ).toEqual({
-      text: "The access of this AI ended when its owner changed. The owner must connect it again.",
+      text: "Its access ended when it got a new person.",
       step: "Connect it again",
       search: "",
     });

@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  cn,
   ColumnHeads,
   CompactButton,
   CompactInput,
@@ -139,10 +140,12 @@ function MoreMenu({
 
 function AboutField({
   about,
+  isPhone = false,
   takesFocus = false,
   onChange,
 }: {
   readonly about: string;
+  readonly isPhone?: boolean;
   readonly takesFocus?: boolean;
   readonly onChange: (next: Partial<PeopleFilters>) => void;
 }): React.JSX.Element {
@@ -151,7 +154,7 @@ function AboutField({
     if (takesFocus) field.current?.focus();
   }, [takesFocus]);
   return (
-    <div className="w-56 shrink-0">
+    <div className={cn("shrink-0", isPhone ? "w-32" : "w-56")}>
       <CompactInput
         ref={field}
         type="search"
@@ -285,6 +288,7 @@ export function PeopleFilterLine(props: PeopleHeaderProps): React.JSX.Element {
             {shows}
             {isSearching || filters.about !== "" ? (
               <AboutField
+                isPhone
                 about={filters.about}
                 takesFocus={isSearching}
                 onChange={onChange}

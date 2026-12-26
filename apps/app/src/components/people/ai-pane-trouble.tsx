@@ -3,7 +3,6 @@ import { Alert, AlertDescription, CompactButton } from "@nech/ui";
 import Link from "next/link";
 import type * as React from "react";
 import type { AiTrouble } from "../../lib/ai-trouble";
-import { describeEndedAccess } from "../../lib/connection-access-model";
 
 export interface TroubleWords {
   readonly text: string;
@@ -28,16 +27,16 @@ export function describeTrouble(
     };
   if (trouble === null || trouble.kind === "stopped") return null;
   switch (trouble.kind) {
-    case "access_ended": {
-      const [reason] = connections.flatMap(
-        (connection) => describeEndedAccess(connection, [], 0) ?? [],
-      );
+    case "access_ended":
       return {
-        text: reason ?? "Its access ended.",
+        text: connections.some(
+          ({ revokeReason }) => revokeReason === "agent_owner_changed",
+        )
+          ? "Its access ended when it got a new person."
+          : "Nech ended its access, because a different person made it.",
         step: CONNECT_AGAIN,
         search: "",
       };
-    }
     case "not_sent":
       return {
         text: `Some messages did not get to it: ${trouble.text}.`,
