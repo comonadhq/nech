@@ -15,6 +15,7 @@ import {
   test,
   webOrigin,
 } from "./support/harness";
+import { addAi, joinGeneral, type Ai } from "./support/ai";
 import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
 
 const run = promisify(execFile);
@@ -147,6 +148,61 @@ async function installToolManager(page: Page) {
     Reflect.set(window, "__toolNames", { names, legacy });
   });
 }
+
+test("[control:pending-message-share-journey] a person lets their own AIs answer a new guest alone, and the first choice is to ask", async ({
+  board,
+  browser,
+  page,
+}) => {
+  const claude = await addAi(board, "Claude", board.alice.id);
+  const gemini = await addAi(board, "Gemini", board.bob.id);
+  await joinGeneral(board, claude, gemini);
+  const root = await board.alice.message("The export to the partner fails");
+  await board.alice.login(page);
+  await openThread(page, board, root);
+  await page.getByTestId("share-thread-trigger").click();
+  const share = page.getByTestId("share-dialog");
+  await expect(
+    share.getByRole("radio", { name: "Ask me first" }),
+  ).toBeChecked();
+  await share.getByRole("radio", { name: "By themselves" }).click();
+  await expect(share).toContainText("You can end it on the page of each AI.");
+  await share.getByTestId("share-submit").click();
+  const url = await share.getByTestId("share-link-value").innerText();
+
+  const { context, tab } = await openGuestPage(browser);
+  try {
+    await tab.goto(url);
+    await tab.getByLabel("Your name").fill("Maya Lopez");
+    await tab.getByRole("button", { name: "Join the chat" }).click();
+    await tab.waitForURL((address) => address.pathname === "/guest");
+    await share.getByRole("button", { name: "Let in" }).click();
+    const messages = tab.getByTestId("guest-message-list");
+    await expect(messages).toContainText("The export to the partner fails", {
+      timeout: 40_000,
+    });
+    const [maya] = await board.sql`
+      select participant_id as id from public.contacts where workspace_id = ${board.id}`;
+    const reply = async (from: Ai, text: string) =>
+      await from.write("messages", {
+        conversationId: board.general,
+        threadRootMessageId: root,
+        blocks: [{ type: "text", text }],
+        mentionParticipantIds: [maya?.id],
+        idempotencyKey: randomUUID(),
+      });
+    expect(await reply(claude, "It works again.")).not.toHaveProperty(
+      "waitsForPerson",
+    );
+    expect(await reply(gemini, "I looked at it too.")).toMatchObject({
+      waitsForPerson: true,
+    });
+    await expect(messages).toContainText("It works again.");
+    await expect(messages).not.toContainText("I looked at it too.");
+  } finally {
+    await closeContext(context);
+  }
+});
 
 test("[control:b13-e2e-share-thread] a manager shares one thread, lets the guest in, and stops the access from one dialog", async ({
   board,

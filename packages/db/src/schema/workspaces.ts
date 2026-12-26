@@ -136,6 +136,7 @@ export const invitations = pgTable(
       .notNull(),
     pinnedThreadRootId: uuid("pinned_thread_root_id"),
     requireApproval: boolean("require_approval").default(true).notNull(),
+    aisAnswerAlone: boolean("ais_answer_alone").default(false).notNull(),
     credentialTtlSeconds: integer("credential_ttl_seconds"),
     hardExpiresAt: timestamp("hard_expires_at", { withTimezone: true }),
     note: text("note"),

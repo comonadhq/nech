@@ -25,7 +25,11 @@ export async function GET(request: NextRequest, context: RouteParams) {
       ctx,
       request.signal,
       "/v1/knowledge/pending-answers",
-      new URLSearchParams(),
+      new URLSearchParams(
+        request.nextUrl.searchParams.get("includeMessages") === "true"
+          ? { includeMessages: "true" }
+          : {},
+      ),
       model.parseListPendingAnswersResponse,
     ),
   );

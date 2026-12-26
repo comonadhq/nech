@@ -103,6 +103,16 @@ describe("share form", () => {
     expect(parseInvitationInput(input)).toEqual(input);
   });
 
+  test("[control:pending-message-share-form] the form asks the person first, and only their choice lets the AIs answer alone", () => {
+    expect(threadForm.aisAnswerAlone).toBe(false);
+    const alone = buildShareInput({ ...threadForm, aisAnswerAlone: true });
+    expect(alone?.aisAnswerAlone).toBe(true);
+    expect(parseInvitationInput(alone)).toEqual(alone);
+    expect(
+      parseInvitationInput({ ...alone, aisAnswerAlone: "yes" }),
+    ).toBeUndefined();
+  });
+
   test("a form opened outside a Thread starts on a new Thread and waits for a topic", () => {
     expect(channelForm.mode).toBe("new_thread");
     expect(buildShareInput(channelForm)).toBeUndefined();

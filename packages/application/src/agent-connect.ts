@@ -171,6 +171,7 @@ export interface InvitationCreation {
   readonly credentialTtlSeconds: number | null;
   readonly expiresInSeconds: number;
   readonly note: string | null;
+  readonly aisAnswerAlone: boolean;
 }
 export interface ContactWebhookCreation extends SecretEnvelope {
   readonly connectionId: ConnectionId;
@@ -420,6 +421,7 @@ function invitations(repo: AgentConnectRepository) {
           credentialTtlSeconds,
           expiresInSeconds,
           note: input.note ?? null,
+          aisAnswerAlone: input.aisAnswerAlone ?? false,
         });
         return {
           invitation,

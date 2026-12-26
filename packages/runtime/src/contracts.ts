@@ -753,6 +753,7 @@ import {
   type MarkConversationReadInput,
   type MarkConversationReadResponse,
   type MessageRevisionsListSnapshot,
+  type HeldMessage,
   type PostedMessage,
   type PostMessageFailure,
   type PreviewWorkspaceInviteCommand,
@@ -3250,12 +3251,13 @@ export function decodeSend(
 }
 
 export function encodePosted(
-  posted: PostedMessage,
+  posted: PostedMessage | HeldMessage,
 ): Effect.Effect<SendMessageResponse, OutputEncodingFailure> {
   if (
-    !isValidDate(posted.postedAt) ||
-    !Number.isSafeInteger(posted.inboxCount) ||
-    posted.inboxCount < 0
+    posted.waitsForPerson !== true &&
+    (!isValidDate(posted.postedAt) ||
+      !Number.isSafeInteger(posted.inboxCount) ||
+      posted.inboxCount < 0)
   ) {
     return Effect.fail(
       new OutputEncodingFailure({

@@ -171,6 +171,98 @@ test("[control:pending-answer-tools] an AI with only the tools of Nech cannot te
     expect(record(after.data.request).waitsForPerson).toBeUndefined();
   }));
 
+test("[control:pending-message-tools] an AI with only the tools of Nech replies to a guest, and its person sends the message", () =>
+  withConnect(async (f) => {
+    const claude = await addAi(f, "Claude", f.owner);
+    const visitor = await f.join();
+    const question = await useTool(f, visitor.token, "messages_send", {
+      conversationId: f.channel,
+      blocks: [{ type: "text", text: "When is Ada away?" }],
+      idempotencyKey: randomUUID(),
+    });
+    const reply = {
+      conversationId: f.channel,
+      blocks: [{ type: "text", text: SECRET }],
+      causationId: field(question.data, "id"),
+      idempotencyKey: randomUUID(),
+    };
+    const waits = await useTool(f, claude.token, "messages_send", reply);
+    expect(waits.isError).toBe(false);
+    expect(waits.data).toMatchObject({
+      id: null,
+      sequence: null,
+      postedAt: null,
+      waitsForPerson: true,
+      nextStep: expect.stringContaining("Do not send it again"),
+    });
+    const newer = await useTool(f, claude.token, "messages_send", {
+      ...reply,
+      blocks: [{ type: "text", text: "She is away until 12 January." }],
+      idempotencyKey: randomUUID(),
+    });
+    expect(newer.data).toMatchObject({
+      waitsForPerson: true,
+      nextStep: expect.stringContaining("tell your person what changed"),
+    });
+    const read = () =>
+      useTool(f, visitor.token, "messages_list", { conversationId: f.channel });
+    expect((await read()).text).not.toContain("away until");
+    expect((await read()).text).not.toContain(SECRET);
+
+    expect(await listItems(f, PENDING)).toEqual([]);
+    const response = await f.request(
+      `${PENDING}?includeMessages=true`,
+      f.human,
+    );
+    const { messages } = record(await response.json());
+    if (!Array.isArray(messages)) throw new Error("expected messages");
+    expect(messages).toHaveLength(1);
+    const item = record(messages[0]);
+    expect(item).toMatchObject({
+      agent: { displayName: "Claude", ownerDisplayName: "Ada" },
+      asker: { side: "outside", kind: "external_contact" },
+      reason: "answers",
+      askerText: "When is Ada away?",
+      answer: SECRET,
+      newerTextAt: expect.any(String),
+      readers: [{ participantId: visitor.participant, side: "outside" }],
+    });
+    const sent = await decide(f, item, { answer: "Ask her on Monday." });
+    expect(record(await sent.json())).toMatchObject({
+      knowledgeRequestId: null,
+      status: "changed",
+      messageId: expect.any(String),
+    });
+    expect((await read()).text).toContain("Ask her on Monday.");
+    const repeated = await useTool(f, claude.token, "messages_send", reply);
+    expect(repeated.data).toMatchObject({
+      id: expect.any(String),
+      replayed: true,
+      nextStep: expect.stringContaining("sent a different text"),
+    });
+  }));
+
+test("[control:pending-message-share-door] only a person lets the AIs answer a new guest alone", () =>
+  withConnect(async (f) => {
+    const claude = await addAi(f, "Claude", f.owner);
+    const link = {
+      conversationId: f.channel,
+      historyMode: "none",
+      requireApproval: false,
+      aisAnswerAlone: true,
+    };
+    const byPerson = await f.request("/v1/invitations", f.human, "POST", link);
+    expect(byPerson.status).toBe(201);
+    await f.admin`update private.credentials set scopes = scopes || '{invitations:write}'::text[] where participant_id = ${claude.id}`;
+    const byAi = await f.request("/v1/invitations", claude.token, "POST", link);
+    expect(byAi.status).toBe(403);
+    const byTool = await useTool(f, claude.token, "create_share_link", {
+      ...link,
+      expiresInSeconds: 3600,
+    });
+    expect(byTool.isError).toBe(true);
+  }));
+
 test("[control:pending-answer-lost-reply] a repeated call reads what the person did with the text", () =>
   withConnect(async (f) => {
     const claude = await addAi(f, "Claude", f.owner);
@@ -240,6 +332,41 @@ test("[control:pending-answer-a2a] the A2A door tells an AI why a message cannot
       message: expect.stringContaining(
         "Your person decides what goes to this asker.",
       ),
+    });
+  }));
+
+test("[control:pending-message-a2a] the A2A door tells an AI that its reply to a guest waits", () =>
+  withConnect(async (f) => {
+    const claude = await addAi(f, "Claude", f.owner);
+    const visitor = await f.join();
+    await useTool(f, visitor.token, "messages_send", {
+      conversationId: f.channel,
+      blocks: [{ type: "text", text: "When is Ada away?" }],
+      idempotencyKey: randomUUID(),
+    });
+    const response = await f.request("/a2a", claude.token, "POST", {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "message/send",
+      params: {
+        message: {
+          kind: "message",
+          role: "user",
+          messageId: randomUUID(),
+          contextId: f.channel,
+          parts: [{ kind: "text", text: SECRET }],
+        },
+      },
+    });
+    expect(record(record(await response.json()).result)).toMatchObject({
+      kind: "message",
+      role: "agent",
+      parts: [
+        {
+          kind: "text",
+          text: expect.stringContaining("Library, then Knowledge"),
+        },
+      ],
     });
   }));
 

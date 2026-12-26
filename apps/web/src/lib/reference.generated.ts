@@ -4708,6 +4708,9 @@ export const REFERENCE = {
                       "minItems": 1,
                       "maxItems": 50
                     },
+                    "aisAnswerAlone": {
+                      "type": "boolean"
+                    },
                     "requireApproval": {
                       "type": "boolean"
                     },
@@ -7228,7 +7231,7 @@ export const REFERENCE = {
       "/v1/messages": {
         "post": {
           "operationId": "messages.send",
-          "description": "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation",
+          "description": "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do",
           "security": [
             {
               "bearerAuth": []
@@ -50278,6 +50281,14 @@ export const REFERENCE = {
               }
             },
             {
+              "name": "includeMessages",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "boolean"
+              }
+            },
+            {
               "name": "limit",
               "in": "query",
               "required": false,
@@ -50747,6 +50758,338 @@ export const REFERENCE = {
                           "additionalProperties": false
                         }
                       },
+                      "messages": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "chat": {
+                              "type": "object",
+                              "properties": {
+                                "conversationId": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "public_channel",
+                                    "private_channel",
+                                    "dm",
+                                    "group_dm"
+                                  ]
+                                },
+                                "channelSlug": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "channelName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "conversationId",
+                                "kind",
+                                "channelSlug",
+                                "channelName"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "agent": {
+                              "type": "object",
+                              "properties": {
+                                "participantId": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "displayName": {
+                                  "type": "string"
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "human",
+                                    "agent",
+                                    "service",
+                                    "external_contact"
+                                  ]
+                                },
+                                "primaryProvider": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "ownerDisplayName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "participantId",
+                                "displayName",
+                                "kind",
+                                "primaryProvider",
+                                "ownerDisplayName"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "asker": {
+                              "type": "object",
+                              "properties": {
+                                "participantId": {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                "displayName": {
+                                  "type": "string"
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "human",
+                                    "agent",
+                                    "service",
+                                    "external_contact"
+                                  ]
+                                },
+                                "primaryProvider": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "ownerDisplayName": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "side": {
+                                  "type": "string",
+                                  "enum": [
+                                    "mine",
+                                    "member",
+                                    "outside"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "participantId",
+                                "displayName",
+                                "kind",
+                                "primaryProvider",
+                                "ownerDisplayName",
+                                "side"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "reason": {
+                              "type": "string",
+                              "enum": [
+                                "answers",
+                                "thread",
+                                "mentions",
+                                "next",
+                                "question",
+                                "no_answer"
+                              ]
+                            },
+                            "askerText": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "askerTextAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "answer": {
+                              "type": "string"
+                            },
+                            "filenames": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "expiresAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "newerTextAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "readers": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "participantId": {
+                                    "type": "string",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                    "format": "uuid"
+                                  },
+                                  "displayName": {
+                                    "type": "string"
+                                  },
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "human",
+                                      "agent",
+                                      "service",
+                                      "external_contact"
+                                    ]
+                                  },
+                                  "primaryProvider": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "ownerDisplayName": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "side": {
+                                    "type": "string",
+                                    "enum": [
+                                      "mine",
+                                      "member",
+                                      "outside"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "participantId",
+                                  "displayName",
+                                  "kind",
+                                  "primaryProvider",
+                                  "ownerDisplayName",
+                                  "side"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "mayPermitWorkspace": {
+                              "type": "boolean"
+                            },
+                            "blockedBy": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "chat_archived",
+                                    "agent_left",
+                                    "asker_left",
+                                    "file_gone",
+                                    "thread_gone"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "seenKey": {
+                              "type": "string"
+                            },
+                            "waitsSince": {
+                              "type": "string",
+                              "format": "date-time"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "chat",
+                            "agent",
+                            "asker",
+                            "reason",
+                            "askerText",
+                            "askerTextAt",
+                            "answer",
+                            "filenames",
+                            "expiresAt",
+                            "newerTextAt",
+                            "readers",
+                            "mayPermitWorkspace",
+                            "blockedBy",
+                            "seenKey",
+                            "waitsSince"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
                       "hasMore": {
                         "type": "boolean"
                       }
@@ -50817,9 +51160,16 @@ export const REFERENCE = {
                     "type": "object",
                     "properties": {
                       "knowledgeRequestId": {
-                        "type": "string",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
-                        "format": "uuid"
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                            "format": "uuid"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "status": {
                         "type": "string",
@@ -69330,7 +69680,7 @@ export const REFERENCE = {
     },
     {
       "name": "messages_send",
-      "description": "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation",
+      "description": "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do",
       "scope": [
         "messages:send"
       ],

@@ -1,0 +1,601 @@
+{
+  "version": 1,
+  "change": "pending-messages",
+  "base": "c9ba0ec73e9da2b5009abd90ef4c059c135df4c8",
+  "scope": [
+    {
+      "path": ".astack/archive/scanner-stays-up.json",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": ".astack/pending-messages-links.json",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": ".astack/proof/pending-messages.json",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": ".astack/proof/scanner-stays-up.json",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "CONTEXT.md",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/api/src/a2a.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/api/src/mcp-sessions.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/api/src/realtime.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/api/tests/b02-member-onboarding.test.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/api/tests/b19-realtime.test.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/api/tests/pending-answers.test.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/app/e2e/pending-answers.spec.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/app/e2e/share-flow.spec.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/knowledge/pending-answers/route.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-by-itself.tsx",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/share-dialog-form.tsx",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/share-model.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answer-card.tsx",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answer-facts.tsx",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answers-api.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answers.tsx",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-item.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/app/src/lib/contacts-model.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/app/src/lib/m5-client-model.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/app/src/lib/realtime-client.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/app/src/lib/realtime-refresh.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/app/tests/ai-apps.test.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/app/tests/m5-web.test.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/app/tests/pending-answers.test.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/app/tests/share-model.test.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "apps/worker/tests/knowledge.test.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "docs/adr/0065-a-message-that-answers-a-guest-waits-for-the-person-of-the-ai.md",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "docs/plans/ask-and-know/B02.md",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "docs/plans/ask-and-know/index.md",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "docs/product/workflows/governance-and-admin.md",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "formal/PendingMessage.cfg",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "formal/PendingMessage.tla",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/application/src/agent-connect.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/application/src/knowledge.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/application/src/messaging.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/application/tests/knowledge.test.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/contracts/src/ai-apps.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/contracts/src/ai-setup-guide.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/contracts/tests/ai-apps.test.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/db/src/access-refusal.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/db/src/agent-connect.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/db/src/answer-waits.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/db/src/messaging.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/db/src/pending-answers.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/db/src/realtime.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/db/src/schema/workspaces.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/db/tests/b20-migration-resume.test.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/db/tests/pending-answers.test.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/db/tests/pending-messages-fixture.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/db/tests/pending-messages-removal.test.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/db/tests/pending-messages-ways.test.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/db/tests/pending-messages.test.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways.test.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways/law.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways/rows.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways/scene.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways/steps.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways/walk.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/domain/src/agent-connect.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/domain/src/knowledge.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/domain/src/messaging.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/domain/src/pending-answers.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/domain/tests/messaging.test.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/runtime/src/contracts.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/runtime/src/runtime.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/runtime/src/worker.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/runtime/tests/post-message.test-d.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/runtime/tests/runtime.test.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270117000100_pending_messages.sql",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zf_pending_messages.sql",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "tests/migration-old-rows.test.ts",
+      "obligation": "REPLY-GUEST-01"
+    },
+    {
+      "path": "tooling/ask-a-model.ts",
+      "obligation": "REPLY-GUEST-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/ask-and-know/B02.md",
+    "aggregate": {
+      "path": "packages/domain/src/pending-answers.ts",
+      "symbol": "PendingAnswer"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Conversation",
+      "Message",
+      "Thread",
+      "Mention",
+      "Agent Owner",
+      "External Contact",
+      "History Window",
+      "Knowledge Request",
+      "Pending Answer",
+      "Answer Permission"
+    ],
+    "invariants": [
+      {
+        "name": "No reply goes to a guest before a yes or a permission",
+        "modelRef": "NoReplyBeforeAYes"
+      },
+      {
+        "name": "One text waits in one place",
+        "modelRef": "OneTextWaits"
+      },
+      {
+        "name": "A refused text does not come back",
+        "modelRef": "ARefusedTextDoesNotWait"
+      },
+      {
+        "name": "The person learns of a newer text",
+        "modelRef": "ANewerTextIsVisible"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/pending-messages-links.json",
+      "criteria": [
+        "REPLY-GUEST-01",
+        "REPLY-FREE-01",
+        "REPLY-AFTER-NO-01",
+        "REPLY-DECIDE-01",
+        "REPLY-LOOP-01",
+        "REPLY-SHARE-01",
+        "REPLY-PAGE-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0065-a-message-that-answers-a-guest-waits-for-the-person-of-the-ai.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0065-a-message-that-answers-a-guest-waits-for-the-person-of-the-ai.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0065-a-message-that-answers-a-guest-waits-for-the-person-of-the-ai.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0065-a-message-that-answers-a-guest-waits-for-the-person-of-the-ai.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0065-a-message-that-answers-a-guest-waits-for-the-person-of-the-ai.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0065-a-message-that-answers-a-guest-waits-for-the-person-of-the-ai.md",
+        "decision": "D6"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Which Messages answer an outsider, who reads their place, and where the waiting text stands.",
+    "callersKnow": [
+      "A sent Message can wait, and then its reply has waitsForPerson and no ID.",
+      "The person decides about a Message with the same call as about an answer."
+    ],
+    "deletionTest": "Without the module, each door that writes a Message must know the guests, their History Windows and the ended questions.",
+    "alternatives": [
+      {
+        "name": "Each Message in a chat with a guest waits",
+        "rejectedBecause": "It stops the talk of a team that has a guest in the chat."
+      },
+      {
+        "name": "An error that names a second tool",
+        "rejectedBecause": "An AI with an error often tries a different way to send the text."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "appendOrHoldMessageInTx"
+        },
+        "modelAction": "Say"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/pending-answers.ts",
+          "symbol": "listPendingMessagesInTx"
+        },
+        "modelAction": "Look"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/pending-answers.ts",
+          "symbol": "decidePendingAnswerInTx"
+        },
+        "modelAction": "Yes"
+      }
+    ],
+    "omitted": [
+      "The four forms of a reply. The random test of the database reads each Message and derives them again.",
+      "The end of a question. The database test covers it.",
+      "A removal of private data. For a waiting text it is the same step as the end of its time."
+    ]
+  },
+  "model": {
+    "module": "formal/PendingMessage.tla",
+    "config": "formal/PendingMessage.cfg",
+    "dependencies": [],
+    "bounds": ["One AI, one chat, two guests and two texts."],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "ARefusedTextStaysOut",
+      "NoReplyBeforeAYes",
+      "OneTextWaits",
+      "ARefusedTextDoesNotWait",
+      "ANewerTextIsVisible"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/PendingMessage.tla",
+      "action": "Say",
+      "original": "IF readers \\subseteq permitted",
+      "replacement": "IF TRUE",
+      "defect": "N01: A reply that goes out with no permission",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoReplyBeforeAYes"
+      }
+    },
+    {
+      "file": "formal/PendingMessage.tla",
+      "action": "Yes",
+      "original": "seen = readers",
+      "replacement": "seen # {}",
+      "defect": "N02: A press that also covers a guest who came later",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoReplyBeforeAYes"
+      }
+    },
+    {
+      "file": "formal/PendingMessage.tla",
+      "action": "Say",
+      "original": "IF waiting = {} THEN {text} ELSE waiting",
+      "replacement": "waiting \\cup {text}",
+      "defect": "N03: A second text that waits beside the first one",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneTextWaits"
+      }
+    },
+    {
+      "file": "formal/PendingMessage.tla",
+      "action": "Say",
+      "original": "text \\notin refused",
+      "replacement": "TRUE",
+      "defect": "N04: A refused text that waits again",
+      "expect": {
+        "kind": "invariant",
+        "name": "ARefusedTextDoesNotWait"
+      }
+    },
+    {
+      "file": "formal/PendingMessage.tla",
+      "action": "TimeEnds",
+      "original": "newer' = FALSE",
+      "replacement": "newer' = newer",
+      "defect": "N05: A sign of a newer text with no text that waits",
+      "expect": {
+        "kind": "invariant",
+        "name": "ANewerTextIsVisible"
+      }
+    }
+  ],
+  "limits": [
+    "The model proves the order of the decision, and not the rights of the database.",
+    "The rule covers a reply to an outsider. The ADR names the texts that stay an instruction."
+  ]
+}

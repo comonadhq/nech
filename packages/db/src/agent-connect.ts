@@ -1,5 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
-import { GUEST_TOKEN_REFUSAL } from "./access-refusal";
+import {
+  GUEST_TOKEN_REFUSAL,
+  REFUSED_TEXT_REFUSAL,
+  TOPIC_WAITS_REFUSAL,
+} from "./access-refusal";
+import { isRefusedText, mapAnswerWaitsError } from "./answer-waits";
 import { mapQuotaError, type DbFailure } from "./billing";
 import { mapPolicyBudgetError } from "./governance";
 import {
@@ -55,7 +60,10 @@ export type AgentConnectFailure =
   | DbFailure
   | {
       readonly _tag: "Forbidden";
-      readonly reason: typeof GUEST_TOKEN_REFUSAL;
+      readonly reason:
+        | typeof GUEST_TOKEN_REFUSAL
+        | typeof REFUSED_TEXT_REFUSAL
+        | typeof TOPIC_WAITS_REFUSAL;
     }
   | {
       readonly _tag:
@@ -199,6 +207,7 @@ export interface CreateInvitationRecord {
   readonly credentialTtlSeconds: number | null;
   readonly expiresInSeconds: number;
   readonly note: string | null;
+  readonly aisAnswerAlone?: boolean | undefined;
 }
 class CreateInvitationSavepointRollback extends Error {
   readonly failure: AgentConnectFailure;
@@ -212,12 +221,12 @@ async function appendTextMessageInTx(
   conversationId: ConversationId,
   text: string,
   threadRootMessageId: MessageId | null,
+  idempotencyKey = `sl:${randomUUID()}`,
 ): Promise<ConnectResult<{ readonly messageId: MessageId }>> {
   const blocksJson = JSON.stringify([{ type: "text", text }]);
   const payloadHash = createHash("sha256")
     .update(blocksJson, "utf8")
     .digest("hex");
-  const idempotencyKey = `sl:${randomUUID()}`;
   const rows =
     await tx.execute(sql`select outcome, message_id from private.append_message_in_tx(
     ${conversationId}::uuid, ${idempotencyKey}, ${payloadHash}, ${blocksJson}::jsonb,
@@ -322,6 +331,14 @@ export async function createInvitationInTx(
         });
       }
 
+      if (input.aisAnswerAlone === true) {
+        const [permitted] = await sp.execute(
+          sql`select private.let_ais_answer_guest_in_tx(${id}::uuid) as outcome`,
+        );
+        if (!isRecord(permitted) || permitted.outcome !== "ok")
+          throw new CreateInvitationSavepointRollback(failure("forbidden"));
+      }
+
       if (isAgentCaller) {
         const [invRow] = await sp.execute(
           sql`select hard_expires_at, expires_at from public.invitations where id = ${id}::uuid`,
@@ -336,6 +353,7 @@ export async function createInvitationInTx(
           input.conversationId,
           notice,
           input.historyMode === "thread_only" ? pinnedRootId : null,
+          `share-notice:${id}`,
         );
         if (!postedNotice.ok) {
           throw new CreateInvitationSavepointRollback(postedNotice.error);
@@ -352,6 +370,17 @@ export async function createInvitationInTx(
     if (mapPolicyBudgetError(error) !== undefined) {
       return { ok: false, error: failure("throttled") };
     }
+    const waits = mapAnswerWaitsError(error);
+    if (waits !== undefined)
+      return {
+        ok: false,
+        error: {
+          _tag: "Forbidden",
+          reason: isRefusedText(waits)
+            ? REFUSED_TEXT_REFUSAL
+            : TOPIC_WAITS_REFUSAL,
+        },
+      };
     const quota = mapQuotaError(error);
     if (quota) return { ok: false, error: quota };
     throw error;

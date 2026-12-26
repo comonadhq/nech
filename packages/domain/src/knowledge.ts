@@ -31,6 +31,7 @@ import {
   KnowledgeActionSchema,
   KnowledgeOutcomeSchema,
   KnowledgeStatusSchema,
+  HELD_TEXT_PLACE,
   MAX_INT4,
   OutputEncodingFailure,
   SequenceStringSchema,
@@ -1031,6 +1032,7 @@ export interface KnowledgeSweepResult {
   readonly busy: number;
   readonly notDue: number;
   readonly alreadyTerminal: number;
+  readonly messagesEnded: number;
   readonly stoppedBy: "drained" | "deadline";
 }
 
@@ -1433,8 +1435,6 @@ export function toAnswerKnowledgeWireRecord(
       : { nextStep: AFTER_THE_DECISION[answered.personDecision] }),
   };
 }
-
-export const HELD_TEXT_PLACE = "Library, then Knowledge";
 
 export function toWaitingAnswerWireRecord(
   waiting: WaitingAnswerSnapshot,

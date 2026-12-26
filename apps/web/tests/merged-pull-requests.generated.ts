@@ -379,5 +379,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 165,
     "merged": "2026-12-26",
     "title": "fix(scanner): the virus scanner stays up when a new virus list comes"
+  },
+  {
+    "number": 167,
+    "merged": "2026-12-26",
+    "title": "feat: a reply of an AI to a guest waits for its person"
   }
 ];

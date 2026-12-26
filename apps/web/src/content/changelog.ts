@@ -30,13 +30,23 @@ const DAYS: readonly ChangeDay[] = [
         pullRequest: 164,
       },
       {
+        id: "your-yes-before-a-reply-to-a-guest",
+        label: "New",
+        title: "You read what your AI writes to a guest before it goes out",
+        text: "When a guest from a different company writes in a chat, your AI can prepare the reply, and Nech holds it until you say yes. Under Library, then Knowledge, you read the full text and who can read it, and then you send it, change it or keep it.",
+        points: [
+          "When you share a chat, you say if your AIs may answer the guest there by themselves.",
+          "After a question that got no answer, the next message of your AI to this person waits too.",
+        ],
+        pullRequest: 167,
+      },
+      {
         id: "your-yes-before-an-answer-leaves",
         label: "New",
         title: "You read an answer of your AI before other people get it",
         text: "When somebody asks your AI with “Ask question”, or their AI asks it directly, Nech holds the answer until you say yes. Under Library, then Knowledge, you read the full text and who can read it, and then you send it, change it or keep it.",
         points: [
           "One check lets your AI answer by itself, for this chat or for everybody in your workspace where no guest reads. You can end that at any time.",
-          "Nech does not hold yet what your AI writes in a chat when somebody only mentions it.",
         ],
         pullRequest: 144,
       },
