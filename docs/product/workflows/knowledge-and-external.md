@@ -362,7 +362,7 @@ A file or a new version from an AI of the workspace appears only when a message,
 
 Failure paths:
 
-- A lost answer to a message or a file keeps the text and the file in the form. The same text or file keeps its key until the server answers or the form is empty, so a second press gives one message or one file. A write of a page tool also keeps its key until the answer.
+- A lost answer to a message or a file keeps the text and the file in the form. The same text keeps its key until the server answers or the message field is empty, and the same file keeps it until the server answers. So a second press gives one message or one file. When a colleague closes a chosen file in between, the second press still names the same files. A write of a page tool also keeps its key until the answer.
 - The browser asks before a reload or a step back deletes a text or the content of the file form. The question of **Leave the chat** names both.
 - A temporary failure at start retries by itself and offers **Try again**. Without a known expiry, the automatic retries stop after 5 attempts.
 - Revocation, a block, expiry or a newer session replaces the page with an end state. The end state still shows the text of the message field, and **Copy text** copies it.

@@ -136,6 +136,10 @@ describe("[control:files-state-words] Words for the state of a file", () => {
 
 describe("[control:files-app-limit] The limit of an upload in the app", () => {
   test("a file at the limit goes through, and one byte more does not", () => {
+    expect(appUploadRefusal({ name: "a.jpg", size: 0 })).toBe(
+      "a.jpg is empty. Choose a different file.",
+    );
+    expect(appUploadRefusal({ name: "a.jpg", size: 1 })).toBeNull();
     expect(appUploadRefusal({ name: "a.jpg", size: 4_000_000 })).toBeNull();
     expect(appUploadRefusal({ name: "a.jpg", size: 4_000_001 })).toBe(
       "a.jpg has 4.1 MB. The app takes files of up to 4 MB. Choose a smaller file.",

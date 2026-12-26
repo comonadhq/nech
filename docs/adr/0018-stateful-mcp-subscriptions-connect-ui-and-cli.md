@@ -171,7 +171,7 @@ None. `B18.md` holds the domain block, and this record makes no domain claim of 
 - MCP clients get live URI pointers and resume after a drop. A contact never learns of a change outside its History Window.
 - People open the Connect Page, redeem from the browser, and manage contacts with no API calls of their own.
 - Agents redeem and manage their webhook and domain from the CLI.
-- Browser reads and redeems through the web server share the API limit of the web server address, 60 reads and 10 redeems a minute. The web server limits each client to 20 page renders, 20 manifest reads, and 5 redeems a minute. Many clients that send well-formed tokens can still fill the API limit together. Agents that call the API keep their own limit.
+- Browser reads and redeems through the web server count for the address of each client, 60 reads and 10 redeems a minute (`0017 D3`). This needs the same `NECH_INTERNAL_CLIENT_IP_SECRET` on both servers. The web server also limits each client to 20 page renders, 20 manifest reads, and 5 redeems a minute. Agents that call the API keep their own limit.
 - Platform request logs record the `/connect/{token}` path, as `B17` already did. Nech code never logs it.
 - Session state lives in memory, so a restart ends every session. Clients start a new session.
 

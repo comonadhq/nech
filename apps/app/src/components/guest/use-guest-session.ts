@@ -1,13 +1,11 @@
 "use client";
 
-import type { ArtefactListItemDto } from "@nech/contracts";
+import type {
+  ArtefactListItemDto,
+  PublishArtefactResponseDto,
+} from "@nech/contracts";
 import * as React from "react";
-import {
-  describeClosedStart,
-  describeUnclearSend,
-  describeUnloaded,
-  describeUnsentMessage,
-} from "../../lib/guest-notices";
+import { describeClosedStart, describeUnloaded } from "../../lib/guest-notices";
 import {
   changesFilesOfGuest,
   computeGuestBootRetryDelayMs,
@@ -25,6 +23,7 @@ import {
   createSseParser,
   parseRealtimeEventFrame,
 } from "../../lib/realtime-client";
+import type { FormSendResult } from "../../lib/form-send";
 import { createSendOnce } from "../../lib/send-once";
 import { isRecord } from "../../lib/shared";
 import {
@@ -49,7 +48,6 @@ import {
   publishGuestArtefactJson,
   uploadGuestArtefactMultipart,
 } from "./guest-api";
-import type { FormSendResult } from "./use-form-send";
 
 export type GuestTerminalReason =
   "missing" | "revoked" | "blocked" | "expired" | "replaced" | "logged_out";
@@ -65,10 +63,22 @@ function readStreamErrorCode(raw: unknown): string {
   return "STREAM_ERROR";
 }
 
+const isClosedCopy = ({
+  artefact,
+  version,
+  replayed,
+}: PublishArtefactResponseDto): boolean =>
+  replayed &&
+  (artefact.revokedAt !== null ||
+    version.revokedAt !== null ||
+    version.scanStatus === "scan_failed" ||
+    version.scanStatus === "quarantined");
+
 const NO_SESSION: FormSendResult = {
   ok: false,
+  status: 0,
   code: "NO_SESSION",
-  notice: null,
+  hasEnded: true,
 };
 
 export function useGuestSession() {
@@ -456,7 +466,7 @@ export function useGuestSession() {
               setBootNotice(null);
               enterTerminal("expired", true, boundContactIdRef.current);
             } else {
-              setBootNotice(describeClosedStart(null));
+              setBootNotice(describeClosedStart(res, null));
               if (deadline !== null) {
                 const waitMs = Math.max(10, Date.parse(deadline) - Date.now());
                 retryTimer = window.setTimeout(() => {
@@ -468,7 +478,7 @@ export function useGuestSession() {
             }
             return;
           }
-          setBootNotice(describeClosedStart(delay));
+          setBootNotice(describeClosedStart(res, delay));
           bootAttempt += 1;
           retryTimer = window.setTimeout(() => {
             void boot();
@@ -898,11 +908,11 @@ export function useGuestSession() {
       );
       setSendingMessage(false);
       if (!res.ok) {
-        const hasEnded = handleApiFailure(res.status, res.code);
         return {
           ok: false,
+          status: res.status,
           code: res.code,
-          notice: hasEnded ? null : describeUnsentMessage(res),
+          hasEnded: handleApiFailure(res.status, res.code),
         };
       }
       const liveSession = sessionRef.current;
@@ -931,20 +941,18 @@ export function useGuestSession() {
       );
       setUploadingArtefact(false);
       if (!res.ok) {
-        const hasEnded = handleApiFailure(res.status, res.code);
         return {
           ok: false,
+          status: res.status,
           code: res.code,
-          notice: hasEnded
-            ? null
-            : (describeUnclearSend(res, "file") ?? res.message),
+          hasEnded: handleApiFailure(res.status, res.code),
         };
       }
       const liveSession = sessionRef.current;
       if (liveSession !== null && liveSession.state === "active") {
         void loadArtefactsRef.current(liveSession);
       }
-      return { ok: true };
+      return { ok: true, isClosedCopy: isClosedCopy(res.data) };
     },
     [handleApiFailure, session],
   );
