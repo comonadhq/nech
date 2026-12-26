@@ -237,6 +237,7 @@ Result: the status is `cancelled`. The requester cannot cancel an Approval in `a
 | Menu: Pass work on                              | Opens the form for passed work.                                          | `new=handoff`          |
 | Requests, Board, Approvals                      | Selects the part of the page.                                            | `view`                 |
 | Filter: Asked by, Has it, Chat                  | Lists the people, AIs and chats of the open items, each with its number. | `from`, `holder`, `in` |
+| Filter: Free tasks                              | Leaves the free tasks, or only those that fit the person.                | `show` with `who`      |
 | Filter: Where it stands, Kind                   | Selects a group or a closed state, and Requests or passed work.          | `state`, `kind`        |
 | A chip                                          | Names an active filter in words, and removes it.                         | None                   |
 | Show and Hide                                   | Opens and closes "Finished" and "Closed".                                | `GET API/work`         |

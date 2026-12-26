@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import {
   assertZeroAxeViolations,
+  choose,
   field,
   press,
   requestApproval,
@@ -158,6 +159,35 @@ test("[control:b06-e2e-filters] a filter is in the address, a reload keeps it, a
     page.getByRole("button", { name: "Remove the filter Bob Member has it" }),
   ).toBeVisible();
   await expect(page.getByTestId("work-row")).toHaveCount(1);
+});
+
+test("[control:b06-e2e-fits] the filter shows only the free tasks that fit the person, also on a phone", async ({
+  page,
+  board,
+}) => {
+  await seedWork(board);
+  await board.bob.write("requests", {
+    conversationId: board.general,
+    claimable: true,
+    requiredCapabilities: ["taxes"],
+    title: "Tax form for December",
+    body: "One page",
+  });
+  await board.alice.login(page);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await openWork(page, board);
+    await expect(page.getByTestId("work-row")).toHaveCount(5);
+    await page.getByRole("button", { name: "Filter", exact: true }).click();
+    await choose(page, "Free tasks", "Free, and it fits you (1)");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("work-row")).toHaveText([
+      "Names for the spring sofa, not started",
+    ]);
+    await expect(
+      page.getByRole("button", { name: "Remove the filter Fits you" }),
+    ).toBeVisible();
+  }
 });
 
 test("[control:b06-e2e-held] while a row has the focus, a change moves no row, and one press shows the new order", async ({

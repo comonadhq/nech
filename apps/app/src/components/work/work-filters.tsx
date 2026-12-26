@@ -110,10 +110,28 @@ export function TaskFilters({
   onChange,
 }: Omit<WorkFilterProps, "onClear">): React.JSX.Element {
   const counts = page?.openCounts ?? null;
+  const numbers = page?.numbers ?? { openToClaim: 0, fits: 0 };
   const personOf = namePerson(names);
   const chatOf = nameChat(names);
+  const fitsViewer = filters.show === "fits" && filters.who === names.viewerId;
   return (
     <>
+      <Choice
+        label="Free tasks"
+        value={fitsViewer ? "fits" : filters.show === "open" ? "open" : EVERY}
+        options={[
+          { id: EVERY, label: "Every task, free or not" },
+          { id: "open", label: `Free to take (${numbers.openToClaim})` },
+          { id: "fits", label: `Free, and it fits you (${numbers.fits})` },
+        ]}
+        onChange={(value) =>
+          onChange(
+            value === "fits"
+              ? { show: "fits", who: names.viewerId }
+              : { show: value === "open" ? "open" : null, who: null },
+          )
+        }
+      />
       <Choice
         label="Asked by"
         value={filters.starter ?? EVERY}
