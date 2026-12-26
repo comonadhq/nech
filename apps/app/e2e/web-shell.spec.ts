@@ -552,6 +552,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/general`,
     );
     await expect(page.getByRole("heading", { name: "#general" })).toBeVisible();
+    await expect(page.getByTestId("realtime-status")).toHaveText("Live");
 
     const capturedBodies: {
       readonly conversationId?: string;
