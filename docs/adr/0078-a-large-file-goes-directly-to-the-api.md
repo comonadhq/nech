@@ -22,6 +22,7 @@ The API writes the bytes of an upload address into a temporary file. This needs 
 
 - The API opens the temporary file, removes its name at once and keeps only the open file. So only the processes of the API can read it, and it ends with them.
 - A child process, such as the one for small pictures, does not get the open file. It cannot open the file through the API either, because the API is closed for its own child processes (`ADR 0061` D5).
+- The temporary folder of a machine at Fly stands on its root disk and not in memory. This disk has the same limits as a volume, so our machine writes 16 MiB each second ([Fly Volumes](https://fly.io/docs/volumes/overview/)).
 - The file is part of the work and no storage. Nech still removes the place of a photo before it stores the file (`ADR 0061` D2).
 - A line that breaks costs one try of the address and no place.
 - The limit of one place for the addresses of a Workspace goes away. An address now holds a place for the time of the work only, like each other upload.
@@ -68,7 +69,16 @@ A container with 1 GB of memory and 16 MiB each second for the disk gave these t
 | Read the file, when it is still in memory | 0.02 seconds   | 0.03 seconds     |
 | Type, private data and hash               | 0.02 to 0.13 s | 0.02 to 0.5 s    |
 
-The container had no network, so the storage and the transaction are not in these numbers. They can take 5 seconds together. Above that, the last of ten people on one machine gets no place in its 30 seconds.
+Eight files of 25 MiB arrived at the same moment over fast lines, in the same container with 2 processors:
+
+| Disk                                     | Last byte sent after | Last answer after | Highest memory of the API |
+| ---------------------------------------- | -------------------- | ----------------- | ------------------------- |
+| 16 MiB each second                       | 1.2 seconds          | 13.6 seconds      | 352 MiB                   |
+| 16 MiB each second, and each write waits | 8.6 seconds          | 14.4 seconds      | 347 MiB                   |
+
+The API had 168 to 170 MiB before. While all eight files arrived, it took 94 MiB more at most, for 200 MiB of files. The other part is the work after the last byte, with three files at the same time.
+
+The container of the first table had no network, so the storage and the transaction are not in these numbers. They can take 5 seconds together. Above that, the last of ten people on one machine gets no place in its 30 seconds.
 The second step of this decision needs their real time from the live API.
 
 The API reads and writes the file without a stop of its other work. One read of 1.5 seconds in one piece stops each message and each picture of this machine for that time.
@@ -135,7 +145,7 @@ rung R4
 
 - A link of an AI works on a slow phone, and it no longer waits behind one other link of its Workspace.
 - The raw bytes of an upload touch the disk of the machine for the time of the upload.
-- The disk of a machine writes 16 MiB each second for all slots together. When the lines are faster than the disk, the senders wait.
+- The disk of a machine writes 16 MiB each second for all slots together. When the lines are faster than the disk, the system first keeps up to 164 MiB of the bytes in its own memory. After that the senders wait. The API collects no complete file while it receives.
 - A wrong file costs the complete time of its line, because the API examines its content after the last byte.
 - REST with a personal token still holds a place while its bytes arrive.
 
