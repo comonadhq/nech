@@ -84,7 +84,7 @@ export function uploadRefusalMessage(limit: UploadLimit): string {
     case "app_open":
       return `${APP_UPLOAD_LIMITS.openForOneCaller} of your files are on their way. Wait until one is there.`;
     case "app_day":
-      return "You reached the limit of 300 MB in one day for files above 4 MB. Send a smaller file, or try again tomorrow.";
+      return "You reached the limit of one day for files above 4 MB. Send a smaller file, or try again tomorrow.";
     case "tries":
       return "This upload link had too many tries, so it ended. Ask for a new one.";
     case "day":

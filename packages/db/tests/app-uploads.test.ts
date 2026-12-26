@@ -30,9 +30,11 @@ import {
   takeUploadTryInTx,
   withRlsTransaction,
   type ArtefactDbFailure,
+  type RlsTx,
   type StartAppUploadRecord,
   type StartedAppUpload,
 } from "../src";
+import { sql } from "drizzle-orm";
 import { first, fixture, must, type Fixture } from "./b17-schema-counts.test";
 import {
   createTestHumanJwtVerifier,
@@ -681,6 +683,52 @@ test("[control:app-upload-close-no-link] nobody closes a link with the key of an
       await close(f, must(parseIdempotencyKey(`upload-address:${addressId}`))),
     );
     must(await open(f, link));
+  }));
+
+test("[control:app-upload-waits] each step of an upload ends its wait, and a caller that disappears keeps no lock", () =>
+  withUploads(async (f) => {
+    const link = must(await open(f, must(await makeLink(f, f.human))));
+    const versionId = generateArtefactVersionId();
+    const steps: Record<
+      string,
+      (tx: RlsTx) => Promise<Result<unknown, ArtefactDbFailure>>
+    > = {
+      start: (tx) => startAppUploadInTx(tx, uploadOf(f, {})),
+      close: (tx) =>
+        closeAppUploadInTx(tx, {
+          conversationId: f.conv,
+          requestKey: newKey(),
+        }),
+      link: (tx) =>
+        createUploadAddressInTx(tx, uploadOf(f, { limits: LIMITS })),
+      try: (tx) => takeUploadTryInTx(tx, link.addressId),
+      begin: (tx) =>
+        beginUploadTryInTx(tx, {
+          addressId: link.addressId,
+          versionId,
+          sizeBytes: 1,
+          limits: LIMITS,
+        }),
+    };
+    const found: Record<string, unknown> = {};
+    for (const [name, step] of Object.entries(steps))
+      found[name] = must(
+        await withRlsTransaction(f.db, f.human, async (tx) => {
+          const done = await step(tx);
+          if (!done.ok) return done;
+          const [row] = await tx.execute(
+            sql`select concat_ws(' ', current_setting('lock_timeout'), current_setting('statement_timeout'), current_setting('idle_in_transaction_session_timeout')) as waits`,
+          );
+          return { ok: true, value: row?.waits };
+        }),
+      );
+    expect(found).toEqual({
+      start: "8s 10s 5s",
+      close: "8s 10s 5s",
+      link: "8s 10s 5s",
+      try: "8s 10s 5s",
+      begin: "8s 10s 5s",
+    });
   }));
 
 test("[control:app-upload-key] the address of an upload takes only the file with its own key", () =>

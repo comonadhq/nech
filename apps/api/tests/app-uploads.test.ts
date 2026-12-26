@@ -355,7 +355,11 @@ test("[control:app-upload-words-at-the-end] the limit of the day has the same wo
       expect(await answer(await api.put(secret, TEXT))).toMatchObject({
         status: 402,
         body: {
-          error: { message: expect.stringContaining("300 MB in one day") },
+          error: {
+            message: expect.stringContaining(
+              "the limit of one day for files above 4 MB",
+            ),
+          },
         },
       });
     },
@@ -462,7 +466,7 @@ test("[control:app-upload-words] a refusal comes before the first byte and says 
           error: {
             code: "QUOTA_EXCEEDED",
             message:
-              "You reached the limit of 300 MB in one day for files above 4 MB. Send a smaller file, or try again tomorrow.",
+              "You reached the limit of one day for files above 4 MB. Send a smaller file, or try again tomorrow.",
           },
         },
       });

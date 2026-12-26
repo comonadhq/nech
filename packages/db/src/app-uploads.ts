@@ -13,7 +13,7 @@ import type { UploadLimits } from "@nech/domain";
 import { sql } from "drizzle-orm";
 import type { ArtefactDbFailure } from "./artefacts";
 import { parseOptionalDate, type RlsTx } from "./rls";
-import { callUploadFunction } from "./upload-addresses";
+import { callAfterLimits } from "./upload-addresses";
 
 export interface StartAppUploadRecord {
   readonly tokenHash: string;
@@ -72,7 +72,7 @@ export function startAppUploadInTx(
   tx: RlsTx,
   input: StartAppUploadRecord,
 ): Promise<Result<StartedAppUpload, ArtefactDbFailure>> {
-  return callUploadFunction(
+  return callAfterLimits(
     tx,
     "start_app_upload_in_tx",
     sql`select * from private.start_app_upload_in_tx(
@@ -102,7 +102,7 @@ export function closeAppUploadInTx(
 ): Promise<
   Result<{ readonly storedArtefactId: ArtefactId | null }, ArtefactDbFailure>
 > {
-  return callUploadFunction(
+  return callAfterLimits(
     tx,
     "close_app_upload_in_tx",
     sql`select * from private.close_app_upload_in_tx(

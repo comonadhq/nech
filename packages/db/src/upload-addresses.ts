@@ -110,7 +110,7 @@ function mapUploadAddressFailure(outcome: string): ArtefactDbFailure {
   }
 }
 
-export async function callUploadFunction<T>(
+async function callUploadFunction<T>(
   tx: RlsTx,
   name: string,
   query: SQL,
@@ -137,11 +137,42 @@ export async function callUploadFunction<T>(
   }
 }
 
+const WAITS_OF_A_STORE = { lock: "2s", statement: "10s" };
+const WAITS_FOR_A_STORE = { lock: "8s", statement: "10s" };
+
+async function limitWaitsInTx(
+  tx: RlsTx,
+  { lock, statement }: typeof WAITS_OF_A_STORE,
+): Promise<Result<true, StorageFailure>> {
+  try {
+    await tx.execute(sql`select
+      set_config('lock_timeout', ${lock}, true),
+      set_config('statement_timeout', ${statement}, true),
+      set_config('idle_in_transaction_session_timeout', '5s', true)`);
+    return { ok: true, value: true };
+  } catch (error) {
+    return {
+      ok: false,
+      error: unavailable(
+        `limits of the upload transaction failed (${readPgErrorCode(error) ?? "unknown"})`,
+      ),
+    };
+  }
+}
+
+export const callAfterLimits: typeof callUploadFunction = async (
+  tx,
+  ...call
+) => {
+  const limited = await limitWaitsInTx(tx, WAITS_FOR_A_STORE);
+  return limited.ok ? callUploadFunction(tx, ...call) : limited;
+};
+
 export function createUploadAddressInTx(
   tx: RlsTx,
   input: CreateUploadAddressRecord,
 ): Promise<Result<CreatedUploadAddress, ArtefactDbFailure>> {
-  return callUploadFunction(
+  return callAfterLimits(
     tx,
     "create_upload_address_in_tx",
     sql`select * from private.create_upload_address_in_tx(
@@ -185,7 +216,7 @@ export function takeUploadTryInTx(
   tx: RlsTx,
   addressId: UploadAddressId,
 ): Promise<Result<true, ArtefactDbFailure>> {
-  return callUploadFunction(
+  return callAfterLimits(
     tx,
     "take_upload_try_in_tx",
     sql`select outcome from private.take_upload_try_in_tx(${addressId}::uuid)`,
@@ -197,7 +228,7 @@ export function beginUploadTryInTx(
   tx: RlsTx,
   input: UploadTryRecord,
 ): Promise<Result<true, ArtefactDbFailure>> {
-  return callUploadFunction(
+  return callAfterLimits(
     tx,
     "begin_upload_try_in_tx",
     sql`select outcome from private.begin_upload_try_in_tx(
@@ -303,18 +334,8 @@ export async function storeUploadInTx(
   },
   limits: UploadLimits,
 ): Promise<Result<StoredUpload, ArtefactDbFailure>> {
-  try {
-    await tx.execute(
-      sql`select set_config('lock_timeout', '2s', true), set_config('idle_in_transaction_session_timeout', '5s', true)`,
-    );
-  } catch (error) {
-    return {
-      ok: false,
-      error: unavailable(
-        `limits of the upload transaction failed (${readPgErrorCode(error) ?? "unknown"})`,
-      ),
-    };
-  }
+  const limited = await limitWaitsInTx(tx, WAITS_OF_A_STORE);
+  if (!limited.ok) return limited;
   const published = await publishArtefactVersionInTx(tx, input);
   if (!published.ok) return published;
   if (published.value.replayed)
