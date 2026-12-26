@@ -129,6 +129,12 @@ function findHint(row: WorkRowDto, reader: WorkRowReader): WorkHint | null {
   return fits ? { kind: "fits", text: "fits you", isUrgent: false } : null;
 }
 
+function describeButton({ nextAction, request }: WorkRowDto): string | null {
+  if (nextAction === null) return null;
+  const cameBack = nextAction === "respond" && request?.awaiting === "assignee";
+  return cameBack ? "Change" : ROW_BUTTON_WORDS[nextAction];
+}
+
 function describeHolder(name: string): string {
   if (name === "free to take") return name;
   return name === "You" ? "You have it" : `${name} has it`;
@@ -163,7 +169,7 @@ export function describeWorkRow(
     isForViewer,
     quietText: row.line === null ? null : showHiddenCharacters(row.line.text),
     hint,
-    button: row.nextAction === null ? null : ROW_BUTTON_WORDS[row.nextAction],
+    button: describeButton(row),
     age: formatShortTime(Math.max(0, nowMs - Date.parse(row.changedAt))),
     state:
       row.group === "waits_for_others" && waitsFor !== null

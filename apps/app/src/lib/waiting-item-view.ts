@@ -5,11 +5,11 @@ import {
   showHiddenCharacters,
 } from "./approval-text";
 import { formatShortExpiry } from "./item-words";
+import { WORK_KIND_WORDS } from "./work-words";
 
 export const KIND_WORDS = {
   approval: "Approval",
-  request: "Request",
-  handoff: "Handoff",
+  ...WORK_KIND_WORDS,
   knowledge_request: "Question",
 } as const satisfies Readonly<Record<WaitingItemDto["kind"], string>>;
 

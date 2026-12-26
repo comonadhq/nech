@@ -10,7 +10,12 @@ import {
   type WorkFilters,
 } from "../src/lib/work-address";
 import { describeWorkRow, findWorkEnd } from "../src/lib/work-row";
-import { formatShortTime, type WorkRowDto } from "../src/lib/work-words";
+import { KIND_WORDS, verbOf } from "../src/lib/waiting-item-view";
+import {
+  formatShortTime,
+  WORK_KIND_WORDS,
+  type WorkRowDto,
+} from "../src/lib/work-words";
 
 const id = (n: number) =>
   `30000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -115,6 +120,28 @@ describe("a row of Work", () => {
       null,
     ]);
   });
+
+  test.each([
+    ["request", "requested", "asked", "accept", null],
+    ["request", "submitted", "asker", "complete", null],
+    ["request", "needs_input", "asker", "provide_input", "requester"],
+    ["request", "needs_input", "asked", "respond", "assignee"],
+    ["handoff", "open", "asked", "accept", null],
+    ["handoff", "needs_clarification", "asker", "provide_clarification", null],
+    ["handoff", "returned", "asker", "complete", null],
+  ] as const)(
+    "[control:b06-same-words] the button of a %s that is %s is the same on Home and on Work for the person %s",
+    (kind, status, side, nextAction, awaiting) => {
+      const task = row({
+        kind,
+        status,
+        nextAction,
+        ...requestFacts({ awaiting }),
+      });
+      expect(read(task).button).toBe(verbOf({ kind, status, side }));
+      expect(KIND_WORDS[kind]).toBe(WORK_KIND_WORDS[kind]);
+    },
+  );
 
   test("[control:b06-row-names] the own AI has one name, and the AI of a different person keeps the name of its person", () => {
     const own = read(row());
