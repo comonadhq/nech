@@ -88,6 +88,7 @@ function makeServer() {
     approvalsStatus: number;
     questionStatus: number;
     held: Promise<void> | null;
+    secondAskedAt: string | null;
   } = {
     now: 0,
     approvals: [],
@@ -97,11 +98,13 @@ function makeServer() {
     approvalsStatus: 200,
     questionStatus: 201,
     held: null,
+    secondAskedAt: null,
   };
   const calls: Recorded[] = [];
   const request = (
     id: string = REQUEST_ID,
     given: string | null = state.answer,
+    askedAt: string = at(10),
   ) => ({
     id,
     conversationId: CHAT_ID,
@@ -119,8 +122,8 @@ function makeServer() {
     overdue: false,
     responseOutcome: given === null ? null : "answered",
     terminalAt: given === null ? null : at(20),
-    createdAt: at(10),
-    updatedAt: at(10),
+    createdAt: askedAt,
+    updatedAt: askedAt,
     expiresAt: at(86_400),
     expiryTrigger: null,
   });
@@ -133,8 +136,14 @@ function makeServer() {
     const isSecond =
       path.endsWith(SECOND_REQUEST_ID) ||
       JSON.stringify(body).includes(`:after:${REQUEST_ID}"`);
+    if (isSecond && method === "POST" && state.questionStatus === 201)
+      state.secondAskedAt ??= at(state.now);
     const asked = isSecond
-      ? request(SECOND_REQUEST_ID, state.secondAnswer)
+      ? request(
+          SECOND_REQUEST_ID,
+          state.secondAnswer,
+          state.secondAskedAt ?? at(10),
+        )
       : request();
     const answer = isSecond ? state.secondAnswer : state.answer;
     if (path === "/api/workspaces/team/connection-approvals") {
@@ -276,7 +285,7 @@ const SENT = {
   kind: "sent",
   conversationId: CHAT_ID,
   knowledgeRequestId: REQUEST_ID,
-  question: { status: "open" },
+  question: { status: "open", askedAt: at(10) },
 } as const;
 
 describe("B18 Add your AI dialog", () => {
@@ -698,6 +707,18 @@ describe("B18 Add your AI dialog", () => {
         knowledgeRequestId: SECOND_REQUEST_ID,
         question: { status: "open" },
       });
+      const warns = () =>
+        renderView({
+          initialChoice: "coding",
+          snapshot: dialog.data() ?? null,
+        }).includes(AI_SETUP_FAILURES.tools_missing.title);
+      expect(warns()).toBe(false);
+      server.state.now = 159;
+      await nextPoll();
+      expect(warns()).toBe(false);
+      server.state.now = 160;
+      await nextPoll();
+      expect(warns()).toBe(true);
       const first = buildAiSetupQuestionKey(approval);
       const second = buildAiSetupQuestionKey(approval, REQUEST_ID);
       expect(second).not.toBe(first);
@@ -794,7 +815,7 @@ describe("B18 Add your AI dialog", () => {
         "tools_missing",
         makeSnapshot({
           approval: signedIn,
-          observedAt: at(67),
+          observedAt: at(70),
           question: SENT,
         }),
       ],

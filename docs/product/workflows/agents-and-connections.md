@@ -246,7 +246,7 @@ Failure paths. The dialog, the Allow page and the guide use the same words:
 
 - With no Allow after one minute, the dialog asks the person to look at the AI.
 - When the AI does not collect its access in 60 seconds, the dialog says that the sign-in did not finish.
-- With no answer one minute after the sign-in, the dialog asks for a new session of the AI and the same prompt.
+- With no answer one minute after the last question, the dialog asks for a new session of the AI and the same prompt.
 - When the access has no knowledge rights, the dialog says that the AI cannot answer questions.
 - When Nech cannot send the question, "Send again" uses the same key, so the AI gets one question.
 - When the AI replied with no line of topics, the dialog says so. "Send again" asks one more time with a new key, because the first question has a reply already.

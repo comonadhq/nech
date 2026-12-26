@@ -102,7 +102,7 @@ export function AiSetupView({
   const showsProgress =
     choice !== "automation" &&
     (progress.kind !== "waiting" || (!picking && app?.connects !== false));
-  const failureId = resolveAiSetupFailure(progress, question?.kind ?? "unsent");
+  const failureId = resolveAiSetupFailure(progress);
   const choseJustNow =
     chosenAt !== null &&
     snapshot !== null &&

@@ -1,8 +1,8 @@
 import {
   buildAiSetupQuestionKey,
   type AiSetupQuestion,
+  type AskKnowledgeResponseDto,
   type ClientApproval,
-  type GetKnowledgeRequestResponseDto,
 } from "@nech/contracts";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { askForTopics } from "../ai-topics/ai-topics-api";
@@ -27,15 +27,22 @@ export interface AiSetupSession {
 }
 
 function toSetupQuestion(
-  detail: GetKnowledgeRequestResponseDto,
-  observedAt: string,
+  { status, createdAt }: AskKnowledgeResponseDto["request"],
+  answer: string | null,
 ): AiSetupQuestion {
-  const { request, response } = detail;
-  if (isEarlyTopicsReply(detail, Date.parse(observedAt)))
-    return { status: "no_topics" };
-  return request.status === "responded"
-    ? { status: "responded", answer: response?.answer ?? null }
-    : { status: request.status };
+  switch (status) {
+    case "open":
+      return { status, askedAt: createdAt };
+    case "responded":
+      return { status, answer };
+    case "cancelled":
+    case "expired":
+      return { status };
+    default: {
+      const unreachable: never = status;
+      return unreachable;
+    }
+  }
 }
 
 function carryQuestion(
@@ -96,10 +103,7 @@ async function sendTestQuestion(
     kind: "sent",
     conversationId,
     knowledgeRequestId: request.id,
-    question:
-      request.status === "responded"
-        ? { status: "responded", answer: null }
-        : { status: request.status },
+    question: toSetupQuestion(request, null),
   };
 }
 
@@ -118,7 +122,9 @@ async function readAnswer(
     ...snapshot,
     question: {
       ...sent,
-      question: toSetupQuestion(detail, snapshot.observedAt),
+      question: isEarlyTopicsReply(detail, Date.parse(snapshot.observedAt))
+        ? { status: "no_topics" }
+        : toSetupQuestion(detail.request, detail.response?.answer ?? null),
     },
   };
   if (isAnswered(read)) forgetSetupStart(workspaceSlug);

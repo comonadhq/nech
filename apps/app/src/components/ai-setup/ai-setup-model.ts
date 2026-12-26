@@ -115,7 +115,6 @@ export function buildAiSetupSteps(
 
 export function resolveAiSetupFailure(
   progress: AiSetupProgress,
-  question: AiSetupQuestionState["kind"],
 ): AiSetupFailureId | null {
   switch (progress.kind) {
     case "waiting":
@@ -125,7 +124,7 @@ export function resolveAiSetupFailure(
     case "cannot_answer":
       return "rights_missing";
     case "signed_in":
-      return progress.quiet && question === "sent" ? "tools_missing" : null;
+      return progress.quiet ? "tools_missing" : null;
     case "no_topics":
       return "topics_missing";
     case "question_closed":
