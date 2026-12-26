@@ -195,6 +195,50 @@ test("[control:pending-message-tools] an AI with only the tools of Nech replies 
     });
   }));
 
+test("[control:held-extras-door] the list gives the label, the mentions and the place only to a page that asks for them", () =>
+  withConnect(async (f) => {
+    const claude = await addAi(f, "Claude", f.owner);
+    const bob = await addPerson(f, "Bob");
+    const visitor = await f.join();
+    const asked = await useTool(f, visitor.token, "messages_send", {
+      conversationId: f.channel,
+      blocks: [{ type: "text", text: "When is Ada away?" }],
+      idempotencyKey: randomUUID(),
+    });
+    await useTool(f, claude.token, "messages_send", {
+      conversationId: f.channel,
+      blocks: [{ type: "text", text: SECRET }],
+      threadRootMessageId: field(asked.data, "id"),
+      broadcastToChannel: true,
+      senderHarness: "claude-code",
+      mentionParticipantIds: [bob.id],
+      idempotencyKey: randomUUID(),
+    });
+    const read = async (query: string) => {
+      const response = await f.request(`${PENDING}?${query}`, f.human);
+      const { messages } = record(await response.json());
+      if (!Array.isArray(messages)) throw new Error("expected messages");
+      return record(messages[0]);
+    };
+    const mention = {
+      people: [expect.objectContaining({ displayName: "Bob", side: "member" })],
+      moreCount: 0,
+    };
+    const { goesOut, moreReaderCount, ...rest } = await read(
+      "includeMessages=true&includeWhatGoesOut=true",
+    );
+    expect([goesOut, moreReaderCount]).toEqual([
+      {
+        senderHarness: "Claude Code",
+        mentions: mention,
+        mentionsAfterChange: mention,
+        isAlsoInChannel: true,
+      },
+      0,
+    ]);
+    expect(await read("includeMessages=true")).toEqual(rest);
+  }));
+
 test("[control:pending-message-share-door] only a person lets the AIs answer a new guest alone", () =>
   withConnect(async (f) => {
     const claude = await addAi(f, "Claude", f.owner);

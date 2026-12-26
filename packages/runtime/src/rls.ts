@@ -49,10 +49,12 @@ import {
   listHeldFilesInTx,
   listPendingAnswersInTx,
   listPendingMessagesInTx,
+  readHeldMessageExtrasInTx,
   loadAnswerPartiesInTx,
   type AnswerPartyRecord,
   type PendingAnswerDbFailure,
   type PendingAnswerRecord,
+  type HeldMessageExtrasRecord,
   type PendingMessageRecord,
 } from "@nech/db";
 import {
@@ -3351,21 +3353,42 @@ function partyOf(parties: AnswerParties, participantId: ParticipantId) {
   return parties.get(participantId) ?? { participantId, ...UNREADABLE_PARTY };
 }
 
-const toReaders = (
+const toReader = (
+  party: AnswerPartyRecord,
+): PendingAnswer["readers"][number] => ({
+  ...party,
+  side: party.kind === "external_contact" ? "outside" : "member",
+});
+
+function toNamedPeople(
+  parties: AnswerParties,
+  participantIds: readonly ParticipantId[],
+  count: number = participantIds.length,
+) {
+  const people = participantIds.flatMap((id) => {
+    const party = parties.get(id);
+    return party === undefined ? [] : [toReader(party)];
+  });
+  return { people, moreCount: count - people.length };
+}
+
+function toReaders(
   parties: AnswerParties,
   readerParticipantIds: readonly ParticipantId[],
-): PendingAnswer["readers"] =>
-  readerParticipantIds.map((id) => {
-    const party = partyOf(parties, id);
+  includeWhatGoesOut: boolean,
+): Pick<PendingAnswer, "readers" | "moreReaderCount"> {
+  if (!includeWhatGoesOut)
     return {
-      ...party,
-      side: party.kind === "external_contact" ? "outside" : "member",
+      readers: readerParticipantIds.map((id) => toReader(partyOf(parties, id))),
     };
-  });
+  const { people, moreCount } = toNamedPeople(parties, readerParticipantIds);
+  return { readers: people, moreReaderCount: moreCount };
+}
 
 function toPendingAnswer(
   item: PendingAnswerRecord,
   parties: AnswerParties,
+  includeWhatGoesOut: boolean,
 ): PendingAnswer {
   return {
     id: item.id,
@@ -3397,7 +3420,7 @@ function toPendingAnswer(
         postedAt: postedAt === null ? null : postedAt.toISOString(),
       };
     }),
-    readers: toReaders(parties, item.readerParticipantIds),
+    ...toReaders(parties, item.readerParticipantIds, includeWhatGoesOut),
     mayPermitWorkspace: item.mayPermitWorkspace,
     blockedBy: item.blockedBy,
     seenKey: item.seenKey,
@@ -3408,6 +3431,7 @@ function toPendingAnswer(
 function toPendingMessage(
   item: PendingMessageRecord,
   parties: AnswerParties,
+  extras: HeldMessageExtrasRecord | undefined,
 ): PendingMessage {
   return {
     id: item.id,
@@ -3424,7 +3448,24 @@ function toPendingMessage(
     filenames: item.filenames,
     expiresAt: item.expiresAt.toISOString(),
     newerTextAt: item.newerTextAt?.toISOString() ?? null,
-    readers: toReaders(parties, item.readerParticipantIds),
+    ...toReaders(parties, item.readerParticipantIds, extras !== undefined),
+    ...(extras === undefined
+      ? {}
+      : {
+          goesOut: {
+            senderHarness: extras.senderHarness,
+            mentions: toNamedPeople(
+              parties,
+              extras.mentionParticipantIds,
+              extras.mentionCount,
+            ),
+            mentionsAfterChange: toNamedPeople(
+              parties,
+              extras.mentionParticipantIdsAfterChange,
+            ),
+            isAlsoInChannel: extras.isAlsoInChannel,
+          },
+        }),
     mayPermitWorkspace: item.mayPermitWorkspace,
     blockedBy: item.blockedBy,
     seenKey: item.seenKey,
@@ -3451,6 +3492,7 @@ async function readPendingAnswersInTx(
   tx: RlsTx,
   limit: number,
   includeMessages: boolean,
+  includeWhatGoesOut: boolean,
 ): Promise<Result<ListPendingAnswersResponse, PendingAnswerDbFailure>> {
   const found = await listPendingAnswersInTx(tx, limit + 1);
   if (!found.ok) return found;
@@ -3459,8 +3501,22 @@ async function readPendingAnswersInTx(
     : undefined;
   if (held?.ok === false) return held;
   const items = found.value.slice(0, limit);
-  const messages = held?.value.slice(0, limit) ?? [];
+  const waiting = held?.value.slice(0, limit) ?? [];
+  const extras = includeWhatGoesOut
+    ? await readHeldMessageExtrasInTx(
+        tx,
+        waiting.map(({ id }) => id),
+      )
+    : undefined;
+  if (extras?.ok === false) return extras;
+  const messages =
+    extras === undefined
+      ? waiting
+      : waiting.filter(({ id }) => extras.value.has(id));
   const parties = await loadAnswerPartiesInTx(tx, [
+    ...[...(extras?.value.values() ?? [])].flatMap(
+      ({ mentionParticipantIds }) => mentionParticipantIds,
+    ),
     ...[...items, ...messages].flatMap((item) => [
       item.agentParticipantId,
       item.askerParticipantId,
@@ -3478,12 +3534,14 @@ async function readPendingAnswersInTx(
   return {
     ok: true,
     value: {
-      items: items.map((item) => toPendingAnswer(item, parties.value)),
+      items: items.map((item) =>
+        toPendingAnswer(item, parties.value, includeWhatGoesOut),
+      ),
       ...(held === undefined
         ? {}
         : {
             messages: messages.map((item) =>
-              toPendingMessage(item, parties.value),
+              toPendingMessage(item, parties.value, extras?.value.get(item.id)),
             ),
           }),
       hasMore: found.value.length > limit || (held?.value.length ?? 0) > limit,
@@ -3608,13 +3666,14 @@ function createKnowledgeRepositoryScope(
         mapKnowledgeMutationFailure,
       ),
 
-    listPendingAnswers: ({ limit, includeMessages }) =>
+    listPendingAnswers: ({ limit, includeMessages, includeWhatGoesOut }) =>
       runDbCall(
         () =>
           readPendingAnswersInTx(
             rlsTx,
             limit ?? DEFAULT_PENDING_ANSWER_LIMIT,
             includeMessages ?? false,
+            includeWhatGoesOut ?? false,
           ),
         mapKnowledgeMutationFailure,
       ),

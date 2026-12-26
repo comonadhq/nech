@@ -2,11 +2,13 @@ import type { ListPendingAnswersResponseDto } from "@nech/contracts";
 import { showHiddenCharacters } from "../../lib/approval-text";
 import { describeRefusal } from "../../lib/item-actions";
 import { formatUtcDateTime } from "../../lib/shared";
+import { describeGoesOut, type GoesOutWords } from "../../lib/what-goes-out";
 import {
   afterRefusalText,
   agentOf,
   blockerText,
   chatOf,
+  nameInSentence,
   nameOf,
   realTextOf,
   refusalText,
@@ -39,7 +41,7 @@ export interface PendingWords {
   readonly details: readonly string[];
   readonly askerText: string | null;
   readonly text: string;
-  readonly afterTheChange: string;
+  readonly afterTheChange: (ownText: string) => string;
   readonly sendLabel: string;
   readonly newerText: string | null;
   readonly blocker: string | null;
@@ -124,6 +126,31 @@ function messageBlockerText({
   }
 }
 
+export function goesOutOf(
+  item: PendingMessage,
+  ownText: string | null,
+): GoesOutWords | null {
+  if (item.goesOut === undefined) return null;
+  return describeGoesOut({
+    message: item,
+    goesOut: item.goesOut,
+    chatName: chatOf(item.chat),
+    nameOf: nameInSentence,
+    ownText,
+  });
+}
+
+function afterTheChangeOf(item: PendingMessage, ownText: string): string {
+  const goesOut = goesOutOf(item, ownText);
+  if (goesOut !== null && Object.values(goesOut).some((row) => row !== null))
+    return item.answer === ""
+      ? "This text goes out with what stands below."
+      : `This text goes out in place of the text of ${agentOf(item)}. What stands below goes with it.`;
+  return item.filenames.length === 0
+    ? "Only this text goes out."
+    : "This text goes out with the files below.";
+}
+
 function messageWords(item: PendingMessage): PendingWords {
   const agent = agentOf(item);
   const blocker = messageBlockerText(item);
@@ -153,10 +180,7 @@ function messageWords(item: PendingMessage): PendingWords {
     askerText:
       item.askerText === null ? null : showHiddenCharacters(item.askerText),
     text: item.answer,
-    afterTheChange:
-      item.filenames.length === 0
-        ? "Only this text goes out."
-        : "This text goes out with the files below.",
+    afterTheChange: (ownText) => afterTheChangeOf(item, ownText),
     sendLabel: "Send message",
     newerText: newerTextOf(item),
     blocker,
@@ -196,7 +220,7 @@ function answerWords(item: PendingAnswer): PendingWords {
     ],
     askerText: null,
     text: realTextOf(item),
-    afterTheChange: "Only this text goes out, with no source.",
+    afterTheChange: () => "Only this text goes out, with no source.",
     sendLabel: "Send answer",
     newerText: null,
     blocker: blockerText(item),
