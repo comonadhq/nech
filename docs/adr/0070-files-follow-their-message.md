@@ -4,6 +4,7 @@ Status: Accepted
 Date: 2026-12-26
 Supersedes: none
 Amends: 0013, 0015, 0061, 0065
+Amended by: 0076
 
 ## Context
 
@@ -50,7 +51,7 @@ The caller must be the Participant who uploaded each version of the file. The fi
 | `kept`          | could go, but the caller did not ask for it                                 |
 | `no_right`      | could go, but the credential of the caller has no right to close files      |
 
-`elsewhere` names no place, because the caller possibly cannot read that place. A guest gets `elsewhere` also for a task, a different Message and an Approval.
+`elsewhere` names no place, because the caller possibly cannot read that place. A guest gets `elsewhere` also for a task, a different Message and an Approval. `ADR 0076 D7` adds a version of a different Participant.
 The complete Artefact closes, because the link between a Message and a file names no version.
 So a newer version keeps the file. Somebody goes on with this work, and the Message shows only the old part of it.
 A Workspace owner, an admin or a Channel owner can delete the Message of a different Participant. Its files stay, and the dialog says who can close them in the Library.

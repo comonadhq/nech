@@ -31,7 +31,7 @@ import {
   type WorkspaceId,
 } from "@nech/auth";
 import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
-import type { ArtefactScanStatus } from "./artefacts";
+import { nameOfFile, type ArtefactScanStatus } from "./artefacts";
 import type { MemoryKindDb, MemoryStatusDb } from "./memory";
 import {
   parseBigIntString,
@@ -1566,7 +1566,7 @@ export async function getHandoffInTx(
        where i.workspace_id = ${principal.workspaceId}::uuid and i.id = any(${itemIds}::uuid[])
          and case when i.item_kind = 'message' then
            private.is_message_visible_to_principal(i.workspace_id,i.source_conversation_id,i.message_id)
-         else private.is_artefact_visible_to_principal(i.workspace_id,i.source_conversation_id,i.artefact_id) end
+         else private.is_version_visible_to_principal(i.workspace_id,i.source_conversation_id,i.artefact_version_id) end
     `);
     for (const row of rows) {
       if (isRecord(row) && typeof row.id === "string") visibleItems.add(row.id);
@@ -1637,6 +1637,7 @@ export async function getHandoffInTx(
       readonly conversationId: string;
       readonly versionNumber: number;
       readonly title: string;
+      readonly readsFirstVersion: boolean;
       readonly filename: string;
       readonly declaredMimeType: string;
       readonly detectedMimeType: string;
@@ -1655,6 +1656,9 @@ export async function getHandoffInTx(
         conversationId: artefacts.conversationId,
         versionNumber: artefactVersions.versionNumber,
         title: artefacts.title,
+        readsFirstVersion: sql<boolean>`exists (
+          select 1 from public.artefact_versions as named
+           where named.artefact_id = artefacts.id and named.version_number = 1)`,
         filename: artefactVersions.filename,
         declaredMimeType: artefactVersions.declaredMimeType,
         detectedMimeType: artefactVersions.detectedMimeType,
@@ -1831,7 +1835,7 @@ export async function getHandoffInTx(
         artefactId: av.artefactId,
         artefactVersionId: av.versionId,
         versionNumber: av.versionNumber,
-        title: av.title,
+        title: nameOfFile(av.title, av.filename, av.readsFirstVersion),
         filename: av.filename,
         declaredMimeType: av.declaredMimeType,
         detectedMimeType: av.detectedMimeType,

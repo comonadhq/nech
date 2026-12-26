@@ -71,3 +71,4 @@
 | [0067](./0067-an-answer-with-a-source-becomes-a-fact.md)                               | An answer with a source becomes a fact of its Channel for 30 days                                             | Accepted |
 | [0070](./0070-files-follow-their-message.md)                                           | Files follow their message                                                                                    | Accepted |
 | [0072](./0072-held-texts-stand-in-needs-you.md)                                        | Held texts stand in Needs you                                                                                 | Accepted |
+| [0076](./0076-a-guest-reads-a-version-with-its-message.md)                             | A guest reads a version of an AI with the message that has it                                                 | Accepted |

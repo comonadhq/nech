@@ -3,6 +3,7 @@
 import type { ArtefactListItemDto } from "@nech/contracts";
 import * as React from "react";
 import {
+  changesFilesOfGuest,
   computeGuestBootRetryDelayMs,
   computeGuestPendingPollDelayMs,
   evaluateGuestSessionTransition,
@@ -85,6 +86,7 @@ export function useGuestSession() {
   const [loadingArtefacts, setLoadingArtefacts] = React.useState(false);
   const [uploadingArtefact, setUploadingArtefact] = React.useState(false);
   const [artefactError, setArtefactError] = React.useState<string | null>(null);
+  const [uploadError, setUploadError] = React.useState<string | null>(null);
   const [logoutError, setLogoutError] = React.useState<string | null>(null);
   const [streamStatus, setStreamStatus] = React.useState<
     "idle" | "connecting" | "connected" | "reconnecting"
@@ -306,7 +308,10 @@ export function useGuestSession() {
   );
 
   const loadArtefacts = React.useCallback(
-    async (activeSession: GuestSessionPublicView) => {
+    async (
+      activeSession: GuestSessionPublicView,
+      options?: { readonly inBackground?: boolean | undefined },
+    ) => {
       if (!activeSession.scopes.includes("artefacts:read")) return;
       const contactId = boundContactIdRef.current ?? activeSession.contactId;
       const requestSeq = ++artefactsLoadSeqRef.current;
@@ -317,7 +322,7 @@ export function useGuestSession() {
         artefactsLoadSeqRef.current === requestSeq &&
         !controller.signal.aborted;
 
-      setLoadingArtefacts(true);
+      if (options?.inBackground !== true) setLoadingArtefacts(true);
       setArtefactError(null);
       const res = await fetchGuestArtefacts(contactId, {
         signal: controller.signal,
@@ -704,11 +709,10 @@ export function useGuestSession() {
                 void loadFeedRef.current(activeSession);
               }
             }
-            if (
-              parsed.type === "resync" ||
-              parsed.type === "artefact.updated"
-            ) {
-              void loadArtefactsRef.current(activeSession);
+            if (changesFilesOfGuest(parsed.type)) {
+              void loadArtefactsRef.current(activeSession, {
+                inBackground: true,
+              });
             }
           }
         }
@@ -879,7 +883,7 @@ export function useGuestSession() {
       if (session === null || session.state !== "active") return false;
       const contactId = boundContactIdRef.current ?? session.contactId;
       setUploadingArtefact(true);
-      setArtefactError(null);
+      setUploadError(null);
       const res = await uploadGuestArtefactMultipart(contactId, {
         conversationId: session.conversationId,
         file: input.file,
@@ -889,7 +893,7 @@ export function useGuestSession() {
       setUploadingArtefact(false);
       if (!res.ok) {
         if (!handleApiFailure(res.status, res.code)) {
-          setArtefactError(res.message);
+          setUploadError(res.message);
         }
         return false;
       }
@@ -971,7 +975,7 @@ export function useGuestSession() {
     artefacts,
     loadingArtefacts,
     uploadingArtefact,
-    artefactError,
+    artefactError: uploadError ?? artefactError,
     logoutError,
     streamStatus,
     webMcpSurface,

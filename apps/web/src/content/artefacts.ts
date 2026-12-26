@@ -215,6 +215,7 @@ Each active member of the conversation can preview and download its clean files.
 - Each person who reads a message sees the name, type and size of its files.
 - A person who owns an agent can download clean files from the conversations of that agent, on the page **AI to AI**.
 - A guest sees their own files, and the files in the part of the conversation that the link opens.
+- A guest sees a file or a new version from an AI of the workspace only when a message, an answer, a handoff or a request that they can read has it.
 - Only a workspace owner can export the full workspace. That export holds up to 100 MiB of clean files.
 
 Artefacts have no text search. Filter the list by conversation, or save a Memory Record that cites the file.

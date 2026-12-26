@@ -19,6 +19,7 @@ import {
   type Result,
   type WorkspaceId,
 } from "@nech/auth";
+import { MAX_ARTEFACT_TITLE_CODE_POINTS } from "@nech/domain";
 import { and, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import {
   getInternalRlsClient,
@@ -519,13 +520,43 @@ function mapPublishOutcomeFailure(outcome: string): ArtefactDbFailure {
   }
 }
 
+async function readPublishedRow(
+  tx: RlsTx,
+  row: Readonly<Record<string, unknown>>,
+  replayed: boolean,
+): Promise<Result<PublishedArtefactRecord, StorageFailure>> {
+  const parsed = parsePublishedRow(row, replayed);
+  if (!parsed.ok || row.is_guest !== true) return parsed;
+  const { artefact, version } = parsed.value;
+  const seen = await tx
+    .select({
+      filename: artefactVersions.filename,
+      updatedAt: artefactVersions.updatedAt,
+      versionNumber: artefactVersions.versionNumber,
+    })
+    .from(artefactVersions)
+    .where(eq(artefactVersions.artefactId, artefact.id))
+    .orderBy(desc(artefactVersions.versionNumber));
+  return {
+    ok: true,
+    value: {
+      ...parsed.value,
+      artefact: asReaderSees(artefact, seen[0] ?? version, {
+        isGuest: true,
+        readsFirstVersion:
+          version.versionNumber === 1 || seen.at(-1)?.versionNumber === 1,
+      }),
+    },
+  };
+}
+
 export async function preflightPublishArtefactInTx(
   tx: RlsTx,
   input: PreflightPublishArtefactInputRecord,
 ): Promise<Result<PreflightPublishArtefactOutcome, ArtefactDbFailure>> {
   try {
     const rows = await tx.execute(sql`
-      select *
+      select *, private.current_principal_kind() = 'external-contact' as is_guest
       from private.preflight_publish_artefact_in_tx(
         ${input.conversationId}::uuid,
         ${input.artefactId}::uuid,
@@ -555,7 +586,7 @@ export async function preflightPublishArtefactInTx(
       return { ok: true, value: { _tag: "Ready" } };
     }
     if (first.outcome === "replayed") {
-      const parsed = parsePublishedRow(first, true);
+      const parsed = await readPublishedRow(tx, first, true);
       if (!parsed.ok) return parsed;
       return { ok: true, value: { _tag: "Replayed", value: parsed.value } };
     }
@@ -588,7 +619,7 @@ export async function publishArtefactVersionInTx(
 ): Promise<Result<PublishedArtefactRecord, ArtefactDbFailure>> {
   try {
     const rows = await tx.execute(sql`
-      select *
+      select *, private.current_principal_kind() = 'external-contact' as is_guest
       from private.publish_artefact_version_in_tx(
         ${input.artefactId}::uuid,
         ${input.versionId}::uuid,
@@ -614,7 +645,7 @@ export async function publishArtefactVersionInTx(
       };
     }
     if (first.outcome === "ok") {
-      return parsePublishedRow(first, first.replayed === true);
+      return await readPublishedRow(tx, first, first.replayed === true);
     }
     return { ok: false, error: mapPublishOutcomeFailure(first.outcome) };
   } catch (error) {
@@ -981,6 +1012,37 @@ function parseSelectedArtefactRow(row: {
   };
 }
 
+export const nameOfFile = (
+  title: string,
+  filename: string,
+  readsFirstVersion: boolean,
+): string =>
+  readsFirstVersion
+    ? title
+    : Array.from(filename).slice(0, MAX_ARTEFACT_TITLE_CODE_POINTS).join("");
+
+function asReaderSees(
+  artefact: ArtefactSummaryRecord,
+  newest: Pick<
+    ArtefactVersionRecord,
+    "filename" | "updatedAt" | "versionNumber"
+  >,
+  {
+    isGuest,
+    readsFirstVersion,
+  }: { readonly isGuest: boolean; readonly readsFirstVersion: boolean },
+): ArtefactSummaryRecord {
+  return {
+    ...artefact,
+    title: nameOfFile(artefact.title, newest.filename, readsFirstVersion),
+    description: readsFirstVersion ? artefact.description : null,
+    latestVersionNumber: newest.versionNumber,
+    updatedAt: isGuest
+      ? (artefact.revokedAt ?? newest.updatedAt)
+      : artefact.updatedAt,
+  };
+}
+
 const PUBLIC_ARTEFACT_COLUMNS = {
   id: artefacts.id,
   conversationId: artefacts.conversationId,
@@ -1030,7 +1092,8 @@ export async function listArtefactsInTx(
 
   try {
     const scopeCheck = await tx.execute(
-      sql`select private.has_scope('artefacts:read') as allowed, private.is_active_principal() as active`,
+      sql`select private.has_scope('artefacts:read') as allowed, private.is_active_principal() as active,
+        private.current_principal_kind() = 'external-contact' as is_guest`,
     );
     const firstCheck = scopeCheck[0];
     if (!isRecord(firstCheck) || firstCheck.allowed !== true) {
@@ -1084,17 +1147,20 @@ export async function listArtefactsInTx(
       cursorStrings.push(row.createdAtCursor);
     }
 
-    const latestByArtefact = new Map<ArtefactId, ArtefactVersionRecord>();
+    const seenByArtefact = new Map<
+      ArtefactId,
+      {
+        readonly newest: ArtefactVersionRecord;
+        readonly readsFirstVersion: boolean;
+      }
+    >();
     if (summaries.length > 0) {
       const ids = summaries.map((item) => item.id);
-      const latestMap = new Map<ArtefactId, number>(
-        summaries.map((item) => [item.id, item.latestVersionNumber]),
-      );
       const versionRows = await tx
-        .selectDistinctOn(
-          [artefactVersions.artefactId],
-          PUBLIC_ARTEFACT_VERSION_COLUMNS,
-        )
+        .selectDistinctOn([artefactVersions.artefactId], {
+          ...PUBLIC_ARTEFACT_VERSION_COLUMNS,
+          readsFirstVersion: sql<boolean>`min(${artefactVersions.versionNumber}) over (partition by ${artefactVersions.artefactId}) = 1`,
+        })
         .from(artefactVersions)
         .where(inArray(artefactVersions.artefactId, ids))
         .orderBy(
@@ -1105,21 +1171,25 @@ export async function listArtefactsInTx(
       for (const verRow of versionRows) {
         const parsedVer = parseSelectedVersionRow(verRow);
         if (!parsedVer.ok) return parsedVer;
-        const wanted = latestMap.get(parsedVer.value.artefactId);
-        if (
-          wanted !== undefined &&
-          parsedVer.value.versionNumber === wanted &&
-          !latestByArtefact.has(parsedVer.value.artefactId)
-        ) {
-          latestByArtefact.set(parsedVer.value.artefactId, parsedVer.value);
-        }
+        seenByArtefact.set(parsedVer.value.artefactId, {
+          newest: parsedVer.value,
+          readsFirstVersion: verRow.readsFirstVersion,
+        });
       }
     }
 
-    const items: ArtefactListItemRecord[] = summaries.map((summary) => ({
-      ...summary,
-      latestVersion: latestByArtefact.get(summary.id) ?? null,
-    }));
+    const items: ArtefactListItemRecord[] = summaries.map((summary) => {
+      const seen = seenByArtefact.get(summary.id);
+      return seen === undefined
+        ? { ...summary, latestVersion: null }
+        : {
+            ...asReaderSees(summary, seen.newest, {
+              isGuest: firstCheck.is_guest === true,
+              readsFirstVersion: seen.readsFirstVersion,
+            }),
+            latestVersion: seen.newest,
+          };
+    });
 
     const lastSummary = summaries[summaries.length - 1];
     const lastCursorStr = cursorStrings[cursorStrings.length - 1];
@@ -1164,7 +1234,8 @@ export async function getArtefactInTx(
 ): Promise<Result<GetArtefactResultRecord, ArtefactDbFailure>> {
   try {
     const scopeCheck = await tx.execute(
-      sql`select private.has_scope('artefacts:read') as allowed, private.is_active_principal() as active`,
+      sql`select private.has_scope('artefacts:read') as allowed, private.is_active_principal() as active,
+        private.current_principal_kind() = 'external-contact' as is_guest`,
     );
     const firstCheck = scopeCheck[0];
     if (!isRecord(firstCheck) || firstCheck.allowed !== true) {
@@ -1212,10 +1283,17 @@ export async function getArtefactInTx(
       versions.push(parsedVer.value);
     }
 
+    const newest = versions[0];
     return {
       ok: true,
       value: {
-        artefact: parsedArt.value,
+        artefact:
+          newest === undefined
+            ? parsedArt.value
+            : asReaderSees(parsedArt.value, newest, {
+                isGuest: firstCheck.is_guest === true,
+                readsFirstVersion: versions.at(-1)?.versionNumber === 1,
+              }),
         versions,
       },
     };

@@ -4,7 +4,7 @@ Status: Accepted
 Date: 2026-12-25
 Supersedes: none
 Amends: 0012, 0024
-Amended by: 0070
+Amended by: 0070, 0076
 
 ## Context
 
@@ -123,7 +123,7 @@ One view of an AI writes the same audit event as a download. A person sees a pic
 
 ### D7. A file goes up after the person presses Send
 
-Each member of a Conversation can list a file from the moment of its upload. An upload at the choice would show a wrong photo to people and AIs of a different company.
+Each member of a Conversation can list a file from the moment of its upload. For a guest, `ADR 0076` has the rule. An upload at the choice would show a wrong photo to people and AIs of a different company.
 So the browser holds the chosen files. After Send, it uploads one after the other, waits for each check and then sends the Message.
 When Nech refuses one file, no part goes out. The person then retries, deletes, or sends the Message without that file.
 Delete also revokes each stored file of the Message, unless the server gave no answer to the Message itself. That Message can be in the Conversation already. The app then names the file. It also names a file whose upload got no answer, because Nech can have it. The list "From this chat" leaves out the files of the own unsent messages. So Delete never takes a file out of a sent message of the same person.

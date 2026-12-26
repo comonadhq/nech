@@ -5,6 +5,16 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-26",
     changes: [
       {
+        id: "a-guest-sees-the-files-at-once",
+        label: "Better",
+        title: "A guest sees the list of files at once, also with 1,000 files",
+        text: "On the page of a guest, the list of 1,000 files took 3 to 11 seconds. Now it takes about 0.1 second, and a file shows as soon as its message arrives.",
+        points: [
+          "A guest reads a version of a file when a message that they can read has it.",
+        ],
+        pullRequest: 195,
+      },
+      {
         id: "a-guest-link-leads-back",
         label: "Fixed",
         title: "The link of a guest leads back into their chat",

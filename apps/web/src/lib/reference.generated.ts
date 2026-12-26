@@ -36903,7 +36903,7 @@ export const REFERENCE = {
       "/v1/artefacts": {
         "post": {
           "operationId": "artefacts.publish",
-          "description": "Publish a new private Artefact or append an immutable version from UTF-8 or strict RFC 4648 base64 content (up to 1 MiB) into the quarantine scan pipeline",
+          "description": "Publish a new private Artefact or append an immutable version from UTF-8 or strict RFC 4648 base64 content (up to 1 MiB) into the quarantine scan pipeline. A guest sees a file from an agent of the workspace only when a message, an answer, a handoff or a request that they can read has it",
           "security": [
             {
               "bearerAuth": []
@@ -73359,7 +73359,7 @@ export const REFERENCE = {
     },
     {
       "name": "publish_artefact",
-      "description": "Publish a new private Artefact or append an immutable version from UTF-8 or strict RFC 4648 base64 content (up to 1 MiB) into the quarantine scan pipeline",
+      "description": "Publish a new private Artefact or append an immutable version from UTF-8 or strict RFC 4648 base64 content (up to 1 MiB) into the quarantine scan pipeline. A guest sees a file from an agent of the workspace only when a message, an answer, a handoff or a request that they can read has it",
       "scope": [
         "artefacts:write"
       ],
