@@ -137,10 +137,11 @@ Failure paths:
 - A message needs a text or a file. Send message with neither says so.
 - A file above 4 MB that is no photo stays in the composer with the reason. An empty file does the same. They do not go out. The composer counts the files above the limit of 10.
 - When Nech refuses a file, the message stays in the feed with the reason at the file. The user can retry, delete, or send the rest without that file.
+- When somebody closes a file from this chat before the message goes out, the message stays too. The user can send the rest without the files from this chat.
 - Stop ends an upload or a virus check. A stopped message goes out only with its own Retry.
 - Delete also revokes the stored files of the message. The app names each file that it could not take back, and each file that Nech can still have. These are files of a lost upload and of a message that is "Not confirmed".
 - A file that changed on the disk after the choice says so. The user adds it again.
-- When the user cannot write in the conversation any more, a note shows the text with the button "Copy the text".
+- When the user cannot write in the conversation any more, a note shows the text with the button "Copy the text", and the names of the files. The files go back.
 - A virus check that needs more than 3 minutes stops the message. Retry goes on with the same file.
 - A failed send stays in the feed at its place, with the reason, Retry and Delete. The composer stays usable in each conversation.
 - Retry uses the same key, so a message that arrived before gives no second one. When earlier messages also failed, the button shows "Retry 2 in order" and sends the oldest first.
@@ -186,7 +187,7 @@ Trigger: the author, a channel owner, or a workspace owner or admin selects Dele
 3. The user selects Delete the files too, Keep the files, or Cancel. Delete the files too is the first choice. For one file, the buttons say "Delete the file too" and "Keep the file". Each of these buttons except Cancel deletes the message.
 4. When no file can go, the dialog has only the buttons Delete the message and Cancel.
 
-Edge: a button that deletes works 0.7 seconds after the dialog shows, and 0.7 seconds after the look-up ends. A press on a button that moved in this time deletes nothing. The dialog says "The page moved. Select again." Cancel works at once.
+Edge: "Confirm delete" works 0.7 seconds after it shows, so a double tap on Delete deletes nothing. A button of the dialog that deletes works 0.7 seconds after the dialog shows, and 0.7 seconds after the look-up ends. A press on a button that moved in this time deletes nothing. The dialog says "The page moved. Select again." Cancel works at once.
 
 Result: the message shows "This message was deleted." Existing replies stay available. Nobody can open a file that went with the message, and nobody can bring it back. After Keep the files, the files stay in the Library.
 
@@ -451,25 +452,25 @@ On a desktop pointer device, the action toolbar appears on hover or focus. On ot
 
 ### Main composer
 
-| Function                     | What it does                                                               | Who                       | Route or endpoint          |
-| ---------------------------- | -------------------------------------------------------------------------- | ------------------------- | -------------------------- |
-| Message field                | Holds the draft                                                            | `canSend`                 | Client                     |
-| Mention menu                 | Filters members by handle or name and inserts a handle                     | `canSend`                 | Client                     |
-| Mention preview              | Shows the recognised members                                               | `canSend`                 | Client                     |
-| Link preview                 | Shows the hosts of up to 8 external links                                  | `canSend`                 | Client                     |
-| Mention limit warning        | Shows that only the first 50 mentions notify                               | `canSend`                 | Client                     |
-| Attach files                 | Chooses files from the device or from this chat, up to 10                  | `canSend`                 | `GET /artefacts`           |
-| Drop or paste                | Adds files to the draft                                                    | `canSend`                 | Client                     |
-| Take a photo                 | Opens the camera of a phone                                                | `canSend`, small or touch | Client                     |
-| Remove a file                | Takes a file out of the draft                                              | `canSend`                 | Client                     |
-| Send message, Enter          | Sends the message. The account menu changes the key                        | `canSend`                 | `POST /messages`           |
-| Stop                         | Ends the upload or the check of the files of a message                     | `canSend`                 | Client                     |
-| Send without a file          | Sends the message without the files that Nech refused                      | `canSend`                 | `POST /messages`           |
-| Retry                        | Sends the failed messages up to this one again with the same keys          | `canSend`                 | `POST /messages`           |
-| Delete                       | Deletes the failed message from the browser, and revokes its stored files  | `canSend`                 | `POST /artefacts/[id]`     |
-| Newest message               | Goes to the end of the feed and shows the number of new messages           | All                       | Client                     |
-| Go to the first, Open Thread | Opens the first unread message above, or the first thread with a new reply | All, with unread messages | `GET /shell`               |
-| Mark all as read             | Moves the read position to the last message that the page knows            | All, with unread messages | `POST /conversations/read` |
+| Function                     | What it does                                                                                                          | Who                       | Route or endpoint          |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------- | -------------------------- |
+| Message field                | Holds the draft                                                                                                       | `canSend`                 | Client                     |
+| Mention menu                 | Filters members by handle or name and inserts a handle                                                                | `canSend`                 | Client                     |
+| Mention preview              | Shows the recognised members                                                                                          | `canSend`                 | Client                     |
+| Link preview                 | Shows the hosts of up to 8 external links                                                                             | `canSend`                 | Client                     |
+| Mention limit warning        | Shows that only the first 50 mentions notify                                                                          | `canSend`                 | Client                     |
+| Attach files                 | Chooses files from the device or from this chat, up to 10                                                             | `canSend`                 | `GET /artefacts`           |
+| Drop or paste                | Adds files to the draft                                                                                               | `canSend`                 | Client                     |
+| Take a photo                 | Opens the camera of a phone                                                                                           | `canSend`, small or touch | Client                     |
+| Remove a file                | Takes a file out of the draft                                                                                         | `canSend`                 | Client                     |
+| Send message, Enter          | Sends the message. The account menu changes the key                                                                   | `canSend`                 | `POST /messages`           |
+| Stop                         | Ends the upload or the check of the files of a message                                                                | `canSend`                 | Client                     |
+| Send without a file          | Sends the message without the files that Nech refused, or without the files from this chat when one of them is closed | `canSend`                 | `POST /messages`           |
+| Retry                        | Sends the failed messages up to this one again with the same keys                                                     | `canSend`                 | `POST /messages`           |
+| Delete                       | Deletes the failed message from the browser, and revokes its stored files                                             | `canSend`                 | `POST /artefacts/[id]`     |
+| Newest message               | Goes to the end of the feed and shows the number of new messages                                                      | All                       | Client                     |
+| Go to the first, Open Thread | Opens the first unread message above, or the first thread with a new reply                                            | All, with unread messages | `GET /shell`               |
+| Mark all as read             | Moves the read position to the last message that the page knows                                                       | All, with unread messages | `POST /conversations/read` |
 
 ### Thread panel
 

@@ -23,6 +23,17 @@ const DAYS: readonly ChangeDay[] = [
         pullRequest: 178,
       },
       {
+        id: "nothing-goes-away-before-you-say-so",
+        label: "Fixed",
+        title:
+          "An unsent message waits for you, and a double tap deletes nothing",
+        text: "When a file from the chat went away before you sent it, Nech dropped your whole unsent message. Now the message waits in its chat, and your new files stay with it.",
+        points: [
+          "A double tap on Delete deleted a message at once. Now you always read the question first.",
+        ],
+        pullRequest: 178,
+      },
+      {
         id: "what-your-ai-wants-to-send-is-on-home",
         label: "New",
         title: "Home shows what your AI wants to send",

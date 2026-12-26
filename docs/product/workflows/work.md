@@ -406,9 +406,9 @@ Revocation is a separate flag on the Artefact and on each version.
 | Path                  | Query parameters                                                                                                        |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `/w/{slug}/work`      | `view`, `requestId`, `handoffId`, `approvalId`, `new`, `in`, `holder`, `from`, `state`, `kind`, `show`, `who`, `answer` |
-| `/w/{slug}/artefacts` | `artefactId`                                                                                                            |
+| `/w/{slug}/artefacts` | `artefactId`, `conversationId`                                                                                          |
 
-The filters of the Artefacts are not in the URL. An open item has one history entry, so "Back" on a phone closes it.
+`conversationId` opens the Artefacts with this filter. A later change of a filter does not change the URL. An open item has one history entry, so "Back" on a phone closes it.
 
 The old addresses redirect with 307, because their links stay in old Messages:
 

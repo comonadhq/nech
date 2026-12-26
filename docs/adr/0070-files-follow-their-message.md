@@ -38,25 +38,28 @@ A second call for the same Message says only that the Message is deleted. Nech d
 
 The caller must be the Participant who uploaded each version of the file. The first reason in this list decides, and the file then stays:
 
-| Reason         | The file                                                                    |
-| -------------- | --------------------------------------------------------------------------- |
-| `closed`       | is closed already                                                           |
-| `other_person` | has a version of a different Participant                                    |
-| `task`         | belongs to a Request                                                        |
-| `message`      | stands in a different Message                                               |
-| `approval`     | belongs to an Approval that is open, or that nobody used yet                |
-| `elsewhere`    | belongs to an answer, a live Memory Record, a Handoff, or a text that waits |
-| `kept`         | could go, but the caller did not ask for it                                 |
-| `no_right`     | could go, but the credential of the caller has no right to close files      |
+| Reason          | The file                                                                    |
+| --------------- | --------------------------------------------------------------------------- |
+| `closed`        | is closed already                                                           |
+| `other_person`  | has a version of a different Participant                                    |
+| `task`          | belongs to a Request                                                        |
+| `message`       | stands in a different Message                                               |
+| `approval`      | belongs to an Approval that is open, or that nobody used yet                |
+| `elsewhere`     | belongs to an answer, a live Memory Record, a Handoff, or a text that waits |
+| `newer_version` | has a newer version that this Message does not have                         |
+| `kept`          | could go, but the caller did not ask for it                                 |
+| `no_right`      | could go, but the credential of the caller has no right to close files      |
 
 `elsewhere` names no place, because the caller possibly cannot read that place. A guest gets `elsewhere` also for a task, a different Message and an Approval.
 The complete Artefact closes, because the link between a Message and a file names no version.
+So a newer version keeps the file. Somebody goes on with this work, and the Message shows only the old part of it.
 A Workspace owner, an admin or a Channel owner can delete the Message of a different Participant. Its files stay, and the dialog says who can close them in the Library.
 
 ### D5. The check runs after the lock
 
 The deletion locks the files of the Message before it locks the Message. It reads the uses of the files in a later statement, so it sees each use that was first.
 A use that comes second waits for the lock. It then finds a closed file and gets the present refusal.
+A text that must wait for its person locks its files a second time before Nech stores it. The refusal that makes it wait frees the first locks.
 The files keep their place in the lock order of `ADR 0015 D1`. They come after the Conversation, its members and the Memory Records, and before the Messages.
 
 The two sides of an Approval wait for each other at the row of the Conversation. The new Approval locks this row first, and the deletion locks it too.
@@ -65,15 +68,19 @@ The new Approval then also locks its file. A change of the Approvals must keep o
 ### D6. A call with no word about files keeps them
 
 `messages.delete` takes `deleteFiles`. Without it, the files stay, and the answer names each file with `kept` or a stronger reason.
+With `artefactIds`, only the named files can go, and each other file stays with `kept`.
+
 An old tab and an AI with an old list of tools do not know the field. A silent change of their call closes files that nobody spoke about.
 
 The app asks the person. The first choice is "Delete the files too", because a person who deletes a photo wants it to go.
-The app sends the field only for this choice. So an older API refuses only these calls, and each other deletion works.
+The app sends the fields only for this choice. So an older API refuses only these calls, and each other deletion works.
+An older web server drops the fields. The Message then goes, its files stay, and the page says so.
 
 ### D7. The app asks before the deletion
 
 `GET /v1/messages/deletion` tells a person what happens to each file. It changes nothing, and it is no tool for an AI.
-The answer can be old at the moment of the press. So the app shows a difference from the answer of the deletion.
+The answer can be old at the moment of the press. So the app names the files that the dialog called gone, and no other file can close.
+When a file got a new use in the meantime, it stays. The app then shows the difference from the answer of the deletion.
 
 ## Domain and effects
 
@@ -86,7 +93,7 @@ None. `docs/plans/message-files.md` holds the executable domain block.
 - A notice by e-mail or Telegram for a Message with only files says "New message" and names no file.
 - A Message that somebody deleted before this change keeps its files. Nech has no link between them any more. A member with the right can close them in the Library.
 - A deletion waits for a second transaction that uses one of its files. It gives up after 2 seconds, and nothing changes.
-- The deletion reads the sources of answers and Memory Records. Four indexes keep this read short.
+- The deletion reads the sources of answers and Memory Records. With 20,000 answers in one Workspace, this read took 0.2 to 0.8 seconds for ten files.
 - After a rollback of the API, a Message with only files still shows. Nech refuses a new one after its upload, and the app offers "Retry" and "Delete".
 - A later release can remove the old function when no live API calls it.
 
