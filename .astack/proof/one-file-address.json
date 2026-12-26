@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "one-file-address",
-  "base": "699308b7502300aa583552ce30b8ace315703dc3",
+  "base": "8513e815d728f6079dad61fdbc14c0ae85035b94",
   "scope": [
     {
-      "path": ".astack/archive/reply-is-answer.json",
+      "path": ".astack/archive/setup-asks-again.json",
       "obligation": "UPLOAD-ONE-01"
     },
     {
@@ -16,7 +16,7 @@
       "obligation": "UPLOAD-ONE-01"
     },
     {
-      "path": ".astack/proof/reply-is-answer.json",
+      "path": ".astack/proof/setup-asks-again.json",
       "obligation": "UPLOAD-ONE-01"
     },
     {
@@ -365,6 +365,10 @@
     },
     {
       "path": "packages/domain/src/uploads.ts",
+      "obligation": "UPLOAD-TRIES-01"
+    },
+    {
+      "path": "packages/domain/tests/messaging.test.ts",
       "obligation": "UPLOAD-TRIES-01"
     },
     {
