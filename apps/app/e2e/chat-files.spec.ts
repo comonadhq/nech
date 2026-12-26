@@ -231,7 +231,12 @@ test("[control:message-files-e2e-refused] a refused message with only a file say
     route.request().method() === "POST"
       ? route.fulfill({
           status: 400,
-          json: { error: { code: "INVALID_INPUT", message: "machine words" } },
+          json: {
+            error: {
+              code: "INVALID_INPUT",
+              message: "invalid request payload",
+            },
+          },
         })
       : route.continue(),
   );

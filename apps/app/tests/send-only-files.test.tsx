@@ -274,32 +274,44 @@ describe("a message with only files goes out", () => {
   });
 });
 
+function failed(outcome: SendOutcome) {
+  if (outcome.kind !== "failed") throw new Error(outcome.kind);
+  return outcome;
+}
+
 describe("the API of the last release", () => {
-  const refuse = () =>
-    Response.json(
-      { error: { code: "INVALID_INPUT", message: "machine words" } },
-      { status: 400 },
-    );
-  const send = (text: string): Promise<SendOutcome> =>
-    withFetch(refuse, () =>
-      sendChatMessage(
-        OFFICE,
-        pendingWith({ text, artefactVersionIds: [VERSION] }),
-      ),
+  const send = (text: string, message: string): Promise<SendOutcome> =>
+    withFetch(
+      () =>
+        Response.json(
+          { error: { code: "INVALID_INPUT", message } },
+          { status: 400 },
+        ),
+      () =>
+        sendChatMessage(
+          OFFICE,
+          pendingWith({ text, artefactVersionIds: [VERSION] }),
+        ),
     );
 
-  test("[control:message-files-old-api] a refusal of a message without a text names the next step, and the files can go back", async () => {
-    expect(await send("")).toEqual({
-      kind: "failed",
-      reason:
+  test("[control:message-files-old-api] a refusal with no cause names the next step for a message without a text, and each other cause shows", async () => {
+    const reasonOf = async (...args: Parameters<typeof send>) => {
+      const { reason, ...rest } = failed(await send(...args));
+      expect(rest).toEqual({ kind: "failed", mayHaveArrived: false });
+      return reason;
+    };
+    for (const nothing of [
+      "invalid request payload",
+      "conversationId, idempotencyKey, and non-empty text blocks are required",
+    ]) {
+      expect(await reasonOf("", nothing)).toBe(
         "Nech takes no message without a text now. Retry in a few minutes, or delete it and write a new one with a text.",
-      mayHaveArrived: false,
-    });
-    expect(await send("Look")).toEqual({
-      kind: "failed",
-      reason: "machine words",
-      mayHaveArrived: false,
-    });
+      );
+      expect(await reasonOf("Look", nothing)).toBe(nothing);
+    }
+    expect(await reasonOf("", "a file is too large")).toBe(
+      "a file is too large",
+    );
   });
 });
 

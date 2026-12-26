@@ -19,6 +19,10 @@ const FILE_GONE = {
   mayHaveArrived: false,
   isFileGone: true,
 } as const satisfies SendOutcome;
+const NO_CAUSE_NAMED: ReadonlySet<string> = new Set([
+  "invalid request payload",
+  "conversationId, idempotencyKey, and non-empty text blocks are required",
+]);
 const REFUSED_WITHOUT_TEXT =
   "Nech takes no message without a text now. Retry in a few minutes, or delete it and write a new one with a text.";
 
@@ -45,12 +49,13 @@ export async function sendChatMessage(
     if (!response.ok) {
       if (readApiErrorDto(payload)?.code === "ARTEFACT_UNAVAILABLE")
         return FILE_GONE;
+      const reason = readApiError(payload, UNCONFIRMED.reason);
       return {
         kind: "failed",
         reason:
-          response.status === 400 && submission.text === ""
+          submission.text === "" && NO_CAUSE_NAMED.has(reason)
             ? REFUSED_WITHOUT_TEXT
-            : readApiError(payload, UNCONFIRMED.reason),
+            : reason,
         mayHaveArrived: response.status >= 500,
         ...(response.status === 403 || response.status === 404
           ? { isRefused: true }
