@@ -36,7 +36,8 @@ Failure paths:
 - An auth service failure shows "Authentication service is temporarily unavailable."
 - A network failure shows "Network error while contacting authentication service."
 - An unsafe or unknown `next` path becomes `/`.
-- When the person selects Sign in before the scripts of the page are ready, the texts stay in their fields, and nothing goes out. The person selects it again when the page is ready. This is true for each form.
+- When the person selects Sign in before the scripts of the page are ready, nothing goes out, and the page does not load again. This is true for each form. The person selects it again when the page is ready.
+- Such an early text stays in the sign-in, a new account, a new Workspace, an invite and a chat. It also stays in a new request, a new handoff, a new connection and the upload of a file.
 - `/login` keeps only `next`, `error` and `mode` in its address when a field of the form is there.
 - The page has no password recovery link.
 

@@ -157,3 +157,43 @@ test("[control:new-work-early-text] an early text of a new request or a new hand
     await page.unrouteAll({ behavior: "wait" });
   }
 });
+
+for (const { form, path, texts } of [
+  {
+    form: "Upload artefact",
+    path: "artefacts",
+    texts: {
+      "Title (optional)": "Prices of the fair",
+      "Description (optional)": "All prices for May",
+    },
+  },
+  {
+    form: "Create connection",
+    path: "connections",
+    texts: {
+      "Display name": "Fair assistant",
+      "Outbound destination URL (optional, HTTPS required)":
+        "https://fair.example.com/hook",
+    },
+  },
+])
+  test(`[control:settings-early-text] "${form}" keeps its texts after a press that comes before the scripts`, async ({
+    board,
+    page,
+  }) => {
+    await board.alice.login(page);
+    const release = await holdScripts(page);
+    await page.goto(board.url + path, { waitUntil: "commit" });
+    for (const [label, text] of Object.entries(texts))
+      await page.getByLabel(label, { exact: true }).fill(text);
+    await page.getByRole("button", { name: form, exact: true }).click();
+    release();
+    await expect(page.getByTestId("realtime-status")).toHaveText("Live");
+    for (const [label, text] of Object.entries(texts)) {
+      const field = page.getByLabel(label, { exact: true });
+      await expect(field).toHaveValue(text);
+      await field.press("End");
+      await page.keyboard.type("x");
+      await expect(field).toHaveValue(`${text}x`);
+    }
+  });
