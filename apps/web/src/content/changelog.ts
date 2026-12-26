@@ -5,6 +5,13 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-26",
     changes: [
       {
+        id: "one-bar-on-a-phone",
+        label: "Better",
+        title: "Home and Work show more of the list on a phone",
+        text: "Each of the two pages now has one bar at the top in place of two. The menu, what needs you and the buttons stand in this bar, and on Home the search too.",
+        pullRequest: 209,
+      },
+      {
         id: "a-guest-reads-what-to-do-with-a-refused-file",
         label: "Better",
         title: "A guest reads what to do when Nech does not take a file",
