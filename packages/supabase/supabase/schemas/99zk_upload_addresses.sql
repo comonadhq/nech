@@ -1099,10 +1099,12 @@ create policy artefact_versions_select_auth_helper on public.artefact_versions
   for select to nech_auth_helper
   using (true);
 
-alter policy artefact_versions_select_artefact_writer on public.artefact_versions
+drop policy if exists artefact_versions_select_artefact_writer on public.artefact_versions;
+create policy artefact_versions_select_artefact_writer on public.artefact_versions
+  for select to nech_artefact_writer
   using (
-    (select private.current_workspace_id()) is null
-    or workspace_id = (select private.current_workspace_id())
+    (select private.current_workspace_id() as current_workspace_id) is null
+    or workspace_id = (select private.current_workspace_id() as current_workspace_id)
   );
 
 drop policy if exists artefacts_select_auth_helper on public.artefacts;
