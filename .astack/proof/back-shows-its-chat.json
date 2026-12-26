@@ -1,0 +1,205 @@
+{
+  "version": 1,
+  "change": "back-shows-its-chat",
+  "base": "1b8831d70d1d3d99caba2df28b56b0ab15545b2d",
+  "scope": [
+    {
+      "path": ".astack/archive/guest-keeps-messages.json",
+      "obligation": "BACK-CHAT-01"
+    },
+    {
+      "path": ".astack/back-shows-its-chat-links.json",
+      "obligation": "BACK-CHAT-01"
+    },
+    {
+      "path": ".astack/proof/back-shows-its-chat.json",
+      "obligation": "BACK-CHAT-01"
+    },
+    {
+      "path": ".astack/proof/guest-keeps-messages.json",
+      "obligation": "BACK-CHAT-01"
+    },
+    {
+      "path": "apps/app/e2e/open-item-history.spec.ts",
+      "obligation": "BACK-CHAT-01"
+    },
+    {
+      "path": "apps/app/e2e/support/harness.ts",
+      "obligation": "BACK-CHAT-01"
+    },
+    {
+      "path": "apps/app/src/components/use-one-page-for-its-steps.ts",
+      "obligation": "BACK-CHAT-03"
+    },
+    {
+      "path": "apps/app/src/components/workspace-shell-client.tsx",
+      "obligation": "BACK-CHAT-03"
+    },
+    {
+      "path": "apps/app/src/instrumentation-client.ts",
+      "obligation": "BACK-CHAT-01"
+    },
+    {
+      "path": "apps/app/src/lib/one-page-for-its-steps.ts",
+      "obligation": "BACK-CHAT-01"
+    },
+    {
+      "path": "apps/app/tests/one-page-for-its-steps.test.ts",
+      "obligation": "BACK-CHAT-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "BACK-CHAT-02"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "BACK-CHAT-02"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "BACK-CHAT-02"
+    },
+    {
+      "path": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+      "obligation": "BACK-CHAT-02"
+    },
+    {
+      "path": "docs/plans/back-shows-its-chat.md",
+      "obligation": "BACK-CHAT-02"
+    },
+    {
+      "path": "formal/BackShowsItsChat.cfg",
+      "obligation": "BACK-CHAT-02"
+    },
+    {
+      "path": "formal/BackShowsItsChat.tla",
+      "obligation": "BACK-CHAT-02"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "BACK-CHAT-02"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/back-shows-its-chat.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/one-page-for-its-steps.ts",
+      "symbol": "RouterPage"
+    },
+    "terms": ["Workspace", "Conversation", "Channel", "Thread"],
+    "invariants": [
+      {
+        "name": "A step back shows the chat that the address names",
+        "modelRef": "BackShowsItsAddress"
+      },
+      {
+        "name": "The known page is the page of the router, or it is unknown",
+        "modelRef": "KnownIsTheRouter"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/back-shows-its-chat-links.json",
+      "criteria": [
+        "BACK-CHAT-01",
+        "BACK-CHAT-02",
+        "BACK-CHAT-03",
+        "BACK-CHAT-04"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+        "decision": "D10"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Which page the router goes to, and the private name of its copy in a step of the history.",
+    "callersKnow": [
+      "The app gives each new page of the router to one function. Nothing else is necessary."
+    ],
+    "deletionTest": "Without the module, each page with a layer needs its own listener, and it starts after the router.",
+    "alternatives": [
+      {
+        "name": "The last address or the press on a link decides",
+        "rejectedBecause": "The router can change its page before or after both."
+      },
+      {
+        "name": "Each step keeps its copy",
+        "rejectedBecause": "After a reload, the router waits for data that never comes."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/one-page-for-its-steps.ts",
+          "symbol": "followRouterPage"
+        },
+        "modelAction": "Back"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/one-page-for-its-steps.ts",
+          "symbol": "watchSteps"
+        },
+        "modelAction": "PressNewRoute"
+      }
+    ],
+    "omitted": [
+      "The layers of one chat. The browser tests open and close a Thread and a picture.",
+      "The data that the router waits for after a reload. The browser test files-picture-reload has it."
+    ]
+  },
+  "model": {
+    "module": "formal/BackShowsItsChat.tla",
+    "config": "formal/BackShowsItsChat.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Three chats, and each order of a press on a known or a new route, an answer, a failure, a redirect, an arrival, a layer and a step back."
+    ],
+    "fairness": [],
+    "invariants": ["TypeOK", "BackShowsItsAddress", "KnownIsTheRouter"],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/BackShowsItsChat.tla",
+      "action": "PressNewRoute",
+      "original": "known' = None",
+      "replacement": "known' = chat",
+      "defect": "N01: The press on a link counts as the page of the router",
+      "expect": {
+        "kind": "invariant",
+        "name": "KnownIsTheRouter"
+      }
+    },
+    {
+      "file": "formal/BackShowsItsChat.tla",
+      "action": "PressKnownRoute",
+      "original": "known' = None",
+      "replacement": "known' = known",
+      "defect": "N02: The app does not learn that a page loads",
+      "expect": {
+        "kind": "invariant",
+        "name": "KnownIsTheRouter"
+      }
+    },
+    {
+      "file": "formal/BackShowsItsChat.tla",
+      "action": "Back",
+      "original": "IF known = chat",
+      "replacement": "IF address = chat",
+      "defect": "N03: The last address decides",
+      "expect": {
+        "kind": "invariant",
+        "name": "BackShowsItsAddress"
+      }
+    }
+  ],
+  "limits": [
+    "The model has no real browser. The browser tests hold the page data and go back.",
+    "The tests run in Chromium. WebKit and Firefox did not run."
+  ]
+}
