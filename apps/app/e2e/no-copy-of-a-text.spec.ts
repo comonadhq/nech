@@ -55,17 +55,17 @@ async function ignoreAutocomplete(page: Page): Promise<void> {
 async function signOutAnyway(page: Page): Promise<void> {
   await signOut(page);
   const question = page.getByTestId("sign-out-question");
-  const isAtForm = page.waitForURL((url) => url.pathname === "/login");
-  await Promise.race([isAtForm, question.waitFor()]);
+  const password = page.getByLabel("Password");
+  await expect(question.or(password)).toBeVisible();
   if (await question.isVisible())
     await question.getByRole("button", { name: "Sign out" }).click();
-  await isAtForm;
+  await expect(password).toBeVisible();
 }
 
 async function endSession(page: Page, board: Board): Promise<void> {
   await board.sql`delete from auth.sessions where user_id = ${board.alice.user}::uuid`;
   await page.context().clearCookies();
-  await page.evaluate(() => window.location.assign("/login"));
+  await Promise.allSettled([page.goto(`${webOrigin}/login`)]);
   await expect(page.getByLabel("Password")).toBeVisible();
 }
 
@@ -73,7 +73,7 @@ async function signInAgain(page: Page, board: Board): Promise<void> {
   await page.getByLabel("Email").fill(board.bob.email);
   await page.getByLabel("Password").fill(board.bob.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await page.waitForURL((url) => url.pathname.startsWith("/w/"));
+  await expect(page).toHaveURL((url) => url.pathname.startsWith("/w/"));
 }
 
 async function goBackTo(page: Page, address: string): Promise<void> {
@@ -82,7 +82,8 @@ async function goBackTo(page: Page, address: string): Promise<void> {
     await page.evaluate(() => {
       setTimeout(() => window.history.back(), 0);
     });
-    await page.waitForURL((url) => url.href !== before, { waitUntil: "load" });
+    await expect(page).not.toHaveURL(before);
+    await page.waitForLoadState("load");
     await page.waitForTimeout(PLACE_IS_STEADY_MS);
   }
   await expect(page).toHaveURL(address);
