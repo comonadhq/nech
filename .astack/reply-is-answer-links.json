@@ -1,0 +1,842 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/ask-and-know/B03.md"],
+  "tests": [
+    "apps/api/tests/reply-answers.test.ts",
+    "apps/app/tests/ai-questions-model.test.ts",
+    "apps/app/tests/ai-topics.test.ts",
+    "apps/app/tests/b06-admin-auth-web.test.ts",
+    "apps/app/tests/b18-ai-setup.test.ts",
+    "apps/app/tests/b21-bff-routes.test.ts",
+    "apps/app/tests/guest-next-step.test.ts",
+    "apps/app/tests/later-reply.test.ts",
+    "apps/app/tests/pending-answers.test.ts",
+    "packages/db/tests/held-files.test.ts",
+    "packages/db/tests/kept-answers-ways.test.ts",
+    "packages/db/tests/one-side-attack.test.ts",
+    "packages/db/tests/one-side-between.test.ts",
+    "packages/db/tests/one-side-cards.test.ts",
+    "packages/db/tests/one-side-copies.test.ts",
+    "packages/db/tests/one-side-honest.test.ts",
+    "packages/db/tests/one-side-more.test.ts",
+    "packages/db/tests/one-side-parts.test.ts",
+    "packages/db/tests/one-side-places.test.ts",
+    "packages/db/tests/one-side.test.ts",
+    "packages/db/tests/random-ways-wrong.test.ts",
+    "packages/db/tests/random-ways.test.ts",
+    "packages/db/tests/reply-answers-around.test.ts",
+    "packages/db/tests/reply-answers-no.test.ts",
+    "packages/db/tests/reply-answers-ways.test.ts",
+    "packages/db/tests/reply-answers.test.ts",
+    "packages/domain/tests/messaging.test.ts",
+    "packages/domain/tests/question-next-steps.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "REPLY-COUNTS-01",
+      "controls": [
+        "reply-answer-who",
+        "reply-answer-lists",
+        "reply-answer-guest",
+        "reply-answer-tools",
+        "reply-answer-guest-signs",
+        "reply-answer-oversight",
+        "reply-answer-notice",
+        "reply-answer-home",
+        "reply-answer-hidden-key",
+        "reply-answer-repeat-across-release",
+        "reply-answer-old-question",
+        "ai-topics-early-reply",
+        "ai-topics-no-topics",
+        "b18-early-reply",
+        "b18-send-again-with-no-topics"
+      ]
+    },
+    {
+      "criterion": "REPLY-NEWEST-01",
+      "controls": [
+        "reply-answer-newest",
+        "reply-answer-later",
+        "reply-answer-later-link",
+        "reply-answer-no-later-link",
+        "reply-answer-later-notice",
+        "reply-answer-placeholder",
+        "reply-answer-older-api",
+        "next-step-later-reply"
+      ]
+    },
+    {
+      "criterion": "REPLY-FINAL-01",
+      "controls": [
+        "reply-answer-final",
+        "reply-answer-after-structured",
+        "next-step-final-answer",
+        "kept-answer-longest"
+      ]
+    },
+    {
+      "criterion": "REPLY-HOLD-01",
+      "controls": [
+        "reply-answer-waits",
+        "reply-answer-structured",
+        "reply-answer-repeat",
+        "reply-answer-key",
+        "reply-answer-kept",
+        "reply-answer-race",
+        "reply-answer-permission",
+        "reply-answer-no-text",
+        "reply-answer-changed",
+        "reply-answer-words",
+        "reply-answer-ended-key",
+        "reply-answer-window",
+        "reply-answer-other-tool",
+        "reply-answer-overtaken",
+        "reply-answer-published-key",
+        "reply-answer-decided-between",
+        "reply-answer-key-elsewhere",
+        "reply-answer-same-words",
+        "reply-answer-structured-waits",
+        "reply-answer-message-key",
+        "reply-answer-waiting-step",
+        "one-side-key-after-change",
+        "one-side-no-right-to-answer",
+        "one-side-replaced-key",
+        "one-side-same-reply",
+        "one-side-report-beside-a-reply",
+        "one-side-changed-meanwhile",
+        "one-side-same-reply-asker-out",
+        "one-side-asker-back",
+        "one-side-repeat-after-time",
+        "one-side-waiting-second-answer",
+        "one-side-used-key",
+        "next-step-reply-waits",
+        "one-side-took-the-place",
+        "next-step-took-the-place",
+        "pending-answer-newer-text",
+        "unsent-answer-stays",
+        "unsent-answer-unknown",
+        "one-side-cause-of-a-reply",
+        "one-side-two-questions-one-text",
+        "answer-shows-its-note",
+        "held-files-after-reply"
+      ]
+    },
+    {
+      "criterion": "REPLY-GONE-01",
+      "controls": ["reply-answer-deleted"]
+    },
+    {
+      "criterion": "REPLY-LIST-01",
+      "controls": [
+        "next-step-how-to-answer",
+        "next-step-keeps-each",
+        "next-step-no-right-to-answer"
+      ]
+    },
+    {
+      "criterion": "REPLY-NONE-01",
+      "controls": [
+        "reply-answer-none",
+        "reply-answer-cannot-read",
+        "next-step-names-questions",
+        "next-step-no-right-to-read",
+        "guest-next-step"
+      ]
+    },
+    {
+      "criterion": "SIDE-YES-01",
+      "controls": [
+        "pending-message-law",
+        "pending-message-law-finds",
+        "one-side-one-no",
+        "one-side-away",
+        "one-side-seven-days",
+        "one-side-both-read",
+        "one-side-own-ai",
+        "one-side-two-questions",
+        "one-side-removed-ai",
+        "one-side-removed-asker",
+        "one-side-yes-elsewhere",
+        "one-side-early-end",
+        "one-side-asker-out",
+        "one-side-new-mention",
+        "one-side-after-a-card",
+        "one-side-named-question",
+        "one-side-before-the-sweep",
+        "one-side-late-sweep",
+        "one-side-hidden-step",
+        "one-side-yes-for-one-question",
+        "one-side-asker-out-same-words",
+        "one-side-own-thread",
+        "one-side-edit-with-permission",
+        "one-side-guest-question-gone",
+        "one-side-guest-time-over",
+        "one-side-guest-gone",
+        "one-side-refused-elsewhere-no-right",
+        "one-side-repeat-now-free",
+        "one-side-yes-while-open",
+        "one-side-old-notice",
+        "one-side-notice-of-a-third",
+        "one-side-notice-in-the-chat",
+        "one-side-refused-between",
+        "one-side-card-shows-the-question",
+        "one-side-after-the-yes",
+        "one-side-because-of-a-no",
+        "one-side-own-answer-between",
+        "one-side-correction",
+        "one-side-gone-guest-card",
+        "pending-message-asker-gone",
+        "reply-answer-hold-stays",
+        "reply-answer-older-question",
+        "reply-answer-own-words",
+        "reply-answer-held-below",
+        "reply-answer-sent-below",
+        "reply-answer-held-for-guest",
+        "reply-answer-mention-waits",
+        "reply-answer-held-beside",
+        "reply-answer-held-beside-own",
+        "reply-answer-yes-then-no",
+        "reply-answer-other-open",
+        "reply-answer-thanks"
+      ]
+    },
+    {
+      "criterion": "SIDE-REPORT-01",
+      "controls": [
+        "one-side-everyday",
+        "one-side-left",
+        "one-side-many-questions",
+        "one-side-many-texts",
+        "one-side-many-replies",
+        "one-side-many-names",
+        "one-side-many-decisions",
+        "one-side-own-report-between",
+        "one-side-yes-to-a-mention"
+      ]
+    },
+    {
+      "criterion": "SIDE-WORDS-01",
+      "controls": [
+        "one-side-no-seven-days",
+        "one-side-person",
+        "one-side-second-key",
+        "waiting-words",
+        "refused-words",
+        "same-file",
+        "one-side-new-owner",
+        "one-side-share-topic",
+        "one-side-note-and-doubts",
+        "one-side-file-with-words",
+        "one-side-long-question",
+        "one-side-short-answer",
+        "one-side-two-colleagues",
+        "one-side-card-words",
+        "one-side-refused-lines",
+        "one-side-request-note",
+        "one-side-replaced-words",
+        "one-side-title-with-lines",
+        "one-side-long-title",
+        "one-side-joined-words",
+        "one-side-last-line",
+        "one-side-title-of-somebody",
+        "one-side-short-reply",
+        "one-side-own-change",
+        "one-side-one-card",
+        "one-side-new-words-old-file",
+        "one-side-answer-after-i-look",
+        "one-side-each-colleague",
+        "one-side-file-alone",
+        "one-side-edit-of-a-copy",
+        "one-side-approved-text",
+        "one-side-text-for-a-gone-guest",
+        "one-side-split-words",
+        "one-side-some-parts",
+        "one-side-own-asker",
+        "one-side-two-equal-answers",
+        "one-side-consequences",
+        "one-side-step-stops",
+        "reply-answer-refused-below",
+        "reply-answer-refused-structured",
+        "reply-answer-refused-again",
+        "reply-answer-refused-elsewhere"
+      ]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b03-current-state",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-questions-model.test.ts."
+    },
+    {
+      "control": "b03-never-reopens",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-questions-model.test.ts."
+    },
+    {
+      "control": "b03-not-known",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-questions-model.test.ts."
+    },
+    {
+      "control": "b03-failed-refresh",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-questions-model.test.ts."
+    },
+    {
+      "control": "b03-must-have-ended",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-questions-model.test.ts."
+    },
+    {
+      "control": "b03-answer-in-thread",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-questions-model.test.ts."
+    },
+    {
+      "control": "b03-reads-thread",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-questions-model.test.ts."
+    },
+    {
+      "control": "b03-withheld",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-questions-model.test.ts."
+    },
+    {
+      "control": "b03-expiry-refresh",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-questions-model.test.ts."
+    },
+    {
+      "control": "b03-live-work",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-questions-model.test.ts."
+    },
+    {
+      "control": "ai-topics-form",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
+    },
+    {
+      "control": "ai-topics-dropped",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
+    },
+    {
+      "control": "ai-topics-saved-wins",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
+    },
+    {
+      "control": "ai-topics-saved-topics",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
+    },
+    {
+      "control": "ai-topics-draft",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
+    },
+    {
+      "control": "ai-topics-enter",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
+    },
+    {
+      "control": "ai-topics-question-state",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
+    },
+    {
+      "control": "ai-topics-question-earlier",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
+    },
+    {
+      "control": "ai-topics-question-pages",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
+    },
+    {
+      "control": "ai-topics-stale-save",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
+    },
+    {
+      "control": "b06-connections-model",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b06-oauth-model",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b06-governance-approvals-model",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b06-billing-auth-model",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b06-auth-connect-ui",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b06-module-size",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b05-press-is-guarded",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b05-send-again-folded",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b05-note-limit",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b05-row-after-confirmation",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b05-pane-keeps-text",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b05-newest-result",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b05-text-after-change",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b06-own-change",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b06-item-reads",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b06-item-names",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b06-keep-it",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b06-go-back",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b06-approval-reads",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b05-answered-task",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b05-answer-after-end",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b05-answer-is-meant",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b05-confirm-waits",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "export-list-recovers",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "mc-mounted-invites",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "mc-mounted-shell",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "mc-mounted-thread",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "mc-mounted-memory",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "mcp-consent-branding",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "cimd-consent-ui",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b18-allow-page-choice",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b18-allow-page-limit",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "names-must-answer",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "names-yes",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b06-admin-auth-web.test.ts."
+    },
+    {
+      "control": "b18-dialog-no-field",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-dialog-choices",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-setup-links",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-live-steps",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-one-question-sent",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-late-first-read",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-answer-before-retry",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-no-question-without-rights",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-poll-failure",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-closed-dialog",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-resumed-setup",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-answered-while-closed",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-closed-before-send",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-stop-texts",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-send-failure",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-ready-view",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b18-step-words",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b18-ai-setup.test.ts."
+    },
+    {
+      "control": "b21-web-bff-governance",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b21-bff-routes.test.ts."
+    },
+    {
+      "control": "b21-web-bff-secrets",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b21-bff-routes.test.ts."
+    },
+    {
+      "control": "b05-older-api",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b21-bff-routes.test.ts."
+    },
+    {
+      "control": "kept-answer-older-api",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b21-bff-routes.test.ts."
+    },
+    {
+      "control": "pending-answer-card",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-message-card",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "message-files-held",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "held-pane-parts",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-message-words",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-reach",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-why",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-limits",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-hidden",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-blocked",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-hidden-sources",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-again",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-result",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-names",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-empty",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-words",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-permissions",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-end",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "pending-answer-parse",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "held-files-open",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/held-files.test.ts."
+    },
+    {
+      "control": "held-files-end",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/held-files.test.ts."
+    },
+    {
+      "control": "held-files-end-answer",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/held-files.test.ts."
+    },
+    {
+      "control": "held-files-sources",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/held-files.test.ts."
+    },
+    {
+      "control": "held-files-record",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/held-files.test.ts."
+    },
+    {
+      "control": "held-files-record-open",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/held-files.test.ts."
+    },
+    {
+      "control": "kept-answer-no-body",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/kept-answers-ways.test.ts."
+    },
+    {
+      "control": "kept-answer-cited-no-body",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/kept-answers-ways.test.ts."
+    },
+    {
+      "control": "kept-answer-two-deletions",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/kept-answers-ways.test.ts."
+    },
+    {
+      "control": "kept-answer-late-confirm",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/kept-answers-ways.test.ts."
+    },
+    {
+      "control": "kept-answer-other-text",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/kept-answers-ways.test.ts."
+    },
+    {
+      "control": "kept-answer-question-source",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/kept-answers-ways.test.ts."
+    },
+    {
+      "control": "kept-answer-no-deadlock",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/kept-answers-ways.test.ts."
+    },
+    {
+      "control": "kept-answer-redacted-note",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/kept-answers-ways.test.ts."
+    },
+    {
+      "control": "kept-answer-pair-side",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/kept-answers-ways.test.ts."
+    },
+    {
+      "control": "message-file-law",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/random-ways.test.ts."
+    },
+    {
+      "control": "send-can-wait",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/domain/tests/messaging.test.ts."
+    },
+    {
+      "control": "workspace-rename-command",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/domain/tests/messaging.test.ts."
+    },
+    {
+      "control": "b13-feed-cards-domain",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/domain/tests/messaging.test.ts."
+    },
+    {
+      "control": "b14-knowledge-block-domain",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/domain/tests/messaging.test.ts."
+    },
+    {
+      "control": "sh-domain-parse",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/domain/tests/messaging.test.ts."
+    }
+  ]
+}

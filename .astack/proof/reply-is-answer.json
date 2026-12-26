@@ -1,0 +1,730 @@
+{
+  "version": 1,
+  "change": "reply-is-answer",
+  "base": "381355f56273b082cd2539d9f80e25dc1b485941",
+  "scope": [
+    {
+      "path": ".astack/archive/one-bar.json",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": ".astack/proof/one-bar.json",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": ".astack/proof/reply-is-answer.json",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": ".astack/reply-is-answer-links.json",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/api/tests/ai-tools.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/api/tests/b19-m7-acceptance.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/api/tests/lost-answer.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/api/tests/pending-answers.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/api/tests/reply-answers.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/knowledge/[knowledgeRequestId]/route.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-model.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-session.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-view.tsx",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-topics/ai-topics-api.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-topics/ai-topics-panel.tsx",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-api.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/components/home/home-client.tsx",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/components/home/left-text.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/components/home/waiting-detail.tsx",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge-client.tsx",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/knowledge-answer-form.tsx",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/knowledge-api.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/knowledge-detail-card.tsx",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/knowledge-model.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answer-card.tsx",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answer-text.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-item.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/use-held-decision.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/use-knowledge-data.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/oversight-question-card.tsx",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/oversight-thread-drawer.tsx",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/lib/agent-reports-model.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/lib/ai-questions-model.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/lib/early-topics-reply.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/lib/held-draft.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/lib/m5-client-model.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/lib/read-with-fact.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/lib/realtime-refresh.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/src/lib/waiting-item-view.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/tests/ai-questions-model.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/tests/ai-topics.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/tests/b18-ai-setup.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/tests/b21-bff-routes.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/tests/guest-next-step.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/tests/held-files.test.tsx",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/tests/held-on-home.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/tests/later-reply.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/tests/m5-web.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/app/tests/pending-answers.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/web/src/content/memory.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "docs/adr/0067-an-answer-with-a-source-becomes-a-fact.md",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "docs/adr/0071-a-reply-in-the-thread-of-a-question-is-its-answer.md",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "docs/plans/ask-and-know/B03.md",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "docs/plans/ask-and-know/index.md",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "formal/OneSide.cfg",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "formal/OneSide.tla",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "formal/ReplyAnswer.cfg",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "formal/ReplyAnswer.tla",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/application/tests/knowledge.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/contracts/src/ai-setup.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/src/agent-connect.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/src/answer-waits.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/src/approvals.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/src/handoffs.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/src/knowledge.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/src/messaging.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/src/requests.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/src/waiting-items.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/agent-owner-fixture.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/b20-migration-resume.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/held-files.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/held-texts.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/kept-answers-fixture.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/kept-answers-ways.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/one-side-attack.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/one-side-between.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/one-side-cards.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/one-side-copies.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/one-side-fixture.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/one-side-honest.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/one-side-more.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/one-side-parts.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/one-side-places.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/one-side.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/pending-answers.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/pending-messages-fixture.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/pending-messages-ways.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/pending-messages.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways-wrong.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways/law.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways/place.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways/rows.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways/scene.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways/steps.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways/walk.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways/wrong-versions.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/reply-answers-around.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/reply-answers-fixture.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/reply-answers-no.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/reply-answers-ways.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/reply-answers.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/request-steps-fixture.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/domain/src/knowledge.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/domain/src/messaging.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/domain/tests/messaging.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/domain/tests/question-next-steps.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270118000400_reply_answers.sql",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zhb_reply_answers.sql",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "REPLY-COUNTS-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/ask-and-know/B03.md",
+    "aggregate": {
+      "path": "packages/domain/src/knowledge.ts",
+      "symbol": "KnowledgeRequestSummarySnapshot"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Conversation",
+      "Message",
+      "Thread",
+      "Agent Owner",
+      "External Contact",
+      "Knowledge Request",
+      "Pending Answer",
+      "Answer Permission"
+    ],
+    "invariants": [
+      {
+        "name": "While a question holds, each text to its side has a yes",
+        "modelRef": "EachTextToTheSideHasAYes"
+      },
+      {
+        "name": "A report never waits",
+        "modelRef": "AReportNeverWaits"
+      },
+      {
+        "name": "No text is lost",
+        "modelRef": "NoTextIsLost"
+      },
+      {
+        "name": "After a no, the question holds for the time of the rule",
+        "modelRef": "AfterANoTheQuestionHolds"
+      },
+      {
+        "name": "A yes ends the hold",
+        "modelRef": "AYesEndsTheHold"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/reply-is-answer-links.json",
+      "criteria": [
+        "REPLY-COUNTS-01",
+        "REPLY-NEWEST-01",
+        "REPLY-FINAL-01",
+        "REPLY-HOLD-01",
+        "REPLY-GONE-01",
+        "REPLY-LIST-01",
+        "REPLY-NONE-01",
+        "SIDE-YES-01",
+        "SIDE-REPORT-01",
+        "SIDE-WORDS-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0071-a-reply-in-the-thread-of-a-question-is-its-answer.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0071-a-reply-in-the-thread-of-a-question-is-its-answer.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0071-a-reply-in-the-thread-of-a-question-is-its-answer.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0071-a-reply-in-the-thread-of-a-question-is-its-answer.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0071-a-reply-in-the-thread-of-a-question-is-its-answer.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0071-a-reply-in-the-thread-of-a-question-is-its-answer.md",
+        "decision": "D6"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Which reply answers a question, which people are one side, and how long a question holds.",
+    "callersKnow": [
+      "A question reads as answered when the asked Participant replied in its Thread.",
+      "A write gives a Message, or says that the text waits for the person."
+    ],
+    "deletionTest": "Without the module, each door must search the replies itself, and each write must find the open questions of each side itself.",
+    "alternatives": [
+      {
+        "name": "Each text of an AI in the chat waits while a question holds",
+        "rejectedBecause": "In the random test, 43 of 43 reports then waited, and the everyday work of an AI stops."
+      },
+      {
+        "name": "A new state of the question for a reply",
+        "rejectedBecause": "A deleted reply must turn the state back, and an older app does not know it."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "appendOrHoldMessageInTx"
+        },
+        "modelAction": "WriteToTheSide"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/knowledge.ts",
+          "symbol": "answerKnowledgeRequestInTx"
+        },
+        "modelAction": "WriteToTheSide"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/knowledge.ts",
+          "symbol": "askKnowledgeInTx"
+        },
+        "modelAction": "Ask"
+      }
+    ],
+    "omitted": [
+      "The same words in a different place. The database tests cover seven places.",
+      "Two sides at the same time. The random test covers them.",
+      "The place of a waiting reply. The model ReplyAnswer covers it."
+    ]
+  },
+  "model": {
+    "module": "formal/OneSide.tla",
+    "config": "formal/OneSide.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One question of one side, two AIs of one person, three texts and two days."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "EachTextToTheSideHasAYes",
+      "AReportNeverWaits",
+      "NoTextIsLost",
+      "AfterANoTheQuestionHolds",
+      "AYesEndsTheHold"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/OneSide.tla",
+      "action": "WriteToTheSide",
+      "original": "  /\\ IF Holds /\\ ~isPermitted\n",
+      "replacement": "  /\\ IF question = \"open\" /\\ ~isPermitted\n",
+      "defect": "N01: A rule that ends with the question",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachTextToTheSideHasAYes"
+      }
+    },
+    {
+      "file": "formal/OneSide.tla",
+      "action": "WriteReport",
+      "original": "  /\\ out' = out \\cup {[text |-> written + 1, toSide |-> FALSE, didHold |-> Holds, wasAllowed |-> isPermitted]}\n  /\\ UNCHANGED <<question, age, lastWord, isPermitted, waiting, lastPress>>",
+      "replacement": "  /\\ out' = out \\cup {[text |-> written + 1, toSide |-> FALSE, didHold |-> Holds, wasAllowed |-> isPermitted]}\n  /\\ waiting' = waiting \\cup {[text |-> written + 1, by |-> ai]}\n  /\\ UNCHANGED <<question, age, lastWord, isPermitted, lastPress>>",
+      "defect": "N02: A report that also waits",
+      "expect": {
+        "kind": "invariant",
+        "name": "AReportNeverWaits"
+      }
+    },
+    {
+      "file": "formal/OneSide.tla",
+      "action": "No",
+      "original": "  /\\ lastWord' = \"no\"\n",
+      "replacement": "  /\\ lastWord' = \"yes\"\n",
+      "defect": "N03: A no that ends the hold",
+      "expect": {
+        "kind": "invariant",
+        "name": "AfterANoTheQuestionHolds"
+      }
+    },
+    {
+      "file": "formal/OneSide.tla",
+      "action": "Yes",
+      "original": "  /\\ lastWord' = \"yes\"\n",
+      "replacement": "  /\\ lastWord' = \"no\"\n",
+      "defect": "N04: A yes that ends nothing",
+      "expect": {
+        "kind": "invariant",
+        "name": "AYesEndsTheHold"
+      }
+    }
+  ],
+  "limits": [
+    "The model proves the order of the steps, and not the rights of the database.",
+    "The random test proves the rule against the SQL, and it finds each of the 18 wrong versions of the SQL.",
+    "The model has one question, and the random test has more."
+  ]
+}
