@@ -511,10 +511,24 @@ describe("a message in a chat that the person lost", () => {
 
 describe("the question before a sign-out", () => {
   test("[control:message-files-sign-out-words] it says what happens to an unsent message, also when that message has no text", () => {
-    expect([1, 2].map(lossWords)).toEqual([
+    const DELETED = [
       "1 message did not go out yet. When you sign out, Nech deletes it and takes its files back.",
       "2 messages did not go out yet. When you sign out, Nech deletes them and takes their files back.",
-    ]);
+    ];
+    const UNKNOWN = [
+      "Nech does not know if 1 message arrived. After a sign-out, you cannot retry it.",
+      "Nech does not know if 2 messages arrived. After a sign-out, you cannot retry them.",
+    ];
+    for (const count of [1, 2]) {
+      const deleted = DELETED.slice(count - 1, count);
+      const unknown = UNKNOWN.slice(count - 1, count);
+      expect(lossWords({ notOut: count, unconfirmed: 0 })).toEqual(deleted);
+      expect(lossWords({ notOut: 0, unconfirmed: count })).toEqual(unknown);
+      expect(lossWords({ notOut: count, unconfirmed: count })).toEqual([
+        ...deleted,
+        ...unknown,
+      ]);
+    }
   });
 });
 

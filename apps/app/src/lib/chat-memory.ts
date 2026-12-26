@@ -67,6 +67,11 @@ export interface ChatMemoryEffects {
   readonly leave: () => void;
 }
 
+export interface UnsentCount {
+  readonly notOut: number;
+  readonly unconfirmed: number;
+}
+
 export interface ChatMemory {
   readonly subscribe: (listener: () => void) => () => void;
   readonly getDraft: (scope: ChatScope) => Draft;
@@ -87,7 +92,7 @@ export interface ChatMemory {
   readonly remove: (scope: ChatScope, key: string) => void;
   readonly hasUnsentDraft: () => boolean;
   readonly hasUnsentWork: () => boolean;
-  readonly countUnsent: () => number;
+  readonly countUnsent: () => UnsentCount;
   readonly takeAllFilesBack: () => Promise<void>;
   readonly stayAfterAll: () => void;
   readonly showSentUpTo: (scope: ChatScope, sequence: string) => void;
@@ -380,10 +385,15 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
       [...outboxes.values()].some((outbox) =>
         outbox.some(({ status }) => status.kind !== "sent"),
       ),
-    countUnsent: () =>
-      [...outboxes.values()]
+    countUnsent: () => {
+      const unsent = [...outboxes.values()]
         .flat()
-        .filter(({ status }) => status.kind !== "sent").length,
+        .filter(({ status }) => status.kind !== "sent");
+      const unconfirmed = unsent.filter(
+        ({ mayHaveArrived }) => mayHaveArrived,
+      ).length;
+      return { notOut: unsent.length - unconfirmed, unconfirmed };
+    },
     takeAllFilesBack: async () => {
       isSigningOut = true;
       await Promise.all(

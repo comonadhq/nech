@@ -13,6 +13,7 @@ import {
 import * as React from "react";
 import { useHasTypedAiTopics } from "../ai-topics/ai-topics-draft";
 import { NOT_SIGNED_OUT, type SignOutOutcome } from "../auth/auth-api";
+import type { UnsentCount } from "../../lib/chat-memory";
 import { useChatMemory } from "../chat-memory-provider";
 import { useDecisionStores } from "../home/decision-store";
 import { describeLostTexts, type LostText } from "../home/texts-to-lose";
@@ -27,15 +28,30 @@ function endOfWait(): Promise<void> {
   });
 }
 
-export function lossWords(unsentCount: number): string {
-  switch (unsentCount) {
-    case 0:
-      return "Files that you chose for a message did not go out yet. Nech forgets them when you sign out.";
-    case 1:
-      return "1 message did not go out yet. When you sign out, Nech deletes it and takes its files back.";
-    default:
-      return `${unsentCount} messages did not go out yet. When you sign out, Nech deletes them and takes their files back.`;
-  }
+export function lossWords({
+  notOut,
+  unconfirmed,
+}: UnsentCount): readonly string[] {
+  if (notOut + unconfirmed === 0)
+    return [
+      "Files that you chose for a message did not go out yet. Nech forgets them when you sign out.",
+    ];
+  return [
+    ...(notOut === 0
+      ? []
+      : [
+          notOut === 1
+            ? "1 message did not go out yet. When you sign out, Nech deletes it and takes its files back."
+            : `${notOut} messages did not go out yet. When you sign out, Nech deletes them and takes their files back.`,
+        ]),
+    ...(unconfirmed === 0
+      ? []
+      : [
+          unconfirmed === 1
+            ? "Nech does not know if 1 message arrived. After a sign-out, you cannot retry it."
+            : `Nech does not know if ${unconfirmed} messages arrived. After a sign-out, you cannot retry them.`,
+        ]),
+  ];
 }
 
 type Step = "closed" | "asks" | "leaves" | Exclude<SignOutOutcome, "out">;
@@ -121,7 +137,7 @@ export function useSignOutQuestion(signOut: () => Promise<SignOutOutcome>): {
       ...(hasTypedAiTopics() ? [TOPICS] : []),
     ];
     return [
-      ...(memory.hasUnsentWork() ? [lossWords(memory.countUnsent())] : []),
+      ...(memory.hasUnsentWork() ? lossWords(memory.countUnsent()) : []),
       ...(texts.length > 0 ? [describeLostTexts(texts)] : []),
     ];
   };
