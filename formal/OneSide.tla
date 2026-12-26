@@ -3,9 +3,9 @@ EXTENDS Naturals, FiniteSets
 
 CONSTANTS Ais, Texts, Week
 
-VARIABLES question, age, lastWord, isPermitted, waiting, out, written
+VARIABLES question, age, lastWord, isPermitted, waiting, out, written, lastPress
 
-vars == <<question, age, lastWord, isPermitted, waiting, out, written>>
+vars == <<question, age, lastWord, isPermitted, waiting, out, written, lastPress>>
 
 Init ==
   /\ question = "none"
@@ -15,6 +15,7 @@ Init ==
   /\ waiting = {}
   /\ out = {}
   /\ written = 0
+  /\ lastPress = "none"
 
 Holds ==
   \/ question = "open"
@@ -23,7 +24,7 @@ Holds ==
 Ask ==
   /\ question = "none"
   /\ question' = "open"
-  /\ UNCHANGED <<age, lastWord, isPermitted, waiting, out, written>>
+  /\ UNCHANGED <<age, lastWord, isPermitted, waiting, out, written, lastPress>>
 
 WriteToTheSide(ai) ==
   /\ written < Texts
@@ -31,41 +32,43 @@ WriteToTheSide(ai) ==
   /\ IF Holds /\ ~isPermitted
      THEN waiting' = waiting \cup {[text |-> written + 1, by |-> ai]} /\ UNCHANGED out
      ELSE out' = out \cup {[text |-> written + 1, toSide |-> TRUE, didHold |-> Holds, wasAllowed |-> isPermitted]} /\ UNCHANGED waiting
-  /\ UNCHANGED <<question, age, lastWord, isPermitted>>
+  /\ UNCHANGED <<question, age, lastWord, isPermitted, lastPress>>
 
 WriteReport(ai) ==
   /\ written < Texts
   /\ written' = written + 1
   /\ out' = out \cup {[text |-> written + 1, toSide |-> FALSE, didHold |-> Holds, wasAllowed |-> isPermitted]}
-  /\ UNCHANGED <<question, age, lastWord, isPermitted, waiting>>
+  /\ UNCHANGED <<question, age, lastWord, isPermitted, waiting, lastPress>>
 
 Yes(held) ==
   /\ held \in waiting
   /\ waiting' = waiting \ {held}
   /\ out' = out \cup {[text |-> held.text, toSide |-> TRUE, didHold |-> Holds, wasAllowed |-> TRUE]}
   /\ lastWord' = "yes"
+  /\ lastPress' = "yes"
   /\ UNCHANGED <<question, age, isPermitted, written>>
 
 No(held) ==
   /\ held \in waiting
   /\ waiting' = waiting \ {held}
   /\ lastWord' = "no"
+  /\ lastPress' = "no"
   /\ UNCHANGED <<question, age, isPermitted, out, written>>
 
 EndQuestion ==
   /\ question = "open"
   /\ question' = "ended"
-  /\ UNCHANGED <<age, lastWord, isPermitted, waiting, out, written>>
+  /\ UNCHANGED <<age, lastWord, isPermitted, waiting, out, written, lastPress>>
 
 DayPasses ==
   /\ question = "ended"
   /\ age < Week
   /\ age' = age + 1
-  /\ UNCHANGED <<question, lastWord, isPermitted, waiting, out, written>>
+  /\ UNCHANGED <<question, lastWord, isPermitted, waiting, out, written, lastPress>>
 
 ChangePermission ==
   /\ isPermitted' = ~isPermitted
-  /\ UNCHANGED <<question, age, lastWord, waiting, out, written>>
+  /\ UNCHANGED <<question, age, lastWord, waiting, out, written, lastPress>>
 
 Next ==
   \/ Ask
@@ -82,6 +85,7 @@ TypeOK ==
   /\ age \in 0..Week
   /\ lastWord \in {"none", "yes", "no"}
   /\ isPermitted \in BOOLEAN
+  /\ lastPress \in {"none", "yes", "no"}
   /\ written \in 0..Texts
   /\ \A held \in waiting : held.by \in Ais /\ held.text \in 1..Texts
 
@@ -95,8 +99,8 @@ NoTextIsLost ==
   Cardinality(out) + Cardinality(waiting) <= written
 
 AfterANoTheQuestionHolds ==
-  question = "ended" /\ age < Week /\ lastWord = "no" => Holds
+  question = "ended" /\ age < Week /\ lastPress = "no" => Holds
 
 AYesEndsTheHold ==
-  question = "ended" /\ lastWord = "yes" /\ waiting = {} => ~Holds
+  question = "ended" /\ lastPress = "yes" /\ waiting = {} => ~Holds
 ====
