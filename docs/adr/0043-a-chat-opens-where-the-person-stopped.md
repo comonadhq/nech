@@ -81,7 +81,14 @@ An open Thread stands in the address as `thread`, and an open picture as `pictur
 - A reload, a return from the page of the file and a sign-in show the same layer again. A picture of a Message that the first view does not have closes at a reload, because it must not open by itself later.
 - A new name of the Channel keeps the open layer in the address.
 - A Thread from a link has no step of its own, so back goes to the page with the link.
-- A tab is no layer and has no step. When a person opens a Thread and then a different tab, back closes the Thread and shows the first tab.The first version kept a mark in the state of the history. Next.js writes this state again at each refresh, and a sent reply starts one. The mark was then lost, and the back button closed too much or nothing.
+- A tab is no layer and has no step. When a person opens a Thread and then a different tab, back closes the Thread and shows the first tab.
+- All steps of one chat are one page for the router. Next.js keeps a copy of its page tree in each step. After a reload or a refresh, this copy does not fit the address of the step. The router then waits for data that never comes, and no Thread opened any more. So a step back inside one chat drops the copy, and the router keeps its present tree.
+
+**A private name of Next.js.** The last rule needs `__PRIVATE_NEXTJS_INTERNALS_TREE`, because Next.js 16.5 has no public way. The fault is known as [issue 103461](https://github.com/vercel/next.js/issues/103461), and [pull request 102014](https://github.com/vercel/next.js/pull/102014) has a repair that is not released. Only `use-one-page-for-its-steps.ts` knows the name. When the name is missing, the code does nothing.
+
+Before each upgrade of Next.js, read both pages. When the version has the repair, remove the file and keep the test `files-picture-reload`. The test `router-tree-name` fails when a new version has a different name.
+
+The first version kept a mark in the state of the history. Next.js writes this state again at each refresh, and a sent reply starts one. The mark was then lost, and the back button closed too much or nothing.
 
 ## Domain and effects
 
