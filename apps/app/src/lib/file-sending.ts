@@ -28,6 +28,7 @@ export type UploadOutcome =
 
 export type ScansOutcome =
   | { readonly kind: "read"; readonly scans: ReadonlyMap<string, FileScan> }
+  | { readonly kind: "no-access" }
   | { readonly kind: "no-answer" }
   | { readonly kind: "signed-out" };
 
@@ -91,7 +92,7 @@ const LOST_CONNECTION_REASON =
   "Nech did not get the files. Check your connection and try again.";
 const NO_LOOK_REASON =
   "No answer from the server. Check your connection and try again.";
-const LOOKS_WITH_NO_ANSWER = 3;
+const LOOKS_WITH_NO_ANSWER = 5;
 const STILL_CHECKED_REASON =
   "The virus check needs more time. Try again in a minute.";
 
@@ -150,7 +151,10 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
     id: string,
     stored: StoredFile,
   ): Promise<void> {
-    const answer = effects.takeBack(scope, stored);
+    const before = goingBack.get(id);
+    const answer = effects
+      .takeBack(scope, stored)
+      .then(async (isBack) => (await before) === true || isBack);
     goingBack.set(id, answer);
     if (!(await answer) || getStored(id) !== stored) return;
     goneVersionIds.add(stored.versionId);
@@ -163,16 +167,17 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
     files: readonly ChosenFile[],
     signal: AbortSignal,
   ): Promise<PreparedFiles | null> {
+    for (const { id } of files) {
+      const item = getProgress(id);
+      if (goingBack.has(id) && item.kind === "ready")
+        set(id, { kind: "checking", stored: item.stored });
+    }
     await Promise.race([
       Promise.all(files.map(({ id }) => goingBack.get(id))),
       whenStopped(signal),
     ]);
     if (signal.aborted) return { kind: "stopped" };
-    for (const { id } of files) {
-      const item = getProgress(id);
-      if (goingBack.delete(id) && item.kind === "ready")
-        set(id, { kind: "checking", stored: item.stored });
-    }
+    for (const { id } of files) goingBack.delete(id);
     return null;
   }
 
@@ -312,7 +317,8 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
     signal: AbortSignal,
     didUpload: boolean,
   ): Promise<PreparedFiles | null> {
-    let looksLeft = didUpload ? Infinity : LOOKS_WITH_NO_ANSWER;
+    let hadAnswer = false;
+    let emptyLooks = 0;
     const listWaiting = (): readonly StoredFile[] =>
       files.flatMap(({ id }) => {
         const item = getProgress(id);
@@ -324,17 +330,30 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
       if (signal.aborted) return { kind: "stopped" };
       const outcome = await effects.readScans(scope, listWaiting(), signal);
       if (signal.aborted) return { kind: "stopped" };
-      if (outcome.kind === "signed-out") return outcome;
-      if (outcome.kind === "read") {
-        looksLeft = Infinity;
-        applyScans(files, outcome.scans);
-      } else if (--looksLeft === 0) {
-        return { kind: "failed", reason: NO_LOOK_REASON };
+      switch (outcome.kind) {
+        case "signed-out":
+        case "no-access":
+          return outcome;
+        case "read":
+          hadAnswer = true;
+          applyScans(files, outcome.scans);
+          break;
+        case "no-answer":
+          emptyLooks += 1;
+          if (!didUpload && !hadAnswer && emptyLooks === LOOKS_WITH_NO_ANSWER)
+            return { kind: "failed", reason: NO_LOOK_REASON };
+          break;
+        default: {
+          const unhandled: never = outcome;
+          return unhandled;
+        }
       }
     }
-    return listWaiting().length === 0
-      ? null
-      : { kind: "failed", reason: STILL_CHECKED_REASON };
+    if (listWaiting().length === 0) return null;
+    return {
+      kind: "failed",
+      reason: hadAnswer ? STILL_CHECKED_REASON : NO_LOOK_REASON,
+    };
   }
 
   return {

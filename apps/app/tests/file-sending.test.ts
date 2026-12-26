@@ -80,7 +80,7 @@ function createHarness({
   scanOf = () => CLEAN,
   answers = [],
   takeBack = () => true,
-  hasAnswer = () => true,
+  look = () => "read",
   onLook = () => undefined,
   waitsUntilStopped = false,
 }: {
@@ -88,7 +88,7 @@ function createHarness({
   readonly scanOf?: (versionId: string, read: number) => FileScan;
   readonly answers?: readonly (SendOutcome | Promise<SendOutcome>)[];
   readonly takeBack?: () => boolean | Promise<boolean>;
-  readonly hasAnswer?: () => boolean;
+  readonly look?: () => "read" | "no-answer" | "no-access";
   readonly onLook?: (files: readonly StoredFile[]) => void;
   readonly waitsUntilStopped?: boolean;
 } = {}) {
@@ -109,7 +109,8 @@ function createHarness({
     readScans: async (_scope, waiting) => {
       reads += 1;
       onLook(waiting);
-      if (!hasAnswer()) return { kind: "no-answer" };
+      const kind = look();
+      if (kind !== "read") return { kind };
       return {
         kind: "read",
         scans: new Map([...uploaded].map((id) => [id, scanOf(id, reads)])),
@@ -996,6 +997,13 @@ describe("A message with files", () => {
         kind: "read",
         scans: new Map([["version-a", CLEAN]]),
       });
+      expect(
+        await browserFileEffects.readScans(
+          office,
+          [{ artefactId: other, versionId: "version-b" }],
+          new AbortController().signal,
+        ),
+      ).toEqual({ kind: "no-access" });
     } finally {
       globalThis.fetch = browserFetch;
     }
@@ -1468,6 +1476,7 @@ describe("A message with files", () => {
         run.memory.retry(office, "key");
         await settle();
         expect(run.calls.slice(2)).toEqual(["take back artefact-a"]);
+        expect(run.kinds("a")).toEqual(["checking"]);
         run.memory.stop(office, "key");
         await settle();
         expect(run.status()).toEqual(STOPPED);
@@ -1475,6 +1484,36 @@ describe("A message with files", () => {
         answer.resolve(isTakenBack);
         await settle();
         expect(run.calls.slice(3)).toEqual([...after]);
+      },
+    );
+
+    test.each([
+      { next: "Retry", after: ["upload a:1", "message"] },
+      { next: "Delete", after: [] },
+    ])(
+      "two sign-outs, and only the first one takes the file back: $next waits for both answers",
+      async ({ next, after }) => {
+        const first = Promise.withResolvers<boolean>();
+        const answers = [first.promise, false];
+        const run = createHarness({
+          answers: [REFUSED],
+          takeBack: () => answers.shift() ?? false,
+        });
+        run.write("a");
+        await settle();
+        for (let tries = 0; tries < 2; tries += 1) {
+          void run.memory.takeAllFilesBack();
+          await settle();
+          run.memory.stayAfterAll();
+        }
+        if (next === "Retry") run.memory.retry(office, "key");
+        else run.memory.remove(office, "key");
+        await settle();
+        first.resolve(true);
+        await settle();
+        expect(
+          run.calls.slice(2).filter((call) => !call.startsWith("take back")),
+        ).toEqual([...after]);
       },
     );
 
@@ -1524,7 +1563,7 @@ describe("A message with files", () => {
     const run = createHarness({
       answers: [{ kind: "failed", reason: "Not now", mayHaveArrived: false }],
       takeBack: () => false,
-      hasAnswer: () => isOnline,
+      look: () => (isOnline ? "read" : "no-answer"),
     });
     run.write("a");
     await settle();
@@ -1538,11 +1577,33 @@ describe("A message with files", () => {
       kind: "failed",
       reason: "No answer from the server. Check your connection and try again.",
     });
-    expect(run.countWaited() - waitedBefore).toBe(4_000);
+    expect(run.countWaited() - waitedBefore).toBe(9_000);
     isOnline = true;
     run.memory.retry(office, "key");
     await settle();
     expect(run.status()?.kind).toBe("sent");
+  });
+
+  test("[control:chat-files-look-refused] a person who cannot read the chat any more hears this after the look, and the text goes into a note", async () => {
+    const run = createHarness({ look: () => "no-access" });
+    run.write("a");
+    await settle();
+    expect(run.memory.getOutbox(office)).toEqual([]);
+    expect(run.calls).toEqual([
+      "upload a:0",
+      "take back artefact-a",
+      "refused in #office: The window of today",
+    ]);
+  });
+
+  test("[control:chat-files-no-look] a message whose check got no answer at all does not name the virus check", async () => {
+    const run = createHarness({ look: () => "no-answer" });
+    run.write("a");
+    await settle();
+    expect(run.status()).toEqual({
+      kind: "failed",
+      reason: "No answer from the server. Check your connection and try again.",
+    });
   });
 
   test("[control:chat-files-short-gap] a message whose files just went up waits through a gap in the connection", async () => {
@@ -1551,7 +1612,7 @@ describe("A message with files", () => {
       onLook: () => {
         looks += 1;
       },
-      hasAnswer: () => looks > 10,
+      look: () => (looks > 10 ? "read" : "no-answer"),
     });
     run.write("a");
     await settle();
