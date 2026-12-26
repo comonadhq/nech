@@ -47,6 +47,7 @@ export interface ChatMemoryEffects {
     scope: ChatScope,
     submission: PendingSubmission,
     signal: AbortSignal,
+    tellMessageGoesOut: () => void,
   ) => Promise<SendOutcome>;
   readonly dropFiles: (
     scope: ChatScope,
@@ -116,6 +117,23 @@ export function threadScopeOf(
   };
 }
 
+interface Sending {
+  readonly control: AbortController;
+  readonly ended: Promise<void>;
+  readonly end: () => void;
+  isMessageOut: boolean;
+}
+
+function startSending(): Sending {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  return {
+    control: new AbortController(),
+    ended: promise,
+    end: resolve,
+    isMessageOut: false,
+  };
+}
+
 function keyOf(scope: ChatScope): string {
   return `${scope.workspaceId}:${scope.participantId}:${scope.conversationId}:${scope.threadRootMessageId ?? ""}`;
 }
@@ -126,10 +144,11 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
   let outboxes: ReadonlyMap<string, Outbox> = new Map();
   const openChats = new Set<string>();
   const told = new Map<string, ChatScope>();
-  const sending = new Map<string, AbortController>();
+  const sending = new Map<string, Sending>();
   const scopes = new Map<string, ChatScope>();
   const refused = new Set<string>();
   let person = 0;
+  let isSigningOut = false;
 
   function announce(): void {
     for (const listener of listeners) listener();
@@ -157,8 +176,12 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
   function clear(): void {
     person += 1;
     for (const key of told.keys()) forgetTold(key);
-    for (const control of sending.values()) control.abort();
+    for (const { control, end } of sending.values()) {
+      control.abort();
+      end();
+    }
     sending.clear();
+    isSigningOut = false;
     scopes.clear();
     refused.clear();
     effects.forgetFiles();
@@ -182,17 +205,25 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     const sender = person;
     for (
       let next = nextToSend(getOutbox(scope));
-      next !== null;
+      next !== null && !isSigningOut;
       next = nextToSend(getOutbox(scope))
     ) {
       const { submission } = next;
       const key = submission.idempotencyKey;
       apply(scope, { kind: "send", key });
-      const control = new AbortController();
-      sending.set(key, control);
-      const outcome = await effects.send(scope, submission, control.signal);
+      const current = startSending();
+      sending.set(key, current);
+      const outcome = await effects.send(
+        scope,
+        submission,
+        current.control.signal,
+        () => {
+          current.isMessageOut = true;
+        },
+      );
       if (person !== sender) return;
       sending.delete(key);
+      current.end();
       switch (outcome.kind) {
         case "sent":
           apply(scope, {
@@ -270,7 +301,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     },
     stop: (scope, key) => {
       const running = sending.get(key);
-      if (running !== undefined) running.abort();
+      if (running !== undefined) running.control.abort();
       else if (entryOf(scope, key)?.status.kind === "waiting")
         apply(scope, { kind: "stop", key });
     },
@@ -302,16 +333,19 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
         .flat()
         .filter(({ status }) => status.kind !== "sent").length,
     takeAllFilesBack: async () => {
+      isSigningOut = true;
       await Promise.all(
         [...scopes.values()].flatMap((scope) =>
-          getOutbox(scope)
-            .filter(
-              ({ status, mayHaveArrived }) =>
-                status.kind !== "sent" && !mayHaveArrived,
-            )
-            .map(({ submission }) =>
-              effects.dropFiles(scope, submission.files ?? []),
-            ),
+          getOutbox(scope).map(async ({ submission }) => {
+            const key = submission.idempotencyKey;
+            const running = sending.get(key);
+            if (running?.isMessageOut === false) running.control.abort();
+            await running?.ended;
+            const entry = entryOf(scope, key);
+            if (entry === undefined || entry.mayHaveArrived) return;
+            if (entry.status.kind === "sent") return;
+            await effects.dropFiles(scope, submission.files ?? []);
+          }),
         ),
       );
     },

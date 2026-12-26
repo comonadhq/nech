@@ -5,6 +5,7 @@ import {
   filesToSend,
   leftOutWords,
   refuseUnreadable,
+  tooManyFilesWords,
   type ChosenFile,
 } from "../src/lib/chosen-files";
 import { whoGetsFiles, whoSeesFiles, type Readers } from "../src/lib/readers";
@@ -106,6 +107,16 @@ describe("Files for one message", () => {
     );
     expect(addedWords(first.files, more)).toBe(
       "8 files added. One message takes 10 files. 1 file is not here.",
+    );
+  });
+
+  test("[control:chat-files-both-sources] one message takes 10 files, from the device and from the chat together", () => {
+    expect(tooManyFilesWords(10)).toBeNull();
+    expect(tooManyFilesWords(11)).toBe(
+      "One message takes 10 files. Take one away first.",
+    );
+    expect(tooManyFilesWords(13)).toBe(
+      "One message takes 10 files. Take 3 away first.",
     );
   });
 

@@ -13,7 +13,7 @@ import {
 import { ArrowUp } from "lucide-react";
 import * as React from "react";
 import { EMPTY_DRAFT, type ChatScope, type Draft } from "../../lib/chat-memory";
-import { filesToSend } from "../../lib/chosen-files";
+import { filesToSend, tooManyFilesWords } from "../../lib/chosen-files";
 import type { AttachableArtefactOption } from "../../lib/m4-client-model";
 import { createPendingSubmission } from "../../lib/pending-send";
 import { whoGetsFiles, type Readers } from "../../lib/readers";
@@ -118,6 +118,11 @@ export function ChatField({
       focusField();
       return;
     }
+    const tooMany = tooManyFilesWords(fileCount);
+    if (tooMany !== null) {
+      setError(tooMany);
+      return;
+    }
     const composed = composeShellMessage(
       view,
       draft.text,
@@ -186,9 +191,18 @@ export function ChatField({
                   artefacts={attachableArtefacts}
                   selectedVersionIds={draft.artefactVersionIds}
                   disabled={isDisabled}
-                  onChange={(artefactVersionIds) =>
-                    memory.setDraft(scope, { artefactVersionIds })
-                  }
+                  onChange={(artefactVersionIds) => {
+                    const tooMany =
+                      artefactVersionIds.length >
+                      draft.artefactVersionIds.length
+                        ? tooManyFilesWords(
+                            artefactVersionIds.length + outgoing.length,
+                          )
+                        : null;
+                    if (tooMany === null)
+                      memory.setDraft(scope, { artefactVersionIds });
+                    setError(tooMany);
+                  }}
                 />
               </div>
             ) : null}

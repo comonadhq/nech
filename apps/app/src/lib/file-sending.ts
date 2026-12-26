@@ -47,6 +47,7 @@ export interface FileSendingEffects {
   ) => Promise<UploadOutcome>;
   readonly readScans: (
     scope: ChatScope,
+    waiting: readonly StoredFile[],
     signal: AbortSignal,
   ) => Promise<ScansOutcome>;
   readonly takeBack: (scope: ChatScope, stored: StoredFile) => Promise<boolean>;
@@ -236,6 +237,7 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
           return { kind: "failed", reason: LOST_CONNECTION_REASON };
         case "no-access":
         case "signed-out":
+          set(file.id, WAITING);
           return outcome;
         default: {
           const unhandled: never = outcome;
@@ -276,20 +278,23 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
     files: readonly ChosenFile[],
     signal: AbortSignal,
   ): Promise<PreparedFiles | null> {
-    const isChecking = () =>
-      files.some(({ id }) => getProgress(id).kind === "checking");
+    const listWaiting = (): readonly StoredFile[] =>
+      files.flatMap(({ id }) => {
+        const item = getProgress(id);
+        return item.kind === "checking" ? [item.stored] : [];
+      });
     for (const waitMs of CHECK_WAITS_MS) {
-      if (!isChecking()) return null;
+      if (listWaiting().length === 0) return null;
       await effects.wait(waitMs, signal);
       if (signal.aborted) return { kind: "stopped" };
-      const outcome = await effects.readScans(scope, signal);
+      const outcome = await effects.readScans(scope, listWaiting(), signal);
       if (signal.aborted) return { kind: "stopped" };
       if (outcome.kind === "signed-out") return outcome;
       if (outcome.kind === "read") applyScans(files, outcome.scans);
     }
-    return isChecking()
-      ? { kind: "failed", reason: STILL_CHECKED_REASON }
-      : null;
+    return listWaiting().length === 0
+      ? null
+      : { kind: "failed", reason: STILL_CHECKED_REASON };
   }
 
   return {

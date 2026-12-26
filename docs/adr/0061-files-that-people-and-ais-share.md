@@ -128,6 +128,8 @@ When Nech refuses one file, no part goes out. The person then retries, deletes, 
 Delete also revokes each stored file of the Message, unless the server gave no answer to the Message itself. That Message can be in the Conversation already. The app then names the file. It also names a file whose upload got no answer, because Nech can have it. The list "From this chat" leaves out the files of the own unsent messages. So Delete never takes a file out of a sent message of the same person.
 Safari can give the original HEIC photo when a field asks for each file or for `image/*`. The browser therefore draws a photo that Nech cannot show and sends the JPEG. A photo above the limit of D3 goes the same way, because many phones make photos of 4 to 7 MB. An encoder on the server needs a new package, and the browser of an iPhone opens the photo already.
 The upload key is the ID of the choice, so a lost answer stores the file one time. After a refused check, the next try has a new key.
+The app asks for the check of each file by the number of this file. The list of the chat has only its newest files, so a clean file can be missing there.
+A sign-out takes back the files of a message that did not go out. When the message is on its way, the app waits for its answer. It keeps the files when the message arrived or no answer came, because a message with closed files is worse than a file with no message.
 
 ## Domain and effects
 
