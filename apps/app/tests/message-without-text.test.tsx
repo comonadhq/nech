@@ -1,4 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import type {
+  ArtefactRefBlockDto,
+  ListPendingAnswersResponseDto,
+} from "@nech/contracts";
 import { MessageCardBody } from "../src/components/feed/message-block-renderer";
 import { PictureGallery } from "../src/components/files/picture-gallery";
 import {
@@ -14,7 +18,7 @@ import {
 } from "../src/lib/workspace-shell-model";
 import { renderPage } from "./render-page";
 
-const PICTURE = {
+const PICTURE: ArtefactRefBlockDto = {
   type: "artefact_ref",
   artefactId: "20000000-0000-4000-8000-000000000001",
   versionId: "30000000-0000-4000-8000-000000000001",
@@ -157,9 +161,9 @@ describe("[control:message-files-old-tab] a page that knows no message without t
       kind: "agent",
       primaryProvider: null,
       ownerDisplayName: "Dana Reed",
-    };
-    const reader = { ...party, side: "member" };
-    const page = {
+    } as const;
+    const reader = { ...party, side: "member" } as const;
+    const page: ListPendingAnswersResponseDto = {
       items: [],
       messages: [
         {

@@ -34,6 +34,7 @@ import {
   key,
   office,
   onlyWaiting,
+  type Somebody,
 } from "./pending-messages-fixture";
 
 test("[control:message-files-only] a message needs a text or a file, and an edit can add the text", () =>
@@ -116,8 +117,8 @@ test("[control:message-file-goes] the file goes with the message of the person w
 
     const fateOf = async (
       file: typeof own,
-      by: typeof bob = bob,
-      sender: typeof bob = by,
+      by: Somebody = bob,
+      sender: Somebody = by,
       deleteFiles = true,
     ) => {
       const id = await sent(f, sender, room, { files: [file] });
