@@ -47,6 +47,7 @@ import {
   resolveClientIp,
   resolveTrustedClientIp,
 } from "./ip-limit";
+import { closeThisProcess } from "./close-process";
 import { mountComplianceDownload } from "./compliance";
 import {
   createWaitlistServiceFromEnv,
@@ -2108,6 +2109,8 @@ export async function shutdownApiServer(
 }
 
 if (import.meta.main) {
+  const closed = closeThisProcess();
+  if (!closed.ok) throw new Error(closed.error);
   const handle = createApiServerFromEnv(process.env);
   await handle.startRealtime();
   const server = serveApi(handle.app, handle.port);
