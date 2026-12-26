@@ -38,11 +38,8 @@ export type RouterMove = "push" | "replace" | "traverse";
 
 export function watchSteps(): (address: string, move: RouterMove) => void {
   const { history, location, navigation } = window;
-  const loaded = navigation?.activation?.entry;
-  const page = followRouterPage(new URL(loaded?.url ?? location.href).pathname);
-  const dropCopy = (step: unknown): void => {
-    if (page.isSameChat(location.pathname)) forgetRouterTree(step);
-  };
+  const firstAddress = navigation?.activation?.entry?.url ?? location.href;
+  const page = followRouterPage(new URL(firstAddress).pathname);
   for (const kind of ["pushState", "replaceState"] as const) {
     const write = history[kind].bind(history);
     history[kind] = (step, unused, address) => {
@@ -50,10 +47,13 @@ export function watchSteps(): (address: string, move: RouterMove) => void {
       page.write(location.pathname);
     };
   }
-  window.addEventListener("popstate", ({ state }) => dropCopy(state), {
-    capture: true,
-  });
-  if (loaded?.key !== navigation?.currentEntry?.key) dropCopy(history.state);
+  window.addEventListener(
+    "popstate",
+    ({ state }) => {
+      if (page.isSameChat(location.pathname)) forgetRouterTree(state);
+    },
+    { capture: true },
+  );
   return (address, move) => {
     const { pathname } = new URL(address, location.href);
     if (move === "traverse") page.step(pathname);
