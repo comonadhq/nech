@@ -62,6 +62,22 @@ export async function holdOpen(
   };
 }
 
+export async function holdVersion(f: Fixture, { version }: StoredFile) {
+  const locked = Promise.withResolvers<void>();
+  const goOn = Promise.withResolvers<void>();
+  const whole = f.admin.begin(async (tx) => {
+    await tx`select 1 from public.artefact_versions where id = ${version} for update`;
+    locked.resolve();
+    await goOn.promise;
+  });
+  whole.catch(locked.reject);
+  await locked.promise;
+  return async () => {
+    goOn.resolve();
+    await whole;
+  };
+}
+
 const uuids = (ids: readonly string[]) => sql`${`{${ids.join(",")}}`}::uuid[]`;
 
 export async function addVersion(

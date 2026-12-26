@@ -17,6 +17,7 @@ import {
   addVersion,
   blocksOf,
   holdOpen,
+  holdVersion,
   isOpen,
   preview,
   removeMessage,
@@ -376,6 +377,44 @@ test("[control:message-file-held] a held text keeps its file, and a deletion tha
     expect(reasonsOf(await last)).toEqual(["elsewhere"]);
     expect(await isOpen(f, offer)).toBe(true);
   }));
+
+test(
+  "[control:message-file-held-race] a text waits only with a file that is open, also when a deletion of the file comes at the same moment",
+  () =>
+    fixture(async (f) => {
+      const { claude, room, guest } = await fairOffice(f);
+      const offers = [];
+      for (let round = 0; round < 8; round += 1) {
+        const file = await storeFile(f, claude, room, "offer.png");
+        const old = await sent(f, claude, room, { files: [file] });
+        offers.push({ file, old, text: `Here is offer ${round}.` });
+      }
+      const dana = await guest(room);
+      await sent(f, dana, room, { text: "Can I see the offer?" });
+      for (const { file, old, text } of offers) {
+        const release = await holdVersion(f, file);
+        const reply = send(f, claude, room, {
+          text,
+          files: [file],
+          mentions: [dana.id],
+        });
+        await Bun.sleep(100);
+        const removal = removeMessage(f, claude, room, old);
+        await Bun.sleep(100);
+        await release();
+        await removal;
+        const { outcome } = await reply;
+        expect([outcome, await isOpen(f, file)]).toEqual(
+          outcome === "waits_for_person"
+            ? ["waits_for_person", true]
+            : ["artefact_unavailable", false],
+        );
+        await f.admin`update private.pending_answers set status = 'ended', answer = null, decided_at = now()
+          where conversation_id = ${room} and status = 'waiting'`;
+      }
+    }),
+  30_000,
+);
 
 test("[control:message-file-two-deletions] two deletions of the last two messages with one file close it", () =>
   fixture(async (f) => {

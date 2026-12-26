@@ -1110,6 +1110,13 @@ begin
     return next;
     return;
   end if;
+  if pg_catalog.cardinality(p_artefact_version_ids) > 0 and not exists (
+    select 1 from private.lock_and_verify_clean_artefact_versions_in_tx(p_artefact_version_ids, p_conversation_id)
+  ) then
+    outcome := 'artefact_unavailable';
+    return next;
+    return;
+  end if;
   v_now := pg_catalog.clock_timestamp();
 
   update private.pending_answers pa
