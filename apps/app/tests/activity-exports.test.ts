@@ -2,7 +2,7 @@ import { MAX_EXPORT_BINARY_BYTES } from "@nech/domain";
 import {
   exportFailureWords,
   exportGapWords,
-  lossOfDeletionWords,
+  exportsBeforeDeletionWords,
 } from "../src/lib/export-words";
 import { expect, spyOn, test } from "bun:test";
 import type {
@@ -231,30 +231,34 @@ test("[control:export-not-complete] an owner reads before the download that file
   ).toBeNull();
 });
 
-test("[control:deletion-export-gap] the question before a deletion names the newest export that this owner can download and that misses files", () => {
+test("[control:deletion-export-gap] the question before a deletion says what this owner can download now", () => {
   const now = Date.parse("2026-12-26T12:00:00.000Z");
   const wordsOf = (
-    exports: Parameters<typeof lossOfDeletionWords>[0],
-  ): string | null => lossOfDeletionWords(exports, VIEWER, now);
+    exports: Parameters<typeof exportsBeforeDeletionWords>[0],
+  ): string => exportsBeforeDeletionWords(exports, VIEWER, now);
+  const NONE =
+    "You have no export to download. If you want a copy, make one in Exports before that day.";
   const gap = { ...READY, binariesTruncated: true };
   const GAP = `Your export of 24 December is without some files. Nech deletes them too. ${NAMES}`;
-  expect(wordsOf([gap])).toBe(GAP);
-  expect(wordsOf([])).toBeNull();
-  expect(wordsOf([READY])).toBeNull();
   const newer = { ...READY, createdAt: "2026-12-25T10:00:00.000Z" };
-  expect(wordsOf([gap, newer])).toBeNull();
-  expect(
-    wordsOf([gap, { ...newer, requestedByParticipantId: OTHER_OWNER }]),
-  ).toBe(GAP);
+  const ofOther = { ...newer, requestedByParticipantId: OTHER_OWNER };
+  expect(wordsOf([gap])).toBe(GAP);
+  expect(wordsOf([gap, newer])).toBe(
+    "Your export of 25 December is ready. Download it before that day.",
+  );
+  expect(wordsOf([gap, ofOther])).toBe(GAP);
   expect(wordsOf([gap, { ...newer, status: "failed" }])).toBe(GAP);
-  expect(
-    wordsOf([{ ...gap, requestedByParticipantId: OTHER_OWNER }]),
-  ).toBeNull();
-  expect(
-    wordsOf([{ ...gap, expiresAt: "2026-12-26T12:00:00.000Z" }]),
-  ).toBeNull();
+  for (const status of ["pending", "exporting"])
+    expect(wordsOf([gap, { ...newer, status, expiresAt: null }])).toBe(
+      "Your newest export is not ready yet. Look at Exports before that day.",
+    );
+  expect(wordsOf([])).toBe(NONE);
+  expect(wordsOf([ofOther])).toBe(NONE);
+  expect(wordsOf([{ ...gap, expiresAt: "2026-12-26T12:00:00.000Z" }])).toBe(
+    NONE,
+  );
   expect(wordsOf("loads")).toBe("Nech looks at your exports.");
   expect(wordsOf("unknown")).toBe(
-    "Nech cannot read your exports now, so it does not know if files are missing there.",
+    "Nech cannot read your exports now. Look at Exports before you delete.",
   );
 });

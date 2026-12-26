@@ -56,25 +56,33 @@ export function exportGapWords(
   return canDownload ? `${words} ${NAMES_OF_MISSING}` : words;
 }
 
-export function lossOfDeletionWords(
+const NOT_READY: ReadonlySet<string> = new Set(["pending", "exporting"]);
+
+export function exportsBeforeDeletionWords(
   exports: KnownExports,
   viewerParticipantId: string,
   nowMs: number,
-): string | null {
+): string {
   if (exports === "loads") return "Nech looks at your exports.";
   if (exports === "unknown")
-    return "Nech cannot read your exports now, so it does not know if files are missing there.";
+    return "Nech cannot read your exports now. Look at Exports before you delete.";
   const newest = exports
     .filter(
       ({ status, requestedByParticipantId, expiresAt }) =>
-        status === "ready" &&
         requestedByParticipantId === viewerParticipantId &&
-        expiresAt !== null &&
-        Date.parse(expiresAt) > nowMs,
+        (NOT_READY.has(status) ||
+          (status === "ready" &&
+            expiresAt !== null &&
+            Date.parse(expiresAt) > nowMs)),
     )
     .toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
     .at(0);
-  return newest?.binariesTruncated === true
-    ? `Your export of ${dayWords(newest.createdAt)} is without some files. Nech deletes them too. ${NAMES_OF_MISSING}`
-    : null;
+  if (newest === undefined)
+    return "You have no export to download. If you want a copy, make one in Exports before that day.";
+  if (NOT_READY.has(newest.status))
+    return "Your newest export is not ready yet. Look at Exports before that day.";
+  const day = dayWords(newest.createdAt);
+  return newest.binariesTruncated
+    ? `Your export of ${day} is without some files. Nech deletes them too. ${NAMES_OF_MISSING}`
+    : `Your export of ${day} is ready. Download it before that day.`;
 }

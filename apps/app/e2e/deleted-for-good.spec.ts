@@ -68,10 +68,17 @@ for (const width of [390, 1280])
     expect(await planned(board)).toBe(false);
   });
 
-test("[control:deletion-export-not-complete] an owner reads on the export and before the deletion that files are missing", async ({
+test("[control:deletion-export-not-complete] an owner reads before the deletion that files are missing, also when the export got ready after the page opened", async ({
   page,
   board,
 }) => {
+  await board.alice.login(page, "activity?tab=deletion");
+  const schedule = page.getByRole("button", { name: "Schedule deletion" });
+  await schedule.click();
+  await expect(question(page)).toContainText("You have no export to download.");
+  await question(page).getByRole("button", { name: "Keep workspace" }).click();
+  await expect(question(page)).toHaveCount(0);
+
   const id = randomUUID();
   await board.sql`
     insert into public.workspace_exports (
@@ -84,17 +91,17 @@ test("[control:deletion-export-not-complete] an owner reads on the export and be
       ${"a".repeat(64)}, ${"b".repeat(64)}, true, now(), now(),
       now() + interval '7 days'
     )`;
-  await board.alice.login(page, "activity?tab=exports");
-  await expect(page.getByRole("tabpanel")).toContainText(
-    "This export is not complete. Some files did not fit, because an export holds about 100 MB of files. The file manifest.json in the ZIP names them.",
-  );
-  await expect(page.getByRole("link", { name: "Download ZIP" })).toBeVisible();
-  await page.getByRole("tab", { name: "Deletion" }).click();
-  await page.getByRole("button", { name: "Schedule deletion" }).click();
+  await schedule.click();
   await expect(question(page)).toContainText(
     /Your export of \d+ \p{L}+ is without some files\. Nech deletes them too\./u,
   );
   await assertZeroAxeViolations(page, "the question that names an export");
+  await question(page).getByRole("button", { name: "Keep workspace" }).click();
+  await page.getByRole("tab", { name: "Exports" }).click();
+  await expect(page.getByRole("tabpanel")).toContainText(
+    "This export is not complete. Some files did not fit, because an export holds about 100 MB of files. The file manifest.json in the ZIP names them.",
+  );
+  await expect(page.getByRole("link", { name: "Download ZIP" })).toBeVisible();
 });
 
 test("[control:retention-two-admins] a save changes only the number of the person, and a shorter time asks first", async ({

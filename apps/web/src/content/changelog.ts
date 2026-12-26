@@ -21,7 +21,7 @@ const DAYS: readonly ChangeDay[] = [
       {
         id: "an-export-says-what-is-missing",
         label: "Better",
-        title: "An export says when files are missing",
+        title: "An export says when some files did not fit",
         text: "An export holds about 100 MB of files. When some did not fit, the export says so, and so does the question before you delete the workspace.",
         pullRequest: 232,
       },

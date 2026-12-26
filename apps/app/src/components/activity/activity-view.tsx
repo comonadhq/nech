@@ -226,9 +226,13 @@ export function ActivityClient({
             viewerIsOwner={retention.viewerIsOwner}
             viewerParticipantId={viewerParticipantId}
             exports={
-              exportsQuery.data?.exports ??
-              (exportsQuery.isFetching ? "loads" : "unknown")
+              exportsQuery.isFetching
+                ? "loads"
+                : exportsQuery.isError
+                  ? "unknown"
+                  : (exportsQuery.data?.exports ?? "unknown")
             }
+            onAsk={() => void exportsQuery.refetch()}
             isUnknown={retentionQuery.isRefetchError}
             busy={deletionMutation.isPending || retentionQuery.isFetching}
             onChangeDeletion={handleChangeDeletion}

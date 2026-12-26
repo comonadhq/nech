@@ -313,7 +313,7 @@ Trigger: the Workspace owner wants to remove the Workspace and its data.
 
 1. Open Activity and select **Deletion**.
 2. Select **Schedule deletion**.
-3. A question says what goes away, on which day, and that nobody can write from now. It also says when files are missing in the newest export that you can download. Select **Delete in 7 days**, or **Keep workspace** to stop. The first button works after a moment, so a second quick press does nothing.
+3. A question says what goes away, on which day, and that nobody can write from now. Nech then reads your exports again, and the question says what you can download now and if files are missing there. Select **Delete in 7 days**, or **Keep workspace** to stop. The first button works after a moment, so a second quick press does nothing.
 4. During the Deletion Grace, select **Cancel deletion** to keep the Workspace.
 
 Result: the Workspace becomes read-only immediately. The tab shows the due time and the days that remain. After 7 days, a worker deletes storage objects, rows and Audit Events.
