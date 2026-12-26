@@ -48,7 +48,7 @@ Done when. Six early texts stay in Chromium and in WebKit (0 of 6 today).
 
 ```domain
 context Surface
-agg  EarlyText @ apps/app/src/components/use-early-text.ts: useEarlyText
+agg  EarlyText @ apps/app/src/components/use-early-text.ts: EarlyText
 inv  EAT1 EarlyText: the field always has the last text of the person
 inv  EAT2 EarlyText: the page sends the text that the person sees
 law  L1 EAT1 an early text stays when the page gets ready, and when the person types more   check: prop sign-in-early-text

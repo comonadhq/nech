@@ -90,7 +90,7 @@
     "plan": "docs/plans/early-text.md",
     "aggregate": {
       "path": "apps/app/src/components/use-early-text.ts",
-      "symbol": "useEarlyText"
+      "symbol": "EarlyText"
     },
     "terms": ["Workspace"],
     "invariants": [

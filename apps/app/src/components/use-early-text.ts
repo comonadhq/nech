@@ -9,9 +9,9 @@ function readField(id: string): string {
   return field instanceof HTMLInputElement ? field.value : "";
 }
 
-export function useEarlyText(
-  fieldId: string,
-): readonly [string, (text: string) => void] {
+export type EarlyText = readonly [text: string, keep: (text: string) => void];
+
+export function useEarlyText(fieldId: string): EarlyText {
   const isFromServer = React.useSyncExternalStore(
     subscribeNever,
     () => false,
