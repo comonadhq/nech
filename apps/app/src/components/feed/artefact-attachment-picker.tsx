@@ -26,7 +26,7 @@ export function ArtefactAttachmentPicker({
   function toggleVersion(versionId: string): void {
     if (selectedSet.has(versionId)) {
       onChange(selectedVersionIds.filter((id) => id !== versionId));
-    } else if (selectedVersionIds.length < 10) {
+    } else {
       onChange([...selectedVersionIds, versionId]);
     }
   }

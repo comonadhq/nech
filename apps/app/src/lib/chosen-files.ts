@@ -109,6 +109,12 @@ export function addFiles({
   return { files, leftOutCount };
 }
 
+export function tooManyFilesWords(count: number): string | null {
+  const over = count - MESSAGE_FILES_MAX;
+  if (over <= 0) return null;
+  return `One message takes ${MESSAGE_FILES_MAX} files. Take ${over === 1 ? "one" : over} away first.`;
+}
+
 export function leftOutWords(count: number): string {
   return `One message takes ${MESSAGE_FILES_MAX} files. ${
     count === 1 ? "1 file is" : `${count} files are`

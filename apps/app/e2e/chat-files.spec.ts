@@ -819,3 +819,54 @@ test("[control:chat-files-e2e-sign-out-dead] a dead connection does not hold the
   await asked.promise;
   await page.waitForURL(/\/login/, { timeout: 12_000 });
 });
+
+test("[control:chat-files-e2e-both-sources] ten files of the device and one from this chat are too many, and the field says so before the upload", async ({
+  board,
+  page,
+}) => {
+  await board.bob.login(page);
+  await give(page, "drop", [
+    { name: "prices.csv", type: "text/csv", text: "Chair,120" },
+  ]);
+  await composerOf(page).fill("The prices");
+  await sendOf(page).click();
+  await expect(
+    page.getByTestId("message-item").getByTestId("artefact-card"),
+  ).toHaveCount(1, { timeout: 30_000 });
+
+  await give(
+    page,
+    "drop",
+    Array.from({ length: 10 }, (_, index) => ({
+      name: `offer-${index + 1}.csv`,
+      type: "text/csv",
+      text: `Chair,${index}`,
+    })),
+  );
+  await expect(tilesOf(page)).toHaveCount(10);
+  await page.getByRole("button", { name: "Attach files" }).click();
+  await page.getByRole("menuitem", { name: "From this chat" }).click();
+  const stored = page.getByTestId("attach-artefact-chip");
+  await stored.click();
+  const words = page.getByText(
+    "One message takes 10 files. Take one away first.",
+  );
+  await expect(words).toBeVisible();
+  await expect(stored).toHaveAttribute("aria-pressed", "false");
+
+  await tilesOf(page)
+    .first()
+    .getByRole("button", { name: /^Remove/ })
+    .click();
+  await stored.click();
+  await expect(stored).toHaveAttribute("aria-pressed", "true");
+  await expect(words).toBeHidden();
+  await composerOf(page).fill("Nine offers and the prices");
+  await sendOf(page).click();
+  await expect(
+    page
+      .getByTestId("message-item")
+      .filter({ hasText: "Nine offers and the prices" })
+      .getByTestId("artefact-card"),
+  ).toHaveCount(10, { timeout: 45_000 });
+});
