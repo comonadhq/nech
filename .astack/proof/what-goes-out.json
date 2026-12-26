@@ -1,14 +1,14 @@
 {
   "version": 1,
   "change": "what-goes-out",
-  "base": "8513e815d728f6079dad61fdbc14c0ae85035b94",
+  "base": "7b20401e13e0406ed336012a16b024d9534a649e",
   "scope": [
     {
-      "path": ".astack/archive/setup-asks-again.json",
+      "path": ".astack/archive/one-file-address.json",
       "obligation": "GOES-OUT-01"
     },
     {
-      "path": ".astack/proof/setup-asks-again.json",
+      "path": ".astack/proof/one-file-address.json",
       "obligation": "GOES-OUT-01"
     },
     {
@@ -169,10 +169,6 @@
     },
     {
       "path": "packages/db/tests/b20-adapters-sql.test.ts",
-      "obligation": "GOES-OUT-04"
-    },
-    {
-      "path": "packages/db/tests/b20-migration-resume.test.ts",
       "obligation": "GOES-OUT-04"
     },
     {
@@ -374,6 +370,7 @@
     }
   ],
   "limits": [
+    "The function does not ask if a guest has the right messages:read, as the inbox does. Each invitation has this right, and nothing changes the rights of a contact.",
     "The model does not hold the rights of the database. Its tests hold them.",
     "The browser controls ran in Chromium only."
   ]
