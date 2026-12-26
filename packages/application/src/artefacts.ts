@@ -71,6 +71,7 @@ import {
   type ScanArtefactVersionResult,
   type ViewArtefactQuery,
   type ViewedArtefact,
+  type UploadAddressOwner,
 } from "@nech/domain";
 import { Context, Data, Effect, Layer } from "effect";
 import { createCallLimit } from "./call-limit";
@@ -234,7 +235,7 @@ export interface ResolvedArtefactDownload {
   readonly sizeBytes: number;
   readonly sha256: string;
   readonly picturePoints: number | null;
-  readonly uploadAddressOwner?: string;
+  readonly uploadAddressOwner?: UploadAddressOwner;
 }
 
 export interface GetArtefactMetaSnapshot {

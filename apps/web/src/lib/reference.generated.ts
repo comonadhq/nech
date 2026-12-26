@@ -2387,7 +2387,32 @@ export const REFERENCE = {
                             "format": "date-time"
                           },
                           "uploadAddressOwner": {
-                            "type": "string"
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "person",
+                                      "ai",
+                                      "guest"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "kind"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -2682,7 +2707,32 @@ export const REFERENCE = {
                             "format": "date-time"
                           },
                           "uploadAddressOwner": {
-                            "type": "string"
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "person",
+                                      "ai",
+                                      "guest"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "kind"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -37054,7 +37104,32 @@ export const REFERENCE = {
                             "format": "date-time"
                           },
                           "uploadAddressOwner": {
-                            "type": "string"
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "person",
+                                      "ai",
+                                      "guest"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "kind"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -37710,7 +37785,32 @@ export const REFERENCE = {
                               "type": "boolean"
                             },
                             "uploadAddressOwner": {
-                              "type": "string"
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "kind": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "person",
+                                        "ai",
+                                        "guest"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "kind"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -38085,7 +38185,32 @@ export const REFERENCE = {
                             "format": "date-time"
                           },
                           "uploadAddressOwner": {
-                            "type": "string"
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "person",
+                                      "ai",
+                                      "guest"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "kind"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -70659,7 +70784,32 @@ export const REFERENCE = {
                               "type": "boolean"
                             },
                             "uploadAddressOwner": {
-                              "type": "string"
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "kind": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "person",
+                                        "ai",
+                                        "guest"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "kind"
+                              ],
+                              "additionalProperties": false
                             },
                             "restricted": {
                               "type": "boolean"

@@ -36,6 +36,7 @@ import {
 import { readPictureShape, type PictureShape } from "./pictures";
 import { isFilmWithNoBrand, removePrivateFileData } from "./private-file-data";
 import type { RequestUnavailable } from "./requests";
+import type { UploadAddressOwner } from "./uploads";
 
 export const ARTEFACT_BUCKET = "artefacts" as const;
 export const MAX_ARTEFACT_UPLOAD_BYTES = 26_214_400;
@@ -1354,6 +1355,11 @@ export const ArtefactVersionWireSchema = Schema.Struct({
   updatedAt: IsoUtcTimestampSchema,
 });
 
+const UploadAddressOwnerWireSchema = Schema.Struct({
+  name: Schema.String,
+  kind: Schema.NullOr(Schema.Literals(["person", "ai", "guest"])),
+});
+
 export const ArtefactSummaryWireSchema = Schema.Struct({
   id: UuidStringSchema,
   conversationId: UuidStringSchema,
@@ -1369,7 +1375,7 @@ export const ArtefactSummaryWireSchema = Schema.Struct({
   isRestricted: Schema.Boolean,
   createdAt: IsoUtcTimestampSchema,
   updatedAt: IsoUtcTimestampSchema,
-  uploadAddressOwner: Schema.optionalKey(Schema.String),
+  uploadAddressOwner: Schema.optionalKey(UploadAddressOwnerWireSchema),
 });
 
 export const ArtefactListItemWireSchema = Schema.Struct({
@@ -1389,7 +1395,7 @@ export const ArtefactListItemWireSchema = Schema.Struct({
   updatedAt: IsoUtcTimestampSchema,
   latestVersion: Schema.NullOr(ArtefactVersionWireSchema),
   isInMessage: Schema.optionalKey(Schema.Boolean),
-  uploadAddressOwner: Schema.optionalKey(Schema.String),
+  uploadAddressOwner: Schema.optionalKey(UploadAddressOwnerWireSchema),
 });
 
 export const PublishArtefactInputSchema = Schema.Struct({
@@ -1739,7 +1745,7 @@ export interface ArtefactSummarySnapshot {
   readonly isRestricted: boolean;
   readonly createdAt: Date;
   readonly updatedAt: Date;
-  readonly uploadAddressOwner?: string;
+  readonly uploadAddressOwner?: UploadAddressOwner;
 }
 
 export interface ArtefactListItemSnapshot extends ArtefactSummarySnapshot {

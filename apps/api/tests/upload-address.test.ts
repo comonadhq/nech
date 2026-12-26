@@ -912,12 +912,14 @@ test("[control:upload-address-ai-mark] an AI reads in each answer about the file
     expect(
       record((await read(`/v1/artefacts/detail?artefactId=${id}`)).artefact)
         .uploadAddressOwner,
-    ).toBe("Codex");
+    ).toEqual({ name: "Codex", kind: "ai" });
     const list = await read(`/v1/artefacts?conversationId=${f.conv}`);
-    expect(list.artefacts).toMatchObject([{ id, uploadAddressOwner: "Codex" }]);
+    expect(list.artefacts).toMatchObject([
+      { id, uploadAddressOwner: { name: "Codex", kind: "ai" } },
+    ]);
     expect(
       JSON.stringify(await read(`/v1/artefacts/view?artefactId=${id}`)),
-    ).toContain('It came through an upload address of \\"Codex\\".');
+    ).toContain('It came through an upload address of the AI \\"Codex\\".');
   }));
 
 test("when all Workspaces together are full, nothing is saved and the words say who can help", async () => {

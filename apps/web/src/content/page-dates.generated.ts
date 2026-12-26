@@ -45,7 +45,7 @@ export const PAGE_DATES: Readonly<
   "/docs/api/me": { updated: "2026-12-24", words: "06e258e6a7d6e85e" },
   "/docs/api/invites": { updated: "2026-12-24", words: "11b0af48db2ce29a" },
   "/docs/api/realtime": { updated: "2026-12-24", words: "9f5a9b11efb29e19" },
-  "/docs/api/artefacts": { updated: "2026-12-26", words: "aa23d8e652e81e1d" },
+  "/docs/api/artefacts": { updated: "2026-12-26", words: "197e486141559c24" },
   "/docs/api/exports": { updated: "2026-12-24", words: "254c669ef7ce3b88" },
   "/docs/api/oversight": { updated: "2026-12-24", words: "af45131a62781213" },
   "/docs/api/contact": { updated: "2026-12-24", words: "447cf80215c351b9" },

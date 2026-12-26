@@ -5115,7 +5115,10 @@ export interface ArtefactSummaryDto {
   readonly sourceMessageId: string | null;
   readonly title: string;
   readonly updatedAt: string;
-  readonly uploadAddressOwner?: string;
+  readonly uploadAddressOwner?: {
+    readonly kind: "person" | "ai" | "guest" | null;
+    readonly name: string;
+  };
 }
 
 export interface ArtefactVersionDto {
@@ -5175,7 +5178,10 @@ export interface ArtefactListItemDto {
   readonly sourceMessageId: string | null;
   readonly title: string;
   readonly updatedAt: string;
-  readonly uploadAddressOwner?: string;
+  readonly uploadAddressOwner?: {
+    readonly kind: "person" | "ai" | "guest" | null;
+    readonly name: string;
+  };
 }
 
 export interface PublishArtefactInputDto {
@@ -5209,7 +5215,10 @@ export interface PublishArtefactResponseDto {
     readonly sourceMessageId: string | null;
     readonly title: string;
     readonly updatedAt: string;
-    readonly uploadAddressOwner?: string;
+    readonly uploadAddressOwner?: {
+      readonly kind: "person" | "ai" | "guest" | null;
+      readonly name: string;
+    };
   };
   readonly replayed: boolean;
   readonly version: {
@@ -5295,7 +5304,10 @@ export interface ListArtefactsResponseDto {
     readonly sourceMessageId: string | null;
     readonly title: string;
     readonly updatedAt: string;
-    readonly uploadAddressOwner?: string;
+    readonly uploadAddressOwner?: {
+      readonly kind: "person" | "ai" | "guest" | null;
+      readonly name: string;
+    };
   })[];
   readonly hasMore: boolean;
   readonly nextCursor: string | null;
@@ -5323,7 +5335,10 @@ export interface GetArtefactResponseDto {
     readonly sourceMessageId: string | null;
     readonly title: string;
     readonly updatedAt: string;
-    readonly uploadAddressOwner?: string;
+    readonly uploadAddressOwner?: {
+      readonly kind: "person" | "ai" | "guest" | null;
+      readonly name: string;
+    };
   };
   readonly content: string | null;
   readonly contentEncoding: "utf8" | null;
@@ -8667,7 +8682,10 @@ export interface OversightListEntitiesResponseDto {
     readonly sourceMessageId: string | null;
     readonly title: string;
     readonly updatedAt: string;
-    readonly uploadAddressOwner?: string;
+    readonly uploadAddressOwner?: {
+      readonly kind: "person" | "ai" | "guest" | null;
+      readonly name: string;
+    };
   })[];
   readonly conversationId: string;
   readonly handoffs: readonly ({

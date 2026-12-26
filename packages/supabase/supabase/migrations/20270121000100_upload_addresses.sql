@@ -670,7 +670,7 @@ end;
 $$;
 
 create or replace function private.upload_address_owners(p_artefact_ids uuid[])
-returns table (artefact_id uuid, owner_name text)
+returns table (artefact_id uuid, owner_name text, owner_kind text)
 language sql
 volatile
 security definer
@@ -685,19 +685,18 @@ as $$
        and (a.conversation_id in (select private.member_conversation_ids_without_window('artefacts:read'))
          or a.used_version_id in (select shown.version_id from private.versions_shown_to_guest() as shown(artefact_id, version_id)))
   ), owner as materialized (
-    select p.id,
-           case
-             when private.current_principal_kind() is distinct from 'external-contact'
-               or p.id = private.current_participant_id()
-               or private.shares_conversation_with(p.workspace_id, p.id) then p.display_name
-             else 'Former Member'
-           end as name
+    select p.id, p.display_name, p.kind,
+           private.current_principal_kind() is distinct from 'external-contact'
+             or p.id = private.current_participant_id()
+             or private.shares_conversation_with(p.workspace_id, p.id) as is_known
       from (select distinct readable.workspace_id, readable.owner_participant_id from readable) as one
       join public.participants p
         on p.workspace_id = one.workspace_id
        and p.id = one.owner_participant_id
   )
-  select readable.artefact_id, owner.name
+  select readable.artefact_id,
+         case when owner.is_known then owner.display_name else 'Former Member' end,
+         case when owner.is_known then owner.kind end
     from readable
     join owner on owner.id = readable.owner_participant_id
 $$;

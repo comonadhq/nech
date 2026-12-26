@@ -1,6 +1,9 @@
 "use client";
 
-import type { GetArtefactResponseDto } from "@nech/contracts";
+import {
+  WORDS_BEFORE_A_SENDER,
+  type GetArtefactResponseDto,
+} from "@nech/contracts";
 import {
   Alert,
   AlertDescription,
@@ -108,8 +111,13 @@ export function ArtefactDetailCard({
               {art.uploadAddressOwner !== undefined ? (
                 <p className="text-xs text-ink-muted">
                   This file came through an upload link of{" "}
+                  {
+                    WORDS_BEFORE_A_SENDER[
+                      art.uploadAddressOwner.kind ?? "person"
+                    ]
+                  }
                   <bdi className="[overflow-wrap:anywhere]">
-                    {nameWords(art.uploadAddressOwner)}
+                    {nameWords(art.uploadAddressOwner.name)}
                   </bdi>
                   .
                 </p>

@@ -1,6 +1,22 @@
-import { NECH_COMPANY } from "@nech/contracts";
+import type { UploadAddressOwnerKind } from "@nech/auth";
+import { NECH_COMPANY, type UploadSenderKind } from "@nech/contracts";
 
 const MIB = 1_048_576;
+
+export const UPLOAD_SENDER_KINDS: Record<
+  UploadAddressOwnerKind,
+  UploadSenderKind
+> = {
+  human: "person",
+  agent: "ai",
+  service: "ai",
+  external_contact: "guest",
+};
+
+export interface UploadAddressOwner {
+  readonly name: string;
+  readonly kind: UploadSenderKind | null;
+}
 
 export interface UploadLimits {
   readonly openForOneCaller: number;

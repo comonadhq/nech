@@ -1035,6 +1035,8 @@ export {
   describeUploadAddress,
   UPLOAD_ADDRESS_LATE_BYTES_SECONDS,
   UPLOAD_ADDRESS_LIFE_SECONDS,
+  UPLOAD_SENDER_KINDS,
+  type UploadAddressOwner,
   UPLOAD_ADDRESS_TRIES,
   UPLOAD_LIMITS,
   uploadLimitsFor,

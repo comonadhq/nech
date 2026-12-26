@@ -1,11 +1,8 @@
-import {
-  hashBearerToken,
-  type OpenedUploadAddress,
-  type UploadAddressOwnerKind,
-} from "@nech/auth";
+import { hashBearerToken, type OpenedUploadAddress } from "@nech/auth";
 import {
   MAX_ARTEFACT_UPLOAD_BYTES,
   UPLOAD_ADDRESS_LATE_BYTES_SECONDS,
+  UPLOAD_SENDER_KINDS,
   uploadRefusalMessage,
   type ArtefactOperationFailure,
 } from "@nech/domain";
@@ -85,13 +82,6 @@ const TOO_SLOW: ApiErrorSpec = {
   httpStatus: 400,
   trpcCode: "BAD_REQUEST",
 };
-const SENDER_KINDS = {
-  human: "person",
-  agent: "ai",
-  service: "ai",
-  external_contact: "guest",
-} as const satisfies Record<UploadAddressOwnerKind, string>;
-
 const WORKSPACE_FULL =
   "This Workspace has no space for new files. Nothing was saved. Its owner can make space.";
 
@@ -275,7 +265,7 @@ export function mountUploadAddressRoutes(
     const { address } = admitted;
     return c.json({
       senderName: address.ownerName,
-      senderKind: SENDER_KINDS[address.ownerKind],
+      senderKind: UPLOAD_SENDER_KINDS[address.ownerKind],
       workspaceName: address.workspaceName,
       conversationKind: address.conversationKind,
       conversationName: address.conversationName,

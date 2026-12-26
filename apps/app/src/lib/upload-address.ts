@@ -1,4 +1,8 @@
-import { removeHiddenCharacters } from "@nech/contracts";
+import {
+  removeHiddenCharacters,
+  WORDS_BEFORE_A_SENDER,
+  type UploadSenderKind,
+} from "@nech/contracts";
 import { isRecord, readApiError } from "./shared";
 
 const UPLOAD_ADDRESS_STATES = [
@@ -54,6 +58,7 @@ export type UploadAnswer =
       readonly body: unknown;
     };
 
+const UPLOAD_SENDER_KINDS = ["person", "ai", "guest"] as const;
 const TOKEN_PATTERN = /^#(nech_upl_[A-Za-z0-9_-]{65})$/;
 const SLOW_UPLOAD_MS = 100_000;
 export const SENT_HASH = "#sent";
@@ -84,11 +89,20 @@ function chatNameOf(kind: unknown, name: unknown): string | null {
   }
 }
 
-const SENDER_WORDS = new Map<unknown, string>([
-  ["person", ""],
-  ["ai", "the AI "],
-  ["guest", "the guest "],
-]);
+const SENDER_WORDS = new Map<unknown, string>(
+  Object.entries(WORDS_BEFORE_A_SENDER),
+);
+
+export function readUploadAddressOwner(value: unknown): {
+  readonly uploadAddressOwner?: {
+    readonly name: string;
+    readonly kind: UploadSenderKind | null;
+  };
+} {
+  if (!isRecord(value) || typeof value.name !== "string") return {};
+  const kind = UPLOAD_SENDER_KINDS.find((known) => known === value.kind);
+  return { uploadAddressOwner: { name: value.name, kind: kind ?? null } };
+}
 
 export function parseUploadAddress(body: unknown): UploadAddress | null {
   if (!isRecord(body)) return null;

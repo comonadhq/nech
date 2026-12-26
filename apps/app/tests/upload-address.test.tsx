@@ -321,8 +321,14 @@ test("[control:upload-address-list-words] the list and the page of a file show t
         onRevoke={() => undefined}
       />,
     ).replace(/<[^>]*>/g, "");
-  expect(detail(file({ uploadAddressOwner: "Cod\u202eex" }))).toContain(
-    "This file came through an upload link of Codex.",
-  );
+  for (const [kind, words] of [
+    ["ai", "the AI Codex"],
+    ["guest", "the guest Codex"],
+    ["person", "Codex"],
+    [null, "Codex"],
+  ] as const)
+    expect(
+      detail(file({ uploadAddressOwner: { name: "Cod\u202eex", kind } })),
+    ).toContain(`This file came through an upload link of ${words}.`);
   expect(detail(file({}))).not.toContain("upload link");
 });

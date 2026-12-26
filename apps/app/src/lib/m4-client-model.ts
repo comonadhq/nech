@@ -30,6 +30,7 @@ import type {
   TransitionRequestResponseDto,
 } from "@nech/contracts";
 import { isRecord } from "./shared";
+import { readUploadAddressOwner } from "./upload-address";
 import { parseStrictStoredBlocks } from "./workspace-shell-model";
 
 export type BadgeTone = "neutral" | "accent" | "success" | "warning" | "danger";
@@ -577,9 +578,7 @@ export function parseArtefactSummary(
     isRestricted: raw.isRestricted,
     createdAt: raw.createdAt,
     updatedAt: raw.updatedAt,
-    ...(typeof raw.uploadAddressOwner === "string"
-      ? { uploadAddressOwner: raw.uploadAddressOwner }
-      : {}),
+    ...readUploadAddressOwner(raw.uploadAddressOwner),
   };
 }
 

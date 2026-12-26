@@ -18,8 +18,13 @@ import {
   type RequestId,
   type Result,
   type WorkspaceId,
+  UPLOAD_ADDRESS_OWNER_KINDS,
 } from "@nech/auth";
-import { MAX_ARTEFACT_TITLE_CODE_POINTS } from "@nech/domain";
+import {
+  MAX_ARTEFACT_TITLE_CODE_POINTS,
+  UPLOAD_SENDER_KINDS,
+  type UploadAddressOwner,
+} from "@nech/domain";
 import { and, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import {
   getInternalRlsClient,
@@ -86,7 +91,7 @@ export interface ArtefactSummaryRecord {
   readonly isRestricted: boolean;
   readonly createdAt: Date;
   readonly updatedAt: Date;
-  readonly uploadAddressOwner?: string;
+  readonly uploadAddressOwner?: UploadAddressOwner;
 }
 
 export interface ArtefactListItemRecord extends ArtefactSummaryRecord {
@@ -143,7 +148,7 @@ export interface ResolvedArtefactDownloadRecord {
   readonly sizeBytes: number;
   readonly sha256: string;
   readonly picturePoints: number | null;
-  readonly uploadAddressOwner?: string;
+  readonly uploadAddressOwner?: UploadAddressOwner;
 }
 
 export interface ArtefactListCursorRecord {
@@ -710,6 +715,21 @@ export async function recordArtefactPictureShapeInTx(
   }
 }
 
+const UPLOAD_ADDRESS_OWNER = sql<unknown>`pg_catalog.jsonb_build_object('name', address.owner_name, 'kind', address.owner_kind)`;
+
+function readUploadAddressOwner(value: unknown): {
+  readonly uploadAddressOwner?: UploadAddressOwner;
+} {
+  if (!isRecord(value) || typeof value.name !== "string") return {};
+  const kind = UPLOAD_ADDRESS_OWNER_KINDS.find((known) => known === value.kind);
+  return {
+    uploadAddressOwner: {
+      name: value.name,
+      kind: kind === undefined ? null : UPLOAD_SENDER_KINDS[kind],
+    },
+  };
+}
+
 export const resolveArtefactDownloadInTx = (
   tx: RlsTx,
   input: {
@@ -722,7 +742,7 @@ export const resolveArtefactDownloadInTx = (
     tx,
     sql`
       select file.*, version.picture_width::float8 * version.picture_height as picture_points,
-             case when ${input.recordAudit}::boolean and file.version_number = 1 then (select address.owner_name from private.upload_address_owners(array[file.artefact_id]) as address) end as upload_address_owner
+             case when ${input.recordAudit}::boolean and file.version_number = 1 then (select ${UPLOAD_ADDRESS_OWNER} from private.upload_address_owners(array[file.artefact_id]) as address) end as upload_address_owner
       from private.resolve_artefact_download_in_tx(
         ${input.artefactId}::uuid,
         ${input.versionNumber}::integer,
@@ -817,9 +837,7 @@ async function resolveDownloadWith(
               typeof first.picture_points === "number"
                 ? first.picture_points
                 : null,
-            ...(typeof first.upload_address_owner === "string"
-              ? { uploadAddressOwner: first.upload_address_owner }
-              : {}),
+            ...readUploadAddressOwner(first.upload_address_owner),
           },
         };
       }
@@ -1067,11 +1085,11 @@ function asReaderSees(
   {
     isGuest,
     readsFirstVersion,
-    uploadAddressOwner = null,
+    uploadAddressOwner,
   }: {
     readonly isGuest: boolean;
     readonly readsFirstVersion: boolean;
-    readonly uploadAddressOwner?: string | null;
+    readonly uploadAddressOwner?: unknown;
   },
 ): ArtefactSummaryRecord {
   return {
@@ -1082,9 +1100,9 @@ function asReaderSees(
     updatedAt: isGuest
       ? (artefact.revokedAt ?? newest.updatedAt)
       : artefact.updatedAt,
-    ...(uploadAddressOwner === null || newest.versionNumber > 1
+    ...(newest.versionNumber > 1
       ? {}
-      : { uploadAddressOwner }),
+      : readUploadAddressOwner(uploadAddressOwner)),
   };
 }
 
@@ -1111,8 +1129,6 @@ const ownersOfAddresses = (ids: readonly ArtefactId[]) => ({
   owners: sql`private.upload_address_owners(${idsForSql(ids)}::uuid[]) as address`,
   isOfFile: sql`address.artefact_id = ${artefactVersions.artefactId}`,
 });
-
-const UPLOAD_ADDRESS_OWNER = sql<string | null>`address.owner_name`;
 
 const PUBLIC_ARTEFACT_VERSION_COLUMNS = {
   id: artefactVersions.id,
@@ -1209,7 +1225,7 @@ export async function listArtefactsInTx(
       {
         readonly newest: ArtefactVersionRecord;
         readonly readsFirstVersion: boolean;
-        readonly uploadAddressOwner: string | null;
+        readonly uploadAddressOwner: unknown;
       }
     >();
     const inMessages = new Set<string>();
@@ -1368,7 +1384,7 @@ export async function getArtefactInTx(
             : asReaderSees(parsedArt.value, newest, {
                 isGuest: firstCheck.is_guest === true,
                 readsFirstVersion: versions.at(-1)?.versionNumber === 1,
-                uploadAddressOwner: verRows[0]?.uploadAddressOwner ?? null,
+                uploadAddressOwner: verRows[0]?.uploadAddressOwner,
               }),
         versions,
       },

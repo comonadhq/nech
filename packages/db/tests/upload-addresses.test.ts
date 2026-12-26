@@ -886,7 +886,10 @@ test("[control:upload-address-origin-mark] a reader of the file sees whose link 
       withRlsTransaction(f.db, principal, (tx) =>
         getArtefactInTx(tx, address.artefactId),
       );
-    expect(must(await read(f.human)).artefact.uploadAddressOwner).toBe("Codex");
+    expect(must(await read(f.human)).artefact.uploadAddressOwner).toEqual({
+      name: "Codex",
+      kind: "ai",
+    });
     const second = generateArtefactVersionId();
     must(
       await withRlsTransaction(f.db, f.human, (tx) =>
@@ -928,7 +931,10 @@ test("[control:upload-address-origin-mark] a reader of the file sees whose link 
           }),
         ),
       ).uploadAddressOwner;
-    expect([await ownerOf(1), await ownerOf(2)]).toEqual(["Codex", undefined]);
+    expect([await ownerOf(1), await ownerOf(2)]).toEqual([
+      { name: "Codex", kind: "ai" },
+      undefined,
+    ]);
 
     const guest = await f.joinContact();
     const [hidden] = await f.tenant(
@@ -1175,6 +1181,56 @@ test("the list says which file no message shows, and only a message that the rea
     expect((await listed()).get(String(shared.id))).toBe(false);
   }));
 
+test("[control:upload-address-owner-kind] a guest with the name of the owner is a guest for each reader, and a person whom a guest cannot see has no kind", () =>
+  withAddresses(async (f) => {
+    const guest = await f.joinContact();
+    await f.admin`update public.participants set display_name = (select o.display_name from public.participants o where o.id = ${f.owner})
+      where id = ${guest.principal.participantId}`;
+    const ownersFor = async (
+      principal: ParticipantPrincipal,
+      ids: readonly string[],
+    ) =>
+      new Map(
+        (
+          await f.tenant(
+            (tx) =>
+              tx`select artefact_id, owner_name, owner_kind from private.upload_address_owners(${`{${ids.join(",")}}`}::uuid[])`,
+            principal,
+          )
+        ).map((row) => [
+          String(row.artefact_id),
+          [row.owner_name, row.owner_kind],
+        ]),
+      );
+    const store1 = async (owner: ParticipantPrincipal) => {
+      const address = must(await open(f, must(await make(f, owner)).rawToken));
+      const version = generateArtefactVersionId();
+      must(await begin(f, address, version));
+      must(await store(f, address, version));
+      await f.admin`update public.artefact_versions set scan_status = 'clean', scanned_at = now() where id = ${version}`;
+      return { id: String(address.artefactId), version };
+    };
+    const [ofOwner, ofGuest] = [
+      await store1(f.human),
+      await store1(guest.principal),
+    ];
+    const [name] =
+      await f.admin`select display_name from public.participants where id = ${f.owner}`;
+    expect(await ownersFor(f.human, [ofOwner.id, ofGuest.id])).toEqual(
+      new Map([
+        [ofOwner.id, [name?.display_name, "human"]],
+        [ofGuest.id, [name?.display_name, "external_contact"]],
+      ]),
+    );
+    const ai = await agent(f);
+    const ofAi = await store1(ai);
+    await f.post(null, f.conv, [ofAi.version]);
+    await f.admin`update public.conversation_members set revoked_at = now() where workspace_id = ${f.ws} and participant_id = ${ai.participantId}`;
+    expect(await ownersFor(guest.principal, [ofAi.id])).toEqual(
+      new Map([[ofAi.id, ["Former Member", null]]]),
+    );
+  }));
+
 test("[control:upload-address-guest-mark] a guest reads the name only with the first version, and a version that waits changes nothing for the guest", () =>
   withAddresses(async (f) => {
     const ai = await agent(f);
@@ -1237,9 +1293,12 @@ test("[control:upload-address-guest-mark] a guest reads the name only with the f
 
     const message = await f.post(null, f.conv, [version]);
     const before = await seenBy(guest.principal);
-    expect(must(before.file).artefact.uploadAddressOwner).toBe("Codex");
+    expect(must(before.file).artefact.uploadAddressOwner).toEqual({
+      name: "Codex",
+      kind: "ai",
+    });
     expect(before.list.map((item) => item.uploadAddressOwner)).toEqual([
-      "Codex",
+      { name: "Codex", kind: "ai" },
     ]);
     expect(before.list[0]).not.toHaveProperty("isInMessage");
     await addVersion("c");
