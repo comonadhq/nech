@@ -1,0 +1,191 @@
+"use client";
+
+import { useMutation, useQuery } from "@tanstack/react-query";
+import * as React from "react";
+import {
+  canOpenContactsView,
+  managedConversationIds,
+  type ContactAction,
+  type ContactRow,
+  type InvitationRow,
+} from "../../lib/contacts-model";
+import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import {
+  deleteWorkspaceContact,
+  deleteWorkspaceInvitation,
+  fetchWorkspaceContacts,
+  fetchWorkspaceInvitations,
+  rotateWorkspaceContactCredential,
+  submitContactTransition,
+  verifyWorkspaceContactDomain,
+} from "../contacts/contacts-api";
+import { useCopyOnce } from "../copy-once-dialog";
+import { useOptionalWorkspaceId } from "../providers";
+import { useWorkspaceEvent } from "../workspace-chrome";
+import type { PeopleNews } from "./pane-props";
+
+type Outcome =
+  | { readonly ok: true; readonly text: string }
+  | { readonly ok: false; readonly error: string };
+
+const NO_CONTACTS: readonly ContactRow[] = [];
+
+const DONE_WORDS = {
+  approve: (name: string) => `${name} is in now.`,
+  block: (name: string) => `${name} is blocked.`,
+  unblock: (name: string) => `${name} is not blocked any more.`,
+  revoke: (name: string) => `${name} has no access any more.`,
+} as const;
+
+export function useGuests(
+  view: WorkspaceShellView,
+  onNews: (news: PeopleNews) => void,
+) {
+  const slug = view.workspace.slug;
+  const scope = useOptionalWorkspaceId() ?? slug;
+  const mayManage = canOpenContactsView(view);
+  const { enqueue, dialog } = useCopyOnce();
+  const contacts = useQuery({
+    queryKey: ["workspace-contacts", scope],
+    enabled: mayManage,
+    retry: false,
+    queryFn: ({ signal }) => fetchWorkspaceContacts(slug, signal),
+  });
+  const links = useQuery({
+    queryKey: ["workspace-invitations", scope],
+    enabled: mayManage,
+    retry: false,
+    queryFn: ({ signal }) => fetchWorkspaceInvitations(slug, signal),
+  });
+  useWorkspaceEvent(["contacts"], () => {
+    if (mayManage) void contacts.refetch();
+  });
+  useWorkspaceEvent(["invitations"], () => {
+    if (mayManage) void links.refetch();
+  });
+
+  async function run(
+    contact: ContactRow,
+    action: ContactAction,
+  ): Promise<Outcome> {
+    const { id, displayName } = contact;
+    switch (action) {
+      case "approve":
+      case "block":
+      case "unblock": {
+        const result = await submitContactTransition(slug, action, id);
+        return result.ok
+          ? { ok: true, text: DONE_WORDS[action](displayName) }
+          : result;
+      }
+      case "revoke": {
+        const result = await deleteWorkspaceContact(slug, id);
+        return result.ok
+          ? { ok: true, text: DONE_WORDS.revoke(displayName) }
+          : result;
+      }
+      case "verifyDomain": {
+        const result = await verifyWorkspaceContactDomain(slug, id);
+        if (!result.ok) return result;
+        return {
+          ok: true,
+          text:
+            result.data.domainStatus === "verified"
+              ? `The address of ${displayName} is checked.`
+              : `Nech did not find the sign of ${displayName} at this address.`,
+        };
+      }
+      case "rotate": {
+        const result = await rotateWorkspaceContactCredential(slug, id);
+        if (!result.ok) return result;
+        enqueue({
+          title: `Copy the new key for ${displayName}`,
+          description:
+            "Nech shows this key one time. The old key does not work any more.",
+          value: result.data.credential.token,
+        });
+        return { ok: true, text: `${displayName} has a new key.` };
+      }
+      default: {
+        const unhandled: never = action;
+        return unhandled;
+      }
+    }
+  }
+
+  const acting = useMutation({
+    gcTime: 0,
+    networkMode: "always",
+    mutationFn: ({
+      contact,
+      action,
+    }: {
+      readonly contact: ContactRow;
+      readonly action: ContactAction;
+    }) => run(contact, action),
+  });
+  const stopping = useMutation({
+    mutationFn: (invitationId: string) =>
+      deleteWorkspaceInvitation(slug, invitationId),
+  });
+  const [failure, setFailure] = React.useState<{
+    readonly id: string;
+    readonly text: string;
+  } | null>(null);
+  const isBusy = acting.isPending || stopping.isPending;
+
+  async function act(contact: ContactRow, action: ContactAction) {
+    if (isBusy) return;
+    setFailure(null);
+    try {
+      const outcome = await acting.mutateAsync({ contact, action });
+      if (outcome.ok) onNews({ text: outcome.text });
+      else setFailure({ id: contact.participantId, text: outcome.error });
+    } catch {
+      setFailure({
+        id: contact.participantId,
+        text: "The result is unknown. Look at the guest before you try again.",
+      });
+    } finally {
+      acting.reset();
+      await contacts.refetch();
+    }
+  }
+
+  async function stopLink(invitationId: string) {
+    if (isBusy) return;
+    setFailure(null);
+    try {
+      const outcome = await stopping.mutateAsync(invitationId);
+      if (outcome.ok) onNews({ text: "The link is stopped." });
+      else setFailure({ id: "links", text: outcome.error });
+    } catch {
+      setFailure({
+        id: "links",
+        text: "The result is unknown. Look at the link before you try again.",
+      });
+    } finally {
+      await links.refetch();
+    }
+  }
+
+  const known: readonly InvitationRow[] | undefined = links.data?.invitations;
+  return {
+    mayManage,
+    contacts: contacts.data?.contacts ?? NO_CONTACTS,
+    links: known,
+    managed: managedConversationIds(view),
+    readError:
+      contacts.isError || links.isError
+        ? "Unable to load the guests. The list can be old."
+        : "",
+    isBusy,
+    failureOf: (id: string) => (failure?.id === id ? failure.text : null),
+    act,
+    stopLink,
+    dialog,
+    refresh: async () => {
+      if (mayManage) await Promise.all([contacts.refetch(), links.refetch()]);
+    },
+  };
+}
