@@ -7,11 +7,11 @@ import {
   parseGetMemoryResponse,
   parseListMemoriesResponse,
 } from "../../lib/m5-client-model";
-import type {
-  FactCheck,
-  NewHandoffDraft,
-  PickedFact,
-  PickedFile,
+import {
+  listCleanFiles,
+  type FactCheck,
+  type NewHandoffDraft,
+  type PickedFact,
 } from "../../lib/new-handoff";
 import { readApiErrorDto } from "../../lib/shared";
 import { AccessLostError, readWorkspace } from "../list-page/read-workspace";
@@ -71,30 +71,7 @@ export function useThingsToAdd(workspaceSlug: string, chatId: string | null) {
     [inChat.data, everywhere.data],
   );
   const files = React.useMemo(
-    () =>
-      (artefacts.data?.artefacts ?? []).flatMap(
-        ({
-          id,
-          conversationId,
-          isRestricted,
-          revokedAt,
-          latestVersion,
-        }): readonly PickedFile[] =>
-          isRestricted ||
-          revokedAt !== null ||
-          latestVersion === null ||
-          latestVersion.revokedAt !== null ||
-          latestVersion.scanStatus !== "clean"
-            ? []
-            : [
-                {
-                  id,
-                  name: latestVersion.filename,
-                  versionId: latestVersion.id,
-                  conversationId,
-                },
-              ],
-      ),
+    () => listCleanFiles(artefacts.data?.artefacts ?? []),
     [artefacts.data],
   );
   const reads = [everywhere, inChat, artefacts];

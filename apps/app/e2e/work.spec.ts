@@ -138,6 +138,46 @@ test("[control:b06-e2e-titles] the list, the board and the open task show a remo
   await expect(pane(page)).not.toContainText("[redacted]");
 });
 
+test("[control:b06-e2e-old-addresses] the old page of the requests, the old tab of a chat and the link in its header open the same place on Work, also after a sign-in", async ({
+  page,
+  board,
+}) => {
+  const { van } = await seedWork(board);
+  const direct = field(
+    await board.alice.api("direct-messages", {
+      participantIds: [board.bob.id],
+    }),
+    "conversationId",
+  );
+  const readAddress = () =>
+    Object.fromEntries(new URL(page.url()).searchParams);
+  await page.goto(`${board.url}requests?requestId=${van}`);
+  await page.getByLabel("Email").fill(board.alice.email);
+  await page.getByLabel("Password").fill(board.alice.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL(/\/work\?/u);
+  expect(readAddress()).toEqual({ requestId: van });
+  await expect(
+    pane(page).getByRole("heading", { name: "Van for Tuesday" }),
+  ).toBeVisible();
+  for (const [old, chat] of [
+    ["channels/general", board.general],
+    [`dm/${direct}`, direct],
+  ] as const) {
+    await page.goto(`${board.url}${old}?view=tasks`);
+    await page.waitForURL(/\/work\?/u);
+    expect(readAddress()).toEqual({ in: chat });
+  }
+  await page.goto(`${board.url}channels/general`);
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Work", exact: true })
+    .click();
+  await page.waitForURL(/\/work\?/u);
+  expect(readAddress()).toEqual({ in: board.general });
+  await expect(page.getByTestId("work-row")).toHaveCount(4);
+});
+
 test("[control:b06-e2e-empty] a new person sees one sentence about the page, and no list", async ({
   page,
   board,

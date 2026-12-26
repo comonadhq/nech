@@ -5,6 +5,7 @@ import {
   EMPTY_HANDOFF,
   findHandoffProblem,
   hasMoreThanNeeded,
+  listCleanFiles,
   listFactsFor,
   readGoal,
   startFromRequest,
@@ -421,6 +422,59 @@ describe("work that goes on to somebody", () => {
       objective: "Trip",
       expectedResult: "Say when it is finished, and what the result is.",
     });
+  });
+
+  test("[control:b06-pass-on-clean] the form offers only a file that the scan found clean, that is open to the chat and that nobody withdrew", () => {
+    const version = {
+      id: "v1",
+      artefactId: "f1",
+      createdAt: AT,
+      declaredMimeType: "application/pdf",
+      detectedMimeType: "application/pdf",
+      filename: "Costs.pdf",
+      revokeReason: null,
+      revokedAt: null,
+      revokedByParticipantId: null,
+      scanEngine: null,
+      scanStatus: "clean" as const,
+      scanVerdict: null,
+      scannedAt: AT,
+      sha256: "0",
+      sizeBytes: 1,
+      updatedAt: AT,
+      uploadedByParticipantId: "me",
+      versionNumber: 1,
+    };
+    const artefact = {
+      id: "f1",
+      conversationId: "c1",
+      createdAt: AT,
+      createdByParticipantId: "me",
+      description: null,
+      isRestricted: false,
+      latestVersion: version,
+      latestVersionNumber: 1,
+      requestId: null,
+      revokeReason: null,
+      revokedAt: null,
+      revokedByParticipantId: null,
+      sourceMessageId: null,
+      title: "Costs",
+      updatedAt: AT,
+    };
+    const waits = { ...version, scanStatus: "scanning" as const };
+    expect(
+      listCleanFiles([
+        artefact,
+        { ...artefact, id: "f2", latestVersion: waits },
+        { ...artefact, id: "f3", isRestricted: true },
+        { ...artefact, id: "f4", revokedAt: AT },
+        { ...artefact, id: "f5", latestVersion: { ...version, revokedAt: AT } },
+        { ...artefact, id: "f6", latestVersion: null },
+      ]),
+    ).toEqual([
+      { id: "f1", name: "Costs.pdf", versionId: "v1", conversationId: "c1" },
+    ]);
   });
 
   test("[control:b06-pass-on-file] a file from a chat that the person is not in stops the send", () => {

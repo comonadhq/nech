@@ -1,6 +1,7 @@
 import type {
   GetHandoffResponseDto,
   GetRequestStatusResponseDto,
+  ListArtefactsResponseDto,
 } from "@nech/contracts";
 import { findLimitProblem } from "./item-actions";
 import { parseNewlineItems } from "./m4-client-model";
@@ -237,6 +238,27 @@ export function findFactRule(facts: readonly PickedFact[]): string | null {
   if (kinds.includes("changed")) return "A fact changed. Look at it first.";
   return kinds.includes("unread") ? "Nech could not check a fact." : null;
 }
+
+export const listCleanFiles = (
+  artefacts: ListArtefactsResponseDto["artefacts"],
+): readonly PickedFile[] =>
+  artefacts.flatMap(
+    ({ id, conversationId, isRestricted, revokedAt, latestVersion }) =>
+      isRestricted ||
+      revokedAt !== null ||
+      latestVersion === null ||
+      latestVersion.revokedAt !== null ||
+      latestVersion.scanStatus !== "clean"
+        ? []
+        : [
+            {
+              id,
+              name: latestVersion.filename,
+              versionId: latestVersion.id,
+              conversationId,
+            },
+          ],
+  );
 
 export type SharedChatIds = ReadonlySet<string> | undefined;
 
