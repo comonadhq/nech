@@ -5,6 +5,13 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-26",
     changes: [
       {
+        id: "a-guest-reads-what-to-do-with-a-refused-file",
+        label: "Better",
+        title: "A guest reads what to do when Nech does not take a file",
+        text: "The page of a guest now says it in plain words when Nech does not take a file. It also says what to do next, such as choosing a different file or asking the person who invited them.",
+        pullRequest: 206,
+      },
+      {
         id: "back-shows-the-chat-of-the-address",
         label: "Fixed",
         title: "Back always shows the chat that you go back to",

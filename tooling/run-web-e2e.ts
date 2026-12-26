@@ -425,6 +425,7 @@ async function main(): Promise<number> {
   try {
     const stripeWebhookSecret = "whsec_" + randomBytes(24).toString("base64");
     const e2eSecretKey = randomBytes(32).toString("base64");
+    const clientAddressSecret = randomBytes(32).toString("base64url");
     ports.release(API_PORT);
     apiManaged = spawnDrainedProcess(["bun", "apps/api/src/main.ts"], {
       cwd: REPO_ROOT,
@@ -432,6 +433,7 @@ async function main(): Promise<number> {
         ...process.env,
         PORT: String(API_PORT),
         NECH_TRUST_PROXY: "1",
+        NECH_INTERNAL_CLIENT_IP_SECRET: clientAddressSecret,
         NECH_BILLING_MODE: "beta",
         NECH_BILLING_PROVIDER: "offline",
         NECH_STRIPE_WEBHOOK_SECRETS: stripeWebhookSecret,
@@ -573,6 +575,7 @@ async function main(): Promise<number> {
         NECH_API_URL: API_ORIGIN,
         NECH_PUBLIC_API_URL: API_ORIGIN,
         NECH_WEB_ORIGIN: WEB_ORIGIN,
+        NECH_INTERNAL_CLIENT_IP_SECRET: clientAddressSecret,
         NECH_OAUTH_COOKIE_SECRET:
           process.env.NECH_OAUTH_COOKIE_SECRET ??
           randomBytes(32).toString("base64url"),

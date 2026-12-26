@@ -25,13 +25,15 @@ import {
 import { Download, FileText, Upload } from "lucide-react";
 import * as React from "react";
 import { appUploadRefusal, fileStateWords } from "../../lib/file-words";
+import type { FormSendResult } from "../../lib/form-send";
+import { describeUnsentFile } from "../../lib/guest-notices";
 import type { GuestSessionPublicView } from "../../lib/guest-session-model";
 import { artefactScanTone, formatByteSize } from "../../lib/m4-client-model";
 import {
   buildUploadSignature,
   canDownloadArtefactVersion,
 } from "../artefacts/artefacts-model";
-import { useFormSend, type FormSendResult } from "./use-form-send";
+import { useFormSend } from "./use-form-send";
 
 export interface UploadDraft {
   readonly file: File | null;
@@ -81,7 +83,7 @@ export function GuestArtefactsPanel({
   const { file: selectedFile, title, description } = draft;
   const [fileInputKey, setFileInputKey] = React.useState(0);
   const [localError, setLocalError] = React.useState<string | null>(null);
-  const { notice, send } = useFormSend(
+  const content =
     selectedFile === null
       ? null
       : buildUploadSignature({
@@ -89,9 +91,13 @@ export function GuestArtefactsPanel({
           file: selectedFile,
           title,
           description,
-        }),
-    !hasUploadContent(draft),
-  );
+        });
+  const { notice, send } = useFormSend({
+    content,
+    shown: content,
+    endsKeysWhenEmpty: false,
+    describe: describeUnsentFile,
+  });
 
   const problem = localError ?? notice ?? error;
 
@@ -107,7 +113,7 @@ export function GuestArtefactsPanel({
       return;
     }
     setLocalError(null);
-    const isSent = await send((idempotencyKey) =>
+    const outcome = await send((idempotencyKey) =>
       onUpload({
         file: selectedFile,
         title: title.trim(),
@@ -115,7 +121,7 @@ export function GuestArtefactsPanel({
         idempotencyKey,
       }),
     );
-    if (!isSent) return;
+    if (outcome !== "sent") return;
     onDraftChange(EMPTY_UPLOAD);
     setFileInputKey((k) => k + 1);
   }

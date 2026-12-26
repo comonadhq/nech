@@ -27,7 +27,7 @@ import { createContractBridge, type NechProcessRuntime } from "@nech/runtime";
 import type { Context, Hono } from "hono";
 import { readBoundedRequestBody } from "./artefacts";
 import { extractApiErrorSpec } from "./errors";
-import { routeLimit, resolveClientIp } from "./ip-limit";
+import { routeLimit, resolveTrustedClientIp } from "./ip-limit";
 export type { ConnectRateLimit } from "./ip-limit";
 import type { ApiAppDeps } from "./main";
 import { jsonApiError } from "./router";
@@ -98,6 +98,7 @@ type ConnectDeps = Pick<
   | "sharedLimiter"
   | "now"
   | "trustProxy"
+  | "internalClientIpSecret"
   | "connectManifestRateLimit"
   | "connectRedeemRateLimit"
 > & {
@@ -135,9 +136,14 @@ export function mountConnectRoutes(app: Hono, deps: ConnectDeps): void {
     respond: (tokenHash: string, token: string) => Promise<Response>,
   ) {
     const limit = c.req.method === "POST" ? redeemLimit : readLimit;
+    const nowMs = deps.now?.().getTime() ?? Date.now();
     const retry = await limit(
-      resolveClientIp(c, deps.trustProxy === true),
-      deps.now?.().getTime() ?? Date.now(),
+      resolveTrustedClientIp(c, {
+        trustProxy: deps.trustProxy === true,
+        internalClientIpSecret: deps.internalClientIpSecret,
+        nowMs,
+      }),
+      nowMs,
     );
     if (retry > 0) {
       return jsonApiError(c, {
