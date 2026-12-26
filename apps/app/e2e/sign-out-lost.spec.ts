@@ -173,3 +173,41 @@ test("[control:sign-out-one-load] after a sign-out the chat sends no read positi
   await page.waitForTimeout(PLACE_IS_STEADY_MS);
   expect(calls.slice(calls.indexOf("logout"))).toEqual(["logout", "login"]);
 });
+
+for (const moment of ["before", "after"] as const)
+  test(`[control:sign-out-late-answer] a refused read position ${moment} the answer to the sign-out opens no second sign-in form`, async ({
+    page,
+    board,
+  }) => {
+    await board.alice.login(page);
+    const isRead = Promise.withResolvers<void>();
+    const isRefused = Promise.withResolvers<void>();
+    await page.route("**/conversations/read", async (route) => {
+      isRead.resolve();
+      await isRefused.promise;
+      await route.fulfill({
+        status: 401,
+        json: { error: { code: "UNAUTHENTICATED", message: "No session" } },
+      });
+    });
+    await page.route("**/api/auth/logout", async (route) => {
+      if (moment === "before") {
+        isRefused.resolve();
+        await page.waitForTimeout(PLACE_IS_STEADY_MS);
+      }
+      await route.continue();
+    });
+    const forms: string[] = [];
+    await page.route("**/login", async (route) => {
+      forms.push(route.request().method());
+      isRefused.resolve();
+      await page.waitForTimeout(PLACE_IS_STEADY_MS);
+      await route.continue();
+    });
+    await board.bob.message("The hall is open.");
+    await isRead.promise;
+    await signOut(page);
+    await expect(page.getByLabel("Password")).toBeVisible();
+    await page.waitForTimeout(PLACE_IS_STEADY_MS);
+    expect(forms).toEqual(["GET"]);
+  });
