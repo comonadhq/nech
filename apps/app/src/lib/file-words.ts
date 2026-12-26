@@ -27,6 +27,10 @@ export function limitWords(bytes: number): string {
   return `${fileSizeWords(bytes)}. The limit is ${CHAT_FILE_MAX_WORDS}`;
 }
 
+export function drawingWords(bytes: number): string {
+  return `${fileSizeWords(bytes)}. The limit for an SVG is ${fileSizeWords(APP_UPLOAD_MAX_BYTES)}`;
+}
+
 export function keptPlaceWords(bytes: number): string {
   return `${fileSizeWords(bytes)}. This type of picture can have up to ${fileSizeWords(APP_UPLOAD_MAX_BYTES)}, because Nech cannot remove the place where it was made`;
 }

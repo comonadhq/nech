@@ -2,6 +2,7 @@ import type { ChosenFile } from "./chosen-files";
 import {
   APP_UPLOAD_MAX_BYTES,
   CHAT_FILE_MAX_BYTES,
+  drawingWords,
   keptPlaceWords,
   limitWords,
 } from "./file-words";
@@ -9,6 +10,7 @@ import {
 const SHOWN_TYPES = /^image\/(jpeg|png|webp|gif|bmp|svg\+xml)$/i;
 const KEPT_TYPES = /^image\/(gif|svg\+xml)$/i;
 const ENDING_OF_IPHONE = /\.hei[cf]$/i;
+const SVG = "image/svg+xml";
 const TYPES_THAT_LOSE_THE_PLACE = /^image\/(jpe?g|png|webp|hei[cf]|avif)$/i;
 const ENDINGS_THAT_KEEP_THE_PLACE =
   /\.(gif|tiff?|bmp|jxl|dng|cr[23]|crw|nef|nrw|arw|srf|sr2|raf|orf|rw2|rwl|pef|srw|x3f|3fr|iiq|erf|kdc|dcr|mrw|raw|gpr|fff|mef|mos)$/i;
@@ -30,6 +32,10 @@ export function jpegReasonOf(chosen: NamedFile): JpegReason | null {
   if (!isPicture(chosen) || size > LARGEST_DRAWN_BYTES) return null;
   if (size > APP_UPLOAD_MAX_BYTES) return "size";
   return SHOWN_TYPES.test(type) ? null : "format";
+}
+
+function isDrawing({ file, name }: NamedFile): boolean {
+  return file.type === "" ? /\.svg$/i.test(name) : file.type === SVG;
 }
 
 function keepsThePlace({ file, name }: NamedFile): boolean {
@@ -56,6 +62,7 @@ export async function refusalOfContent(file: File): Promise<string | null> {
 export function refusalAsItIs(chosen: NamedFile): string | null {
   const { size } = chosen.file;
   if (size <= APP_UPLOAD_MAX_BYTES) return null;
+  if (isDrawing(chosen)) return drawingWords(size);
   if (keepsThePlace(chosen)) return keptPlaceWords(size);
   return size > CHAT_FILE_MAX_BYTES ? limitWords(size) : null;
 }

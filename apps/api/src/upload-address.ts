@@ -119,6 +119,21 @@ const NO_PLACE_AND_NO_TRY: ApiErrorSpec = {
   message:
     "Nech had no place for this file, and this link has no more tries. Nothing was saved. Ask for a new link.",
 };
+export const UPLOAD_REFUSALS: Readonly<Record<string, ApiErrorSpec>> = {
+  ENDED,
+  TRIED_OUT,
+  LAST_TRY_CAN_BE_THERE,
+  HAS_A_FILE,
+  HAS_THIS_FILE_PERHAPS,
+  TOO_LARGE,
+  OTHER_SIZE,
+  BROKEN,
+  NO_ANSWER,
+  TOO_SLOW,
+  ENDED_WHILE_IT_CAME,
+  NO_DISK,
+  NO_PLACE_AND_NO_TRY,
+};
 const NOT_RECEIVED: Record<
   Exclude<Received["kind"], "received" | "refused">,
   ApiErrorSpec

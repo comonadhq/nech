@@ -45,6 +45,7 @@ export type StartAnswer =
 export type BytesAnswer =
   | Final<"stored" | "refused">
   | { readonly kind: "ended" }
+  | { readonly kind: "too-slow"; readonly reason: string }
   | { readonly kind: "busy"; readonly waitMs: number }
   | { readonly kind: "broken" };
 
@@ -92,10 +93,10 @@ const BUSY_WORDS =
 const BROKEN_WORDS = "The connection broke. Send the file again";
 
 function wordsAfter(
-  answer: Exclude<BytesAnswer, { readonly kind: "stored" }>,
+  answer: Exclude<BytesAnswer, Final<"stored" | "refused">>,
 ): string {
   switch (answer.kind) {
-    case "refused":
+    case "too-slow":
       return answer.reason;
     case "ended":
       return ENDED_WORDS;
@@ -258,14 +259,15 @@ export function createLargeUploads({
       );
       if (answer.kind === "stored") return answer;
       if (signal.aborted) return endAfterStop(large, person);
-      if (answer.kind === "refused" && !wasAway) {
+      if (answer.kind === "refused") {
         await close(large);
         return answer;
       }
+      const isFinalHere = answer.kind === "ended" || answer.kind === "too-slow";
       sends += 1;
       if (!wasAway) breaks += 1;
       if (
-        answer.kind === "ended" ||
+        (isFinalHere && !wasAway) ||
         breaks > LARGE_UPLOAD_LIMITS.newStarts ||
         sends >= LARGE_UPLOAD_LIMITS.longestSends ||
         page.savesData()

@@ -138,11 +138,6 @@ describe("The answers to a large file", () => {
       reason:
         "Nech has a different file from this upload. Choose the file again",
     });
-    expect(
-      answerOfBytes(
-        bytes(400, refusal("INVALID_INPUT", "The connection is too slow.")),
-      ),
-    ).toEqual({ kind: "refused", reason: "The connection is too slow" });
     expect(answerOfBytes(bytes(400))).toEqual({
       kind: "refused",
       reason: "Nech did not take this file",

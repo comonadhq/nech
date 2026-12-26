@@ -118,7 +118,6 @@ describe("Files for one message", () => {
       ["paint.bmp", "image/bmp"],
       ["new.jxl", "image/jxl"],
       ["new.jxl", ""],
-      ["plan.svg", "image/svg+xml"],
       ["DSC_1.NEF", ""],
       ["DSC_1.dng", "image/x-adobe-dng"],
       ["DSC_1.CR3", "application/octet-stream"],
@@ -130,6 +129,10 @@ describe("Files for one message", () => {
         name,
         "5.2 MB. This type of picture can have up to 4 MB, because Nech cannot remove the place where it was made",
       ]);
+    for (const type of ["image/svg+xml", ""])
+      expect(refusalOf("plan.svg", type)).toBe(
+        "5.2 MB. The limit for an SVG is 4 MB",
+      );
     expect(refusalOf("run.gif", "image/gif", 4_000_000)).toBe("goes out");
     expect(refusalOf("IMG_1.HEIC", "image/heic", 26_214_401)).toBe(
       "26.3 MB. The limit is 25 MB",

@@ -33,10 +33,12 @@ function createPhone({
   starts = [],
   closes = [],
   savesData = false,
+  hidesAtStart = false,
 }: {
   readonly starts?: readonly StartAnswer[];
   readonly closes?: readonly CloseAnswer[];
   readonly savesData?: boolean;
+  readonly hidesAtStart?: boolean;
 } = {}) {
   const calls: string[] = [];
   const steps: Record<string, LargeStep[]> = {};
@@ -55,6 +57,7 @@ function createPhone({
   const upload = createLargeUploads({
     start: async ({ name }) => {
       calls.push(`start ${name} at ${now / 1_000}`);
+      if (hidesAtStart) isVisible = false;
       return (
         answersOfStart.shift() ?? {
           kind: "open",
@@ -365,10 +368,8 @@ describe("A person who leaves the page during a large file", () => {
   });
 
   test("[control:large-page-away-refused] a line that the API gave up while the person was away starts again, also when the answer comes after the last byte", async () => {
-    const tooSlow: BytesAnswer = {
-      kind: "refused",
-      reason: "The connection is too slow",
-    };
+    const reason = "The connection is too slow";
+    const tooSlow: BytesAnswer = { kind: "too-slow", reason };
     for (const isLate of [false, true]) {
       const phone = createPhone();
       const film = phone.begin();
@@ -382,16 +383,31 @@ describe("A person who leaves the page during a large file", () => {
       expect(film.outcome()).toBeNull();
       expect(phone.calls.at(-1)).toBe("send film.mp4");
       await phone.answer(tooSlow);
-      expect(film.outcome()).toEqual(tooSlow);
+      expect(film.outcome()).toEqual({ kind: "refused", reason });
     }
   });
 
-  test("[control:large-page-away-early] a page that hides before the first byte costs no try", async () => {
+  test("[control:large-page-away-ended] an upload that ended while the person was away starts again, and a refusal of the file is the end", async () => {
     const phone = createPhone();
     const film = phone.begin();
+    await settle();
+    await phone.hide();
+    await phone.show();
+    await phone.answer({ kind: "ended" });
+    expect(phone.calls.at(-1)).toBe("send film.mp4");
+    await phone.hide();
+    await phone.show();
+    const other: BytesAnswer = { kind: "refused", reason: "A different file" };
+    await phone.answer(other);
+    expect(film.outcome()).toEqual(other);
+    expect(phone.calls.at(-1)).toBe("close film.mp4");
+  });
+
+  test("[control:large-page-away-early] a page that hides before the first byte costs no try", async () => {
+    const phone = createPhone({ hidesAtStart: true });
+    const film = phone.begin();
+    await settle();
     for (const _ of [1, 2, 3, 4]) {
-      await phone.hide();
-      await settle();
       await phone.answer({ kind: "broken" });
       await phone.show();
     }

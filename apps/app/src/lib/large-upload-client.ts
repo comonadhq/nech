@@ -87,8 +87,13 @@ export function answerOfBytes(answer: UploadAnswer): BytesAnswer {
   if (status === 409) return { kind: "refused", reason: OTHER_FILE_WORDS };
   if (status === 429 || status === 503)
     return { kind: "busy", waitMs: busyWaitOf(retryAfter) };
-  if (status >= 400 && status < 500)
-    return { kind: "refused", reason: wordsOfBytes(body) };
+  if (status >= 400 && status < 500) {
+    const reason = wordsOfBytes(body);
+    if (reason.startsWith("The connection broke")) return { kind: "broken" };
+    return reason.startsWith("The connection is too slow")
+      ? { kind: "too-slow", reason }
+      : { kind: "refused", reason };
+  }
   return { kind: "broken" };
 }
 
