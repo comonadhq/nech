@@ -261,7 +261,7 @@ export function WorkItemFoot({
         : { label: activeLabel, text };
 
   return (
-    <div className="min-w-0 basis-full py-2">
+    <div className="min-w-0 basis-full">
       <div className="relative flex flex-col gap-2">
         {field === null ? null : (
           <div className="space-y-1">

@@ -243,7 +243,7 @@ export function ProfileFormFoot({
   const mayLoad = draft.save.kind === "changed";
   useFocusInForm(formId, [draft.save.kind, ...draft.undecided].join(" "));
   return (
-    <div className="grid min-w-0 basis-full gap-2 py-2">
+    <div className="grid min-w-0 basis-full gap-2">
       <p
         id={readinessId}
         aria-live="polite"

@@ -98,7 +98,7 @@ export function NewWorkPane<Field extends string>({
       chatHref={null}
       onClose={onClose}
       foot={
-        <div className="min-w-0 basis-full py-2">
+        <div className="min-w-0 basis-full">
           <div className="flex flex-col gap-2">
             <p
               ref={press.readinessRef}
