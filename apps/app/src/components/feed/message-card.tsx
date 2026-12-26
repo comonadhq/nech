@@ -91,22 +91,26 @@ export function MessageCard({
     `${inThreadView ? "thread" : "feed"}:${message.id}`,
     null,
   );
-  const [busy, setBusy] = React.useState(false);
-  const edit = busy ? keptEdit : readMessageEdit(keptEdit, message);
+  const [isDeciding, setIsDeciding] = React.useState(false);
+  const [sentEdit, setSentEdit] = React.useState<MessageEditDraft | null>(null);
+  const openEdit = readMessageEdit(keptEdit, message);
+  const edit = sentEdit ?? openEdit;
+  const isSaving = sentEdit !== null;
+  const busy = isDeciding || isSaving;
   const isBehind =
-    edit !== null && !busy && edit.revision !== message.revisionCount;
+    edit !== null && !isSaving && edit.revision !== message.revisionCount;
   React.useEffect(() => {
-    if (edit === keptEdit) return;
-    if (edit === null) forgetEdit();
-    else writeEdit(edit);
-  }, [edit, keptEdit, forgetEdit, writeEdit]);
+    if (openEdit === keptEdit) return;
+    if (openEdit === null) forgetEdit();
+    else writeEdit(openEdit);
+  }, [openEdit, keptEdit, forgetEdit, writeEdit]);
   const [actionError, setActionError] = React.useState<string | null>(null);
   const deletion = useMessageDeletion({
     workspaceSlug,
     view,
     message,
     busy,
-    setBusy,
+    setBusy: setIsDeciding,
     setActionError,
     onMutated,
   });
@@ -118,7 +122,7 @@ export function MessageCard({
   }, [message.id]);
 
   async function redact(reason: string): Promise<void> {
-    setBusy(true);
+    setIsDeciding(true);
     setActionError(null);
     try {
       const result = await submitMessageRedaction({
@@ -135,7 +139,7 @@ export function MessageCard({
       setChoosingReason(false);
       await onMutated();
     } finally {
-      setBusy(false);
+      setIsDeciding(false);
     }
   }
 
@@ -168,7 +172,7 @@ export function MessageCard({
       setActionError(builtBlocks.reason);
       return;
     }
-    setBusy(true);
+    setSentEdit(edit);
     setActionError(null);
     try {
       const result = await submitMessageEdit({
@@ -188,13 +192,10 @@ export function MessageCard({
         }
         return;
       }
-      try {
-        await onMutated();
-      } finally {
-        forgetEdit();
-      }
+      forgetEdit();
+      await onMutated();
     } finally {
-      setBusy(false);
+      setSentEdit(null);
     }
   }
 
@@ -305,7 +306,10 @@ export function MessageCard({
               onKeepText={
                 isBehind
                   ? () =>
-                      writeEdit({ ...edit, revision: message.revisionCount })
+                      writeEdit({
+                        ...edit,
+                        revision: message.revisionCount,
+                      })
                   : undefined
               }
               onChangeText={(text) => writeEdit({ ...edit, text })}
