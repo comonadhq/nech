@@ -166,7 +166,7 @@ describe("a new request", () => {
     });
   });
 
-  test("[control:typed-tag-counts] a typed skill counts with no Enter, and one that is not possible stops the request and says why", () => {
+  test("[control:typed-tag-counts-request] a typed skill counts with no Enter, and one that is not possible stops the request and says why", () => {
     const typed = {
       ...draft,
       isForAnyone: true,

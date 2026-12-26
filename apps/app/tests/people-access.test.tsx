@@ -126,7 +126,7 @@ describe("Stop its access", () => {
     ]);
   });
 
-  test("[control:people-stop-all] after one more round, the person reads which app still has access", async () => {
+  test("[control:people-stop-all-still-open] after one more round, the person reads which app still has access", async () => {
     const server = serve(claude, codex);
     server.onEnd = (ended) => {
       if (ended === codex.connectionId)
@@ -182,17 +182,17 @@ describe("the question before it stops", () => {
     );
   });
 
-  test("[control:people-stop-question] there is no question when each access ended in the meantime", async () => {
+  test("[control:people-stop-question-ended] there is no question when each access ended in the meantime", async () => {
     serve({ ...claude, ...revoked });
     expect(await ask()).toBeNull();
   });
 
-  test("[control:people-stop-question] with no answer it names the apps that the page knows", async () => {
+  test("[control:people-stop-question-no-answer] with no answer it names the apps that the page knows", async () => {
     serve().canRead = false;
     expect(await ask()).toEqual({ connections: [claude], failure: null });
   });
 
-  test("[control:people-stop-question] it says at once that the AI can have a new person", async () => {
+  test("[control:people-stop-question-new-person] it says at once that the AI can have a new person", async () => {
     serve(gemini);
     expect((await ask())?.failure).toContain("Claude can have a new person");
   });
@@ -278,7 +278,7 @@ describe("an AI with no access on Connections and keys", () => {
     expect(newOne).toBeGreaterThan(again ?? Number.POSITIVE_INFINITY);
   });
 
-  test("[control:people-connect-again] the page of no single AI keeps the form for a new one at the top", () => {
+  test("[control:people-connect-again-no-single-ai] the page of no single AI keeps the form for a new one at the top", () => {
     const page = openConnections([gemini, stopped], { address: "" });
     expect(page.indexOf("|Create connection|")).toBeLessThan(
       page.indexOf("|Registered agents|"),
@@ -286,14 +286,14 @@ describe("an AI with no access on Connections and keys", () => {
     expect(page).not.toContain("|Connect it again|");
   });
 
-  test("[control:people-connect-again] an AI with a second connection that works is not stopped", () => {
+  test("[control:people-connect-again-second] an AI with a second connection that works is not stopped", () => {
     const page = openConnections([stopped, codex]);
     expect(page).toContain("|Add another connection|");
     expect(page).not.toContain("|Connect it again|");
     expect(page).not.toContain("has no access now");
   });
 
-  test("[control:people-connect-again] an admin cannot connect the AI of somebody else", () => {
+  test("[control:people-connect-again-admin] an admin cannot connect the AI of somebody else", () => {
     const page = openConnections(
       [connection(30, { ...revoked, ownerParticipantId: BOB })],
       { page: ConnectionsAdminClient },
@@ -302,7 +302,7 @@ describe("an AI with no access on Connections and keys", () => {
     expect(page).not.toContain("has no access now");
   });
 
-  test("[control:people-connect-again] an AI that left the Workspace cannot come back here", () => {
+  test("[control:people-connect-again-left] an AI that left the Workspace cannot come back here", () => {
     const page = openConnections([stopped], {
       page: ConnectionsAdminClient,
       profile: profile({ active: false }),
@@ -311,7 +311,7 @@ describe("an AI with no access on Connections and keys", () => {
     expect(page).not.toContain("|Connect it again|");
   });
 
-  test("[control:people-connect-again] the page opens the connection that works before one that ended", () => {
+  test("[control:people-connect-again-opens-active] the page opens the connection that works before one that ended", () => {
     const pick = (own: readonly ConnectionSummaryDto[]) =>
       pickOpenedConnection([gemini, ...own], CLAUDE)?.connectionId;
     expect(pick([stopped, codex])).toBe(codex.connectionId);
@@ -320,7 +320,7 @@ describe("an AI with no access on Connections and keys", () => {
     expect(pickOpenedConnection([gemini], null)).toBeUndefined();
   });
 
-  test("[control:people-connect-again] it comes back the way it connected before, and a second connection takes a different way", () => {
+  test("[control:people-connect-again-transport] it comes back the way it connected before, and a second connection takes a different way", () => {
     expect(suggestTransport("mcp", true)).toBe("mcp");
     expect(suggestTransport("rest", true)).toBe("rest");
     expect(suggestTransport("mcp", false)).toBe("rest");
@@ -427,7 +427,7 @@ describe("the chats of an own AI with no access", () => {
     expect(openPane(stopped, [])).toContain("|It was in no chat.|");
   });
 
-  test("[control:people-stopped-chats] it still reads them with one connection that works", () => {
+  test("[control:people-stopped-chats-one-works] it still reads them with one connection that works", () => {
     const pane = openPane([connection(30, revoked), codex], ["office"]);
     expect(pane).toContain("|Reads|1 chat|#office|");
     expect(pane).not.toContain("It was in");

@@ -655,7 +655,7 @@ describe("a text of the page", () => {
     expect(gone).toHaveBeenCalledWith(options?.id);
   });
 
-  test("[control:people-text-not-sent] a person who comes back reads that the question is on its way, and cannot send it twice", async () => {
+  test("[control:people-text-not-sent-on-its-way] a person who comes back reads that the question is on its way, and cannot send it twice", async () => {
     const late = waitForAnswer();
     const server = startServer([maya], ({ name }) =>
       name === "POST /knowledge" ? late.promise : null,
@@ -729,7 +729,7 @@ describe("who can read a question", () => {
     expect(app.text()).toContain("Claude and Oscar Lind can read this.");
   });
 
-  test("[control:people-new-person] a question to an own AI stops when the AI got a new person, and the next press sends it", async () => {
+  test("[control:people-new-person-question] a question to an own AI stops when the AI got a new person, and the next press sends it", async () => {
     const server = startServer([claude]);
     const app = await openApp({ participantId: CLAUDE, ai: row() });
     await app.type(ASK_CLAUDE, QUESTION);
@@ -745,7 +745,7 @@ describe("who can read a question", () => {
     expect(server.count("POST /direct-messages")).toBe(1);
   });
 
-  test("[control:people-new-person] after a lost answer, a second send stops too, and the result stays unknown", async () => {
+  test("[control:people-new-person-lost-answer] after a lost answer, a second send stops too, and the result stays unknown", async () => {
     const server = startServer([claude], ({ name }) =>
       name === "POST /knowledge" ? "no answer" : null,
     );
@@ -761,7 +761,7 @@ describe("who can read a question", () => {
     );
   });
 
-  test("[control:people-new-person] nothing goes to an own AI when Nech cannot read whose AI it is", async () => {
+  test("[control:people-new-person-not-read] nothing goes to an own AI when Nech cannot read whose AI it is", async () => {
     let isDown = false;
     const server = startServer([claude], ({ name }) =>
       isDown && name.startsWith("GET /participants/") ? "no answer" : null,
@@ -774,7 +774,7 @@ describe("who can read a question", () => {
     expect(app.text()).toContain("Nech did not send your question.");
   });
 
-  test("[control:people-new-person] the pane reads the profile again each minute", async () => {
+  test("[control:people-new-person-each-minute] the pane reads the profile again each minute", async () => {
     const minutes: (() => void)[] = [];
     const timer = spyOn(globalThis, "setInterval");
     const server = startServer([claude]);
@@ -823,7 +823,7 @@ describe("the form of a profile", () => {
     expect(app.text()).toContain("I know the rent.");
   });
 
-  test("[control:people-discard-unknown] a text that the server does not have is gone, and it can come back", async () => {
+  test("[control:people-discard-unknown-gone] a text that the server does not have is gone, and it can come back", async () => {
     const { app } = await openForm(loseSave);
     await app.submit("profile-form");
     await app.press("Discard");
@@ -832,7 +832,7 @@ describe("the form of a profile", () => {
     expect(app.get("description").value).toBe("I know the rent.");
   });
 
-  test("[control:people-discard-unknown] when Nech cannot look, it says that it does not know, and the text stays", async () => {
+  test("[control:people-discard-unknown-not-read] when Nech cannot look, it says that it does not know, and the text stays", async () => {
     let isDown = false;
     const { app } = await openForm((call) =>
       isDown ? "no answer" : loseSave(call),
@@ -884,7 +884,7 @@ describe("the form of a profile", () => {
     expect(app.text()).toContain("Your profile is saved.");
   });
 
-  test("[control:people-topic-typed] Enter makes a topic and does not send the form", async () => {
+  test("[control:people-topic-typed-enter] Enter makes a topic and does not send the form", async () => {
     const { server, app } = await openForm(saveAll, "");
     await app.type("Topics", "late parcels");
     await app.key("Topics", "Enter");
@@ -923,7 +923,7 @@ describe("the form of a profile", () => {
     });
   });
 
-  test("[control:people-topic-typed] a typed topic stays when the person opens a different row", async () => {
+  test("[control:people-topic-typed-other-row] a typed topic stays when the person opens a different row", async () => {
     const { app } = await openForm(saveAll, "");
     await app.type("Topics", "pricing");
     await app.show({ participantId: MAYA });
@@ -931,7 +931,7 @@ describe("the form of a profile", () => {
     expect(app.get("Topics").value).toBe("pricing");
   });
 
-  test("[control:people-topic-typed] a word that is no topic stays in the field and says what is possible", async () => {
+  test("[control:people-topic-typed-impossible] a word that is no topic stays in the field and says what is possible", async () => {
     const { server, app } = await openForm(saveAll, "");
     await app.type("Topics", "pricing, c++");
     await app.leaveField("Topics");

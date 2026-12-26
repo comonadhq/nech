@@ -345,7 +345,7 @@ describe("what the pane shows", () => {
     expect(places).toEqual([...places].sort((a, b) => a - b));
   });
 
-  test("[control:people-own-pane] a topic is a link to everybody who knows it", () => {
+  test("[control:people-own-pane-topic] a topic is a link to everybody who knows it", () => {
     expect(showPane(profile())).toContain(
       'href="/w/northwind/agents?about=late+parcels"',
     );
@@ -459,7 +459,7 @@ describe("what the pane shows", () => {
     expect(service).not.toContain(NO_ACCESS);
   });
 
-  test("[control:people-ask-nobody] the person of the AI reads one time that it has no access", () => {
+  test("[control:people-ask-nobody-own] the person of the AI reads one time that it has no access", () => {
     const stopped = showPane(profile(), {
       ai: row(),
       trouble: { kind: "stopped", text: "no access" },
@@ -599,7 +599,7 @@ describe("the chats of an own AI", () => {
   const nameOf = ({ displayName }: { readonly displayName: string }) =>
     displayName;
 
-  test("[control:people-private-chat] the name of a private channel shows only to a person who is in it", () => {
+  test("[control:people-private-chat-pane] the name of a private channel shows only to a person who is in it", () => {
     const read = listReadChats(CHATS, CLAUDE, "northwind", nameOf);
     expect(read.chips.map(({ label }) => label)).toEqual([
       "Gemini",
@@ -690,7 +690,7 @@ describe("trouble and access", () => {
     ]);
   });
 
-  test("[control:people-stop-access] after a partial failure the person reads which app still has access", async () => {
+  test("[control:people-stop-access-partial] after a partial failure the person reads which app still has access", async () => {
     answerWith(({ method, path }) =>
       method === "GET"
         ? Response.json({
@@ -710,7 +710,7 @@ describe("trouble and access", () => {
     );
   });
 
-  test("[control:people-stop-access] a lost answer is no failure when the access ended, and it stays unknown when Nech cannot look", async () => {
+  test("[control:people-stop-access-lost-answer] a lost answer is no failure when the access ended, and it stays unknown when Nech cannot look", async () => {
     answerWith(({ method }) =>
       method === "GET" ? Response.json({ connections: ended }) : "no answer",
     );
@@ -829,7 +829,7 @@ describe("the form of a profile", () => {
     expect(again.undecided).toEqual(["description"]);
   });
 
-  test("[control:people-profile-conflict] a refusal says if somebody changed the profile or has the name, and the own text is no conflict", () => {
+  test("[control:people-profile-conflict-refusal] a refusal says if somebody changed the profile or has the name, and the own text is no conflict", () => {
     const saveOf = (settled: ReturnType<typeof settleConflict>) =>
       settled === "already_saved" ? settled : settled.save;
     expect(saveOf(settleConflict(draft, newer))).toEqual({

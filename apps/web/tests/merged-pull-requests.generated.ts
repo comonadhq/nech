@@ -399,5 +399,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 171,
     "merged": "2026-12-26",
     "title": "feat(app): one page, Work, shows all tasks of people and AIs (B06/S2)"
+  },
+  {
+    "number": 173,
+    "merged": "2026-12-26",
+    "title": "fix(app): the first pages keep a text that comes before the page is ready"
   }
 ];

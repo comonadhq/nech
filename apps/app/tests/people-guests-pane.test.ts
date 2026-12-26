@@ -193,7 +193,7 @@ describe("the pane of a guest", () => {
     expect(buttons(html)).not.toContain("Stop its access");
   });
 
-  test("[control:people-guest-pane] a person who does not manage the guest sees no company, no end and no action", () => {
+  test("[control:people-guest-pane-member] a person who does not manage the guest sees no company, no end and no action", () => {
     const guest: GuestRow = {
       ...guestOf(MANAGER),
       contact: null,
@@ -210,7 +210,7 @@ describe("the pane of a guest", () => {
     expect(buttons(html)).toEqual(["Back", ""]);
   });
 
-  test("[control:people-guest-pane] an admin who is not in a private channel gets no name, no way in and no main button", () => {
+  test("[control:people-guest-pane-private] an admin who is not in a private channel gets no name, no way in and no main button", () => {
     const guest = guestOf(ADMIN, {
       conversationId: WAGES,
       status: "pending_approval",
@@ -227,7 +227,7 @@ describe("the pane of a guest", () => {
     expect(buttons(html)).not.toContain("Let it in");
   });
 
-  test("[control:people-guest-pane] the pane keeps an ended guest, and a revoked one has no action", () => {
+  test("[control:people-guest-pane-ended] the pane keeps an ended guest, and a revoked one has no action", () => {
     const stopped = guestOf(MANAGER, { status: "revoked" });
     const html = showGuest(MANAGER, stopped, {
       error: "The result is unknown.",
@@ -247,7 +247,7 @@ describe("the pane of a guest", () => {
     expect(askBefore("revoke", over).text).toContain("does not count");
   });
 
-  test("[control:people-guest-pane] no button works while an action runs, and the error stands before the buttons", () => {
+  test("[control:people-guest-pane-busy] no button works while an action runs, and the error stands before the buttons", () => {
     const html = showGuest(MANAGER, guestOf(MANAGER), {
       isBusy: true,
       error: "Try again.",
@@ -261,7 +261,7 @@ describe("the pane of a guest", () => {
     );
   });
 
-  test("[control:people-guest-pane] the page says who can make a new key", () => {
+  test("[control:people-guest-pane-key] the page says who can make a new key", () => {
     const guest = guestOf(MANAGER, { canReplaceCredential: false });
     expect(showGuest(MANAGER, guest)).toContain(
       "Only a person who manages each of its channels can make a new key.",
@@ -394,7 +394,7 @@ describe("the pane of the invite links", () => {
     ]);
   });
 
-  test("[control:people-links] a link says what it shows, who lets the guest in and when it ends", () => {
+  test("[control:people-links-facts] a link says what it shows, who lets the guest in and when it ends", () => {
     expect(describeLink(link(70), true)).toBe(
       "New threads. Browser or AI. You let the guest in.",
     );
@@ -423,7 +423,7 @@ describe("the pane of the invite links", () => {
     expect(times("stopped", {})).toBe("Made 20 Dec 2026, 09:00 UTC.");
   });
 
-  test("[control:people-links] only an open link of a managed channel can stop, and a private channel has no name", () => {
+  test("[control:people-links-stop] only an open link of a managed channel can stop, and a private channel has no name", () => {
     const html = showLinks({
       links: [link(70), link(71, { conversationId: WAGES })],
     });
@@ -435,7 +435,7 @@ describe("the pane of the invite links", () => {
     expect(html).not.toContain("wages");
   });
 
-  test("[control:people-links] links that load are not an empty list, and an empty list says how to make one", () => {
+  test("[control:people-links-empty] links that load are not an empty list, and an empty list says how to make one", () => {
     expect(showLinks({ links: undefined })).toContain("Loading the links");
     expect(showLinks({ links: undefined })).not.toContain("no invite link");
     expect(showLinks()).toMatch(
@@ -489,7 +489,7 @@ describe("the limits for guests", () => {
     expect(html).not.toContain("Discard changes");
   });
 
-  test("[control:guest-limits] only the number that the person changed goes out, and the other one shows the newest saved number", () => {
+  test("[control:guest-limits-one-number] only the number that the person changed goes out, and the other one shows the newest saved number", () => {
     const newest = { maxContacts: 50, maxPendingInvitations: 5 };
     const draft = { maxContacts: "60" };
     expect(showLimits(newest, draft)).toEqual({
@@ -499,7 +499,7 @@ describe("the limits for guests", () => {
     expect(readChangedLimits(draft)).toEqual({ maxContacts: 60 });
   });
 
-  test("[control:guest-limits] a lost answer counts as saved only when the server has the numbers", () => {
+  test("[control:guest-limits-lost-answer] a lost answer counts as saved only when the server has the numbers", () => {
     const wanted = { maxContacts: 5, maxPendingInvitations: 6 };
     const read = (
       recorded: typeof wanted | null,

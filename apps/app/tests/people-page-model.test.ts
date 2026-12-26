@@ -48,7 +48,7 @@ describe("the address of People and AI", () => {
     ).toEqual({ ...NO_PEOPLE_FILTERS, open: null });
   });
 
-  test("[control:people-address] each choice comes back from the address that it wrote", () => {
+  test("[control:people-address-round-trip] each choice comes back from the address that it wrote", () => {
     const address = {
       open: { kind: "links" },
       show: "guests",
@@ -134,7 +134,7 @@ describe("what goes wrong with an AI", () => {
     expect(find(alice, [newOwner, connection(32)])).toEqual({});
   });
 
-  test("[control:people-trouble] only the person who can repair it sees the trouble", () => {
+  test("[control:people-trouble-who-sees] only the person who can repair it sees the trouble", () => {
     const stopped = connection(30, { status: "revoked" });
     const shop = connection(33, {
       participantId: SHOP,
