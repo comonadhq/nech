@@ -225,8 +225,8 @@ export function deleteWorkspaceInvitation(
 export function updateConnectLimits(
   workspaceSlug: string,
   body: {
-    readonly maxContacts: number;
-    readonly maxPendingInvitations: number;
+    readonly maxContacts?: number;
+    readonly maxPendingInvitations?: number;
   },
 ) {
   return writeChecked(

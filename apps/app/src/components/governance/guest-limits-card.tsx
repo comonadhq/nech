@@ -11,7 +11,7 @@ import {
 } from "@nech/ui";
 import * as React from "react";
 import {
-  startGuestLimitsDraft,
+  showLimits,
   useGuestLimits,
   type GuestLimitName,
 } from "./use-guest-limits";
@@ -70,8 +70,7 @@ export function GuestLimitsCard({
     workspaceSlug,
     initialLimits,
   );
-  const shown =
-    draft ?? (limits === undefined ? null : startGuestLimitsDraft(limits));
+  const shown = limits === undefined ? null : showLimits(limits, draft);
   return (
     <Card className="space-y-4 p-5" data-testid="guest-limits">
       <div className="space-y-1">

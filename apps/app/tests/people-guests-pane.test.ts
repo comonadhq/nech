@@ -2,7 +2,11 @@ import { describe, expect, test } from "bun:test";
 import type { GetConnectLimitsResponseDto } from "@nech/contracts";
 import { createElement } from "react";
 import { GuestLimitsCard } from "../src/components/governance/guest-limits-card";
-import { describeLimitsSave } from "../src/components/governance/use-guest-limits";
+import {
+  describeLimitsSave,
+  readChangedLimits,
+  showLimits,
+} from "../src/components/governance/use-guest-limits";
 import { GuestPane } from "../src/components/people/guest-pane";
 import {
   askBefore,
@@ -312,6 +316,7 @@ const showLinks = (over: Partial<LinksPaneProps> = {}) =>
       links: [],
       hasReadFailed: false,
       onRetry: () => {},
+      onInvite: () => {},
       managed: new Set([OFFICE]),
       onStop: async () => {},
       ...over,
@@ -389,11 +394,12 @@ describe("the pane of the invite links", () => {
   test("[control:people-links] links that load are not an empty list, and an empty list says how to make one", () => {
     expect(showLinks({ links: undefined })).toContain("Loading the links");
     expect(showLinks({ links: undefined })).not.toContain("no invite link");
-    expect(showLinks()).toContain(
-      "There is no invite link yet. Press Invite to make one.",
+    expect(showLinks()).toMatch(
+      /There is no invite link yet\.<\/p><button[^>]*>Invite<\/button>/u,
     );
-    expect(showLinks({ managed: new Set([WAGES]) })).not.toContain(
-      "Press Invite",
+    expect(showLinks({ onInvite: null })).not.toContain(">Invite</button>");
+    expect(showLinks({ links: undefined, hasReadFailed: true })).toContain(
+      "Nech could not read the links.",
     );
   });
 });
@@ -437,6 +443,16 @@ describe("the limits for guests", () => {
     expect(html).toMatch(/name="maxContacts"[^>]*value="10"/);
     expect(html).toMatch(/<button[^>]* disabled=""[^>]*>Save limits</);
     expect(html).not.toContain("Discard changes");
+  });
+
+  test("[control:guest-limits] only the number that the person changed goes out, and the other one shows the newest saved number", () => {
+    const newest = { maxContacts: 50, maxPendingInvitations: 5 };
+    const draft = { maxContacts: "60" };
+    expect(showLimits(newest, draft)).toEqual({
+      maxContacts: "60",
+      maxPendingInvitations: "5",
+    });
+    expect(readChangedLimits(draft)).toEqual({ maxContacts: 60 });
   });
 
   test("[control:guest-limits] a lost answer counts as saved only when the server has the numbers", () => {

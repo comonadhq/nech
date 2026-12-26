@@ -107,24 +107,33 @@ function LinkList({
 
 function LinkParts({
   groups: { open, before },
-  mayInvite,
+  onInvite,
   ...page
 }: LinkListProps & {
   readonly groups: LinkGroups;
-  readonly mayInvite: boolean;
+  readonly onInvite: (() => void) | null;
 }): React.JSX.Element {
-  const howToMake = mayInvite ? " Press Invite to make one." : "";
+  const invite =
+    onInvite === null ? null : (
+      <CompactButton size="form" variant="secondary" onClick={onInvite}>
+        Invite
+      </CompactButton>
+    );
   if (open.length === 0 && before.length === 0)
     return (
-      <p className="mt-4 text-ink-secondary">
-        There is no invite link yet.{howToMake}
-      </p>
+      <div className="mt-4 grid justify-items-start gap-3">
+        <p className="text-ink-secondary">There is no invite link yet.</p>
+        {invite}
+      </div>
     );
   return (
     <>
       <PaneSection title="Open" fact={open.length}>
         {open.length === 0 ? (
-          <p className="text-ink-secondary">No link is open now.{howToMake}</p>
+          <div className="grid justify-items-start gap-3">
+            <p className="text-ink-secondary">No link is open now.</p>
+            {invite}
+          </div>
         ) : (
           <LinkList links={open} {...page} />
         )}
@@ -167,15 +176,12 @@ export function LinksPane({
   onStop,
   hasReadFailed,
   onRetry,
+  onInvite,
 }: LinksPaneProps): React.JSX.Element {
   const [askedId, ask] = React.useState<string | null>(null);
   const groups = links === undefined ? null : groupLinks(links, nowMs);
   const asked = groups?.open.find(({ link }) => link.id === askedId);
   const insideRef = useFocusAfterAct(isBusy, String(groups?.open.length));
-  const mayInvite = view.channels.some(
-    ({ archivedAt, conversationId }) =>
-      archivedAt === null && managed.has(conversationId),
-  );
   return (
     <PaneFrame
       kind="Invite links"
@@ -212,7 +218,7 @@ export function LinksPane({
         ) : (
           <LinkParts
             groups={groups}
-            mayInvite={mayInvite}
+            onInvite={onInvite}
             view={view}
             managed={managed}
             nowMs={nowMs}

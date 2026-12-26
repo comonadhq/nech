@@ -12,19 +12,32 @@ import { useWorkspaceEvent } from "../workspace-chrome";
 
 export type GuestLimitName = "maxContacts" | "maxPendingInvitations";
 export type GuestLimits = Readonly<Record<GuestLimitName, number>>;
-export type GuestLimitsDraft = Readonly<Record<GuestLimitName, string>>;
+export type GuestLimitsDraft = Readonly<
+  Partial<Record<GuestLimitName, string>>
+>;
 
 export interface GuestLimitsNews {
   readonly isSaved: boolean;
   readonly text: string;
 }
 
-export const startGuestLimitsDraft = ({
-  maxContacts,
-  maxPendingInvitations,
-}: GuestLimits): GuestLimitsDraft => ({
+export const showLimits = (
+  { maxContacts, maxPendingInvitations }: GuestLimits,
+  draft: GuestLimitsDraft | null,
+): Readonly<Record<GuestLimitName, string>> => ({
   maxContacts: String(maxContacts),
   maxPendingInvitations: String(maxPendingInvitations),
+  ...draft,
+});
+
+export const readChangedLimits = ({
+  maxContacts,
+  maxPendingInvitations,
+}: GuestLimitsDraft): Partial<GuestLimits> => ({
+  ...(maxContacts === undefined ? {} : { maxContacts: Number(maxContacts) }),
+  ...(maxPendingInvitations === undefined
+    ? {}
+    : { maxPendingInvitations: Number(maxPendingInvitations) }),
 });
 
 export function describeLimitsSave({
@@ -33,13 +46,16 @@ export function describeLimitsSave({
   recorded,
 }: {
   readonly isConfirmed: boolean;
-  readonly wanted: GuestLimits;
+  readonly wanted: Partial<GuestLimits>;
   readonly recorded: GuestLimits | null;
 }): GuestLimitsNews {
+  const hasNumber = (name: GuestLimitName) =>
+    wanted[name] === undefined || wanted[name] === recorded?.[name];
   if (
     isConfirmed ||
-    (recorded?.maxContacts === wanted.maxContacts &&
-      recorded.maxPendingInvitations === wanted.maxPendingInvitations)
+    (recorded !== null &&
+      hasNumber("maxContacts") &&
+      hasNumber("maxPendingInvitations"))
   )
     return { isSaved: true, text: "The limits are saved." };
   return {
@@ -70,7 +86,7 @@ export function useGuestLimits(
   useWorkspaceEvent(["contacts", "invitations"], () => void limits.refetch());
   const saving = useMutation(
     {
-      mutationFn: (wanted: GuestLimits) =>
+      mutationFn: (wanted: Partial<GuestLimits>) =>
         updateConnectLimits(workspaceSlug, wanted),
     },
     queryClient,
@@ -81,10 +97,7 @@ export function useGuestLimits(
   async function save() {
     if (draft === null || saving.isPending) return;
     setNews(null);
-    const wanted = {
-      maxContacts: Number(draft.maxContacts),
-      maxPendingInvitations: Number(draft.maxPendingInvitations),
-    };
+    const wanted = readChangedLimits(draft);
     const outcome = await saving.mutateAsync(wanted);
     if (outcome.ok) {
       await queryClient.cancelQueries({ queryKey });
@@ -109,14 +122,7 @@ export function useGuestLimits(
     isSaving: saving.isPending,
     change: (name: GuestLimitName, value: string) => {
       setNews(null);
-      setDraft((before) => {
-        const start =
-          before ??
-          (limits.data === undefined
-            ? null
-            : startGuestLimitsDraft(limits.data));
-        return start === null ? null : { ...start, [name]: value };
-      });
+      setDraft((before) => ({ ...before, [name]: value }));
     },
     discard: () => {
       setNews(null);
