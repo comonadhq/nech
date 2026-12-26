@@ -411,6 +411,11 @@ export const MERGED_PULL_REQUESTS: readonly {
     "title": "feat: Home shows each text of an AI that waits for your yes (B08)"
   },
   {
+    "number": 180,
+    "merged": "2026-12-26",
+    "title": "feat(app): one page shows people, their AIs and guests (B17/S2)"
+  },
+  {
     "number": 189,
     "merged": "2026-12-26",
     "title": "feat: a message can have only files, and its files go with it when the person says so"

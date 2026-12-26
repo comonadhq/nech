@@ -76,6 +76,18 @@
       "obligation": "LATE-READ-02"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "PHONE-SIZE-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "PHONE-SIZE-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "PHONE-SIZE-01"
+    },
+    {
       "path": "docs/plans/app-redesign/B21.md",
       "obligation": "PHONE-SIZE-01"
     },
