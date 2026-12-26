@@ -38,6 +38,7 @@ export interface TabPerson {
   readonly enter: (personId: string) => "stays" | "loaded-again" | "leaves";
   readonly confirm: () => void;
   readonly leave: () => void;
+  readonly signOut: () => void;
   readonly isLeaving: () => boolean;
 }
 
@@ -69,6 +70,9 @@ export function createTabPerson(page: TabPage): TabPerson {
     },
     leave: () => {
       if (!isUnconfirmedReload && page.markReload()) loadAgain();
+    },
+    signOut: () => {
+      isLeaving = true;
     },
     isLeaving: () => isLeaving,
   };
