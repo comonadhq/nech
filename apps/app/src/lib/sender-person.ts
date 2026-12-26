@@ -25,7 +25,7 @@ export interface OwnedParty {
   readonly displayName: string;
   readonly kind: SenderKind;
   readonly ownerParticipantId: string | null;
-  readonly ownerDisplayName: string | null;
+  readonly ownerDisplayName: string | null | undefined;
 }
 
 export interface PartyName {

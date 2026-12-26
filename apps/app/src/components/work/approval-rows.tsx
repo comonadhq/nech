@@ -20,8 +20,8 @@ import {
   type ApprovalGroupId,
   type ApprovalRow,
 } from "../../lib/approval-rows";
-import { formatWorkParty } from "../../lib/work-row";
-import { formatShortTime, type WorkRowDto } from "../../lib/work-words";
+import { formatWorkParty, type NamedParty } from "../../lib/work-row";
+import { formatShortTime } from "../../lib/work-words";
 import { Name, UNKNOWN_RESULT, WorkRowLink } from "./work-row-parts";
 
 export const APPROVAL_MARKS: Readonly<Record<ApprovalGroupId, StateMarkState>> =
@@ -42,7 +42,7 @@ export const APPROVAL_COLUMNS = [
 export interface ApprovalRowsReader {
   readonly viewerId: string;
   readonly nowMs: number;
-  readonly partyOf: (participantId: string) => WorkRowDto["starter"];
+  readonly partyOf: (participantId: string) => NamedParty;
   readonly chatOf: (conversationId: string) => string;
 }
 

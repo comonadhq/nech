@@ -15,6 +15,7 @@ import {
   type WorkContent,
 } from "../../lib/work-content";
 import { parseOpenWorkItemResponse } from "../../lib/work-doors";
+import { formatWorkParty } from "../../lib/work-row";
 import { AccessLostError, readWorkspace } from "../list-page/read-workspace";
 import { useIsTabVisible } from "../list-page/use-is-tab-visible";
 import { useQueryRefresh } from "../list-page/use-query-refresh";
@@ -55,6 +56,7 @@ export async function readWorkItem(
 export function useWorkItem(
   workspaceSlug: string,
   { kind, itemId }: OpenTask,
+  viewerId: string,
   nameOf: NameOf,
 ) {
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
@@ -94,10 +96,17 @@ export function useWorkItem(
   useWorkspaceEvent(["requests", "handoffs"], refreshSoon);
   const content: WorkContent | undefined = React.useMemo(() => {
     if (data === undefined || !hasAccess) return undefined;
+    const { starter, holder } = data.opened.item;
+    const nameInTask: NameOf = (id) => {
+      const party = [starter, holder].find((one) => one?.participantId === id);
+      return party === undefined || party === null
+        ? nameOf(id)
+        : formatWorkParty(party, viewerId);
+    };
     return data.detail.kind === "request"
-      ? readRequestContent(data.detail.request, nameOf)
-      : readHandoffContent(data.detail.handoff, nameOf);
-  }, [data, hasAccess, nameOf]);
+      ? readRequestContent(data.detail.request, nameInTask)
+      : readHandoffContent(data.detail.handoff, nameInTask);
+  }, [data, hasAccess, nameOf, viewerId]);
   const passedOn =
     hasAccess && data?.detail.kind === "handoff" ? data.detail.handoff : null;
   return { opened, content, passedOn, error, hasAccess, refresh };

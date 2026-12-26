@@ -12,6 +12,10 @@ const SHOWN_BEFORE_END_MS = 24 * HOUR_MS;
 
 type WorkParty = WorkRowDto["starter"];
 
+export type NamedParty = Omit<WorkParty, "ownerDisplayName"> & {
+  readonly ownerDisplayName: string | null | undefined;
+};
+
 export interface WorkPersonView {
   readonly name: string;
   readonly mustAct: boolean;
@@ -42,7 +46,7 @@ export interface WorkRowReader {
   readonly formatChat: (conversation: WorkRowDto["conversation"]) => string;
 }
 
-export function formatWorkParty(party: WorkParty, viewerId: string): string {
+export function formatWorkParty(party: NamedParty, viewerId: string): string {
   if (party.participantId === viewerId) return "You";
   if (party.ownerParticipantId === viewerId) return party.displayName;
   return formatSenderName({

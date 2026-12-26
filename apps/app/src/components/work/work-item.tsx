@@ -89,6 +89,7 @@ export function WorkItemPane({
   const { opened, content, passedOn, error, hasAccess, refresh } = useWorkItem(
     workspaceSlug,
     open,
+    viewerId,
     nameOf,
   );
   const insideRef = React.useRef<HTMLDivElement>(null);

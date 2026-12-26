@@ -1812,6 +1812,101 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     });
   }, 20_000);
 
+  test("[control:b06-item-names] the history names the person of each AI, also of an AI that is in no row", async () => {
+    await withMountedDom(async (dom) => {
+      const claude = "00000000-0000-4000-8000-0000000000c1";
+      const waiting = makeWaitingRequest(
+        "00000000-0000-4000-8000-0000000000b9",
+      );
+      const from = {
+        ...waiting.item.from,
+        ownerParticipantId: claude,
+        ownerDisplayName: "Maya Ortiz",
+      };
+      const participants = [
+        ...SAMPLE_SHELL_VIEW.participants,
+        {
+          participantId: claude,
+          handle: "claude",
+          displayName: "Claude",
+          kind: "agent" as const,
+          role: "member" as const,
+        },
+      ];
+      const directory = {
+        capabilities: [],
+        description: null,
+        guest: null,
+        lastMessageAt: null,
+        openRequestCount: null,
+        ownerDisplayName: "Ben Hall",
+        ownerParticipantId: CONV_ID,
+        providers: [],
+      };
+      const step = (seq: number, actorParticipantId: string) => ({
+        id: `00000000-0000-4000-8000-0000000000d${seq}`,
+        seq,
+        action: "ask_input",
+        actorKind: "participant",
+        actorParticipantId,
+        awaitingAfter: null,
+        expiryTrigger: null,
+        fromStatus: null,
+        toStatus: "needs_input",
+        leaseToken: null,
+        messageId: null,
+        note: null,
+        occurredAt: waiting.request.createdAt,
+        responseId: null,
+        viaAdmin: false,
+      });
+      let hasDirectory = false;
+      dom.setFetch(async (input) => {
+        if (String(input).includes("directory=1"))
+          return hasDirectory
+            ? Response.json({
+                ...SAMPLE_SHELL_VIEW,
+                participants: participants.map((one) => ({
+                  ...one,
+                  directory,
+                })),
+              })
+            : Response.json({ error: { code: "X" } }, { status: 503 });
+        if (String(input).includes("/work/request/"))
+          return answerTask(
+            { ...waiting, item: { ...waiting.item, from } },
+            input,
+          );
+        return Response.json({
+          request: waiting.request,
+          transitions: [step(1, from.participantId), step(2, claude)],
+          responses: [],
+          historyTruncated: false,
+        });
+      });
+      const view = { ...SAMPLE_SHELL_VIEW, participants };
+      const readHistory = async () => {
+        const page = await dom.mount(
+          wrapProviders(
+            renderTask(waiting.item, createDecisionStore(), { view }),
+            { chrome: SAMPLE_CHROME },
+          ),
+        );
+        for (let turn = 0; turn < 40; turn += 1) await flushDom();
+        const text = page.container.textContent;
+        await page.unmount();
+        return text;
+      };
+      const unread = await readHistory();
+      expect(unread).toContain("Codex, Maya Ortiz asked a question");
+      expect(unread).toContain("Claude asked a question");
+      hasDirectory = true;
+      const read = await readHistory();
+      expect(read).toContain("Codex, Maya Ortiz asked a question");
+      expect(read).toContain("Claude, Ben Hall asked a question");
+    });
+  }, 20_000);
+
   test("[control:b05-answered-task] a task that no longer needs the person says so while its row stays in Needs you", () => {
     const { item } = makeWaitingRequest(CONV_ID);
     const { conversation, from } = item;

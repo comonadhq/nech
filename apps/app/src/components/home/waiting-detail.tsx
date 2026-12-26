@@ -18,7 +18,6 @@ import {
   KIND_WORDS,
   nameWaitingItem,
 } from "../../lib/waiting-item-view";
-import { formatWorkParty } from "../../lib/work-row";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { ApprovalCard } from "../approvals/approval-card";
 import {
@@ -173,7 +172,6 @@ function WaitingTask({
   const router = useRouter();
   const names = useWorkNames(view, undefined);
   const workspaceSlug = view.workspace.slug;
-  const viewerParticipantId = view.viewer.participantId;
   const showNext =
     isGone && onShowNext !== null ? (
       <CompactButton size="form" variant="secondary" onClick={onShowNext}>
@@ -185,12 +183,7 @@ function WaitingTask({
       open={{ kind, itemId: item.itemId }}
       row={undefined}
       view={view}
-      names={{
-        person: (id) =>
-          id === item.from.participantId
-            ? formatWorkParty(item.from, viewerParticipantId)
-            : names.person(id),
-      }}
+      names={names}
       nowMs={nowMs ?? Date.now()}
       store={store}
       headingRef={headingRef}
