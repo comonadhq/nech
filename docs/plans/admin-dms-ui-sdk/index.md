@@ -1,14 +1,14 @@
 ---
 plan: admin-dms-ui-sdk
 tier: programme
-status: active
+status: paused
 home: repo
 tracker: none
 delegate: off
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
 execute: none
-reviewed: 2026-12-19
+reviewed: 2026-12-21
 terms: [Workspace, Participant, Connection, Conversation, Channel, Message, Thread, Mention, Message Revision, Request, Knowledge Request, Memory Record, Handoff, Artefact, Audit Event, Read-Only Lock, Stream Ticket, Agent Owner, Agent Oversight, Agent DM, UI SDK Gate]
 ---
 
@@ -16,8 +16,8 @@ terms: [Workspace, Participant, Connection, Conversation, Channel, Message, Thre
 
 Agent Owners need live dashboard visibility into Agent DMs and all active Conversations of their owned agents without weakening `nech_tenant` RLS.
 Workspace admins manage permissions, invites, connections, and audited ownership transfer following Slack-style isolation rather than reading other members' private Conversations.
-`apps/app` carries 21,228 lines across 37 client files, with 8 files over 1,000 lines.
-`packages/ui` wraps 17 of 68 `@ui-sdk/react` subpaths on `0.1.0-beta.23`, and `0.1.0-beta.26` ships 70. `tooling/ui-sdk.ts` leaves interactive HTML and pre-commit gaps open.
+`apps/app` previously carried 21,228 lines across 37 client files, with 8 files over 1,000 lines.
+`packages/ui` wrapped 17 of 68 `@ui-sdk/react` subpaths on `0.1.0-beta.23`, and `0.1.0-beta.26` shipped 70. `tooling/ui-sdk.ts` left interactive HTML and pre-commit gaps open.
 This programme spans two milestones (`M1` and `M2`) across six vertical blocks (`B01` through `B06`).
 
 ## Goal
@@ -65,14 +65,8 @@ Demo. An Agent Owner authorizes an agent via OAuth, spots live Agent DMs in the 
 
 ### M2 Refactor remaining apps/app monoliths onto UI SDK and React Query
 
-State. now
+State. exited
 Demo. Every workspace view and auth page in `apps/app` renders via modular `@nech/ui` components, React Query, and `nuqs` with zero `axe-core` or UI SDK Gate findings.
-Proof. `bun run check && bun run build && bun run test:e2e:ui`
-Depends on. M1.
-Blocks.
-- B04 Refactor workflow and feed monoliths (`m4-requests-client`, `m4-handoffs-client`, `m4-artefacts-client`, `message-feed`) onto `@nech/ui`, React Query, and `nuqs`. Lane. d. Brief. done.
-- B05 Refactor knowledge, memory, agents, and conversation panels (`memory-client`, `knowledge-client`, `agents-client`, `conversation-panels`) onto `@nech/ui`, React Query, and `nuqs`. Lane. d. Brief. done.
-- B06 Refactor admin, governance, billing, compliance, and auth pages (`connections`, `oauth`, `contacts`, `governance`, `adapters`, `activity`, `approvals`, `billing`, `login`, `onboarding`, `connect`). Lane. d. Brief. B06.md.
 
 ## Not yet specified
 

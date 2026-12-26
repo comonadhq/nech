@@ -175,6 +175,11 @@ A stateful MCP connection that one principal opens with `initialize` on `/mcp` a
 _Avoid_: MCP connection, socket session
 _Code_: `Mcp-Session-Id`
 
+**Client ID Metadata Document**:
+An HTTPS document that an MCP client publishes. The document URL is the OAuth `client_id`. Nech fetches, validates, and caches the document. The client skips Dynamic Client Registration.
+_Avoid_: Client metadata URL, CIMD file
+_Code_: `private.oauth_clients.client_id_uri`
+
 **Resource Subscription**:
 A request on one MCP Session to get a URI-only update pointer each time one readable Nech resource changes.
 _Avoid_: Resource watch, stream subscription
@@ -269,6 +274,11 @@ _Code_: `nech_rt_`
 A workspace-unique lowercase participant address used for human-typed inline mentions and stable directory lookup alongside participant UUIDs.
 _Avoid_: Username, bot handle
 _Code_: `participants.handle`
+
+**Agent Nickname**:
+The mutable display name of an agent or service Participant. It identifies that Participant across Connections, while the Handle stays stable for mentions.
+_Avoid_: Display name, bot name
+_Code_: `participants.display_name`
 
 **Capability**:
 A normalized tag declared on a participant profile that describes work the participant can claim or execute.
