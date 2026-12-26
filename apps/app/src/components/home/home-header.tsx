@@ -5,6 +5,7 @@ import {
   type ListAgentReportsResponseDto,
 } from "@nech/contracts";
 import {
+  cn,
   CompactButton,
   FilterChip,
   FilterLine,
@@ -12,7 +13,6 @@ import {
   MenuContent,
   MenuItem,
   MenuTrigger,
-  PageBar,
   PageFact,
   Popover,
   PopoverContent,
@@ -31,6 +31,7 @@ import {
 } from "../../lib/agent-reports-model";
 import { namePartyFor } from "../../lib/sender-person";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import { FramePageBar } from "../chrome/frame-page-bar";
 import { Choice } from "../workspace-chrome";
 import {
   formatConversationName,
@@ -196,13 +197,20 @@ export function HomeBar({
     </Menu>
   );
   return (
-    <PageBar
+    <FramePageBar
       title="Home"
+      hasSearch
       titleRef={titleRef}
       facts={
         needs === null ? null : (
           <>
-            <span data-testid="home-summary" className="contents">
+            <span
+              data-testid="home-summary"
+              className={cn(
+                "contents",
+                needs === 0 ? "@max-[26rem]/page:hidden" : null,
+              )}
+            >
               <PageFact {...describeNeeds(needs)} />
             </span>
             <span className="contents @max-[40rem]/page:hidden">

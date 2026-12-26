@@ -8,7 +8,6 @@ import {
   MenuContent,
   MenuItem,
   MenuTrigger,
-  PageBar,
   PageFactFilter,
   SegmentedControl,
   SegmentedControlItem,
@@ -20,6 +19,7 @@ import type {
   WorkChip,
   WorkFilters,
 } from "../../lib/work-address";
+import { FramePageBar } from "../chrome/frame-page-bar";
 import { FilterPopover } from "../list-page/filter-popover";
 import { TaskFilters, type WorkFilterProps } from "./work-filters";
 
@@ -104,7 +104,7 @@ export function WorkBar({
           ["open", page.numbers.openToClaim, "free to take"],
         ] as const);
   return (
-    <PageBar
+    <FramePageBar
       title="Work"
       titleRef={titleRef}
       facts={facts

@@ -32,11 +32,16 @@ Each URL stays the same. In the sidebar and the quick switcher, "Agent DMs" has 
 
 A late URL write cancels a click on another page. Only the choice of a person changes the URL.
 
-### D4. A chat brings its own bar, and the frame then shows none
+### D4. A page with its own bar carries the menu button, and the frame then shows none
 
 On a phone, the frame and the chat had two bars, and 188 of 844 px went away before the first Message.
 `FramePageBar` puts the button of the navigation into the bar of the page. The frame hides its own bar with CSS when it finds this bar, so the first paint is right.
 
+- Home, Work, and People and AI use the same bar. `--shell-top` of the frame gives the height of each page that fills the screen.
+- Below 384 px, the bar of a list page takes out the spaces between its buttons, and below 352 px also the spaces of its text. Each button stays 40 px wide. The number of items that need the person, and its words, then stay complete.
+- When nothing needs the person, Home says this in the bar only from 416 px. A smaller phone shows no number, as Work and People and AI do.
+- An open item covers the list on a phone. Its bar has Back in place of the menu button.
+- After a page change on a phone, the focus goes to the name of the new page, because the button that had it is gone.
 - The name gets the space first. The number of guests is never cut, because a guest can belong to a different company.
 - The other numbers show as a whole or not at all. The menu has the full name, the kind of the chat and all numbers in words.
 - A private Channel has a lock in place of `#`, as in the sidebar.
