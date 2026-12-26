@@ -364,5 +364,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 160,
     "merged": "2026-12-25",
     "title": "feat(app): Home shows the day of your AIs on one time line (B22/S5)"
+  },
+  {
+    "number": 163,
+    "merged": "2026-12-25",
+    "title": "feat(db): one read of chats and members asks one time about its caller (issue 119)"
   }
 ];

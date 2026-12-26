@@ -623,6 +623,7 @@ export {
   type AnswerKnowledgeTxOutcome,
   type AskedKnowledgeRecord,
   type AskKnowledgeInputRecord,
+  type WaitingAnswerRecord,
   type CancelledKnowledgeRecord,
   type CancelKnowledgeTxOutcome,
   type DueKnowledgeRequestTarget,
@@ -713,6 +714,25 @@ export {
   type TransitionMemoryDbInput,
 } from "./memory";
 export * from "./agent-connect";
+export {
+  type AnswerAlwaysRecord,
+  type AnswerChatRecord,
+  type AnswerPartyRecord,
+  type AnswerPermissionRecord,
+  type DecidedAnswerStatusRecord,
+  type DecidedPendingAnswerRecord,
+  type DecidePendingAnswerRecord,
+  decidePendingAnswerInTx,
+  endAnswerPermissionInTx,
+  listAnswerPermissionsInTx,
+  listPendingAnswersInTx,
+  loadAnswerPartiesInTx,
+  type ParticipantSideRecord,
+  type PendingAnswerDbFailure,
+  type PendingAnswerDecisionRecord,
+  type PendingAnswerRecord,
+  type PendingAnswerSourceRecord,
+} from "./pending-answers";
 export {
   POLICY_BUDGET_SQLSTATE,
   type PolicyBudgetDbFailure,

@@ -528,10 +528,10 @@ export const SendMessageInputSchema = Schema.Struct({
 });
 
 export const SendMessageResponseSchema = Schema.Struct({
-  id: UuidStringSchema,
+  id: Schema.NullOr(UuidStringSchema),
   conversationId: UuidStringSchema,
-  sequence: SequenceStringSchema,
-  postedAt: IsoUtcTimestampSchema,
+  sequence: Schema.NullOr(SequenceStringSchema),
+  postedAt: Schema.NullOr(IsoUtcTimestampSchema),
   inboxCount: NonNegativeIntSchema,
   replayed: Schema.Boolean,
   threadRootMessageId: Schema.NullOr(UuidStringSchema),
@@ -539,6 +539,8 @@ export const SendMessageResponseSchema = Schema.Struct({
   mentionParticipantIds: Schema.Array(UuidStringSchema).check(
     Schema.isMaxLength(MAX_MESSAGE_MENTIONS),
   ),
+  waitsForPerson: Schema.optionalKey(Schema.Literal(true)),
+  nextStep: Schema.optionalKey(Schema.String),
 });
 
 export const EditMessageInputSchema = Schema.Struct({

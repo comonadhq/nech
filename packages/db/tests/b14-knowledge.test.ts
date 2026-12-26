@@ -189,6 +189,9 @@ describe("B14 PostgreSQL profiles, handles, SQL inline mentions, pool claims, an
       (${wsId}::uuid, ${privateSourceChannelId}::uuid, ${agentAPartId}::uuid, 'member', 'authorised', 0),
       (${wsId}::uuid, ${dmConvId}::uuid, ${ownerPartId}::uuid, 'member', 'authorised', 0),
       (${wsId}::uuid, ${dmConvId}::uuid, ${agentAPartId}::uuid, 'member', 'authorised', 0)`;
+    await admin`insert into private.answer_permissions (workspace_id, agent_participant_id, audience, conversation_id, guest_participant_id, granted_by_participant_id) values
+      (${wsId}::uuid, ${agentAPartId}::uuid, 'members', ${mainChannelId}::uuid, null, ${ownerPartId}::uuid),
+      (${wsId}::uuid, ${agentAPartId}::uuid, 'guest', ${mainChannelId}::uuid, ${contactPartId}::uuid, ${ownerPartId}::uuid)`;
 
     const [ownerJwt, memberJwt] = await Promise.all([
       signHumanTestJwt(ownerUserId),

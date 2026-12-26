@@ -3,6 +3,7 @@ import { chargeContactMessage, type RateLimited } from "./agent-connect";
 import type {
   KnowledgeExpiryWorkerPrincipal,
   KnowledgeRequestId,
+  OutboxId,
   ParticipantPrincipal,
   WorkspaceId,
 } from "@nech/auth";
@@ -28,7 +29,16 @@ import {
   type KnowledgeRequestUnavailable,
   type KnowledgeSweepResult,
   type ListKnowledgeRequestsQuery,
+  type DecidePendingAnswerInput,
+  type DecidePendingAnswerResponse,
+  type EndAnswerPermissionInput,
+  type EndAnswerPermissionResponse,
+  type ListAnswerPermissionsInput,
+  type ListAnswerPermissionsResponse,
   type ListKnowledgeRequestsSnapshot,
+  type ListPendingAnswersInput,
+  type ListPendingAnswersResponse,
+  type WaitingAnswerSnapshot,
   type StorageUnavailable,
   type Unauthenticated,
 } from "@nech/domain";
@@ -56,6 +66,10 @@ export type AnswerKnowledgeOutcome =
       readonly value: AnsweredKnowledgeSnapshot;
     }
   | {
+      readonly _tag: "WaitsForPerson";
+      readonly value: WaitingAnswerSnapshot;
+    }
+  | {
       readonly _tag: "Expired";
       readonly knowledgeRequestId: KnowledgeRequestId;
       readonly reason: string;
@@ -64,6 +78,16 @@ export type AnswerKnowledgeOutcome =
       readonly _tag: "Rejected";
       readonly error: KnowledgeMutationTxFailure;
     };
+
+export type AnswerKnowledgeReceipt = Extract<
+  AnswerKnowledgeOutcome,
+  { readonly _tag: "Answered" | "WaitsForPerson" }
+>;
+
+export interface DecidedAnswerReceipt {
+  readonly response: DecidePendingAnswerResponse;
+  readonly outboxId: OutboxId | null;
+}
 
 export type CancelKnowledgeOutcome =
   | {
@@ -96,6 +120,18 @@ export interface KnowledgeRepository {
   readonly cancelKnowledgeRequest: (
     command: CancelKnowledgeRequestCommand,
   ) => Effect.Effect<CancelKnowledgeOutcome, KnowledgeMutationTxFailure>;
+  readonly listPendingAnswers: (
+    input: ListPendingAnswersInput,
+  ) => Effect.Effect<ListPendingAnswersResponse, KnowledgeMutationTxFailure>;
+  readonly decidePendingAnswer: (
+    input: DecidePendingAnswerInput,
+  ) => Effect.Effect<DecidedAnswerReceipt, KnowledgeMutationTxFailure>;
+  readonly listAnswerPermissions: (
+    input: ListAnswerPermissionsInput,
+  ) => Effect.Effect<ListAnswerPermissionsResponse, KnowledgeMutationTxFailure>;
+  readonly endAnswerPermission: (
+    input: EndAnswerPermissionInput,
+  ) => Effect.Effect<EndAnswerPermissionResponse, KnowledgeMutationTxFailure>;
 }
 
 export interface KnowledgeUnitOfWorkService {
@@ -113,12 +149,13 @@ export class KnowledgeUnitOfWork extends Context.Service<
 export function mapAnswerKnowledgeOutcome(
   outcome: AnswerKnowledgeOutcome,
 ): Effect.Effect<
-  AnsweredKnowledgeSnapshot,
+  AnswerKnowledgeReceipt,
   KnowledgeMutationTxFailure | KnowledgeRequestExpired
 > {
   switch (outcome._tag) {
     case "Answered":
-      return Effect.succeed(outcome.value);
+    case "WaitsForPerson":
+      return Effect.succeed(outcome);
     case "Expired":
       return Effect.fail(
         new KnowledgeRequestExpired({ reason: outcome.reason }),
@@ -154,7 +191,31 @@ export function mapCancelKnowledgeOutcome(
   }
 }
 
+type HumanKnowledgeOperation<I, O> = (
+  input: I,
+) => Effect.Effect<
+  O,
+  Unauthenticated | KnowledgeMutationTxFailure,
+  ParticipantInvocation
+>;
+
 export interface KnowledgeServiceShape {
+  readonly listPendingAnswers: HumanKnowledgeOperation<
+    ListPendingAnswersInput,
+    ListPendingAnswersResponse
+  >;
+  readonly decidePendingAnswer: HumanKnowledgeOperation<
+    DecidePendingAnswerInput,
+    DecidedAnswerReceipt
+  >;
+  readonly listAnswerPermissions: HumanKnowledgeOperation<
+    ListAnswerPermissionsInput,
+    ListAnswerPermissionsResponse
+  >;
+  readonly endAnswerPermission: HumanKnowledgeOperation<
+    EndAnswerPermissionInput,
+    EndAnswerPermissionResponse
+  >;
   readonly ask: (
     command: AskKnowledgeCommand,
   ) => Effect.Effect<
@@ -179,7 +240,7 @@ export interface KnowledgeServiceShape {
   readonly answer: (
     command: AnswerKnowledgeCommand,
   ) => Effect.Effect<
-    AnsweredKnowledgeSnapshot,
+    AnswerKnowledgeReceipt,
     | RateLimited
     | Unauthenticated
     | KnowledgeMutationTxFailure
@@ -211,7 +272,37 @@ export const KnowledgeServiceLive: Layer.Layer<
   KnowledgeService,
   Effect.gen(function* () {
     const uow = yield* KnowledgeUnitOfWork;
+    const asPerson =
+      <I, O>(
+        run: (
+          repo: KnowledgeRepository,
+          input: I,
+        ) => Effect.Effect<O, KnowledgeMutationTxFailure>,
+      ): HumanKnowledgeOperation<I, O> =>
+      (input) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          if (principal.kind !== "human") {
+            return yield* Effect.fail(
+              new Forbidden({ reason: "human participant session required" }),
+            );
+          }
+          return yield* uow.transaction(principal, (repo) => run(repo, input));
+        });
     return {
+      listPendingAnswers: asPerson((repo, input) =>
+        repo.listPendingAnswers(input),
+      ),
+      decidePendingAnswer: asPerson((repo, input) =>
+        repo.decidePendingAnswer(input),
+      ),
+      listAnswerPermissions: asPerson((repo, input) =>
+        repo.listAnswerPermissions(input),
+      ),
+      endAnswerPermission: asPerson((repo, input) =>
+        repo.endAnswerPermission(input),
+      ),
       ask: (command) =>
         Effect.gen(function* () {
           const invocation = yield* ParticipantInvocation;
