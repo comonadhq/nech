@@ -696,6 +696,10 @@
       "obligation": "PEOPLE-PAGE-01"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
       "path": "apps/web/src/content/communication.ts",
       "obligation": "PEOPLE-PAGE-01"
     },
