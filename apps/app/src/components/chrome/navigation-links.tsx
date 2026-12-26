@@ -35,7 +35,7 @@ export interface GroupNews {
 }
 
 export function readGroupNews(
-  { id }: NavigationGroup,
+  { id }: Pick<NavigationGroup, "id">,
   needsYou: number | null,
   forYou: ChatNumbers | null,
 ): GroupNews | null {

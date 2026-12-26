@@ -468,7 +468,7 @@ test("[control:phone-tabs-height] only the height of the window decides between 
   await expect(menuButton(page)).toBeHidden();
 });
 
-test("[control:phone-tabs-turn] a phone on its side has the menu button with the number of new messages, and a turn back brings the tabs with the page, the filter and a typed text", async ({
+test("[control:phone-tabs-turn] a phone on its side has the menu button with a number, and a turn back brings the tabs with the page, the filter and a typed text", async ({
   page,
   board,
 }) => {
@@ -535,19 +535,46 @@ test("[control:phone-turn-text] a text that a person types stays when the phone 
   }
 });
 
-test("[control:menu-number] the menu button of a page with no tabs shows the number of new messages", async ({
+test("[control:menu-number] the menu button shows the sum of Home and Chats where no tab stands, and nothing when both are zero", async ({
   page,
   board,
 }) => {
   const { alice, bob } = board;
+  const offer = await requestApproval(board, {
+    action: "mail.send",
+    reason: "The offer is ready",
+    consequences: "The customer gets a mail.",
+    parameters: { target: "offer" },
+  });
   await alice.login(page, "memory");
-  await expect(menuButton(page)).toHaveAccessibleName("Open navigation");
+  await expect(menuButton(page)).toHaveAccessibleName(
+    "Open navigation, 1 needs you, 1 mention",
+  );
+  await expect(menuButton(page)).toHaveText(/^2/u);
+  const conversationId = await openDirect(bob.api, alice.id);
   await bob.write("messages", {
-    conversationId: await openDirect(bob.api, alice.id),
+    conversationId,
     blocks: [{ type: "text", text: "The van is here." }],
   });
-  await expect(menuButton(page)).toHaveAccessibleName(
-    "Open navigation, 1 new direct message",
-  );
+  const words =
+    "Open navigation, 1 needs you, 1 mention and 1 new direct message";
+  await expect(menuButton(page)).toHaveAccessibleName(words);
   await assertZeroAxeViolations(page, "the menu button of the Library");
+  await page.setViewportSize({ width: 667, height: 375 });
+  for (const path of ["", "/work"]) {
+    await page.goto(`${webOrigin}/w/${board.slug}${path}`);
+    await expect(menuButton(page)).toHaveAccessibleName(words);
+    await expect(menuButton(page)).toHaveText(/^3/u);
+  }
+  await assertZeroAxeViolations(page, "the menu button in a low window");
+
+  for (const chat of [conversationId, board.general])
+    await alice.api("conversations/read", { conversationId: chat });
+  await alice.write("approvals/decide", {
+    approvalId: offer.id,
+    decision: "approve",
+  });
+  await page.reload();
+  await expect(menuButton(page)).toHaveAccessibleName("Open navigation");
+  await expect(page.getByTestId("menu-count")).toHaveCount(0);
 });

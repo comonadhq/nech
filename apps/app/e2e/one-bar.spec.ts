@@ -46,6 +46,7 @@ for (const [name, path] of [
       await expect(
         bars(page)
           .getByText(/needs? you/u, { exact: false })
+          .filter({ visible: true })
           .first(),
       ).toBeInViewport({ ratio: 1 });
       expect(await cutWidth(page), `cut at ${width} px`).toBeLessThanOrEqual(0);
