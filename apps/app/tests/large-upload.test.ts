@@ -350,8 +350,8 @@ describe("A person who leaves the page during a large file", () => {
     await settle();
     for (const _ of [1, 2, 3, 4]) {
       await phone.hide();
-      await phone.answer({ kind: "broken" });
       const { length } = phone.calls;
+      await phone.answer({ kind: "broken" });
       await phone.pass(300);
       expect(phone.calls).toHaveLength(length);
       await phone.show();

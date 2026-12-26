@@ -781,6 +781,30 @@ describe("A message with files", () => {
     expect(run.calls).toEqual(["upload a:0", "upload a:0", "message"]);
   });
 
+  test("[control:large-page-soon-again] Retry right after Stop waits until the upload is closed, and then sends the file again", async () => {
+    const closed = Promise.withResolvers<void>();
+    let isFirst = true;
+    const run = createHarness({
+      upload: async (_scope, file, _key, _person, { stop }) => {
+        if (!isFirst) return stored(file.id);
+        isFirst = false;
+        await new Promise((resolve) => stop.addEventListener("abort", resolve));
+        await closed.promise;
+        return { kind: "stopped" };
+      },
+    });
+    run.write("a");
+    await settle();
+    run.memory.stop(office, "key");
+    await settle();
+    run.memory.retry(office, "key");
+    await settle();
+    expect(run.calls).toEqual(["upload a:0"]);
+    closed.resolve();
+    await settle();
+    expect(run.calls).toEqual(["upload a:0", "upload a:0", "message"]);
+  });
+
   test("[control:large-page-delete] Delete after Stop takes back a large file that was there already, and names one with an unknown end", async () => {
     const untilStop =
       (outcome: UploadOutcome): Upload =>

@@ -112,6 +112,7 @@ describe("Files for one message", () => {
       expect([name, refusalOf(name, type)]).toEqual([name, "goes out"]);
     for (const [name, type] of [
       ["run.gif", "image/gif"],
+      ["run.gif", ""],
       ["scan.tiff", "image/tiff"],
       ["scan.TIF", ""],
       ["paint.bmp", "image/bmp"],

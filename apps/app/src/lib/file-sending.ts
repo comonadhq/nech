@@ -208,8 +208,6 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
       unanswered.delete(id);
       set(id, { kind: "checking", stored });
       if (isUnwanted) await takeBackOne(scope, id, stored);
-    } else if (outcome.kind === "stopped") {
-      set(id, WAITING);
     } else if (outcome.kind === "no-answer") {
       unanswered.add(id);
       set(id, { kind: "failed", reason: NO_ANSWER_REASON, stored: null });
