@@ -36,20 +36,28 @@ as $$
     ) in_text
     cross join lateral (
       select coalesce(pg_catalog.array_agg(p.id order by p.display_name, p.id), '{}'::uuid[]) as all_ids,
-          coalesce(pg_catalog.array_agg(p.id order by p.display_name, p.id) filter (where named.is_named), '{}'::uuid[]) as named_ids
+          coalesce(pg_catalog.array_agg(p.id order by p.display_name, p.id)
+            filter (where p.id = any(pa.mention_participant_ids)), '{}'::uuid[]) as named_ids
         from public.conversation_members cm
         join public.participants p
           on p.workspace_id = cm.workspace_id
          and p.id = cm.participant_id
          and p.revoked_at is null
-        cross join lateral (
-          select p.id = any(pa.mention_participant_ids)
-              and (p.kind <> 'external_contact' or p.id in (select private.guests_in_chat(pa.conversation_id))) as is_named
-        ) named
        where cm.workspace_id = pa.workspace_id
          and cm.conversation_id = pa.conversation_id
          and cm.revoked_at is null
-         and (named.is_named or p.id = any(in_text.ids))
+         and p.id <> pa.agent_participant_id
+         and p.id = any(pa.mention_participant_ids || in_text.ids)
+         and (p.kind <> 'external_contact' or (
+           private.can_guest_read_place(pa.conversation_id, p.id, pa.thread_root_message_id)
+           and exists (
+             select 1 from public.contacts ct
+              where ct.workspace_id = p.workspace_id
+                and ct.participant_id = p.id
+                and ct.status = 'active'
+                and (ct.hard_expires_at is null or ct.hard_expires_at > pg_catalog.clock_timestamp())
+           )
+         ))
     ) told
    where viewer.workspace_id = private.current_workspace_id()
      and viewer.id = private.current_participant_id()

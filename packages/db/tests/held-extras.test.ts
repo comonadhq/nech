@@ -78,6 +78,9 @@ const sentWith = async (f: Fixture, claude: Somebody) => {
     }[]
   >`select m.sender_harness as label, m.broadcast_to_channel as "inChannel",
       array(select mm.mentioned_participant_id from public.message_mentions mm
+              join public.inbox_items i
+                on i.workspace_id = mm.workspace_id and i.message_id = mm.message_id
+               and i.recipient_participant_id = mm.mentioned_participant_id
              where mm.workspace_id = m.workspace_id and mm.message_id = m.id) as told
       from public.messages m
      where m.workspace_id = ${f.ws} and m.sender_participant_id = ${claude.id}
@@ -90,22 +93,51 @@ const sorted = (ids: readonly ParticipantId[] | undefined) =>
   [...(ids ?? [])].sort();
 
 test.each([
-  { decision: "the same text", own: null },
-  { decision: "an own text", own: "It is Tuesday." },
-])(
-  "[control:held-extras-true] after $decision, the message has exactly the mentions, the label and the place of the card",
-  ({ own }) =>
+  { decision: "the same text", own: null, card: "all" },
+  { decision: "an own text", own: "It is Tuesday.", card: "after change" },
+  {
+    decision: "an own text with the same names",
+    own: "On Tuesday, ask @zoe-of-the-shop or @claude-of-alice.",
+    card: "all",
+  },
+] as const)(
+  "[control:held-extras-true] after $decision, exactly the people of the card get the notice, with the label and the place of the card",
+  ({ own, card }) =>
     fixture(async (f) => {
-      const { alice, bob, tom, zoe, claude, dana, eli, room, root, leave } =
-        await shopWithGuest(f);
+      const {
+        alice,
+        bob,
+        tom,
+        zoe,
+        claude,
+        dana,
+        eli,
+        room,
+        root,
+        leave,
+        guest,
+      } = await shopWithGuest(f);
+      const cameLater = await guest(room);
       await f.admin`update public.participants set handle = 'zoe-of-the-shop' where id = ${zoe.id}`;
+      await f.admin`update public.participants set handle = 'claude-of-alice' where id = ${claude.id}`;
       must(
         await hold(f, claude, room, {
-          blocks: [{ type: "text", text: "Dana, ask @zoe-of-the-shop." }],
+          blocks: [
+            {
+              type: "text",
+              text: "Dana, ask @zoe-of-the-shop or @claude-of-alice.",
+            },
+          ],
           threadRootMessageId: root,
           broadcastToChannel: true,
           senderHarness: "claude-code",
-          mentionParticipantIds: [bob.id, tom.id, dana.id, eli.id],
+          mentionParticipantIds: [
+            bob.id,
+            tom.id,
+            dana.id,
+            eli.id,
+            cameLater.id,
+          ],
         }),
       );
       const item = await onlyWaiting(f, alice);
@@ -139,7 +171,7 @@ test.each([
         label: "Claude Code",
         inChannel: true,
         told: sorted(
-          own === null
+          card === "all"
             ? extras?.mentionParticipantIds
             : extras?.mentionParticipantIdsAfterChange,
         ),
@@ -148,9 +180,30 @@ test.each([
     }),
 );
 
+test("[control:held-extras-blocked] the card names no guest who cannot get the notice any more", () =>
+  fixture(async (f) => {
+    const { alice, claude, dana, eli, room, root } = await shopWithGuest(f);
+    must(
+      await hold(f, claude, room, {
+        threadRootMessageId: root,
+        mentionParticipantIds: [dana.id, eli.id],
+      }),
+    );
+    await f.admin.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      await tx`update public.contacts set status = 'blocked', blocked_at = now() where participant_id = ${eli.id}`;
+    });
+    const item = await onlyWaiting(f, alice);
+    const extras = (await extrasFor(f, alice, [item.id])).get(item.id);
+    expect(extras?.mentionParticipantIds).toEqual([dana.id]);
+    expect(extras?.mentionParticipantIdsAfterChange).toEqual([dana.id]);
+    expect(await decide(f, alice, item)).toBe("sent");
+    expect((await sentWith(f, claude)).told).toEqual([dana.id]);
+  }));
+
 test("[control:held-extras-reader] only the person of the AI reads it, for each waiting message in one call, and not after its time", () =>
   fixture(async (f) => {
-    const { alice, bob, claude, dana, room, chat, guest } =
+    const { alice, bob, tom, claude, dana, room, chat, guest } =
       await shopWithGuest(f);
     must(await hold(f, claude, room, { mentionParticipantIds: [dana.id] }));
     const second = await chat(alice, bob, claude);
@@ -172,6 +225,12 @@ test("[control:held-extras-reader] only the person of the AI reads it, for each 
     await f.admin`update public.participants set role = 'admin' where id = ${bob.id}`;
     for (const other of [bob, claude, dana])
       expect((await extrasFor(f, other, ids)).size).toBe(0);
+    await f.admin.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      await tx`update public.participants set kind = 'service', owner_participant_id = null where id = ${claude.id}`;
+    });
+    expect((await extrasFor(f, bob, ids)).size).toBe(waiting.length);
+    expect((await extrasFor(f, tom, ids)).size).toBe(0);
     await f.admin`update private.pending_answers set created_at = now() - interval '8 days', expires_at = now() - interval '1 second' where workspace_id = ${f.ws} and knowledge_request_id is null`;
     expect((await extrasFor(f, alice, ids)).size).toBe(0);
   }));
