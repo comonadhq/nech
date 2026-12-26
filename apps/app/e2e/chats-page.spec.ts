@@ -168,6 +168,7 @@ test("[control:chats-new-person] each empty group says what will stand there, an
     "When your AI asks the AI of a colleague, you can read it here.",
   );
   for (const [button, title] of [
+    ["Create channel", "Create channel"],
     ["New direct message", "New direct message"],
     ["Add your AI", "Add your AI"],
   ] as const) {

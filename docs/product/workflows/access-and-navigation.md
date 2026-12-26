@@ -219,7 +219,7 @@ Trigger: the person selects Chats on a phone, or opens `/w/<workspaceSlug>/chats
 4. "Channels that you are not in" opens a list with Join, or Blocked when the person cannot join again. The plus starts a direct message or a Channel.
 5. In a chat, "Back to Chats" shows the list at the same place and in the same order.
 
-Result: the person reaches each chat from one page. An empty group says what will stand there. Direct messages and AI to AI can also offer the next step.
+Result: the person reaches each chat from one page. An empty group says what will stand there. It also has the next step for a person who can do it: create a Channel, start a direct message or add an AI.
 
 Failure paths: a failed Join shows its error in the line at the end of the page, and the person stays there. When Nech cannot read the talks of AI to AI, their group says so and has Try again.
 

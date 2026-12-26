@@ -178,7 +178,21 @@ export function ChatsClient({
             rows={channels}
             after={
               channels.length === 0 ? (
-                <EmptyGroup>
+                <EmptyGroup
+                  action={
+                    canCreateChannel ? (
+                      <CompactButton
+                        variant="secondary"
+                        onClick={({ currentTarget }) =>
+                          openFrom("channel", currentTarget)
+                        }
+                      >
+                        <Plus aria-hidden="true" className="h-4 w-4" />
+                        Create channel
+                      </CompactButton>
+                    ) : null
+                  }
+                >
                   You are in no channel yet. A channel is a chat for a team or a
                   topic.
                 </EmptyGroup>
