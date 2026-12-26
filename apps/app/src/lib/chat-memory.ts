@@ -295,7 +295,11 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
           else apply(scope, { kind: "stop", key });
           break;
         case "failed":
-          if (outcome.isRefused === true) refused.add(key);
+          if (outcome.isRefused === true) {
+            for (const { submission: one, status } of getOutbox(scope))
+              if (status.kind === "sending" || status.kind === "waiting")
+                refused.add(one.idempotencyKey);
+          }
           apply(scope, {
             kind: "fail",
             key,
@@ -390,7 +394,9 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
         .flat()
         .filter(({ status }) => status.kind !== "sent");
       const unconfirmed = unsent.filter(
-        ({ mayHaveArrived }) => mayHaveArrived,
+        ({ submission, mayHaveArrived }) =>
+          mayHaveArrived ||
+          sending.get(submission.idempotencyKey)?.isMessageOut === true,
       ).length;
       return { notOut: unsent.length - unconfirmed, unconfirmed };
     },

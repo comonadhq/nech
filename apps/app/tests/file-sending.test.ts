@@ -1278,6 +1278,7 @@ describe("A message with files", () => {
       const run = createHarness({ answers: [gate.promise] });
       run.write("a");
       await settle();
+      expect(run.memory.countUnsent()).toEqual({ notOut: 0, unconfirmed: 1 });
       const end = run.memory.takeAllFilesBack();
       await settle();
       expect(run.calls).toEqual(["upload a:0", "message"]);
@@ -1595,6 +1596,31 @@ describe("A message with files", () => {
       "take back artefact-a",
       "refused in #office: The window of today",
     ]);
+  });
+
+  test("[control:chat-files-refused-behind] when the chat refuses a message, each text that waits behind it goes into its own note", async () => {
+    const run = createHarness({ look: () => "no-access" });
+    run.write("a");
+    run.writeAs("second", "And the prices");
+    await settle();
+    expect(run.memory.getOutbox(office)).toEqual([]);
+    expect(run.toldElsewhere).toEqual([]);
+    expect(run.calls.filter((call) => call.startsWith("refused"))).toEqual([
+      "refused in #office: The window of today",
+      "refused in #office: And the prices",
+    ]);
+
+    const open = createHarness({ look: () => "no-access" });
+    const close = open.memory.openChat(office);
+    open.write("a");
+    open.writeAs("second", "And the prices");
+    await settle();
+    expect(
+      open.memory.getOutbox(office).map(({ status }) => status.kind),
+    ).toEqual(["failed", "failed"]);
+    close();
+    await settle();
+    expect(open.memory.getOutbox(office)).toEqual([]);
   });
 
   test("[control:chat-files-no-look] a message whose check got no answer at all does not name the virus check", async () => {
