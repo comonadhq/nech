@@ -32,6 +32,7 @@ const detailFields = {
   knowledge: "knowledgeRequestId",
   memory: "memoryId",
   communications: "",
+  chats: "",
 };
 export const oversightConversationTabs = [
   "messages",

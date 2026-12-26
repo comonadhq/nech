@@ -1,6 +1,40 @@
 @import "@nech/ui/styles.css";
 @source "../../src";
 
+@layer base {
+  :root {
+    --shell-bottom: 0rem;
+  }
+
+  [data-slot="shell-tabs"] {
+    display: none;
+  }
+
+  @media (width < 48rem) and (height >= 30rem) {
+    :root:has([data-way-out="tabs"]) {
+      --shell-bottom: var(--nech-size-tabs);
+
+      & [data-slot="shell-tabs"] {
+        display: grid;
+      }
+    }
+  }
+
+  @media (width < 40rem) and (height >= 30rem) {
+    :root:has([data-way-out="tabs"]):has([data-slot="list-pane"]) {
+      --shell-bottom: 0rem;
+
+      & [data-slot="shell-tabs"] {
+        display: none;
+      }
+
+      & [data-slot="list-column"] {
+        padding-bottom: var(--nech-size-tabs);
+      }
+    }
+  }
+}
+
 @keyframes file-check {
   from {
     transform: translateX(-100%);

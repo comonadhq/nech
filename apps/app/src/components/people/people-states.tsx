@@ -1,24 +1,15 @@
 import { Alert, CompactButton } from "@nech/ui";
 import type * as React from "react";
 import type { PeopleFilters } from "../../lib/people-address";
-
-const LOADING_ROWS = [1, 2, 3, 4, 5, 6, 7, 8];
+import { RowsLoading } from "../list-page/rows-loading";
 
 export function PeopleLoading(): React.JSX.Element {
   return (
-    <div data-testid="people-loading">
-      <p className="sr-only">Loading people and AIs</p>
-      {LOADING_ROWS.map((row) => (
-        <div
-          key={row}
-          aria-hidden="true"
-          className="flex h-(--nech-size-row-one) items-center gap-2 px-4"
-        >
-          <span className="h-5 w-5 rounded-md bg-surface-hover" />
-          <span className="h-3 w-56 rounded-sm bg-surface-hover" />
-        </div>
-      ))}
-    </div>
+    <RowsLoading
+      data-testid="people-loading"
+      label="Loading people and AIs"
+      count={8}
+    />
   );
 }
 

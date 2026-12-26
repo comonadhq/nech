@@ -92,6 +92,7 @@ function createHarness({
 } = {}) {
   const calls: string[] = [];
   const messages: PendingSubmission[] = [];
+  const toldElsewhere: string[] = [];
   const uploaded = new Set<string>();
   const queue = [...answers];
   let reads = 0;
@@ -133,13 +134,16 @@ function createHarness({
       return queue.shift() ?? { kind: "sent", messageId: "m1", sequence: "8" };
     }),
     dropFiles: files.takeBack,
+    keepFilesAfterAll: files.keepAfterAll,
     nameFiles: files.name,
     forgetFiles: files.clear,
     refreshFeed: () => undefined,
     tellRefused: ({ label }, { text }) => {
       calls.push(`refused in ${label}: ${text}`);
     },
-    tellFailedElsewhere: () => undefined,
+    tellFailedElsewhere: ({ label }) => {
+      toldElsewhere.push(label);
+    },
     forgetFailedElsewhere: () => undefined,
     leave: () => {
       calls.push("leave");
@@ -166,6 +170,7 @@ function createHarness({
     files,
     calls,
     messages,
+    toldElsewhere,
     write,
     writeAs,
     listOpenFiles: () =>
@@ -504,6 +509,7 @@ describe("A message with files", () => {
         return { kind: "sent", messageId: submission.text, sequence: "8" };
       }),
       dropFiles: files.takeBack,
+      keepFilesAfterAll: files.keepAfterAll,
       nameFiles: files.name,
       tellRefused: () => undefined,
       forgetFiles: files.clear,
@@ -1056,6 +1062,70 @@ describe("A message with files", () => {
       expect(run.memory.getOutbox(office)).toEqual([]);
     });
 
+    test("an upload that runs and a sign-out with no answer: the file stays, and Retry sends both messages in order", async () => {
+      const { upload, answer } = slowUpload();
+      const run = createHarness({ upload });
+      run.writeAs("first", "First", "a");
+      run.writeAs("second", "Second");
+      await settle();
+      void run.memory.takeAllFilesBack();
+      await settle();
+      run.memory.stayAfterAll();
+      answer();
+      await settle();
+      expect(run.calls).toEqual(["upload a:0"]);
+      expect(run.status()).toEqual({
+        kind: "failed",
+        reason: "It waited, because you selected Sign out.",
+      });
+      run.memory.retry(office, "second");
+      await settle();
+      expect(run.calls).toEqual(["upload a:0", "message", "message"]);
+      expect(run.messages.map(({ text }) => text)).toEqual(["First", "Second"]);
+    });
+
+    test.each([
+      { isOpen: false, told: ["#office"] },
+      { isOpen: true, told: [] },
+    ])(
+      "a waiting message and a sign-out with no answer: the person hears about it when its chat is open = $isOpen",
+      async ({ isOpen, told }) => {
+        const { upload } = slowUpload();
+        const run = createHarness({ upload });
+        if (isOpen) run.memory.openChat(office);
+        run.writeAs("first", "First", "a");
+        run.writeAs("second", "Second");
+        await settle();
+        void run.memory.takeAllFilesBack();
+        await settle();
+        expect(run.toldElsewhere).toEqual([]);
+        run.memory.stayAfterAll();
+        expect(run.toldElsewhere).toEqual([...told]);
+      },
+    );
+
+    test("a message that is out and a sign-out with no answer: Retry sends it with the same file", async () => {
+      const gate = Promise.withResolvers<SendOutcome>();
+      const run = createHarness({ answers: [gate.promise] });
+      run.write("a");
+      await settle();
+      void run.memory.takeAllFilesBack();
+      await settle();
+      run.memory.stayAfterAll();
+      gate.resolve({
+        kind: "failed",
+        reason: "No answer",
+        mayHaveArrived: true,
+      });
+      await settle();
+      run.memory.retry(office, "key");
+      await settle();
+      expect(run.calls).toEqual(["upload a:0", "message", "message"]);
+      expect(run.messages[1]?.artefactVersionIds).toEqual(
+        run.messages[0]?.artefactVersionIds,
+      );
+    });
+
     test("a busy server and a wait for the next try: there is no next try", async () => {
       const run = createHarness({
         upload: async () => ({ kind: "busy" }),
@@ -1211,6 +1281,39 @@ describe("A message with files", () => {
     await settle();
     expect(run.messages).toHaveLength(1);
     expect(run.calls).toEqual(["upload a:0", "message"]);
+  });
+
+  test("[control:chat-files-sign-out-stay] after a sign-out with no answer, nothing goes out by itself, and Retry sends the message with a new upload of its file", async () => {
+    const gate = Promise.withResolvers<SendOutcome>();
+    const run = createHarness({ answers: [gate.promise] });
+    run.write("a");
+    run.writeAs("second", "The prices", "b");
+    await settle();
+    const end = run.memory.takeAllFilesBack();
+    gate.resolve({
+      kind: "failed",
+      reason: "Refused",
+      mayHaveArrived: false,
+    });
+    await end;
+    run.memory.stayAfterAll();
+    await settle();
+    expect(
+      run.memory.getOutbox(office).map(({ status }) => status.kind),
+    ).toEqual(["failed", "failed"]);
+    expect(run.messages).toHaveLength(1);
+    expect(run.calls).toEqual([
+      "upload a:0",
+      "message",
+      "take back artefact-a",
+    ]);
+
+    run.memory.retry(office, "key");
+    await settle();
+    expect(run.calls.slice(3)).toEqual(["upload a:1", "message"]);
+    run.writeAs("third", "And the date", "c");
+    await settle();
+    expect(run.messages).toHaveLength(3);
   });
 
   test("[control:chat-files-refused-later] a message that perhaps arrived keeps its files, also when the chat ends before the next try", async () => {

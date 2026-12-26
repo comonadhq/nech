@@ -61,6 +61,8 @@ export async function submitMessageRedaction(params: {
   }
 }
 
+const SAVE_TIMEOUT_MS = 30_000;
+
 export async function submitMessageEdit(params: {
   readonly workspaceSlug: string;
   readonly expectedWorkspaceId?: string | undefined;
@@ -75,6 +77,7 @@ export async function submitMessageEdit(params: {
       `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/messages`,
       {
         method: "PATCH",
+        signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
         headers: {
           "content-type": "application/json",
           accept: "application/json",
@@ -122,7 +125,8 @@ export async function submitMessageEdit(params: {
     return {
       ok: false,
       unauthorized: false,
-      message: "Network error while saving edit.",
+      message:
+        "Nech does not know if your change is saved. Check your connection and try again.",
     };
   }
 }

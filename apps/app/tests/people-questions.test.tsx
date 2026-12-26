@@ -41,6 +41,7 @@ import {
 } from "../src/components/work/use-new-work";
 import { WorkspaceChromeProvider } from "../src/components/workspace-chrome";
 import { createDecisionDraft } from "../src/lib/approvals-model";
+import { NOT_SENT } from "../src/lib/draft-save";
 import { EMPTY_HELD_DRAFT } from "../src/lib/held-draft";
 import { createItemMemory } from "../src/lib/item-memory";
 import { EMPTY_HANDOFF } from "../src/lib/new-handoff";
@@ -1056,7 +1057,10 @@ function SignOutPage({
 }
 
 function SignOutButton({ onSignOut }: { readonly onSignOut: () => void }) {
-  const { ask, question } = useSignOutQuestion(async () => onSignOut());
+  const { ask, question } = useSignOutQuestion(async () => {
+    onSignOut();
+    return "out";
+  });
   return (
     <>
       <button type="button" onClick={() => void ask()}>
@@ -1084,6 +1088,14 @@ describe("a sign-out", () => {
     return { app, isOut: () => isOut };
   };
 
+  const MESSAGE_EDIT = {
+    text: "The van comes on Tuesday.",
+    mentions: [],
+    blocks: [{ type: "text", text: "The van comes on Tuesday." }],
+    revision: 0,
+    save: NOT_SENT,
+  } as const;
+
   test.each<readonly [string, Write]>([
     [
       "a question",
@@ -1097,6 +1109,20 @@ describe("a sign-out", () => {
           "question anybody",
           startNewWork({ ...emptyQuestion, question: TEXT }),
         ),
+    ],
+    [
+      "a change to a message",
+      ({ edits }) =>
+        edits.write(`feed:${id(30)}`, { ...MESSAGE_EDIT, text: TEXT }),
+    ],
+    [
+      "the instructions of a channel",
+      ({ instructions }) =>
+        instructions.write(id(30), {
+          body: TEXT,
+          version: 1,
+          save: NOT_SENT,
+        }),
     ],
     [
       "a change to a profile",
@@ -1162,7 +1188,7 @@ describe("a sign-out", () => {
       expect(app.textOf("sign-out-question")).toContain(
         `You did not send or save ${lost}. When you sign out, Nech deletes what you wrote.`,
       );
-      expect(app.textOf("sign-out-question")).not.toContain("message");
+      expect(app.textOf("sign-out-question")).not.toContain("did not go out");
       await app.press("Sign out");
       expect(isOut()).toBe(true);
     },
@@ -1225,6 +1251,7 @@ describe("a sign-out", () => {
       store.approvals.write(id(30), createDecisionDraft(id(30)));
       store.newRequests.write("new", typedRequest({ personId: MAYA }));
       store.newHandoffs.write("new", startNewWork(EMPTY_HANDOFF));
+      store.edits.write(`feed:${id(30)}`, MESSAGE_EDIT);
       topics.write(CLAUDE, TOPICS_OPEN);
     });
     expect(app.textOf("sign-out-question")).toBe("");

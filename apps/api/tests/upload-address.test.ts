@@ -909,7 +909,7 @@ test("[control:storage-warning] the log gets one line a day when the store is ne
   };
   await upload((stored) => stored * 10 + 100_000_000);
   expect(isNearlyFull).toBe(0);
-  await upload((stored) => Math.ceil(stored * 1.1) + 1_000_000);
+  await upload((stored) => Math.max(1, Math.ceil(stored * 1.1)));
   expect(isNearlyFull).toBe(1);
 
   let lines = 0;

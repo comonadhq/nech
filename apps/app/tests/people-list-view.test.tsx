@@ -784,6 +784,7 @@ async function openPage(children: React.ReactNode, search = "") {
         : `${focused.tagName} ${name}`;
     },
     rest,
+    settle,
     press: async (name: string, { rests = false } = {}) => {
       const node = get(name);
       await act(async () => {
@@ -828,7 +829,11 @@ const noticeText = () => nodesOf("[data-slot=notice-line] [role=status]")[0];
 
 function hold() {
   const { promise, resolve } = Promise.withResolvers<Response>();
-  return { promise, send: (body: unknown) => resolve(Response.json(body)) };
+  return {
+    promise,
+    send: (body: unknown) => resolve(Response.json(body)),
+    fail: () => resolve(new Response("{}", { status: 503 })),
+  };
 }
 
 const STEPS = [32, 40, 46, 60, 40 + PANE_REM, 46 + PANE_REM, 60 + PANE_REM];
@@ -909,14 +914,19 @@ describe("the list of People and AI on the page", () => {
   });
 
   test("[control:people-try-again-focus] Try again keeps the focus on the page, also when the second read fails", async () => {
-    let isDown = true;
-    startServer((path) =>
-      path === "shell" && isDown ? new Response("{}", { status: 503 }) : null,
-    );
+    const secondRead = hold();
+    let answer: () => Answer = () => new Response("{}", { status: 503 });
+    startServer((path) => (path === "shell" ? answer() : null));
     const app = await openPeople();
-    await app.press("Try again");
+    answer = () => secondRead.promise;
+    await app.press("Try again", { rests: true });
+    expect(app.has("Try again")).toBe(false);
     expect(app.focused()).toBe("H1 People and AI");
-    isDown = false;
+    secondRead.fail();
+    await app.settle();
+    expect(app.has("Try again")).toBe(true);
+    expect(app.focused()).toBe("H1 People and AI");
+    answer = () => null;
     await app.press("Try again");
     expect(app.focused()).toBe("H1 People and AI");
     expect(hasRow(CLAUDE)).toBe(true);
@@ -1013,11 +1023,16 @@ describe("Work, with the same list", () => {
   });
 
   test("[control:work-try-again-focus] Try again on Work after a failed first read gives the focus to the title", async () => {
-    startServer((path) =>
-      path === "work" ? new Response("{}", { status: 503 }) : null,
-    );
+    const secondRead = hold();
+    let answer: () => Answer = () => new Response("{}", { status: 503 });
+    startServer((path) => (path === "work" ? answer() : null));
     const app = await openPage(<WorkClient view={VIEW} />);
-    await app.press("Try again");
+    answer = () => secondRead.promise;
+    await app.press("Try again", { rests: true });
+    expect(app.has("Try again")).toBe(false);
+    expect(app.focused()).toBe("H1 Work");
+    secondRead.fail();
+    await app.settle();
     expect(app.focused()).toBe("H1 Work");
   });
 });

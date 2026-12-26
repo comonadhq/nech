@@ -95,6 +95,7 @@ export function OversightConversationHeader({
           variant="ghost"
           size="sm"
           aria-label="Back to AI to AI"
+          className="max-md:hidden"
           render={<Link href={`/w/${encodedSlug}/communications`} />}
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />

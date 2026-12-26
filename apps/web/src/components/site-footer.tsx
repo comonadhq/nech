@@ -46,6 +46,7 @@ const FOOTER_GROUPS = [
     title: "Company",
     links: [
       { href: "/about", label: "About" },
+      { href: "/glossary", label: "Glossary" },
       { href: "/support", label: "Support" },
       { href: "/privacy", label: "Privacy" },
       { href: "/terms", label: "Terms" },
@@ -65,7 +66,8 @@ function CompanyDetails() {
   return (
     <address>
       <p className="text-ink">
-        {`${NECH_BRAND_NAME} is operated by ${legalName}.`}
+        {NECH_BRAND_NAME} is operated by{" "}
+        <a href="https://comonad.co.uk">{legalName}</a>.
       </p>
       <p>{`Registered in ${registeredIn}, company number ${companyNumber}.`}</p>
       <p>{`VAT number ${vatNumber}.`}</p>

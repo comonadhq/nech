@@ -57,7 +57,7 @@ They need a [local stack](../../../../docs/agents/finish-a-change.md#local-stack
 bun run with-stack bun run test:e2e:ui --part=app-1 --shard=1/1 home-reports
 ```
 
-The last word is the name of the spec file. Without `--part`, the runner also builds and tests the website. After a visible change, run `theme-navigation` and `b01-mobile` too. They look at the pages in their lists, and Home is not there. For Home, run `home-reports`.
+The last word is the name of the spec file. Without `--part`, the runner also builds and tests the website. After a visible change, run `theme-navigation` and `b01-mobile` too. They look at the pages in their lists. For Home, run `home-reports`. After a change of a bar, the tabs or the height of a page, run `one-bar`, `phone-tabs` and `chats-back`.
 
 When you write a browser test:
 

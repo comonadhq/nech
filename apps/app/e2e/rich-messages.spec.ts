@@ -9,6 +9,7 @@ import {
   test,
   webOrigin,
 } from "./support/harness";
+import { openChats } from "./support/chats";
 import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
 
 const apiOrigin = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
@@ -1341,12 +1342,10 @@ test.describe("Rich message presentation E2E", () => {
       expect(searchLineMetrics.dialogOverflow).toBeLessThanOrEqual(1);
       await mobileSearchDialog.getByRole("button", { name: "Close" }).click();
 
-      await mobilePage.getByRole("button", { name: "Open navigation" }).click();
+      await openChats(mobilePage, board);
       await mobilePage
-        .getByTestId("mobile-nav-drawer")
-        .getByRole("button", { name: /Quick switch/ })
+        .getByRole("button", { name: "Quick switch", exact: true })
         .click();
-      await expect(mobilePage.getByTestId("mobile-nav-drawer")).toHaveCount(0);
       const quickDialog = mobilePage.getByRole("dialog");
       await quickDialog.getByLabel("Quick switcher").fill("previewwrapcheck");
       const quickMsgItem = quickDialog

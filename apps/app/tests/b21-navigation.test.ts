@@ -29,6 +29,7 @@ test("[control:b21-web-return-url] only known filters and valid ids survive", ()
     connections: { tab: "held", agent: id },
     communications: { kind: "dm", agent: id, includeMine: "true" },
     adapters: {},
+    chats: {},
   })) {
     const base = "/w/team/" + path;
     expect(sanitizeReturnUrl(base + "?secret=bad")).toBe(base);

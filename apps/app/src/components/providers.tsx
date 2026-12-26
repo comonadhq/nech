@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  cn,
   ColorSchemeProvider,
   OverlayHost,
   TOAST_REGION_CLASS,
@@ -123,12 +124,19 @@ export function useServerSeededQuery<TData>(options: {
   readonly queryKeyPrefix: readonly [string, string];
   readonly initialData: TData | undefined;
   readonly enabled?: boolean;
+  readonly networkMode?: "online" | "always";
   readonly queryFn: (context: {
     readonly signal: AbortSignal;
   }) => Promise<TData>;
 }): UseQueryResult<TData, Error> {
-  const { queryClient, queryKeyPrefix, initialData, enabled, queryFn } =
-    options;
+  const {
+    queryClient,
+    queryKeyPrefix,
+    initialData,
+    enabled,
+    networkMode = "online",
+    queryFn,
+  } = options;
   const activeWorkspaceId = useOptionalWorkspaceId();
   const [prefixKind, prefixScope] = queryKeyPrefix;
   const effectiveScope = activeWorkspaceId ?? prefixScope;
@@ -147,6 +155,7 @@ export function useServerSeededQuery<TData>(options: {
       ...(initialData !== undefined ? { initialData } : {}),
       staleTime: Infinity,
       gcTime: 0,
+      networkMode,
       queryFn: async ({ signal }) => {
         const result = await queryFn({ signal });
         clientFetchedRef.current = true;
@@ -220,7 +229,10 @@ export function Providers({
             </ChatMemoryProvider>
             <OverlayHost
               toast={{
-                className: TOAST_REGION_CLASS,
+                className: cn(
+                  TOAST_REGION_CLASS,
+                  "bottom-[calc(1rem+var(--shell-bottom))]",
+                ),
                 children: (toast) => (
                   <Toast>
                     <div className="min-w-0 flex-1">

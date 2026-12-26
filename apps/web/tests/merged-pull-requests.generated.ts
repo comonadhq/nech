@@ -471,6 +471,16 @@ export const MERGED_PULL_REQUESTS: readonly {
     "title": "fix(app): Home and Work have one bar on a phone (B21/S2)"
   },
   {
+    "number": 210,
+    "merged": "2026-12-26",
+    "title": "Public pages now describe Needs you, one-prompt connect and the late December features"
+  },
+  {
+    "number": 216,
+    "merged": "2026-12-26",
+    "title": "feat(app): five tabs and a page with all chats on a phone (B21/S3)"
+  },
+  {
     "number": 217,
     "merged": "2026-12-26",
     "title": "feat: a normal reply answers a question, and one no counts for each AI of a person"

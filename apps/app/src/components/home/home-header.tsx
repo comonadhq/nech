@@ -199,6 +199,7 @@ export function HomeBar({
   return (
     <FramePageBar
       title="Home"
+      wayOut="tabs"
       hasSearch
       titleRef={titleRef}
       facts={
