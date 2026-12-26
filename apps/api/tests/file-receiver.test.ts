@@ -43,6 +43,12 @@ const requestWith = (
   headers: Record<string, string> = {},
 ) => new Request("https://api.example/file", { method: "PUT", body, headers });
 
+async function untilTrue(isTrue: () => boolean) {
+  const end = performance.now() + 5_000;
+  while (!isTrue() && performance.now() < end) await Bun.sleep(2);
+  expect(isTrue()).toBe(true);
+}
+
 async function inFolder(run: (folder: string) => Promise<void>) {
   const folder = mkdtempSync(join(tmpdir(), "nech-receiver-"));
   try {
@@ -81,10 +87,16 @@ describe("[control:file-receiver-bytes] The receiver of a file", () => {
     inFolder(async (folder) => {
       const receiver = createFileReceiver({ folder });
       const { body, line } = senderOfParts();
-      const receiving = receive(receiver, requestWith(body));
+      const fileIsOpen = Promise.withResolvers<void>();
+      const receiving = receive(receiver, requestWith(body), {
+        mayStart: () => {
+          fileIsOpen.resolve();
+          return Promise.resolve(true);
+        },
+      });
       const controller = await line;
       controller.enqueue(Buffer.from("one "));
-      await Bun.sleep(20);
+      await fileIsOpen.promise;
       expect(readdirSync(folder)).toEqual([]);
       if (isLinux) expect(openFilesIn(folder)).toHaveLength(1);
       controller.enqueue(Buffer.from("two"));
@@ -119,14 +131,13 @@ describe("[control:file-receiver-bytes] The receiver of a file", () => {
     const receiving = receive(receiver, requestWith(body));
     const controller = await line;
     controller.enqueue(Buffer.from("a"));
-    await Bun.sleep(20);
+    await untilTrue(() => writes.length === 1);
     const askedBefore = pulls();
     controller.enqueue(Buffer.from("b"));
     await Bun.sleep(20);
     expect([writes.length, pulls()]).toEqual([1, askedBefore]);
     writes[0]?.resolve();
-    await Bun.sleep(20);
-    expect(writes).toHaveLength(2);
+    await untilTrue(() => writes.length === 2);
     writes[1]?.resolve();
     controller.close();
     expect((await receiving).kind).toBe("received");
@@ -326,10 +337,17 @@ test("[control:file-receiver-slots] eight links at the same time, four of one Wo
     const receiving: Promise<unknown>[] = [];
     const kindOf = async (sender: Sender) => {
       const { body, line } = senderOfParts();
-      const call = receive(receiver, requestWith(body), { sender });
+      const hasSlot = Promise.withResolvers<"holds a slot">();
+      const call = receive(receiver, requestWith(body), {
+        sender,
+        mayStart: () => {
+          hasSlot.resolve("holds a slot");
+          return Promise.resolve(true);
+        },
+      });
       const first = await Promise.race([
         call.then(({ kind }) => kind),
-        Bun.sleep(30).then(() => "holds a slot"),
+        hasSlot.promise,
       ]);
       if (first === "holds a slot") {
         lines.push(await line);
@@ -392,7 +410,6 @@ test("[control:file-receiver-wait] a third file of one member waits for a slot, 
       return { call, line, end };
     };
     const [first, second, third, fourth] = [send(), send(), send(), send()];
-    await Bun.sleep(20);
     expect((await send().call).kind).toBe("no_slot");
     expect(receiver.senders()).toBe(2);
     third.end.abort();
@@ -425,15 +442,10 @@ test("[control:file-receiver-more-time] a link that gets more time goes on, and 
         answers[questions++]?.promise ?? Promise.resolve(null),
     });
     const controller = await line;
-    const asked = async (count: number) => {
-      const end = performance.now() + 5_000;
-      while (questions < count && performance.now() < end) await Bun.sleep(2);
-      expect(questions).toBe(count);
-    };
-    await asked(1);
+    await untilTrue(() => questions === 1);
     controller.enqueue(Buffer.from("while it asks, "));
     answers[0]?.resolve(Date.now() + 40);
-    await asked(2);
+    await untilTrue(() => questions === 2);
     answers[1]?.resolve(Date.now() + 60_000);
     controller.enqueue(Buffer.from("and after it"));
     controller.close();
