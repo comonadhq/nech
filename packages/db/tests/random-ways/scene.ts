@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { ParticipantPrincipal } from "@nech/auth";
 import type { TransactionSql } from "postgres";
+import type { StoredFile } from "../message-files-fixture";
 import type { Rows } from "./rows";
 
 export interface Somebody {
@@ -18,6 +19,7 @@ export interface Place {
   readonly codex: Somebody;
   readonly dana: Somebody;
   readonly eli: Somebody;
+  readonly files: readonly (StoredFile & { readonly by: string })[];
 }
 
 export interface Call {
@@ -28,6 +30,7 @@ export interface Call {
   readonly isBroadcast: boolean;
   readonly cause: string | null;
   readonly mentions: readonly string[];
+  readonly file: string | null;
 }
 
 export interface Outcome {
@@ -116,6 +119,6 @@ export const send = async (scene: Scene, key: string, call: Call) =>
         select outcome from private.append_or_hold_message_in_tx(
           ${call.chat}::uuid, ${key}, ${hash}, ${JSON.stringify([{ type: "text", text: call.text }])}::text::jsonb,
           ${call.root}::uuid, ${call.isBroadcast}, ${`{${call.mentions.join(",")}}`}::uuid[], null, null, null,
-          '{}'::uuid[], ${call.cause}::uuid, null, null)`;
+          ${`{${call.file ?? ""}}`}::uuid[], ${call.cause}::uuid, null, null)`;
     }),
   );

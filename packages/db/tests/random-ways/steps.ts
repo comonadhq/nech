@@ -65,6 +65,7 @@ function newCall(scene: Scene, by: Somebody): Call {
   const root = random.chance(0.4)
     ? (random.pick(said.filter((message) => message.root === null))?.id ?? null)
     : null;
+  const own = place.files.filter((file) => file.by === by.id);
   return {
     by,
     chat,
@@ -76,8 +77,18 @@ function newCall(scene: Scene, by: Somebody): Call {
       .filter((member) => member.chat === chat && member.id !== by.id)
       .filter(() => random.chance(0.2))
       .map(({ id }) => id),
+    file:
+      chat === place.room && random.chance(0.5)
+        ? (random.pick([...place.files, ...own, ...own])?.version ?? null)
+        : null,
   };
 }
+
+const nameOfFile = ({ place }: Scene, version: string) =>
+  `file ${place.files.findIndex((file) => file.version === version) + 1}`;
+
+const sourceOf = (version: string) =>
+  JSON.stringify([{ kind: "artefact_version", artefactVersionId: version }]);
 
 const tellNames = (scene: Scene, ids: readonly string[]) =>
   ids.map((id) => nameOf(scene, id)).join(" and ");
@@ -90,6 +101,7 @@ const tell = (scene: Scene, call: Call) =>
     call.isBroadcast ? "and in the chat" : "",
     call.cause === null ? "" : `because of ${numberOf(scene, call.cause)}`,
     call.mentions.length === 0 ? "" : `to ${tellNames(scene, call.mentions)}`,
+    call.file === null ? "" : `with ${nameOfFile(scene, call.file)}`,
   ]
     .filter((part) => part !== "")
     .join(" ");
@@ -155,14 +167,17 @@ async function answer(scene: Scene) {
   const isAnswer = outcome === "answered" || outcome === "partial";
   const text = isAnswer ? textFrom(scene) : null;
   const note = !isAnswer && random.chance(0.3) ? textFrom(scene) : null;
+  const file =
+    isAnswer && random.chance(0.5) ? random.pick(place.files) : undefined;
   const result = await as(
     scene,
     place.claude,
     (sp) => sp<Outcome[]>`
       select outcome from private.answer_knowledge_request_in_tx(
-        ${question.id}::uuid, ${outcome}, ${text}, ${note}, '[]'::jsonb, '{}'::text[], null, ${randomUUID()})`,
+        ${question.id}::uuid, ${outcome}, ${text}, ${note},
+        ${file === undefined ? "[]" : sourceOf(file.version)}::text::jsonb, '{}'::text[], null, ${randomUUID()})`,
   );
-  return `Claude answers ${numberOf(scene, question.origin)} with ${outcome} "${text ?? note ?? ""}": ${outcomeOf(result)}`;
+  return `Claude answers ${numberOf(scene, question.origin)} with ${outcome} "${text ?? note ?? ""}"${file === undefined ? "" : ` from ${nameOfFile(scene, file.version)}`}: ${outcomeOf(result)}`;
 }
 
 async function writeAsAi(scene: Scene) {
@@ -215,7 +230,9 @@ async function edit(scene: Scene) {
 
 async function deleteMessage(scene: Scene) {
   const message = scene.random.pick(
-    scene.rows.messages.filter(({ isDeleted }) => !isDeleted),
+    scene.rows.messages.filter(
+      ({ kind, isDeleted }) => kind === "message" && !isDeleted,
+    ),
   );
   const by = personOf(scene, message?.by);
   if (message === undefined || by === undefined) return null;
@@ -223,9 +240,39 @@ async function deleteMessage(scene: Scene) {
     scene,
     by,
     (sp) => sp<Outcome[]>`
-      select outcome from private.delete_message_in_tx(${message.chat}::uuid, ${message.id}::uuid)`,
+      select outcome || ' ' || files::text as outcome
+        from private.delete_message_with_files_in_tx(${message.chat}::uuid, ${message.id}::uuid, true)`,
   );
   return `${nameOf(scene, by.id)} deletes #${message.sequence}: ${outcomeOf(result)}`;
+}
+
+const USES = ["fact", "approval", "handoff"] as const;
+
+async function useFile(scene: Scene) {
+  const { alice, bob, files, room } = scene.place;
+  const file = scene.random.pick(files);
+  const use = scene.random.pick(USES);
+  if (file === undefined || use === undefined) return null;
+  const { artefact, version } = file;
+  const result = await as(scene, bob, (sp) => {
+    switch (use) {
+      case "fact":
+        return sp<Outcome[]>`
+          select outcome from private.create_memory_in_tx('personal', null, 'fact', 'active', 'The sign', null, null,
+            '{}', '{}', ${sourceOf(version)}::text::jsonb, null, ${randomUUID()})`;
+      case "approval":
+        return sp<Outcome[]>`
+          select outcome from private.request_approval_in_tx(${room}::uuid, ${alice.id}::uuid, 'publish', '{}',
+            ${"a".repeat(64)}, 'Publish', 'Everybody sees it', ${randomUUID()}, ${version}::uuid, ${"a".repeat(64)})`;
+      case "handoff":
+        return sp<Outcome[]>`
+          select outcome from private.create_handoff_in_tx(${room}::uuid, ${alice.id}::uuid, null, 'The sign', 'Print it',
+            'It is done', 'A printed sign', '[]', '[]', '[]', '[]', jsonb_build_array(jsonb_build_object(
+              'itemKind', 'artefact_version', 'sourceConversationId', ${room}::uuid, 'artefactId', ${artefact}::uuid,
+              'artefactVersionId', ${version}::uuid)), ${randomUUID()})`;
+    }
+  });
+  return `Bob uses ${nameOfFile(scene, version)} for a ${use}: ${outcomeOf(result)}`;
 }
 
 interface WaitingText {
@@ -404,7 +451,8 @@ export const STEPS: readonly Step[] = [
   { weight: 2, take: writeAgain },
   { weight: 5, take: writeAsPerson },
   { weight: 3, take: edit },
-  { weight: 1, take: deleteMessage },
+  { weight: 3, take: deleteMessage },
+  { weight: 2, take: useFile },
   { weight: 6, take: decide },
   { weight: 3, take: endPermission },
   { weight: 1, take: joinGuest },

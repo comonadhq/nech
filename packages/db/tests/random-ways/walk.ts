@@ -10,12 +10,18 @@ export interface Breach {
   readonly law: readonly string[];
 }
 
+interface Walked {
+  readonly breach: Breach | null;
+  readonly written: number;
+  readonly closedFiles: number;
+}
+
 export async function walk(
   tx: TransactionSql,
   place: Place,
   seed: number,
   length: number,
-): Promise<{ readonly breach: Breach | null; readonly written: number }> {
+): Promise<Walked> {
   const scene: Scene = {
     tx,
     place,
@@ -52,7 +58,7 @@ export async function walk(
       }),
     );
     if (law.length > 0)
-      return { breach: { seed, steps, law }, written: countWritten(scene) };
+      return { breach: { seed, steps, law }, ...countOf(scene) };
   }
   const { members, messages } = scene.rows;
   const mine = members
@@ -61,7 +67,9 @@ export async function walk(
       messages
         .filter(
           (message) =>
-            message.chat === guest.chat && canRead(scene.rows, guest, message),
+            message.kind !== "approval_request" &&
+            message.chat === guest.chat &&
+            canRead(scene.rows, guest, message),
         )
         .map(({ id }) => `${guest.id} ${id}`),
     )
@@ -76,12 +84,11 @@ export async function walk(
       .map((pair) => `only the app shows ${pair}`),
   ];
   if (wrong.length > 0)
-    return {
-      breach: { seed, steps, law: wrong },
-      written: countWritten(scene),
-    };
-  return { breach: null, written: countWritten(scene) };
+    return { breach: { seed, steps, law: wrong }, ...countOf(scene) };
+  return { breach: null, ...countOf(scene) };
 }
 
-const countWritten = ({ rows, place }: Scene) =>
-  rows.messages.filter(({ by }) => by === place.claude.id).length;
+const countOf = ({ rows, place }: Scene) => ({
+  written: rows.messages.filter(({ by }) => by === place.claude.id).length,
+  closedFiles: rows.files.filter(({ isOpen }) => !isOpen).length,
+});

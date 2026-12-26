@@ -60,12 +60,19 @@ export interface MemberRow {
   readonly chosen: readonly string[];
 }
 
+export interface FileRow {
+  readonly id: string;
+  readonly isOpen: boolean;
+  readonly uses: readonly string[];
+}
+
 export interface Rows {
   readonly messages: readonly MessageRow[];
   readonly questions: readonly QuestionRow[];
   readonly decisions: readonly DecisionRow[];
   readonly permissions: readonly PermissionRow[];
   readonly members: readonly MemberRow[];
+  readonly files: readonly FileRow[];
 }
 
 export async function readRows(tx: TransactionSql, workspaceId: string) {
@@ -117,7 +124,30 @@ export async function readRows(tx: TransactionSql, workspaceId: string) {
               where s.conversation_id = cm.conversation_id and s.participant_id = cm.participant_id))), '[]')
           from public.conversation_members cm
           join public.participants p on p.workspace_id = cm.workspace_id and p.id = cm.participant_id
-         where cm.workspace_id = ${workspaceId} and cm.revoked_at is null and p.revoked_at is null)
+         where cm.workspace_id = ${workspaceId} and cm.revoked_at is null and p.revoked_at is null),
+      'files', (
+        select coalesce(json_agg(json_build_object(
+            'id', v.id, 'isOpen', a.revoked_at is null and v.revoked_at is null,
+            'uses', array(
+              select u.kind from (
+                select 'a message' as kind, m.blocks::text as said from public.messages m
+                 where m.workspace_id = v.workspace_id and m.deleted_at is null
+                union all
+                select 'a held text', concat(d.artefact_version_ids, d.sources) from private.pending_answers d
+                 where d.workspace_id = v.workspace_id and d.status = 'waiting'
+                union all
+                select 'an answer', r.sources::text from public.knowledge_responses r where r.workspace_id = v.workspace_id
+                union all
+                select 'a fact', f.sources::text from public.memory_versions f where f.workspace_id = v.workspace_id
+                union all
+                select 'an open approval', p.artefact_version_id::text from public.approvals p
+                 where p.workspace_id = v.workspace_id and p.status in ('pending', 'approved') and p.expires_at > now.at
+                union all
+                select 'a handoff', h.artefact_version_id::text from public.handoff_items h where h.workspace_id = v.workspace_id
+              ) u where position(v.id::text in u.said) > 0))), '[]')
+          from public.artefact_versions v
+          join public.artefacts a on a.workspace_id = v.workspace_id and a.id = v.artefact_id
+         where v.workspace_id = ${workspaceId})
     ) as rows from now`;
   if (row === undefined) throw new Error("the read of the rows gave nothing");
   return row.rows;
@@ -134,6 +164,7 @@ export async function readWhatGuestsSee(
       join public.participants p on p.workspace_id = cm.workspace_id and p.id = cm.participant_id
       join public.messages m on m.workspace_id = cm.workspace_id and m.conversation_id = cm.conversation_id
      where cm.workspace_id = ${workspaceId} and p.kind = 'external_contact' and cm.revoked_at is null
+       and m.kind <> 'approval_request'
        and private.is_message_in_member_window(cm.workspace_id, cm.conversation_id, cm.participant_id, m.id)
      order by 1`;
   return seen.map(({ pair }) => pair);

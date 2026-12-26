@@ -241,5 +241,10 @@ export function findBreaches(look: Look): readonly string[] {
   for (const question of look.now.questions)
     if (question.isRemoved && question.endedAgo === null)
       breaches.push("a question whose data is gone is still open");
+  for (const file of look.now.files)
+    if (!file.isOpen)
+      breaches.push(
+        ...file.uses.map((use) => `a file is closed, and ${use} uses it`),
+      );
   return breaches;
 }

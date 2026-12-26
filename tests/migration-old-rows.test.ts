@@ -11,6 +11,8 @@ const FIRST_MIGRATION_WITH_THE_RULE = "20270115000100";
 const TABLES_THAT_ARE_NEW_AND_SMALL: Readonly<Record<string, string>> = {
   "20270117000100_pending_messages.sql private.pending_answers":
     "The migration before it makes this table, and it has one row for each text that waited (ADR 0065)",
+  "20270117000300_message_files.sql private.pending_answers":
+    "It still has one row for each text that waited, and a held Message can now have only files (ADR 0070)",
 };
 
 const WAY_OUT =
