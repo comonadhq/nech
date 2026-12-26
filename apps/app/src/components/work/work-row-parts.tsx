@@ -1,7 +1,7 @@
 "use client";
 
 import { cn, ParticipantAvatar, type StateMarkState } from "@nech/ui";
-import { ArrowLeft, ArrowRight, Check, Clock, Redo2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Ban, Check, Clock, Redo2 } from "lucide-react";
 import Link from "next/link";
 import type * as React from "react";
 import type { WorkHint, WorkPersonView } from "../../lib/work-row";
@@ -24,7 +24,11 @@ const HINT_ICONS = {
   passed_on: Redo2,
   fits: Check,
   closed: null,
+  stuck: Ban,
 } as const;
+
+export const isReason = (hint: WorkHint | null): hint is WorkHint =>
+  hint?.kind === "ends" || hint?.kind === "stuck";
 
 export function Hint({ hint }: { readonly hint: WorkHint }): React.JSX.Element {
   const Icon = HINT_ICONS[hint.kind];

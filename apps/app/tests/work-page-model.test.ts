@@ -221,6 +221,32 @@ describe("a row of Work", () => {
       true,
     ],
     [
+      "a task in an archived chat",
+      {
+        group: "waits_for_others",
+        conversation: { ...row().conversation, archived: true },
+        ...requestFacts({ expiresAt: minutesFromNow(40) }),
+      },
+      "archived chat",
+      false,
+    ],
+    [
+      "a task whose other side left the chat",
+      { group: "waits_for_others", goneSide: "asker" },
+      "somebody left",
+      false,
+    ],
+    [
+      "a finished task in an archived chat",
+      {
+        status: "completed",
+        group: "finished",
+        conversation: { ...row().conversation, archived: true },
+      },
+      null,
+      false,
+    ],
+    [
       "a result, which has no end",
       {
         status: "submitted",

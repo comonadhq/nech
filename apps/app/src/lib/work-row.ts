@@ -23,7 +23,7 @@ export interface WorkPersonView {
 }
 
 export interface WorkHint {
-  readonly kind: "ends" | "passed_on" | "fits" | "closed";
+  readonly kind: "ends" | "passed_on" | "fits" | "closed" | "stuck";
   readonly text: string;
   readonly isUrgent: boolean;
 }
@@ -112,6 +112,8 @@ function findHint(row: WorkRowDto, reader: WorkRowReader): WorkHint | null {
   const closedWord = describeEnd(row.status);
   if (closedWord !== null)
     return { kind: "closed", text: closedWord, isUrgent: false };
+  if (row.conversation.archived && row.group !== "finished")
+    return { kind: "stuck", text: "archived chat", isUrgent: false };
   const end = findWorkEnd(row, reader.nowMs);
   if (end !== null && end.leftMs <= SHOWN_BEFORE_END_MS)
     return {
@@ -119,6 +121,8 @@ function findHint(row: WorkRowDto, reader: WorkRowReader): WorkHint | null {
       text: end.text,
       isUrgent: end.leftMs <= HOUR_MS,
     };
+  if (row.goneSide !== null && row.group !== "finished")
+    return { kind: "stuck", text: "somebody left", isUrgent: false };
   if (row.kind === "handoff")
     return { kind: "passed_on", text: "passed on", isUrgent: false };
   const needs = row.request?.requiredCapabilities ?? [];

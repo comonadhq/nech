@@ -25,6 +25,7 @@ import {
   Way,
   WORK_MARKS,
   WorkRowLink,
+  isReason,
 } from "./work-row-parts";
 
 export const WORK_COLUMNS = [
@@ -73,7 +74,7 @@ function WorkListRow({
               <Name {...starter} />
               <Way starter={starter} />
               <Name {...holder} />
-              {hint?.kind === "ends" ? (
+              {isReason(hint) ? (
                 <span className="shrink-0 pl-1">
                   <Hint hint={hint} />
                 </span>

@@ -4,7 +4,14 @@ import { Board, BoardCard, CompactButton } from "@nech/ui";
 import type * as React from "react";
 import { describeWorkRow } from "../../lib/work-row";
 import type { WorkGroupId } from "../../lib/work-words";
-import { Hint, Name, UNKNOWN_RESULT, Way, WorkRowLink } from "./work-row-parts";
+import {
+  Hint,
+  Name,
+  UNKNOWN_RESULT,
+  Way,
+  WorkRowLink,
+  isReason,
+} from "./work-row-parts";
 import {
   WorkGroup,
   type WorkGroupsProps,
@@ -67,7 +74,7 @@ function WorkCard({
           >
             {button}
           </CompactButton>
-        ) : hint?.kind === "ends" ? (
+        ) : isReason(hint) ? (
           <Hint hint={hint} />
         ) : null
       }
