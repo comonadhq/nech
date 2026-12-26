@@ -1076,7 +1076,13 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(memberPage.getByText(dmMsg)).toBeVisible();
 
       await ownerPage.goto(`/w/${newWsSlug}/channels/ops-readiness`);
-      await ownerPage.getByRole("button", { name: "Channel settings" }).click();
+      await ownerPage
+        .locator("main")
+        .getByRole("button", { name: "More", exact: true })
+        .click();
+      await ownerPage
+        .getByRole("menuitem", { name: "Channel settings" })
+        .click();
       await ownerPage.getByRole("button", { name: "Archive channel" }).click();
       await expect(
         ownerPage.getByText("This channel is archived"),
@@ -3525,7 +3531,11 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         });
       });
       try {
-        await alicePage.getByRole("button", { name: "Refresh" }).click();
+        await alicePage
+          .locator("main")
+          .getByRole("button", { name: "More", exact: true })
+          .click();
+        await alicePage.getByRole("menuitem", { name: "Refresh" }).click();
         await expect(
           drawer.getByText("Simulated 503 for thread refresh preservation."),
         ).toBeVisible({ timeout: 10_000 });

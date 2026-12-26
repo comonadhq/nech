@@ -306,6 +306,198 @@ test.describe("Pictures inside a message", () => {
     await closeContext(desktop);
   });
 
+  test("[control:files-picture-back] the back button of a phone closes the large picture, then the thread, and only then leaves the chat", async ({
+    browser,
+  }) => {
+    await send("The sign for the fair", [
+      await share("fair.png", drawPicture(1200, 900, [90, 80, 40])),
+    ]);
+    const phone = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await phone.newPage();
+    await signIn(page, people.alice);
+    const field = page.getByRole("textbox", { name: "Message #office" });
+    await field.fill("A text that is not sent");
+    const inChat = page
+      .getByTestId("message-item")
+      .filter({ hasText: "The sign for the fair" });
+    const large = page.getByTestId("picture-dialog");
+    const thread = page.getByTestId("thread-drawer");
+    const address = page.url();
+
+    await inChat.getByTestId("artefact-card").tap();
+    await expect(large).toContainText("fair.png");
+    await page.goBack();
+    await expect(large).toBeHidden();
+    expect(page.url()).toBe(address);
+    await expect(field).toHaveValue("A text that is not sent");
+
+    await inChat.getByRole("button", { name: "Reply in thread" }).tap();
+    await expect(thread).toBeVisible();
+    await thread.getByTestId("artefact-card").tap();
+    await expect(large).toContainText("fair.png");
+    await page.goBack();
+    await expect(large).toBeHidden();
+    await expect(thread).toBeVisible();
+    await page.goBack();
+    await expect(thread).toBeHidden();
+    await expect(field).toHaveValue("A text that is not sent");
+    expect(page.url()).toBe(address);
+
+    await inChat.getByTestId("artefact-card").tap();
+    await large.getByRole("button", { name: "Close" }).tap();
+    await expect(large).toBeHidden();
+    await inChat.getByRole("button", { name: "Reply in thread" }).tap();
+    await thread.getByRole("button", { name: "Close thread" }).tap();
+    await expect(thread).toBeHidden();
+    await expect(page).toHaveURL(address);
+    await page.goBack();
+    await expect(field).toBeHidden();
+    await closeContext(phone);
+  });
+
+  test("[control:files-picture-return] after a reply, a reload and the page of the file, one press on back closes one layer", async ({
+    browser,
+  }) => {
+    await send("The table for the fair", [
+      await share("table-fair.png", drawPicture(900, 700, [40, 90, 80])),
+    ]);
+    const phone = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await phone.newPage();
+    await signIn(page, people.alice);
+    const field = page.getByRole("textbox", { name: "Message #office" });
+    const inChat = page
+      .getByTestId("message-item")
+      .filter({ hasText: "The table for the fair" });
+    const large = page.getByTestId("picture-dialog");
+    const thread = page.getByTestId("thread-drawer");
+
+    await inChat.getByRole("button", { name: "Reply in thread" }).tap();
+    await thread
+      .getByRole("textbox", { name: "Reply in thread" })
+      .fill("I take this one");
+    await thread.getByRole("button", { name: "Send reply" }).tap();
+    await expect(
+      thread
+        .getByTestId("thread-message-body")
+        .filter({ hasText: "I take this one" }),
+    ).toBeVisible();
+    await thread.getByTestId("artefact-card").tap();
+    await expect(large).toBeVisible();
+    await page.goBack();
+    await expect(large).toBeHidden();
+    await expect(thread).toBeVisible();
+    await thread.getByRole("button", { name: "Close thread" }).tap();
+    await expect(thread).toBeHidden();
+
+    await inChat.getByTestId("artefact-card").tap();
+    await expect(large).toBeVisible();
+    const picture = new URL(page.url()).searchParams.get("picture") ?? "";
+    expect((await page.reload())?.status()).toBe(200);
+    await expect(large).toContainText("table-fair.png");
+    await large.getByRole("button", { name: "Close" }).tap();
+    await expect(large).toBeHidden();
+
+    await inChat.getByTestId("artefact-card").tap();
+    await large.getByRole("link", { name: "Inspect" }).tap();
+    await page.waitForURL(/artefacts/);
+    await page.goBack();
+    await expect(large).toContainText("table-fair.png");
+    await page.goBack();
+    await expect(large).toBeHidden();
+    await expect(field).toBeVisible();
+    await page.goBack();
+    await expect(field).toBeHidden();
+
+    await page.goto(
+      `${WEB_ORIGIN}/w/${wsSlug}/channels/office?threadPicture=${picture}`,
+    );
+    await inChat.getByRole("button", { name: /1 reply/ }).tap();
+    await expect(thread).toContainText("I take this one");
+    await expect(page).toHaveURL(/[?&]thread=/);
+    await expect(page).not.toHaveURL(/threadPicture/);
+    await expect(large).toBeHidden();
+    await closeContext(phone);
+  });
+
+  test("[control:files-picture-reload] after a reload with a picture above a thread and two steps back, the chat still opens threads, pictures and tabs", async ({
+    browser,
+  }) => {
+    await send("The lamp for the fair", [
+      await share("lamp-fair.png", drawPicture(800, 600, [120, 110, 40])),
+    ]);
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await signIn(page, people.alice);
+    const reply = page
+      .getByTestId("message-item")
+      .filter({ hasText: "The lamp for the fair" })
+      .getByRole("button", { name: "Reply in thread" });
+    const large = page.getByTestId("picture-dialog");
+    const thread = page.getByTestId("thread-drawer");
+
+    await reply.click();
+    await thread.getByTestId("artefact-card").click();
+    await expect(large).toBeVisible();
+    await page.reload();
+    await expect(large).toContainText("lamp-fair.png");
+    await page.goBack();
+    await expect(large).toBeHidden();
+    await expect(thread).toBeVisible();
+    await page.goBack();
+    await expect(thread).toBeHidden();
+
+    await reply.click();
+    await thread.getByTestId("artefact-card").click();
+    await expect(large).toContainText("lamp-fair.png");
+    await large.getByRole("button", { name: "Close" }).click();
+    await thread.getByRole("button", { name: "Close thread" }).click();
+    await expect(thread).toBeHidden();
+    await page.getByRole("tab", { name: "Members" }).click();
+    await expect(page).toHaveURL(/view=members/);
+    await expect(page.getByRole("tab", { name: "Members" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await closeContext(context);
+  });
+
+  test("[control:files-picture-old-browser] in a browser without a list of its steps, a closed picture leaves no step", async ({
+    browser,
+  }) => {
+    await send("The banner for the fair", [
+      await share("banner-fair.png", drawPicture(700, 500, [60, 40, 110])),
+    ]);
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      Object.defineProperty(window, "navigation", { value: undefined });
+    });
+    await signIn(page, people.alice);
+    const steps = await page.evaluate(() => history.length);
+    const large = page.getByTestId("picture-dialog");
+    for (let turn = 0; turn < 3; turn += 1) {
+      await page
+        .getByTestId("message-item")
+        .filter({ hasText: "The banner for the fair" })
+        .getByTestId("artefact-card")
+        .click();
+      await expect(large).toContainText("banner-fair.png");
+      await large.getByRole("button", { name: "Close" }).click();
+      await expect(large).toBeHidden();
+      await expect(page).toHaveURL(/\/channels\/office$/);
+    }
+    expect(await page.evaluate(() => history.length)).toBe(steps + 1);
+    await closeContext(context);
+  });
+
   test("[control:files-picture-failure] a picture that does not load keeps its place, and one that goes away says so", async ({
     browser,
   }) => {

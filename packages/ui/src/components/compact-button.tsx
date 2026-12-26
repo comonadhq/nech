@@ -9,7 +9,8 @@ const COMPACT = `shrink-0 gap-1.5 whitespace-nowrap ${COMPACT_CONTROL}`;
 
 const SIZES = {
   bar: "h-(--nech-size-control) px-2.5",
-  "bar-icon": "h-(--nech-size-control) w-(--nech-size-control) p-0",
+  "bar-icon":
+    "relative h-(--nech-size-control) w-(--nech-size-control) p-0 touch:before:absolute touch:before:-inset-0.5",
   form: "h-(--nech-size-form) px-3.5",
 } as const;
 

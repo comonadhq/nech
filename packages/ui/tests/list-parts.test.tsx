@@ -247,6 +247,27 @@ describe("list parts of @nech/ui", () => {
     expect((await readOne(bar, "h1")).text).toBe("Work");
   });
 
+  test("[control:page-bar-title-first] a mark stands inside the title, and a kept fact stands outside the facts that can go away", async () => {
+    const bar = (
+      <PageBar
+        title="office"
+        titleMark={<span>Private channel </span>}
+        isTitleFirst
+        navigation={<CompactButton>Open navigation</CompactButton>}
+        keptFact="1 guest"
+        facts={<span>6 people</span>}
+      />
+    );
+    expect((await readOne(bar, "h1")).text).toBe("Private channel office");
+    expect((await readOne(bar, "button")).text).toBe("Open navigation");
+    expect((await readOne(bar, '[data-slot="page-kept-fact"]')).text).toBe(
+      "1 guest",
+    );
+    expect((await readOne(bar, '[data-slot="page-facts"]')).text).toBe(
+      "6 people",
+    );
+  });
+
   test("[control:notice-line-mounted] the notice line exists before it has a text, and its action needs a text", async () => {
     const action = <CompactButton>Show</CompactButton>;
     const empty = <NoticeLine action={action} />;

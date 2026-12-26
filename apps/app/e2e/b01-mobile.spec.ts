@@ -2,6 +2,9 @@ import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import { assertZeroAxeViolations, test, webOrigin } from "./support/harness";
 
+const navigationButton = (page: Page) =>
+  page.getByRole("button", { name: "Open navigation" });
+
 async function assertNoHorizontalOverflow(
   page: Page,
   label: string,
@@ -36,8 +39,8 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
 
     await board.alice.login(page, "channels/general");
 
-    await expect(page.getByTestId("mobile-shell-bar")).toBeVisible();
-    await expect(page.getByTestId("mobile-nav-trigger")).toBeVisible();
+    await expect(page.getByTestId("mobile-shell-bar")).toBeHidden();
+    await expect(navigationButton(page)).toBeVisible();
     await expect(
       page.locator('aside[aria-label="Workspace navigation"]'),
     ).not.toBeVisible();
@@ -52,7 +55,7 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
     await assertNoHorizontalOverflow(page, "#general");
     await assertZeroAxeViolations(page, "#general (390x844)");
 
-    await page.getByTestId("mobile-nav-trigger").click();
+    await navigationButton(page).click();
     const drawer = page.getByTestId("mobile-nav-drawer");
     await expect(drawer).toBeVisible();
     const drawerBox = await drawer.boundingBox();
@@ -89,7 +92,7 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
     };
     const openDestination = async (destination: string) => {
       if (!(await drawer.isVisible())) {
-        await page.getByTestId("mobile-nav-trigger").click();
+        await navigationButton(page).click();
         await expect(drawer).toBeVisible();
       }
       await drawer
@@ -140,7 +143,7 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
       }));
     expect(headingFit.scrollWidth).toBeLessThanOrEqual(headingFit.clientWidth);
 
-    await page.getByTestId("mobile-nav-trigger").click();
+    await navigationButton(page).click();
     const drawer = page.getByTestId("mobile-nav-drawer");
     await expect(drawer).toBeVisible();
 
@@ -167,7 +170,7 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
     );
 
     try {
-      await page.getByTestId("mobile-nav-trigger").click();
+      await navigationButton(page).click();
       await expect(drawer).toBeVisible();
       const joinRow = drawer
         .locator("li")
@@ -203,7 +206,7 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
     await board.alice.login(page, "channels/general");
 
     const drawer = page.getByTestId("mobile-nav-drawer");
-    await page.getByTestId("mobile-nav-trigger").click();
+    await navigationButton(page).click();
     await expect(drawer).toBeVisible();
 
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -226,8 +229,8 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
     expect(overflowAfterResize.docOverflow).not.toBe("hidden");
 
     await page.setViewportSize({ width: 767, height: 844 });
-    await expect(page.getByTestId("mobile-nav-trigger")).toBeVisible();
-    await page.getByTestId("mobile-nav-trigger").click();
+    await expect(navigationButton(page)).toBeVisible();
+    await navigationButton(page).click();
     await expect(drawer).toBeVisible();
 
     await page.setViewportSize({ width: 768, height: 844 });
@@ -238,8 +241,8 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
     await assertSingleNavLandmark(page);
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.getByTestId("mobile-nav-trigger")).toBeVisible();
-    await page.getByTestId("mobile-nav-trigger").click();
+    await expect(navigationButton(page)).toBeVisible();
+    await navigationButton(page).click();
     await expect(drawer).toBeVisible();
 
     await page.keyboard.press("ControlOrMeta+k");
@@ -260,7 +263,7 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
   }) => {
     await board.bob.login(page, "channels/general");
 
-    await page.getByTestId("mobile-nav-trigger").click();
+    await navigationButton(page).click();
     const drawer = page.getByTestId("mobile-nav-drawer");
     await expect(drawer).toBeVisible();
     const channelsToggle = drawer.getByTestId("sidebar-section-channels");

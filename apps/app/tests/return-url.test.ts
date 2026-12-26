@@ -803,6 +803,19 @@ test("login preserves only typed workspace navigation and thread targets", () =>
       sanitizeReturnUrl(path + "?view=other&thread=no&message=" + id),
     ).toBe(path);
     expect(sanitizeReturnUrl(path + "?message=" + id)).toBe(path);
+    const picture = encodeURIComponent(id + ":1");
+    for (const kept of [
+      "?picture=" + picture,
+      "?thread=" + id + "&threadPicture=" + picture,
+    ])
+      expect(sanitizeReturnUrl(path + kept)).toBe(path + kept);
+    for (const refused of [
+      "?threadPicture=" + picture,
+      "?picture=" + id,
+      "?picture=" + id + ":x",
+      "?picture=" + picture + "&picture=" + picture,
+    ])
+      expect(sanitizeReturnUrl(path + refused)).toBe(path);
   }
   for (const [view, field] of [
     ["agents", "participantId"],
