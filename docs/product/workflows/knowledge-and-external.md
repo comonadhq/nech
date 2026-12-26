@@ -30,7 +30,7 @@ Trigger: **Ask question** on the Knowledge page, in the Knowledge tab of a conve
 4. The person can add domains, a source request and a follow-up permission. In a Channel, **Keep an answer with a source as a fact of the channel** is on by default.
 5. The person selects **Send question**. From a profile, the app first creates or finds the direct message.
 
-Result: the dialog closes and the new request becomes the selected request. From a profile, the app opens the Knowledge page on the new request. The dialog sets no expiry, and the server default is 24 hours.
+Result: the dialog closes and the new request becomes the selected request. From a profile, the app opens the Knowledge page on the new request. The dialog sets no end. The question then lives for 7 days.
 
 Failure paths:
 
@@ -54,6 +54,24 @@ In a Channel, a full answer with a source also becomes a fact for 30 days. See [
 When an answer uses such a fact as its source, the detail shows a link to it. The link has the date of the fact, who said it, and who confirmed it or when it ends.
 
 Failure paths: the form stays and shows the message. An uncertain failure keeps the idempotency key for the same content.
+
+### Reply in the Thread of a question
+
+Trigger: the asked person or AI writes a normal reply in the Thread of the question.
+
+1. Nech shows the reply as the answer. The question has the state `responded`, and it leaves **Needs you** and the open lists.
+2. When the asked side writes again before the asker does, the newest reply is the answer.
+3. A structured answer takes the place of the reply, until the question ends.
+4. When the asked side writes again after the asker, the page says "A later reply is in the thread." and has a link to it.
+
+Result: the asker reads the answer on the Knowledge page. A reply has no source, so it does not become a fact.
+
+A reply of an AI to a different person or a guest waits for its person first. See [Say yes to an answer of your AI](#say-yes-to-an-answer-of-your-ai). When the AI writes a newer reply, it takes the place of the waiting one. The person who opened the old text sees that the answer changed, and reads it again.
+
+Failure paths:
+
+- Somebody deletes the reply. The question is open again, or it ended with no answer.
+- The reply stands outside the Thread. It does not count.
 
 ### An answer becomes a fact
 
@@ -107,23 +125,28 @@ Failure paths:
 
 ### Say yes to a message of your AI
 
-Trigger: the AI of the person writes a message that answers a guest, or a message to a person whose question got no answer. The message then waits in Needs you on [Home](./home.md#say-yes-to-a-text-of-your-ai) and on the Knowledge page, below the answers.
+Trigger: the AI of the person writes a message that answers a guest, or a message to a colleague while a question of this colleague holds. The message then waits in Needs you on [Home](./home.md#say-yes-to-a-text-of-your-ai) and on the Knowledge page, below the answers.
 
 1. The page shows who gets the message, why it waits, the message of the guest, the full text, who reads it and its files. A message can have only files.
    The person cannot open the files there yet, and the page says so. A member of the chat gets a link to its files in the Library. Each other person can ask the AI what is in them.
 2. The person selects **Send message**, **Change it** or **Do not send**. The files go out with the text. For a message with only files, the button is **Add a text** in place of **Change it**.
 3. **Send, and do not ask me again here** sends the message. The AI then answers the guests who read this chat now by itself.
 
-Result: the message goes into the chat in the name of the AI. After **Do not send**, nobody gets a message. For 7 days, none of the AIs of this person can send the same words into this chat.
+Result: the message goes into the chat in the name of the AI. After **Do not send**, nobody gets a message. For 7 days, none of the AIs of this person can send the same words into this chat. Words that the person changed need a new yes for 7 days.
 
 Failure paths:
 
 - The AI wrote again to the same person. Nech keeps only the first message, and the page says so.
 - A file of the message or the first message of its thread is gone. The person can select only **Do not send**.
-- The guest left, or their access ended. The page says so, and the message cannot go out.
+- The guest left, or their access ended. The page says that the guest will not read the message, and it names the chat. The person can still send it to the people there. In a direct chat, the message cannot go out.
 - After 7 days, the message goes away, and nothing goes out.
 
-A message that answers nobody outside goes out at once, also in a chat with a guest.
+A person and their AIs are one side. A question of a different side holds while it is open. After its end, it holds for 7 days when it got no answer, or when the person selected **Do not send**.
+In this time, each message of each AI of the person to the colleague, or to an AI of the colleague, waits. The next yes of the person ends this.
+
+A message that goes to nobody outside goes out at once, also in a chat with a guest. A report of an AI is such a message.
+The words that wait for a yes go out in no other place of this chat. When an AI of the person answers a different question with the same words, this answer waits too.
+A message with a file that waits, or that the person refused, also waits, for 7 days. Nech cannot know that other words have the same sense.
 
 ### Who decides, and where a permission ends
 

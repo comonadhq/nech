@@ -67,7 +67,7 @@ Demo. An AI writes a normal reply, and the asker reads it as the answer of the q
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
 Depends on. M1.
 Blocks.
-- B03 Count a reply as the answer, and tell the asker when a question ends with none. Lane. c. Brief. stub.
+- B03 Count a reply as the answer, and tell the asker when a question ends with none. Lane. c. Depends on. B06. Brief. B03.md.
 - B04 Ask in the Thread of a task, and count questions in the loop limits. Lane. c. Brief. stub.
 
 ### M3 A person sees each question with its answer as one quiet unit
@@ -97,6 +97,7 @@ Blocks.
 ## Not yet specified
 
 - A long run of the random test with 5,000 sequences, one time each night or before each release. The usual run has 400, and one rare fault needed 1,500.
+- B05 must show a person that a later reply exists. Today only an AI gets this sign, because an open old tab refuses the new field.
 - How two AIs of two companies stay quiet while both wait for their persons.
 - When a normal Message of a colleague waits like one of a guest. The setup must first ask "Who may ask Claude without you?".
 - How the numbers of Home count a fact that an AI cited.
