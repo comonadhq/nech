@@ -753,6 +753,82 @@ describe("A message with files", () => {
     ]);
   });
 
+  test("[control:chat-files-refused-retry] Retry of a refused message takes no file back when the person leaves before its answer", async () => {
+    const refusal: SendOutcome = {
+      kind: "failed",
+      reason: "Archived",
+      mayHaveArrived: false,
+      isRefused: true,
+    };
+    const sent: SendOutcome = { kind: "sent", messageId: "m1", sequence: "8" };
+    const leaveDuringRetry = async (last: SendOutcome) => {
+      const answer = Promise.withResolvers<SendOutcome>();
+      const run = createHarness({ answers: [refusal, answer.promise] });
+      const close = run.memory.openChat(office);
+      run.write("a");
+      await settle();
+      run.memory.retry(office, "key");
+      await settle();
+      close();
+      await settle();
+      answer.resolve(last);
+      await settle();
+      return { calls: run.calls, status: run.status()?.kind };
+    };
+    expect(await leaveDuringRetry(sent)).toEqual({
+      calls: ["upload a:0", "message", "message"],
+      status: "sent",
+    });
+    expect(await leaveDuringRetry(refusal)).toEqual({
+      calls: [
+        "upload a:0",
+        "message",
+        "message",
+        "take back artefact-a",
+        "refused in #office: The window of today",
+      ],
+      status: undefined,
+    });
+
+    const answer = Promise.withResolvers<SendOutcome>();
+    const behind = createHarness({ answers: [refusal, answer.promise] });
+    const closeBehind = behind.memory.openChat(office);
+    behind.write("a");
+    await settle();
+    behind.writeAs("next", "The door");
+    behind.memory.retry(office, "key");
+    await settle();
+    closeBehind();
+    await settle();
+    answer.resolve(sent);
+    await settle();
+    expect(behind.calls).toEqual([
+      "upload a:0",
+      "message",
+      "message",
+      "message",
+    ]);
+
+    const uploads = [
+      Promise.resolve<UploadOutcome>({ kind: "no-access" }),
+      new Promise<UploadOutcome>(() => {}),
+    ];
+    const stopped = createHarness({
+      upload: async () => (await uploads.shift()) ?? stored("a"),
+    });
+    const closeStopped = stopped.memory.openChat(office);
+    stopped.write("a");
+    await settle();
+    stopped.memory.retry(office, "key");
+    await settle();
+    stopped.memory.stop(office, "key");
+    await settle();
+    closeStopped();
+    await settle();
+    expect(stopped.status()).toEqual(STOPPED);
+    expect(stopped.calls).toEqual(["upload a:0", "upload a:0"]);
+  });
+
   test("[control:message-files-refused] a message with only files that Nech refuses stays, Retry sends the same files, and Delete takes them back", async () => {
     const refusal: SendOutcome = {
       kind: "failed",

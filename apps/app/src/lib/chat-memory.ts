@@ -214,7 +214,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     if (openChats.has(keyOf(scope))) return;
     for (const entry of getOutbox(scope)) {
       const { idempotencyKey: key, text } = entry.submission;
-      if (!refused.delete(key)) continue;
+      if (entry.status.kind !== "failed" || !refused.delete(key)) continue;
       apply(scope, { kind: "delete", key });
       void letFilesGo(scope, entry);
       effects.tellRefused(scope, text);
@@ -231,6 +231,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
       const { submission } = next;
       const key = submission.idempotencyKey;
       apply(scope, { kind: "send", key });
+      refused.delete(key);
       const current = startSending();
       sending.set(key, current);
       const outcome = await effects.send(
@@ -259,7 +260,6 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
           break;
         case "failed":
           if (outcome.isRefused === true) refused.add(key);
-          else refused.delete(key);
           apply(scope, {
             kind: "fail",
             key,
