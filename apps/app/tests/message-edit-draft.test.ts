@@ -36,6 +36,9 @@ describe("the edit of a message that somebody else changes in the meantime", () 
       save: { kind: "failed", message: "No answer." },
     } as const;
     expect(readMessageEdit(lost, after)).toBeNull();
+    expect(
+      readMessageEdit({ ...lost, text: "The van comes on Monday. " }, after),
+    ).toBeNull();
     expect(readMessageEdit(lost, before)).toBe(lost);
   });
 

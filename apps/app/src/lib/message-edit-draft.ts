@@ -50,5 +50,5 @@ export function readMessageEdit(
     return draft;
   const latest = startMessageEdit(message);
   if (!hasChangedText(draft)) return latest;
-  return draft.text === latest.text ? null : draft;
+  return draft.text.trim() === latest.text.trim() ? null : draft;
 }
