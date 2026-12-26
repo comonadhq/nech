@@ -36,6 +36,10 @@
       "obligation": "PEOPLE-PAGE-01"
     },
     {
+      "path": ".github/workflows/check.yml",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
       "path": "apps/api/tests/agent-owner-change.test.ts",
       "obligation": "PEOPLE-PAGE-01"
     },
@@ -916,6 +920,10 @@
       "obligation": "PEOPLE-PAGE-01"
     },
     {
+      "path": "docs/runbooks/rollout-rollback.md",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
       "path": "formal/TypedText.cfg",
       "obligation": "PEOPLE-DRAFT-01"
     },
@@ -948,7 +956,15 @@
       "obligation": "PEOPLE-PAGE-01"
     },
     {
+      "path": "tests/e2e-parts.test.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
       "path": "tests/gates.test.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "tooling/run-web-e2e.ts",
       "obligation": "PEOPLE-PAGE-01"
     }
   ],
