@@ -432,6 +432,34 @@ test("[control:message-file-only-named] a deletion closes only the files that th
     ]);
   }));
 
+test("[control:message-file-newer-version] a file with a newer version stays, unless the message has this version too", () =>
+  fixture(async (f) => {
+    const { bob, room } = await fairOffice(f);
+    const file = await storeFile(f, bob, room, "draft.png");
+    const version = await addVersion(
+      f,
+      bob,
+      room,
+      file.artefact,
+      2,
+      "signed.png",
+    );
+    const old = await sent(f, bob, room, { files: [file] });
+    expect(await preview(f, bob, room, old)).toEqual(["newer_version"]);
+    expect(reasonsOf(await removeMessage(f, bob, room, old))).toEqual([
+      "newer_version",
+    ]);
+    expect(await isOpen(f, file)).toBe(true);
+    const both = await sent(f, bob, room, {
+      files: [file, { ...file, version }],
+    });
+    expect(reasonsOf(await removeMessage(f, bob, room, both))).toEqual([
+      null,
+      null,
+    ]);
+    expect(await isOpen(f, file)).toBe(false);
+  }));
+
 test("[control:message-file-two-deletions] two deletions of the last two messages with one file close it", () =>
   fixture(async (f) => {
     const { bob, room } = await fairOffice(f);

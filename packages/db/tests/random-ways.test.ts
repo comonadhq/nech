@@ -40,10 +40,8 @@ test(
               values (${f.ws}, ${directChat}, ${id}, 'member')`;
           await f.admin`update private.credentials set scopes = scopes || '{artefacts:write}'
             where participant_id = ${claude.id}`;
-          const files = [
-            { by: claude.id, ...(await storeFile(f, claude, room)) },
-            { by: dana.id, ...(await storeFile(f, dana, room)) },
-          ];
+          for (const somebody of [claude, dana])
+            await storeFile(f, somebody, room);
           const place: Place = {
             workspaceId: f.ws,
             room,
@@ -54,7 +52,6 @@ test(
             codex,
             dana,
             eli,
-            files,
           };
           for (
             let seed = FIRST_SEED + lane;
@@ -80,6 +77,9 @@ test(
     expect(written).toBeGreaterThan(WALKS);
     expect(onlyFiles).toBeGreaterThan(WALKS / 20);
     expect(closedFiles).toBeGreaterThan(WALKS / 20);
+    expect(
+      breaches.sort((a, b) => a.steps.length - b.steps.length).slice(0, 3),
+    ).toEqual([]);
     if (WALKS >= 400)
       expect([...new Set(keptBy)].sort()).toEqual([
         "a fact",
@@ -89,9 +89,6 @@ test(
         "an answer",
         "an open approval",
       ]);
-    expect(
-      breaches.sort((a, b) => a.steps.length - b.steps.length).slice(0, 3),
-    ).toEqual([]);
   },
   LIMIT_MS,
 );

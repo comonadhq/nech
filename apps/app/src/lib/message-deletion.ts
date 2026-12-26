@@ -46,6 +46,7 @@ const KNOWN_REASONS = [
   "message",
   "approval",
   "elsewhere",
+  "newer_version",
   "no_right",
 ] as const satisfies readonly StayReason[];
 
@@ -175,6 +176,8 @@ function fateWords(
       return "stays, because an open approval uses it.";
     case "elsewhere":
       return "stays, because something else in Nech uses it.";
+    case "newer_version":
+      return "stays, because it has a newer version.";
     case "no_right":
       return "stays, because you cannot take files back.";
     case "kept":

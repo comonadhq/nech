@@ -1,5 +1,5 @@
 import type { TransactionSql } from "postgres";
-import { canRead, findBreaches } from "./law";
+import { canRead, deletedNow, findBreaches, newestOf } from "./law";
 import { readRows, readWhatGuestsSee, type Rows } from "./rows";
 import { randomFrom, type Place, type Scene } from "./scene";
 import { STEPS, startScene } from "./steps";
@@ -92,22 +92,22 @@ export async function walk(
   return { breach: null, keptBy, ...countOf(scene) };
 }
 
-const findOnlyUses = (before: Rows, { rows, place }: Scene) =>
-  before.messages
-    .filter(
-      ({ id, isDeleted }) =>
-        !isDeleted &&
-        rows.messages.some((now) => now.id === id && now.isDeleted),
-    )
-    .flatMap(({ by, files }) =>
-      place.files
-        .filter((file) => file.by === by && files?.includes(file.version))
-        .flatMap(({ version }) => {
-          const file = rows.files.find(({ id }) => id === version);
-          const uses = [...new Set(file?.uses)];
-          return file?.isOpen === true && uses.length === 1 ? uses : [];
-        }),
-    );
+const findOnlyUses = (before: Rows, { rows }: Scene) =>
+  deletedNow(before, rows).flatMap(({ by, files }) =>
+    rows.files
+      .filter(({ id }) => files?.includes(id))
+      .flatMap((file) => {
+        const versions = rows.files.filter(
+          ({ artefact }) => artefact === file.artefact,
+        );
+        const uses = [...new Set(versions.flatMap((version) => version.uses))];
+        const isOnlyThis =
+          file.isOpen &&
+          newestOf(rows.files, file)?.id === file.id &&
+          versions.every((version) => version.by === by);
+        return isOnlyThis && uses.length === 1 ? uses : [];
+      }),
+  );
 
 const countOf = ({ rows, place }: Scene) => ({
   written: rows.messages.filter(({ by }) => by === place.claude.id).length,

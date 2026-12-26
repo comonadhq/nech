@@ -1,4 +1,4 @@
-import type { MemberRow, MessageRow, QuestionRow, Rows } from "./rows";
+import type { FileRow, MemberRow, MessageRow, QuestionRow, Rows } from "./rows";
 
 const HOLD_SECONDS = 7 * 24 * 60 * 60;
 
@@ -220,6 +220,36 @@ function isPermitted(look: Look, message: MessageRow, outsider: MemberRow) {
   );
 }
 
+export const newestOf = (files: readonly FileRow[], { artefact }: FileRow) =>
+  files.filter((file) => file.artefact === artefact).at(-1);
+
+export const deletedNow = (before: Rows, now: Rows) =>
+  before.messages.filter(
+    ({ id, isDeleted }) =>
+      !isDeleted &&
+      now.messages.some((said) => said.id === id && said.isDeleted),
+  );
+
+function findWrongClosings({ before, now }: Look) {
+  const removed = deletedNow(before, now);
+  return now.files
+    .filter(
+      ({ id, isOpen }) =>
+        !isOpen && before.files.some((old) => old.id === id && old.isOpen),
+    )
+    .flatMap((file) => {
+      const newest = newestOf(now.files, file);
+      const isSeen = removed.some(
+        ({ files }) => newest !== undefined && files?.includes(newest.id),
+      );
+      const isOwn = removed.some(({ by }) => by === file.by);
+      return [
+        ...(isSeen ? [] : ["a file is closed with a version that nobody saw"]),
+        ...(isOwn ? [] : ["a file of somebody else is closed"]),
+      ];
+    });
+}
+
 export function findBreaches(look: Look): readonly string[] {
   const breaches: string[] = [];
   for (const message of look.now.messages) {
@@ -256,5 +286,5 @@ export function findBreaches(look: Look): readonly string[] {
       breaches.push(
         ...file.uses.map((use) => `a file is closed, and ${use} uses it`),
       );
-  return breaches;
+  return [...breaches, ...findWrongClosings(look)];
 }

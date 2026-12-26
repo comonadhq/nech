@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { contentOf, refusedKey } from "./law";
+import { contentOf, newestOf, refusedKey } from "./law";
 import {
   as,
   outcomeOf,
@@ -65,10 +65,10 @@ function newCall(scene: Scene, by: Somebody): Call {
   const root = random.chance(0.4)
     ? (random.pick(said.filter((message) => message.root === null))?.id ?? null)
     : null;
-  const own = place.files.filter((file) => file.by === by.id);
+  const own = rows.files.filter((file) => file.by === by.id);
   const file =
     chat === place.room && random.chance(0.5)
-      ? (random.pick([...place.files, ...own, ...own])?.version ?? null)
+      ? (random.pick([...rows.files, ...own, ...own])?.id ?? null)
       : null;
   return {
     by,
@@ -85,8 +85,8 @@ function newCall(scene: Scene, by: Somebody): Call {
   };
 }
 
-const nameOfFile = ({ place }: Scene, version: string) =>
-  `file ${place.files.findIndex((file) => file.version === version) + 1}`;
+const nameOfFile = ({ rows }: Scene, version: string) =>
+  `file ${rows.files.findIndex(({ id }) => id === version) + 1}`;
 
 const sourceOf = (version: string) =>
   JSON.stringify([{ kind: "artefact_version", artefactVersionId: version }]);
@@ -171,16 +171,16 @@ async function answer(scene: Scene) {
   const text = isAnswer ? textFrom(scene) : null;
   const note = !isAnswer && random.chance(0.3) ? textFrom(scene) : null;
   const file =
-    isAnswer && random.chance(0.5) ? random.pick(place.files) : undefined;
+    isAnswer && random.chance(0.5) ? random.pick(rows.files) : undefined;
   const result = await as(
     scene,
     place.claude,
     (sp) => sp<Outcome[]>`
       select outcome from private.answer_knowledge_request_in_tx(
         ${question.id}::uuid, ${outcome}, ${text}, ${note},
-        ${file === undefined ? "[]" : sourceOf(file.version)}::text::jsonb, '{}'::text[], null, ${randomUUID()})`,
+        ${file === undefined ? "[]" : sourceOf(file.id)}::text::jsonb, '{}'::text[], null, ${randomUUID()})`,
   );
-  return `Claude answers ${numberOf(scene, question.origin)} with ${outcome} "${text ?? note ?? ""}"${file === undefined ? "" : ` from ${nameOfFile(scene, file.version)}`}: ${outcomeOf(result)}`;
+  return `Claude answers ${numberOf(scene, question.origin)} with ${outcome} "${text ?? note ?? ""}"${file === undefined ? "" : ` from ${nameOfFile(scene, file.id)}`}: ${outcomeOf(result)}`;
 }
 
 async function writeAsAi(scene: Scene) {
@@ -238,9 +238,7 @@ async function deleteMessage(scene: Scene) {
     ({ kind, isDeleted }) => kind === "message" && !isDeleted,
   );
   const withOwnFile = live.filter(({ by, files }) =>
-    scene.place.files.some(
-      (file) => file.by === by && files?.includes(file.version),
-    ),
+    scene.rows.files.some((file) => file.by === by && files?.includes(file.id)),
   );
   const message = scene.random.pick(
     withOwnFile.length > 0 && scene.random.chance(0.8) ? withOwnFile : live,
@@ -281,11 +279,11 @@ async function answerFromFile(scene: Scene, version: string) {
 }
 
 async function useFile(scene: Scene) {
-  const { alice, bob, files, room } = scene.place;
-  const file = scene.random.pick(files);
+  const { alice, bob, room } = scene.place;
+  const file = scene.random.pick(scene.rows.files);
   const use = scene.random.pick(USES);
   if (file === undefined || use === undefined) return null;
-  const { artefact, version } = file;
+  const { artefact, id: version } = file;
   if (use === "answer")
     return `Alice answers Bob from ${nameOfFile(scene, version)}: ${outcomeOf(await answerFromFile(scene, version))}`;
   const result = await as(scene, bob, (sp) => {
@@ -307,6 +305,27 @@ async function useFile(scene: Scene) {
     }
   });
   return `Bob uses ${nameOfFile(scene, version)} for a ${use}: ${outcomeOf(result)}`;
+}
+
+async function addVersion(scene: Scene) {
+  const { rows, random, tx, place } = scene;
+  const open = rows.files.filter(({ isOpen }) => isOpen);
+  const said = open.filter(({ uses }) => uses.includes("a message"));
+  const file = random.pick(said.length > 0 ? said : open);
+  if (file === undefined) return null;
+  const newest = newestOf(rows.files, file) ?? file;
+  const by = random.chance(0.7) ? file.by : place.bob.id;
+  const id = randomUUID();
+  await tx`
+    insert into public.artefact_versions (id, workspace_id, conversation_id, artefact_id, version_number,
+      uploaded_by_participant_id, filename, declared_mime_type, detected_mime_type, size_bytes, sha256, storage_bucket,
+      storage_object_key, scan_status, scanned_at, idempotency_key, payload_hash)
+    select ${id}, workspace_id, conversation_id, artefact_id, version_number + 1, ${by}, filename, declared_mime_type,
+        detected_mime_type, size_bytes, sha256, storage_bucket, concat_ws('/', workspace_id, artefact_id, ${id}::text), 'clean', now(),
+        ${randomUUID()}, payload_hash
+      from public.artefact_versions where id = ${newest.id}`;
+  await tx`update public.artefacts set latest_version_number = ${newest.number + 1} where id = ${file.artefact}`;
+  return `${nameOf(scene, by)} adds a version of ${nameOfFile(scene, newest.id)}`;
 }
 
 interface WaitingText {
@@ -489,6 +508,7 @@ export const STEPS: readonly Step[] = [
   { weight: 3, take: edit },
   { weight: 6, take: deleteMessage },
   { weight: 5, take: useFile },
+  { weight: 2, take: addVersion },
   { weight: 6, take: decide },
   { weight: 3, take: endPermission },
   { weight: 1, take: joinGuest },

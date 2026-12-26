@@ -64,6 +64,9 @@ export interface MemberRow {
 
 export interface FileRow {
   readonly id: string;
+  readonly artefact: string;
+  readonly number: number;
+  readonly by: string;
   readonly isOpen: boolean;
   readonly uses: readonly string[];
 }
@@ -135,7 +138,8 @@ export async function readRows(tx: TransactionSql, workspaceId: string) {
          where cm.workspace_id = ${workspaceId} and cm.revoked_at is null and p.revoked_at is null),
       'files', (
         select coalesce(json_agg(json_build_object(
-            'id', v.id, 'isOpen', a.revoked_at is null and v.revoked_at is null,
+            'id', v.id, 'artefact', a.id, 'number', v.version_number, 'by', v.uploaded_by_participant_id,
+            'isOpen', a.revoked_at is null and v.revoked_at is null,
             'uses', array(
               select u.kind from (
                 select 'a message' as kind, m.blocks::text as said from public.messages m
@@ -152,7 +156,7 @@ export async function readRows(tx: TransactionSql, workspaceId: string) {
                  where p.workspace_id = v.workspace_id and p.status in ('pending', 'approved') and p.expires_at > now.at
                 union all
                 select 'a handoff', h.artefact_version_id::text from public.handoff_items h where h.workspace_id = v.workspace_id
-              ) u where position(v.id::text in u.said) > 0))), '[]')
+              ) u where position(v.id::text in u.said) > 0)) order by a.created_at, v.version_number), '[]')
           from public.artefact_versions v
           join public.artefacts a on a.workspace_id = v.workspace_id and a.id = v.artefact_id
          where v.workspace_id = ${workspaceId})

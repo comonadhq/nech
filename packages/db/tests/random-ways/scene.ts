@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import type { ParticipantPrincipal } from "@nech/auth";
 import type { TransactionSql } from "postgres";
-import type { StoredFile } from "../message-files-fixture";
 import type { Rows } from "./rows";
 
 export interface Somebody {
@@ -19,7 +18,6 @@ export interface Place {
   readonly codex: Somebody;
   readonly dana: Somebody;
   readonly eli: Somebody;
-  readonly files: readonly (StoredFile & { readonly by: string })[];
 }
 
 export interface Call {

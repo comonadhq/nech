@@ -591,6 +591,7 @@ export const FILE_STAYS_BECAUSE_VALUES = [
   "message",
   "approval",
   "elsewhere",
+  "newer_version",
   "no_right",
 ] as const;
 export type FileStaysBecause = (typeof FILE_STAYS_BECAUSE_VALUES)[number];

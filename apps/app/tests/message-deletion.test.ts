@@ -392,3 +392,32 @@ describe("[control:message-deletion-parser] the answers of the API", () => {
     ).toBeUndefined();
   });
 });
+
+test("[control:message-deletion-newer-version] a file with a newer version stays, before and after the deletion", () => {
+  const newer = { artefactId: OFFER, filename: "offer.pdf" };
+  const look = {
+    files: [
+      {
+        ...newer,
+        staysBecause: "newer_version",
+        uploadedByParticipantId: null,
+      },
+    ],
+  } satisfies PreviewMessageDeletionResponseDto;
+  const answer = {
+    ...ANSWER,
+    files: [{ ...newer, result: "newer_version" }],
+  } satisfies DeleteMessageResponseDto;
+  const sentence = {
+    name: "offer.pdf",
+    fate: "stays, because it has a newer version.",
+  };
+  expect(
+    parseMessageDeletionPreview(look)?.files.map((one) =>
+      describeFileToDelete(one, PAGE),
+    ),
+  ).toEqual([sentence]);
+  expect(
+    parseDeleteMessageResponse(answer)?.files?.map(describeDeletedFile),
+  ).toEqual([sentence]);
+});

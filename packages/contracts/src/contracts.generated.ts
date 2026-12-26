@@ -1669,7 +1669,7 @@ export interface DeleteMessageResponseDto {
   readonly files?: readonly ({
     readonly artefactId: string;
     readonly filename: string;
-    readonly result: "gone" | "kept" | "closed" | "other_person" | "task" | "message" | "approval" | "elsewhere" | "no_right";
+    readonly result: "gone" | "kept" | "closed" | "other_person" | "task" | "message" | "approval" | "elsewhere" | "newer_version" | "no_right";
   })[];
   readonly id: string;
   readonly sequence: string;
@@ -1684,7 +1684,7 @@ export interface PreviewMessageDeletionResponseDto {
   readonly files: readonly ({
     readonly artefactId: string;
     readonly filename: string;
-    readonly staysBecause: "closed" | "other_person" | "task" | "message" | "approval" | "elsewhere" | "no_right" | null;
+    readonly staysBecause: "closed" | "other_person" | "task" | "message" | "approval" | "elsewhere" | "newer_version" | "no_right" | null;
     readonly uploadedByParticipantId: string | null;
   })[];
 }

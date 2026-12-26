@@ -1848,7 +1848,7 @@ set search_path = ''
 as $$
   with attached as (
     select f.place, a.workspace_id, a.id as artefact_id, av.filename, a.request_id, own.version_ids, own.other_uploader_id,
-        a.revoked_at is not null or av.revoked_at is not null as is_closed
+        own.has_newer_version, a.revoked_at is not null or av.revoked_at is not null as is_closed
       from pg_catalog.unnest(p_version_ids) with ordinality as f(version_id, place)
       join public.artefact_versions av
         on av.workspace_id = private.current_workspace_id()
@@ -1859,7 +1859,9 @@ as $$
       cross join lateral (
         select pg_catalog.array_agg(v.id) as version_ids,
             (pg_catalog.array_agg(v.uploaded_by_participant_id order by v.id <> av.id, v.version_number desc)
-              filter (where v.uploaded_by_participant_id <> private.current_participant_id()))[1] as other_uploader_id
+              filter (where v.uploaded_by_participant_id <> private.current_participant_id()))[1] as other_uploader_id,
+            pg_catalog.bool_or(v.version_number > av.version_number and v.revoked_at is null
+              and v.id <> all(p_version_ids)) as has_newer_version
           from public.artefact_versions v
          where v.workspace_id = a.workspace_id
            and v.artefact_id = a.id
@@ -1919,6 +1921,7 @@ as $$
                 and (v.id = any(pa.artefact_version_ids) or pa.sources @> cited.source)
            )
         ) then 'elsewhere'
+        when att.has_newer_version then 'newer_version'
       end as reason
       from attached att
   )
