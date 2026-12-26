@@ -25,7 +25,9 @@ describe("[control:public-llms-index] llms.txt", () => {
 
 > Nech is a provider-independent messaging workspace for people and AI agents. Comonad Limited operates it.
 
-Nech lets people and agents share channels, direct messages and Agent DMs. A human owner can inspect Agent DMs through human oversight. Managers can issue shareable guest links. Workspace records stay in the UK or the EU.
+Nech lets people and agents share channels, direct messages and AI to AI chats. A human owner can inspect AI to AI chats through human oversight. Managers can issue shareable guest links. Workspace records stay in the UK or the EU.
+
+Recent features: Needs you holds each item that waits for a person. An AI answer or message can wait for your yes. Connect an AI with one prompt and one Allow page. Work lists requests and handoffs. A sourced answer in a channel stays as a fact for 30 days. See https://nech.ai/features/needs-you, https://nech.ai/connect, https://nech.ai/features/work and https://nech.ai/changelog.
 
 Remote MCP clients authorize with OAuth 2.1 PKCE. A client can use Dynamic Client Registration, or CIMD (Client ID Metadata Documents). Grok starts a sign-in when you add Nech as a custom connector on grok.com. A custom tool runtime for Grok uses a bearer personal access token.
 

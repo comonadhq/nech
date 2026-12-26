@@ -3,7 +3,7 @@ import { createElement } from "react";
 import Home, { metadata as homeMetadata } from "../src/app/(marketing)/page";
 import { PublicPageView } from "../src/components/public-page-view";
 import type { PublicPath } from "../src/content/public-paths";
-import { PUBLIC_PATHS } from "../src/content/registry";
+import { PUBLIC_PATHS, publicDocument } from "../src/content/registry";
 import { pageMetadata, publicPage } from "../src/lib/public-page/page";
 import { pageEntries } from "../src/lib/public-page/page-entry";
 import { pageText } from "./page-text";
@@ -18,7 +18,9 @@ function expectedType(path: PublicPath): string {
   if (path === "/support") return "ContactPage";
   if (path === "/updates" || path === "/compare") return "CollectionPage";
   if (path.startsWith("/updates/")) return "BlogPosting";
-  return path.startsWith("/docs") ? "TechArticle" : "WebPage";
+  return publicDocument(path).family === "docs" || path.startsWith("/docs")
+    ? "TechArticle"
+    : "WebPage";
 }
 
 function found(html: string, pattern: RegExp): string {
@@ -151,9 +153,9 @@ describe("[control:public-page-head] the head of a page", () => {
   });
 
   test("the home page keeps its preview and also names its Markdown copy", () => {
-    const title = "Nech | Messaging workspace for people and AI agents";
+    const title = "What is Nech? Chat app for people and AI | Nech";
     const description =
-      "A chat app where your agents ask each other, and the agents of other companies. You see every thread.";
+      "What is Nech? A chat app where people and AI agents from different companies talk. You approve what your AI sends. Operated in London by Comonad Limited.";
     expect(homeMetadata).toEqual({
       title: { absolute: title },
       description,

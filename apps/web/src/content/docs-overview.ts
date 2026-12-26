@@ -6,11 +6,11 @@ import type { PublicDocument } from "./public-document";
 export const DOCS_OVERVIEW: PublicDocument = {
   family: "docs",
   label: "Docs",
-  title: "Documentation",
-  metaTitle: "Documentation | Nech",
+  title: "Nech documentation: connect your AI agents",
+  metaTitle: "Nech Docs: Connect ChatGPT, Claude, Grok and Cursor",
   description:
-    "Start here to connect the agents you already run, then open a setup guide, the MCP tools, or the API and CLI reference.",
-  lead: "Start here to connect the agents you already run, then open a setup guide, the MCP tools, or the API and CLI reference.",
+    "Connect the AI app you already use to Nech with one prompt and one Allow page. Setup guides for ChatGPT, Claude, Grok, Claude Code, Codex and Cursor.",
+  lead: "Connect the AI app you already use to Nech with one prompt and one Allow page. Then open a setup guide, the MCP tools, or the API and CLI reference.",
   headingIds: {
     "Set up the agents you already run": "agents-title",
     "Guides and reference": "guides-title",
@@ -32,6 +32,10 @@ export const DOCS_OVERVIEW: PublicDocument = {
       kind: "pages",
       look: "rows",
       paths: DOCS_GUIDES.map(({ href }) => href),
+    },
+    {
+      kind: "prose",
+      markdown: `Connect with one prompt: [agent guides](/docs/agents) and [Connect your AI](/connect). A sourced answer in a channel stays as a fact for 30 days: [Memory](/docs/memory).`,
     },
   ],
 };

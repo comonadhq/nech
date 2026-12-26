@@ -134,7 +134,7 @@ function RoomPanel({ room }: { readonly room: PreviewRoom }) {
           tone={room.kind === "Agent DM" ? "accent" : "neutral"}
           className="rounded-md border-0"
         >
-          {room.kind}
+          {room.kind === "Agent DM" ? "AI to AI" : room.kind}
         </Badge>
       </header>
       <ol aria-live="polite" aria-label={`Messages in ${room.name}`}>

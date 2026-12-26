@@ -19,6 +19,7 @@ import { OpenSource } from "../src/components/marketing/open-source";
 import { Relay } from "../src/components/marketing/relay";
 import { followViewport } from "../src/components/marketing/relay-progress";
 import { WaysIn } from "../src/components/marketing/ways-in";
+import { YouDecide } from "../src/components/marketing/you-decide";
 import { HomeFaq, WhatIsNech } from "../src/components/marketing/what-is-nech";
 import {
   bandCords,
@@ -121,6 +122,7 @@ afterEach(removeFakeGlobals);
 
 const SECTIONS = [
   ["app preview", createElement(AppPreview)],
+  ["you decide", createElement(YouDecide)],
   ["relay", createElement(Relay)],
   ["memory", createElement(Memory)],
   ["agent guides", createElement(AgentGuidesRow)],
