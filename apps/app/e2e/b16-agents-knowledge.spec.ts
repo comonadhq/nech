@@ -12,6 +12,7 @@ import {
 import {
   choosePageAction,
   choosePaneAction,
+  waitForProfileForm,
   openPeople,
   peopleRowLink,
   peopleRows,
@@ -29,6 +30,7 @@ test("[control:b16-agents-ui] [control:b16-knowledge-ui] edits profiles, asks in
     page.getByRole("button", { name, exact: true });
   await alice.login(page, `agents?participantId=${bot}`);
   await choosePaneAction(page, "Edit details");
+  await waitForProfileForm(page);
   await page
     .getByLabel("What can others ask Alpha Bot about?")
     .fill("Knows the release process");
@@ -46,6 +48,7 @@ test("[control:b16-agents-ui] [control:b16-knowledge-ui] edits profiles, asks in
   await searchPeople(page).fill("");
 
   await choosePageAction(page, "Edit my profile");
+  await waitForProfileForm(page);
   const ownText = page.getByLabel("What can others ask you about?");
   await ownText.fill("Revision one");
   await alice.api("participants/profile", {

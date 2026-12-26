@@ -16,6 +16,7 @@ import {
   seedAi,
   seedGuest,
   seenIn,
+  waitForProfileForm,
 } from "./support/people";
 import { pane, paneButton } from "./support/work";
 
@@ -322,6 +323,7 @@ test("[control:people-e2e-saved-topics] Discard after a lost answer knows that t
   await board.alice.login(page);
   await openPeople(page, board, `?participantId=${board.alice.id}`);
   await paneButton(page, "Edit what others can ask you").click();
+  await waitForProfileForm(page);
   await page.getByRole("combobox", { name: "Topics" }).fill("customer success");
   let isLost = true;
   await page.route(`**${board.base}participants/**`, async (route) => {

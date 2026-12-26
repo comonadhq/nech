@@ -1,0 +1,233 @@
+{
+  "version": 1,
+  "change": "one-page-refresh",
+  "base": "2c703caf5da703717a80529bf9ac661f7d39ad7f",
+  "scope": [
+    {
+      "path": ".astack/archive/true-public-pages.json",
+      "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": ".astack/one-page-refresh-links.json",
+      "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": ".astack/proof/one-page-refresh.json",
+      "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": ".astack/proof/true-public-pages.json",
+      "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": "apps/app/e2e/b16-agents-knowledge.spec.ts",
+      "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": "apps/app/e2e/page-refresh.spec.ts",
+      "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": "apps/app/e2e/people-and-ai.spec.ts",
+      "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": "apps/app/e2e/people-results.spec.ts",
+      "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": "apps/app/e2e/support/people.ts",
+      "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": "apps/app/e2e/theme-navigation.spec.ts",
+      "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": "apps/app/e2e/typed-texts.spec.ts",
+      "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": "apps/app/src/components/adapters/adapter-credential-dialog.tsx",
+      "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": "apps/app/src/components/adapters/adapter-form-card.tsx",
+      "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": "apps/app/src/components/adapters/adapters-view.tsx",
+      "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/page-refresh.tsx",
+      "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-menu.tsx",
+      "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": "apps/app/src/components/governance/use-governance-data.ts",
+      "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-chrome.tsx",
+      "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-shell-client.tsx",
+      "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": "apps/app/tests/page-refresh.test.tsx",
+      "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+      "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": "docs/plans/one-page-refresh.md",
+      "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": "formal/OnePageRefresh.cfg",
+      "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": "formal/OnePageRefresh.tla",
+      "obligation": "PAGE-REFRESH-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "PAGE-REFRESH-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/one-page-refresh.md",
+    "aggregate": {
+      "path": "apps/app/src/components/chrome/page-refresh.tsx",
+      "symbol": "PageRefresh"
+    },
+    "terms": ["Workspace", "Conversation", "Channel", "Message"],
+    "invariants": [
+      {
+        "name": "A typed text stays when the page data loads again",
+        "modelRef": "TheTypedTextStays"
+      },
+      {
+        "name": "The page shows the last change when no load runs",
+        "modelRef": "TheLastChangeShows"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/one-page-refresh-links.json",
+      "criteria": ["PAGE-REFRESH-01", "PAGE-REFRESH-02"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+        "decision": "D11"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Whether a load of the page data runs now, and whether one more is necessary after it.",
+    "callersKnow": [
+      "A part of the app that changed something calls usePageRefresh one time. Nothing else is necessary."
+    ],
+    "deletionTest": "Without the module, each caller asks the router, and two of them at the same time load the complete page.",
+    "alternatives": [
+      {
+        "name": "A longer wait before each load",
+        "rejectedBecause": "A slow answer of the server is longer than each wait."
+      },
+      {
+        "name": "Forget a wish during a load",
+        "rejectedBecause": "The page then shows data from before the last change."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/components/chrome/page-refresh.tsx",
+          "symbol": "PageRefreshProvider"
+        },
+        "modelAction": "WishWhileRunning"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/chrome/page-refresh.tsx",
+          "symbol": "usePageRefresh"
+        },
+        "modelAction": "WishWhileIdle"
+      }
+    ],
+    "omitted": [
+      "A load that fails. Issue 229 has it.",
+      "The router of Next.js. The browser test holds a real answer."
+    ]
+  },
+  "model": {
+    "module": "formal/OnePageRefresh.tla",
+    "config": "formal/OnePageRefresh.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Four changes, one typed text, and each order of a change, a text and the end of a load."
+    ],
+    "fairness": [],
+    "invariants": ["TypeOK", "TheTypedTextStays", "TheLastChangeShows"],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/OnePageRefresh.tla",
+      "action": "WishWhileRunning",
+      "original": "  /\\ refreshes' = refreshes\n  /\\ isWanted' = TRUE\n",
+      "replacement": "  /\\ refreshes' = Append(refreshes, data + 1)\n  /\\ isWanted' = isWanted\n",
+      "defect": "N01: A second load starts before the first one ends",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheTypedTextStays"
+      }
+    },
+    {
+      "file": "formal/OnePageRefresh.tla",
+      "action": "WishWhileRunning",
+      "original": "  /\\ refreshes' = refreshes\n  /\\ isWanted' = TRUE\n",
+      "replacement": "  /\\ refreshes' = refreshes\n  /\\ isWanted' = isWanted\n",
+      "defect": "N02: A wish during a load is forgotten",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheLastChangeShows"
+      }
+    },
+    {
+      "file": "formal/OnePageRefresh.tla",
+      "action": "End",
+      "original": "IF isWanted THEN <<data>> ELSE Tail(refreshes)",
+      "replacement": "Tail(refreshes)",
+      "defect": "N03: No load comes after the end of the first one",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheLastChangeShows"
+      }
+    }
+  ],
+  "limits": ["The browser tests ran in Chromium only."]
+}

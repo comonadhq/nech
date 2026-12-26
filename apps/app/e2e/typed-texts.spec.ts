@@ -1,6 +1,11 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { press, test, webOrigin, type Board } from "./support/harness";
-import { choosePageAction, openPeople, peopleRowLink } from "./support/people";
+import {
+  choosePageAction,
+  openPeople,
+  peopleRowLink,
+  waitForProfileForm,
+} from "./support/people";
 import { notice, openWork, pane, paneButton } from "./support/work";
 
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -64,6 +69,7 @@ for (const [way, leave] of Object.entries(WAYS_OUT))
     await openPeople(page, board);
     await peopleRowLink(page, "Alice Owner, you").click();
     await choosePageAction(page, "Edit my profile");
+    await waitForProfileForm(page);
     await profileText(page).fill("The rent and");
     const topics = page.getByRole("combobox", { name: "Topics" });
     await topics.fill("car insurance");
@@ -87,10 +93,12 @@ test("[control:people-e2e-newer-text] the newer text always wins, and the older 
   await peopleRowLink(page, "Alice Owner, you").click();
   const edit = paneButton(page, "Edit what others can ask you");
   await edit.click();
+  await waitForProfileForm(page);
   await profileText(page).fill("The older text");
   await paneButton(page, "Discard").click();
   await expect(notice(page)).toContainText("Your changes are gone.");
   await edit.click();
+  await waitForProfileForm(page);
   await profileText(page).fill("The newer text");
   const bringBack = page.getByRole("button", { name: "Bring back" });
   await bringBack.click();
@@ -228,6 +236,7 @@ test("[control:typed-tag-e2e] a topic of two words counts on Save with no Enter 
   await openPeople(page, board);
   await peopleRowLink(page, "Alice Owner, you").click();
   await choosePageAction(page, "Edit my profile");
+  await waitForProfileForm(page);
   await profileText(page).fill("The rent");
   await page.getByRole("combobox", { name: "Topics" }).fill("car insurance");
   await paneButton(page, "Save").click();

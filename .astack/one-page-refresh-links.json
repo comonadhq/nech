@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/one-page-refresh.md"],
+  "tests": [
+    "apps/app/e2e/page-refresh.spec.ts",
+    "apps/app/tests/page-refresh.test.tsx"
+  ],
+  "links": [
+    {
+      "criterion": "PAGE-REFRESH-01",
+      "controls": ["page-refresh-text", "page-refresh-callers"]
+    },
+    {
+      "criterion": "PAGE-REFRESH-02",
+      "controls": ["page-refresh-one"]
+    }
+  ],
+  "exemptions": []
+}

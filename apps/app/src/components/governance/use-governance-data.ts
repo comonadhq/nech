@@ -6,9 +6,9 @@ import type {
   PolicyRulesDto,
 } from "@nech/contracts";
 import { useMutation } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useState } from "react";
+import { usePageRefresh } from "../chrome/page-refresh";
 import { managedChannelIds } from "../../lib/contacts-model";
 import {
   canEditPolicy,
@@ -49,7 +49,7 @@ export interface GovernanceClientProps {
 }
 
 export function useGovernanceData(props: GovernanceClientProps) {
-  const router = useRouter();
+  const refreshPage = usePageRefresh();
   const queryClient = useOptionalQueryClient();
   const [, setUrlState] = useQueryStates(
     {
@@ -96,7 +96,7 @@ export function useGovernanceData(props: GovernanceClientProps) {
   const [notice, setNotice] = useState("");
   const state = onPolicyRefresh(draft, row?.version ?? 0);
 
-  useWorkspaceEvent(["governance", "effective-policy"], () => router.refresh());
+  useWorkspaceEvent(["governance", "effective-policy"], refreshPage);
 
   const saveMutation = useMutation(
     {
@@ -171,7 +171,7 @@ export function useGovernanceData(props: GovernanceClientProps) {
       case "saved":
         setDraft(onPolicySaveResult(state, 200, outcome.version));
         setNotice("Policy saved.");
-        router.refresh();
+        refreshPage();
         return;
       case "conflict":
         setDraft(onPolicySaveResult(state, 409, outcome.serverVersion));
@@ -197,7 +197,7 @@ export function useGovernanceData(props: GovernanceClientProps) {
   function discard() {
     setDraft(discardPolicyDraft(state));
     setNotice("");
-    router.refresh();
+    refreshPage();
   }
 
   return {
