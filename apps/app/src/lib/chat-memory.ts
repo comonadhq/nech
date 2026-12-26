@@ -154,7 +154,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
   const sending = new Map<string, Sending>();
   const scopes = new Map<string, ChatScope>();
   const refused = new Set<string>();
-  const dropping = new Set<Promise<void>>();
+  const dropping = new Set<Promise<unknown>>();
   let person = 0;
   let isSigningOut = false;
 
@@ -178,7 +178,12 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     scope: ChatScope,
     files: readonly ChosenFile[],
   ): Promise<void> {
-    const drop = effects.dropFiles(scope, files);
+    const drop = Promise.all(
+      files.map(async (file) => {
+        await effects.dropFiles(scope, [file]);
+        effects.nameFiles(scope, [file]);
+      }),
+    );
     dropping.add(drop);
     await drop;
     dropping.delete(drop);
@@ -384,8 +389,13 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
             await running?.ended;
             if (!isSigningOut) return;
             const entry = entryOf(scope, key);
-            if (entry === undefined || entry.status.kind === "sent") return;
-            await letFilesGo(scope, entry);
+            if (
+              entry === undefined ||
+              entry.status.kind === "sent" ||
+              entry.mayHaveArrived
+            )
+              return;
+            await effects.dropFiles(scope, entry.submission.files ?? []);
           }),
         ),
       );

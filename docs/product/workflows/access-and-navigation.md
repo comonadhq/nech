@@ -295,7 +295,7 @@ Result: the person is signed out in this browser. A session on a different devic
 
 Failure paths:
 
-- When no answer comes within 15 seconds, the client says "Nech does not know if you are signed out" with **Try again** and **Stay here**. The texts stay. A message that did not go out has Retry, and nothing goes out by itself.
+- When no answer comes within 15 seconds, the client says "Nech does not know if you are signed out" with **Try again** and **Stay here**. The texts stay. A message that did not go out has Retry, and nothing goes out by itself. The files stay with their message. Retry uses a file that Nech still has, and it uploads a file again that Nech took back.
 - When the server refuses the sign-out, the client says "You are still signed in".
 - When only the answer got lost, a new try or the live connection leads to `/login`.
 - When the auth service cannot revoke the session, the route returns `503` and still clears the cookies. The client opens `/login` and shows no message.
