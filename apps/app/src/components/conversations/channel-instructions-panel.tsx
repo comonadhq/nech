@@ -56,15 +56,14 @@ export function ChannelInstructionsPanel({
   } = useItemDraft<InstructionsDraft | null>(memory, conversationId, null);
   const published = instructions.latest?.body ?? "";
   const version = instructions.latest?.version ?? 0;
-  const isPublished = draft?.save.kind !== "runs" && draft?.body === published;
+  const isPublished =
+    draft !== null &&
+    draft.body === published &&
+    (draft.save.kind === "none" ||
+      (draft.save.kind === "failed" && draft.version !== version));
   React.useEffect(() => {
     if (isPublished) forgetDraft();
   }, [isPublished, forgetDraft]);
-  const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
-
-  React.useEffect(() => {
-    setErrorMessage(null);
-  }, [conversationId, instructions.latest?.version, instructions.latest?.body]);
 
   const publishMutation = useMutation({
     networkMode: "always",
@@ -74,7 +73,6 @@ export function ChannelInstructionsPanel({
         version: draft?.version ?? version,
         save: { kind: "runs" },
       };
-      setErrorMessage(null);
       writeDraft(sent);
       const result = await submitPublishChannelInstructions({
         workspaceSlug,
@@ -82,7 +80,6 @@ export function ChannelInstructionsPanel({
         body,
       });
       if (!result.ok) {
-        setErrorMessage(result.message);
         if (readDraft() === sent)
           writeDraft({
             ...sent,
@@ -91,11 +88,7 @@ export function ChannelInstructionsPanel({
         return;
       }
       if (readDraft() === sent) forgetDraft();
-      try {
-        await onPublished();
-      } catch {
-        setErrorMessage("Unable to refresh channel instructions.");
-      }
+      await onPublished();
     },
   });
 
@@ -108,7 +101,7 @@ export function ChannelInstructionsPanel({
     !isPublished &&
     !isPublishing &&
     draft.version !== version;
-  const problem = errorMessage ?? readSaveError(draft?.save);
+  const problem = isPublished ? null : readSaveError(draft?.save);
 
   function handlePublish(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
