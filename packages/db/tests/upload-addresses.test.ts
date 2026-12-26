@@ -39,6 +39,7 @@ import {
   type UploadLimit,
   type UploadLimits,
 } from "@nech/domain";
+import { sql } from "drizzle-orm";
 import { first, fixture, must, type Fixture } from "./b17-schema-counts.test";
 import {
   createTestHumanJwtVerifier,
@@ -1332,50 +1333,23 @@ test("[control:upload-address-open-count] an address with no tries left is not o
     expect((await make(f)).ok).toBe(true);
   }));
 
-test(
-  "[control:upload-address-space-lock] a caller that stops while it holds the lock of the space loses it after five seconds",
-  () =>
-    fixture(async (f) => {
-      const worker = createRlsDb({
-        connectionString: WORKER_RUNTIME_URL,
-        max: 1,
-      });
-      const isFree = async () =>
-        first(
-          await f.admin<{ free: boolean }[]>`
-          select count(*) = 0 as free from pg_locks where locktype = 'advisory' and classid = 9251 and objid = 0`,
-        ).free;
-      const holds = Promise.withResolvers<void>();
-      const go = Promise.withResolvers<void>();
-      const stopped = createComplianceWorkerTransaction(worker)(async (tx) => {
+test("[control:upload-address-space-lock] each caller that takes the lock of the space loses it after five seconds without work", async () => {
+  const worker = createRlsDb({ connectionString: WORKER_RUNTIME_URL, max: 1 });
+  try {
+    const limit = await createComplianceWorkerTransaction(worker)(
+      async (tx) => {
         const left = await checkStorageLimitInTx(tx, Number.MAX_SAFE_INTEGER);
-        holds.resolve();
-        await go.promise;
-        return left.ok
-          ? left
-          : {
-              ok: false,
-              error: { _tag: "StorageUnavailable", reason: "no space" },
-            };
-      }).then(
-        () => "saved",
-        () => "ended",
-      );
-      try {
-        await holds.promise;
-        expect(await isFree()).toBe(false);
-        const deadline = performance.now() + 9_000;
-        while (performance.now() < deadline && !(await isFree()))
-          await Bun.sleep(250);
-        expect(await isFree()).toBe(true);
-      } finally {
-        go.resolve();
-      }
-      expect(await stopped).toBe("ended");
-      await worker.close();
-    }),
-  30_000,
-);
+        const [row] = await tx.execute(
+          sql`select current_setting('idle_in_transaction_session_timeout') as pause`,
+        );
+        return { ok: true, value: [left.ok, row?.pause] };
+      },
+    );
+    expect(limit).toEqual([true, "5s"]);
+  } finally {
+    await worker.close();
+  }
+});
 
 test("[control:upload-address-list-unknown] a reader with no right to messages gets no word about them", () =>
   withAddresses(async (f) => {

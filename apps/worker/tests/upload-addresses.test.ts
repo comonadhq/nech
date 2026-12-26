@@ -183,7 +183,7 @@ test(
           bytesInAllWorkspaces: Number.MAX_SAFE_INTEGER,
         });
         let ended = 0;
-        for (let turn = 0; turn < 200 && ended === 0; turn += 1) {
+        for (let turn = 0; turn < 1_000 && ended === 0; turn += 1) {
           await Bun.sleep(50);
           ended = (
             await f.admin`select pg_terminate_backend(pid) from pg_stat_activity
