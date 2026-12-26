@@ -243,6 +243,9 @@ describe("[control:next-wave-seo] existing pages, entity data and new routes", (
       "Each file opens there",
     );
     expect(pageMarkdown(publicPage("/features/needs-you"))).toContain(
+      "who gets a notice",
+    );
+    expect(pageMarkdown(publicPage("/features/needs-you"))).toContain(
       "While a question of a colleague is open",
     );
     expect(pageMarkdown(publicPage("/features/guest-access"))).not.toContain(

@@ -762,11 +762,13 @@ export {
   listAnswerPermissionsInTx,
   listPendingAnswersInTx,
   listPendingMessagesInTx,
+  readHeldMessageExtrasInTx,
   loadAnswerPartiesInTx,
   type ParticipantSideRecord,
   type PendingAnswerDbFailure,
   type PendingAnswerDecisionRecord,
   type PendingAnswerRecord,
+  type HeldMessageExtrasRecord,
   type PendingMessageRecord,
   type PendingAnswerSourceRecord,
 } from "./pending-answers";

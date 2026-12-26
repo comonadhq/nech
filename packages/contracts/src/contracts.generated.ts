@@ -334,6 +334,7 @@ export interface DecideApprovalResponseDto {
 
 export interface ListPendingAnswersInputDto {
   readonly includeMessages?: boolean;
+  readonly includeWhatGoesOut?: boolean;
   readonly limit?: number;
 }
 
@@ -369,6 +370,7 @@ export interface ListPendingAnswersResponseDto {
     readonly id: string;
     readonly knowledgeRequestId: string;
     readonly mayPermitWorkspace: boolean;
+    readonly moreReaderCount?: number;
     readonly note: string | null;
     readonly outcome: "answered" | "partial";
     readonly purpose: string;
@@ -429,8 +431,35 @@ export interface ListPendingAnswersResponseDto {
     };
     readonly expiresAt: string;
     readonly filenames: readonly (string)[];
+    readonly goesOut?: {
+      readonly isAlsoInChannel: boolean;
+      readonly mentions: {
+        readonly moreCount: number;
+        readonly people: readonly ({
+          readonly displayName: string;
+          readonly kind: "human" | "agent" | "service" | "external_contact";
+          readonly ownerDisplayName: string | null;
+          readonly participantId: string;
+          readonly primaryProvider: string | null;
+          readonly side: "mine" | "member" | "outside";
+        })[];
+      };
+      readonly mentionsAfterChange: {
+        readonly moreCount: number;
+        readonly people: readonly ({
+          readonly displayName: string;
+          readonly kind: "human" | "agent" | "service" | "external_contact";
+          readonly ownerDisplayName: string | null;
+          readonly participantId: string;
+          readonly primaryProvider: string | null;
+          readonly side: "mine" | "member" | "outside";
+        })[];
+      };
+      readonly senderHarness: string | null;
+    };
     readonly id: string;
     readonly mayPermitWorkspace: boolean;
+    readonly moreReaderCount?: number;
     readonly newerTextAt: string | null;
     readonly readers: readonly ({
       readonly displayName: string;

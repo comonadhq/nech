@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, type Browser, type Page } from "@playwright/test";
 import { parseCreatedInvitation } from "../src/lib/contacts-model";
 import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
-import { addAi, joinGeneral, type Ai } from "./support/ai";
+import { addAi, joinGeneral, pressOnCard, type Ai } from "./support/ai";
 import {
   assertZeroAxeViolations,
   closeContext,
@@ -128,15 +128,10 @@ test("[control:guest-page-file-arrives] the open page of a guest gets each versi
       await expect(held).toBeVisible();
       await expect(files).toContainText(before);
       await expect(files).not.toContainText(filename);
-      await expect(async () => {
-        await held
-          .getByRole("button", { name: /^Send message/ })
-          .click({ timeout: 2_000 });
-        await expect(held.getByTestId("answer-readiness")).not.toHaveText(
-          "The page moved. Select again.",
-          { timeout: 500 },
-        );
-      }).toPass();
+      await pressOnCard(
+        held,
+        held.getByRole("button", { name: /^Send message/ }),
+      );
       await expect(messages).toContainText(text);
       await expect(files).toContainText(filename);
       const download = guest.waitForEvent("download");

@@ -25,7 +25,7 @@ Held texts used to sit under Library, then Knowledge, while Home said nothing ne
 
 ## How you decide one item
 
-You see the full text, who reads it, the sources and the files. Each file opens there. A picture shows at once. Then you choose Send answer, Change it or Do not send. The send button waits until you saw the end of the text and the files.
+You see the full text, who reads it and the files. An answer also shows its sources. Each file opens there. A picture shows at once. A waiting message can also name who gets a notice. It can show the label beside the name of your AI. It also says when a reply stands in the channel too. Then you choose Send answer, Change it or Do not send. The send button waits until you saw the end of the text and the files.
 
 ## What an approval shows
 
@@ -120,7 +120,7 @@ A reply mentions the guest, names a guest message as its cause, stands in a thre
 
 ## Where you decide
 
-Held replies stand under Needs you on Home. You read the full text, the readers, why it waits, and each file. While a question of a colleague is open, each message of your AIs to them waits. After your no, or when nobody answered, this goes on for 7 days.
+Held replies stand under Needs you on Home. You read the full text, the readers, why it waits, and each file. A waiting reply can also name who gets a notice. While a question of a colleague is open, each message of your AIs to them waits. After your no, or when nobody answered, this goes on for 7 days.
 
 ## What a guest cannot read
 

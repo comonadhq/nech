@@ -90,6 +90,7 @@ async function readQuestionPage({
   readonly signal: AbortSignal;
 }): Promise<{
   readonly questions: readonly TopicsRequest[];
+  readonly oldestAtMs: number;
   readonly nextCursor: string | null;
 }> {
   const { requests, nextCursor } = await fetchKnowledgeList({
@@ -108,6 +109,9 @@ async function readQuestionPage({
           request.question === AI_SETUP_QUESTION,
       )
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    oldestAtMs: Math.min(
+      ...requests.map(({ createdAt }) => Date.parse(createdAt)),
+    ),
     nextCursor,
   };
 }
@@ -121,10 +125,21 @@ export async function fetchQuestionsSince({
   readonly since: string;
   readonly signal: AbortSignal;
 }): Promise<readonly TopicsRequest[]> {
-  const { questions } = await readQuestionPage(page);
-  return questions.filter(
-    ({ createdAt }) => Date.parse(createdAt) >= Date.parse(since),
-  );
+  const sinceMs = Date.parse(since);
+  const found: TopicsRequest[] = [];
+  let cursor: string | undefined;
+  for (let read = 0; read < QUESTION_PAGES; read += 1) {
+    const { questions, oldestAtMs, nextCursor } = await readQuestionPage({
+      ...page,
+      cursor,
+    });
+    found.push(
+      ...questions.filter(({ createdAt }) => Date.parse(createdAt) >= sinceMs),
+    );
+    if (found.length >= 2 || nextCursor === null || oldestAtMs < sinceMs) break;
+    cursor = nextCursor;
+  }
+  return found;
 }
 
 export async function fetchTopicsQuestion({
