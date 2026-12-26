@@ -7,6 +7,7 @@ import type * as React from "react";
 import type { ConnectPageManifest } from "../../lib/contacts-model";
 import type { GuestChatHere } from "../../lib/guest-chat-here";
 import { BrandIcon } from "../brand-mark";
+import { ReloadButton } from "../reload-button";
 import { ChatHereNotice } from "./chat-here-notice";
 import { ConnectClientChoice } from "./connect-client-choice";
 import { ConnectInvitationFacts } from "./connect-invitation-facts";
@@ -26,6 +27,19 @@ function JoinedNotice({
   readonly outcome: JoinOutcome;
   readonly inviterName: string;
 }): React.JSX.Element {
+  if (outcome.replay && outcome.wanted === "chat")
+    return (
+      <Alert tone="warning" data-testid="connect-joined">
+        <AlertTitle>You joined, but the chat did not open here</AlertTitle>
+        <AlertDescription className="grid justify-items-start gap-3">
+          <span>
+            Load the page again. If your chat is still not here, ask{" "}
+            {inviterName} for a new link.
+          </span>
+          <ReloadButton>Load the page again</ReloadButton>
+        </AlertDescription>
+      </Alert>
+    );
   return (
     <Alert
       tone={outcome.replay ? "warning" : "success"}

@@ -112,3 +112,37 @@ test("[control:guest-second-link] before a guest joins with a second link, the p
     await closeContext(context);
   }
 });
+
+test("[control:guest-lost-join] after a lost answer to the join, the page leads to the chat that is already in this browser", async ({
+  board,
+  browser,
+}) => {
+  const link = await makeBrowserLink(board);
+  const { context, tab } = await openBrowserOfGuest(browser);
+  try {
+    let isLost = true;
+    await tab.route("**/api/connect/*/redeem", async (route) => {
+      if (!isLost) return route.continue();
+      isLost = false;
+      await route.fetch();
+      await route.abort();
+    });
+    await tab.goto(link);
+    await tab.getByLabel("Your name").fill("Dana Reed");
+    const joinChat = tab.getByRole("button", { name: "Join the chat" });
+    await joinChat.click();
+    await expect(tab.getByRole("alert")).toBeVisible();
+    await joinChat.click();
+    const notice = tab.getByTestId("connect-joined");
+    await expect(notice).toContainText(
+      "You joined, but the chat did not open here",
+    );
+    await expect(notice).not.toContainText("token");
+    await notice.getByRole("button", { name: "Load the page again" }).click();
+    await expect(title(tab)).toHaveText("Your chat is in this browser");
+    await tab.getByRole("link", { name: "Open the chat" }).click();
+    await expect(waitsForYes(tab)).toBeVisible();
+  } finally {
+    await closeContext(context);
+  }
+});

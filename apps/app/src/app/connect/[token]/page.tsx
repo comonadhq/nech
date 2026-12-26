@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { Alert, AlertDescription, AlertTitle } from "@nech/ui";
 import { BrandLockup } from "../../../components/brand-mark";
 import { ConnectRedeemClient } from "../../../components/connect-redeem-client";
+import { ReloadButton } from "../../../components/reload-button";
 import { readConnectManifestForPage } from "../../../lib/api-client";
 import { clientKeyOf, CONNECT_TOKEN_HEADER } from "../../../lib/connect-route";
 import { parseConnectPageManifest } from "../../../lib/contacts-model";
@@ -46,6 +47,7 @@ export default async function ConnectPage() {
                 )}
           </AlertDescription>
         </Alert>
+        <ReloadButton>Try again</ReloadButton>
       </main>
     );
   return (

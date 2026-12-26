@@ -288,14 +288,16 @@ A harness does these steps with the text guide:
 2. It runs the join call of the guide. The guide fills in each value except the name.
 3. The answer is a second guide with the access token. It has the calls to see the state, read, post and connect over MCP.
 
-Result: a new External Contact, `active` or `pending_approval`. **Browser** and **App** set the Guest Session Cookie and open `/guest`. They replace an open guest chat of that browser. **Other** gives the token and sets no cookie.
+Result: a new External Contact, `active` or `pending_approval`. **Browser** and **App** set the Guest Session Cookie and open `/guest`. They replace a guest chat of that browser. Before that, the page names this chat, and **Open that chat** leads to it. **Other** gives the token and sets no cookie.
 
 Failure paths:
 
 - A cut, unknown, used, ended or stopped link shows "This link does not open a chat" with status 404. The page does not tell the cause. A program gets `INVITE_UNAVAILABLE`, and a harness gets one short text.
-- Another failure of the page load shows "Cannot open this invitation" with the server message and has no retry button.
+- When this browser joined a chat before, the page of such a link says "Your chat is in this browser" and names it. **Open the chat** leads there. The text is the same for each such link, and the chat page says if the access ended.
+- Another failure of the page load shows "Cannot open this invitation" with the server message and **Try again**.
 - More than 20 reads or 5 joins in one minute from one client return a time to wait.
 - "You joined with this link before" advises the guest to ask for a new link, because Nech shows a token one time.
+- After a lost answer to **Join the chat**, the second press says that the chat did not open here. **Load the page again** then finds the chat when it is in this browser.
 - A network failure asks the person to try again with the same details. The page keeps its idempotency key until a reload.
 - An old Invitation of access mode `api` offers only **Harness** and **Other**.
 
@@ -605,6 +607,7 @@ In this table, "manager" is a person who manages the channel of the guest, or an
 | Join with the Nech CLI             | Copies the `nech connect redeem` command                                     | Link holder            | Clipboard                                    |
 | Steps for an AI                    | Shows the text guide as normal text. The browser fills in the token          | AI that reads the page | None                                         |
 | Join result                        | Shows the state, or "You joined with this link before"                       | Guest                  | None                                         |
+| Chat of this browser               | Names the guest chat that this browser has, and leads to it                  | Guest                  | `/guest`                                     |
 | Open the chat                      | Opens the guest page after a one-time dialog                                 | Guest                  | `/guest`                                     |
 | Text guide                         | Answers with the steps and a complete join call                              | AI                     | `GET /connect/{token}`                       |
 | JSON manifest                      | Answers with the manifest                                                    | Program                | `GET /connect/{token}`                       |
