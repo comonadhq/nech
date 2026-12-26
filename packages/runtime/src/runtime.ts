@@ -332,6 +332,10 @@ import {
   consumeApprovalContract,
   cancelApprovalContract,
   decideApprovalContract,
+  decidePendingAnswerContract,
+  endAnswerPermissionContract,
+  listAnswerPermissionsContract,
+  listPendingAnswersContract,
   setPolicyContract,
   listAuditEventsContract,
   getAuditEventContract,
@@ -1474,6 +1478,22 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     options?: RunInvocationOptions & { adapterEvent?: AdapterEventClaim },
   ) => ReturnType<
     TenantOperation<typeof decideApprovalContract, ApprovalFailure>
+  >;
+  readonly runListPendingAnswers: TenantOperation<
+    typeof listPendingAnswersContract,
+    KnowledgeOperationFailure
+  >;
+  readonly runDecidePendingAnswer: TenantOperation<
+    typeof decidePendingAnswerContract,
+    KnowledgeOperationFailure
+  >;
+  readonly runListAnswerPermissions: TenantOperation<
+    typeof listAnswerPermissionsContract,
+    KnowledgeOperationFailure
+  >;
+  readonly runEndAnswerPermission: TenantOperation<
+    typeof endAnswerPermissionContract,
+    KnowledgeOperationFailure
   >;
   readonly runSetPolicy: TenantOperation<
     typeof setPolicyContract,
@@ -2924,7 +2944,7 @@ export function createProcessRuntime(
         }),
       );
     });
-  const notifyApproval = <T>(
+  const notifyOutbox = <T>(
     workspaceId: WorkspaceId,
     { outboxId, response }: ApprovalMessage<T>,
   ) =>
@@ -2996,7 +3016,7 @@ export function createProcessRuntime(
         requestApprovalContract.decodeInput(input).pipe(
           Effect.flatMap(requestApproval),
           Effect.flatMap((message) =>
-            notifyApproval(principal.workspaceId, message),
+            notifyOutbox(principal.workspaceId, message),
           ),
           Effect.flatMap(requestApprovalContract.encodeOutput),
         ),
@@ -3021,13 +3041,41 @@ export function createProcessRuntime(
               : Effect.fail(new Forbidden({ reason: "invalid adapter claim" })),
           ),
           Effect.flatMap((message) =>
-            notifyApproval(principal.workspaceId, message),
+            notifyOutbox(principal.workspaceId, message),
           ),
           Effect.flatMap(decideApprovalContract.encodeOutput),
         ),
         "decide approval failed",
         options,
       ),
+    runListPendingAnswers: operation(listPendingAnswersContract, (input) =>
+      Effect.flatMap(KnowledgeService, (knowledge) =>
+        knowledge.listPendingAnswers(input),
+      ),
+    ),
+    runDecidePendingAnswer: operation(decidePendingAnswerContract, (input) =>
+      Effect.gen(function* () {
+        const { workspaceId } = yield* (yield* ParticipantInvocation)
+          .currentPrincipal;
+        const knowledge = yield* KnowledgeService;
+        return yield* notifyOutbox(
+          workspaceId,
+          yield* knowledge.decidePendingAnswer(input),
+        );
+      }),
+    ),
+    runListAnswerPermissions: operation(
+      listAnswerPermissionsContract,
+      (input) =>
+        Effect.flatMap(KnowledgeService, (knowledge) =>
+          knowledge.listAnswerPermissions(input),
+        ),
+    ),
+    runEndAnswerPermission: operation(endAnswerPermissionContract, (input) =>
+      Effect.flatMap(KnowledgeService, (knowledge) =>
+        knowledge.endAnswerPermission(input),
+      ),
+    ),
     runSetPolicy: operation(setPolicyContract, setPolicy),
     runListAdapters: adapterOperation(
       listAdaptersContract,
@@ -5146,12 +5194,14 @@ export function createProcessRuntime(
             return yield* knowledge.answer(command);
           }),
         ),
-        Effect.tap((answered) =>
-          !answered.replayed && answered.outboxId !== null
+        Effect.tap((receipt) =>
+          receipt._tag === "Answered" &&
+          !receipt.value.replayed &&
+          receipt.value.outboxId !== null
             ? enqueueDeliveryNotification({
                 workspaceId: principal.workspaceId,
-                outboxId: answered.outboxId,
-                idempotencyKey: `outbox:${answered.outboxId}`,
+                outboxId: receipt.value.outboxId,
+                idempotencyKey: `outbox:${receipt.value.outboxId}`,
               })
             : Effect.void,
         ),

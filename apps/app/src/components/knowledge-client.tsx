@@ -14,6 +14,7 @@ import {
   shouldSyncStandaloneKnowledgeUrl,
   type Source,
 } from "./knowledge/knowledge-model";
+import { PendingAnswers } from "./knowledge/pending-answers";
 import { SourceEditor, SourceList } from "./knowledge/source-controls";
 import { useKnowledgeData } from "./knowledge/use-knowledge-data";
 import { Choice, conversationOptions } from "./workspace-chrome";
@@ -60,6 +61,12 @@ function KnowledgePanelBody({
             data.refreshAll();
           }}
           onClose={() => setAsking(false)}
+        />
+      ) : null}
+      {conversationId === undefined ? (
+        <PendingAnswers
+          workspace={view.workspace}
+          onDecided={data.refreshAll}
         />
       ) : null}
       <div className="grid gap-4 sm:grid-cols-3">

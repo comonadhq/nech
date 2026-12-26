@@ -316,6 +316,11 @@ export const MERGED_PULL_REQUESTS: readonly {
     "title": "feat(ui): one set of parts for each list of the app, and Codex has a sign of its own"
   },
   {
+    "number": 144,
+    "merged": "2026-12-26",
+    "title": "feat: an answer of an AI to a question from others waits for its person"
+  },
+  {
     "number": 148,
     "merged": "2026-12-25",
     "title": "test: a run that uses a local stack stops when nobody names the stack"
@@ -364,5 +369,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 160,
     "merged": "2026-12-25",
     "title": "feat(app): Home shows the day of your AIs on one time line (B22/S5)"
+  },
+  {
+    "number": 163,
+    "merged": "2026-12-25",
+    "title": "feat(db): one read of chats and members asks one time about its caller (issue 119)"
   }
 ];

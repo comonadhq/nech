@@ -1,0 +1,255 @@
+{
+  "version": 1,
+  "change": "scanner-stays-up",
+  "base": "6b9929c7f1317139a86ea5a1a5e3e01348548573",
+  "scope": [
+    {
+      "path": ".astack/archive/pending-answers.json",
+      "obligation": "SCANNER-ENDS-01"
+    },
+    {
+      "path": ".astack/proof/pending-answers.json",
+      "obligation": "SCANNER-ENDS-01"
+    },
+    {
+      "path": ".astack/proof/scanner-stays-up.json",
+      "obligation": "SCANNER-ENDS-01"
+    },
+    {
+      "path": ".astack/scanner-stays-up-links.json",
+      "obligation": "SCANNER-ENDS-01"
+    },
+    {
+      "path": ".github/workflows/deploy.yml",
+      "obligation": "SCANNER-ALARM-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "SCANNER-ENDS-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "SCANNER-ENDS-01"
+    },
+    {
+      "path": "apps/web/tests/changelog.test.ts",
+      "obligation": "SCANNER-ENDS-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "SCANNER-ENDS-01"
+    },
+    {
+      "path": "docs/adr/0024-vendor-egress-limits-scanners-restore-and-docs.md",
+      "obligation": "SCANNER-ENDS-01"
+    },
+    {
+      "path": "docs/plans/scanner-stays-up.md",
+      "obligation": "SCANNER-ENDS-01"
+    },
+    {
+      "path": "docs/runbooks/rollout-rollback.md",
+      "obligation": "SCANNER-ALARM-01"
+    },
+    {
+      "path": "docs/runbooks/vendor-outages.md",
+      "obligation": "SCANNER-ENDS-01"
+    },
+    {
+      "path": "formal/ScannerStaysUp.cfg",
+      "obligation": "SCANNER-ENDS-01"
+    },
+    {
+      "path": "formal/ScannerStaysUp.tla",
+      "obligation": "SCANNER-ENDS-01"
+    },
+    {
+      "path": "infrastructure/scanner/Dockerfile",
+      "obligation": "SCANNER-MEMORY-01"
+    },
+    {
+      "path": "infrastructure/scanner/entrypoint.sh",
+      "obligation": "SCANNER-ENDS-01"
+    },
+    {
+      "path": "tests/b25-scanner.test.ts",
+      "obligation": "SCANNER-ENDS-01"
+    },
+    {
+      "path": "tests/deploy.test.ts",
+      "obligation": "SCANNER-ALARM-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "SCANNER-ENDS-01"
+    },
+    {
+      "path": "tooling/deploy.ts",
+      "obligation": "SCANNER-ALARM-01"
+    }
+  ],
+  "domain": {
+    "context": "Platform",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/scanner-stays-up.md",
+    "aggregate": {
+      "path": "infrastructure/scanner/server.ts",
+      "symbol": "ClamdParseResult"
+    },
+    "terms": ["Live Scanner", "Artefact"],
+    "invariants": [
+      {
+        "name": "The lists in memory fit into the machine",
+        "modelRef": "MemoryFits"
+      },
+      {
+        "name": "A file with a virus is never clean, also without an answer of ClamAV",
+        "modelRef": "NoVirusIsClean"
+      },
+      {
+        "name": "Only an image with all virus lists runs",
+        "modelRef": "OnlyAFullImageRuns"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/scanner-stays-up-links.json",
+      "criteria": [
+        "SCANNER-MEMORY-01",
+        "SCANNER-ENDS-01",
+        "SCANNER-ANSWER-01",
+        "SCANNER-ALARM-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0024-vendor-egress-limits-scanners-restore-and-docs.md",
+        "decision": "D3"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The words that ClamAV sends, and each way in which an answer can be missing.",
+    "callersKnow": [
+      "The answer is clean, infected with a name, or an error with its reason.",
+      "Each other text is an error, so a ClamAV that ends never gives clean."
+    ],
+    "deletionTest": "Without ClamdParseResult, the server compares the words of ClamAV in each place, and an empty answer can count as clean.",
+    "alternatives": [
+      {
+        "name": "A machine with 4 GB",
+        "rejectedBecause": "It costs more each month, and a ClamAV that ends still leaves the server without it."
+      },
+      {
+        "name": "The command wait -n of bash for both parts",
+        "rejectedBecause": "It does not see a part that the system killed before the command, and then it waits only for the server."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "tooling/deploy.ts",
+          "symbol": "verifyScanner"
+        },
+        "modelAction": "Start"
+      },
+      {
+        "concrete": {
+          "path": "infrastructure/scanner/server.ts",
+          "symbol": "parseClamdResponse"
+        },
+        "modelAction": "Answer"
+      },
+      {
+        "concrete": {
+          "path": "infrastructure/scanner/server.ts",
+          "symbol": "createScannerHandler"
+        },
+        "modelAction": "AnswerWithoutClamav"
+      }
+    ],
+    "omitted": [
+      "A ClamAV that can never start. The script ends after 90 seconds, and Fly starts the machine 10 times in 5 minutes at most.",
+      "The program that brings new lists. When it ends, the scanner works with older lists, and nothing shows it.",
+      "The real numbers of the memory. The plan has the measurements of a container with 1,900 MB."
+    ]
+  },
+  "model": {
+    "module": "formal/ScannerStaysUp.tla",
+    "config": "formal/ScannerStaysUp.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One machine with room for one list and the test of a new list, and one file with or without a virus."
+    ],
+    "fairness": [
+      "A machine that can start does so, ClamAV opens its socket, the script starts the server, and the script ends with a part."
+    ],
+    "invariants": [
+      "TypeOK",
+      "MemoryFits",
+      "NoVirusIsClean",
+      "OnlyAFullImageRuns"
+    ],
+    "properties": ["ScannerComesBack"]
+  },
+  "negative": [
+    {
+      "file": "formal/ScannerStaysUp.tla",
+      "action": "Reload",
+      "original": "lists' = 1",
+      "replacement": "lists' = lists + 1",
+      "defect": "N01: Two virus lists in memory at the same time",
+      "expect": {
+        "kind": "invariant",
+        "name": "MemoryFits"
+      }
+    },
+    {
+      "file": "formal/ScannerStaysUp.tla",
+      "action": "EndWithPart",
+      "original": "clamav = \"ended\" \\/ server = \"ended\"",
+      "replacement": "server = \"ended\"",
+      "defect": "N02: A script that waits only for the server",
+      "expect": {
+        "kind": "temporal",
+        "name": "ScannerComesBack"
+      }
+    },
+    {
+      "file": "formal/ScannerStaysUp.tla",
+      "action": "StartServer",
+      "original": "script' = \"watches\"",
+      "replacement": "script' = IF clamav = \"ended\" THEN \"watches only the server\" ELSE \"watches\"",
+      "defect": "N03: A script that misses a ClamAV that ended before the watch",
+      "expect": {
+        "kind": "temporal",
+        "name": "ScannerComesBack"
+      }
+    },
+    {
+      "file": "formal/ScannerStaysUp.tla",
+      "action": "AnswerWithoutClamav",
+      "original": "verdict' = \"try again\"",
+      "replacement": "verdict' = \"clean\"",
+      "defect": "N04: A scan without an answer that counts as clean",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoVirusIsClean"
+      }
+    },
+    {
+      "file": "formal/ScannerStaysUp.tla",
+      "action": "Build",
+      "original": "ELSE \"refused\"",
+      "replacement": "ELSE \"runs\"",
+      "defect": "N05: An image that builds without the main list",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyAFullImageRuns"
+      }
+    }
+  ],
+  "limits": [
+    "The model proves the order of the parts, and not the memory of the real machine.",
+    "Nobody ran the new image on Fly before the release. The measurements come from a container on a different machine."
+  ]
+}
