@@ -28,7 +28,10 @@ import {
   agentToken,
   answer,
   heldLine,
+  latin1,
   PATH,
+  photoWithPlace,
+  PLACE,
   untilTrue,
   WEB_ORIGIN,
   withApi,
@@ -54,31 +57,6 @@ const LAST_TRY_CAN_BE_THERE = {
       "This upload link had too many tries, so it ended. If your last try got no answer, look in the chat first. If the file is not there, ask for a new link.",
   },
 };
-const latin1 = (value: string): Buffer<ArrayBuffer> =>
-  Buffer.from(value, "latin1");
-const PLACE = "51.5074N 0.1278W";
-
-function photoWithPlace(): Buffer<ArrayBuffer> {
-  const segment = (marker: number, body: Buffer) => {
-    const size = Buffer.alloc(2);
-    size.writeUInt16BE(body.length + 2);
-    return Buffer.concat([Buffer.from([0xff, marker]), size, body]);
-  };
-  return Buffer.concat([
-    Buffer.from([0xff, 0xd8]),
-    segment(0xe0, latin1("JFIF\0\x01\x02\0\0\x01\0\x01\0\0")),
-    segment(
-      0xe1,
-      latin1(
-        `Exif\0\0MM\0*\0\0\0\x08\0\x01\x88\x25\0\x04\0\0\0\x01\0\0\0\0\0\0\0\0${PLACE}`,
-      ),
-    ),
-    segment(0xdb, Buffer.alloc(65)),
-    segment(0xda, Buffer.alloc(8)),
-    Buffer.from([0x12, 0xff, 0x00, 0x34, 0xff, 0xd9]),
-  ]);
-}
-
 test("[control:upload-address-door] an AI gets a command and a link, and the file goes the same way as each other upload", () =>
   withApi(async (api, f) => {
     const ai = await agentToken(f);

@@ -2094,6 +2094,8 @@ export function parseCloseUploadCommand(
   if (!conversationId.ok) return failInvalid("invalid conversationId");
   const requestKey = parseIdempotencyKey(input.idempotencyKey);
   if (!requestKey.ok) return failInvalid(requestKey.error);
+  if (requestKey.value.includes("\0"))
+    return failInvalid("the key has a character that Nech cannot store");
   return Effect.succeed({
     conversationId: conversationId.value,
     requestKey: requestKey.value,
@@ -2105,6 +2107,10 @@ export function parseStartUploadCommand(
 ): Effect.Effect<StartUploadCommand, InvalidInput> {
   const filename = validateArtefactFilename(input.filename);
   if (!filename.ok) return failInvalid(filename.error);
+  if (`${input.title}${input.description ?? ""}`.includes("\0"))
+    return failInvalid(
+      "the title or the description has a character that Nech cannot store",
+    );
   const declaredMimeType = normalizeMimeType(
     input.mimeType ?? declaredTypeOfFilename(filename.value),
   );

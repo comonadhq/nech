@@ -167,6 +167,14 @@ function startUploadTimes() {
 const WORKSPACE_FULL =
   "This Workspace has no space for new files. Nothing was saved. Its owner can make space.";
 
+const nextQuestionAt = ({
+  appUpload,
+  expiresAt,
+}: OpenedUploadAddress): number =>
+  appUpload === null
+    ? expiresAt.getTime()
+    : Math.min(expiresAt.getTime(), Date.now() + ASK_AGAIN_MS);
+
 const invalid = (message: string): ApiErrorSpec => ({
   code: "INVALID_INPUT",
   message,
@@ -396,12 +404,15 @@ export function mountUploadAddressRoutes(
     const received = await receiver.receive(request, {
       sender: {
         workspaceId: owned.principal.workspaceId,
-        callerId: owned.principal.participantId,
+        callerId:
+          appUpload !== null && owned.principal.kind === "human"
+            ? owned.principal.userId
+            : owned.principal.participantId,
         isGuest: owned.principal.kind === "external-contact",
         isLink: appUpload === null,
       },
       maxBytes: appUpload?.sizeBytes ?? MAX_ARTEFACT_UPLOAD_BYTES,
-      endsAt: owned.expiresAt.getTime(),
+      endsAt: nextQuestionAt(owned),
       askForMoreTime: async () => {
         const again = await open(token, UPLOAD_ADDRESS_LATE_BYTES_SECONDS);
         if (again === ENDED) return null;
@@ -409,7 +420,7 @@ export function mountUploadAddressRoutes(
         if ("code" in again) return soon;
         const end = again.expiresAt.getTime();
         return end > Date.now()
-          ? end
+          ? nextQuestionAt(again)
           : Math.min(end + UPLOAD_ADDRESS_LATE_BYTES_SECONDS * 1_000, soon);
       },
       mayStart: async () => {

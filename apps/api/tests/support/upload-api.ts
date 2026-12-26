@@ -25,6 +25,31 @@ import { field, record } from "../b17-connect-routes.test";
 
 export const PATH = "/v1/artefacts/upload-address";
 export const WEB_ORIGIN = "https://app.acme-agent.dev";
+export const latin1 = (value: string): Buffer<ArrayBuffer> =>
+  Buffer.from(value, "latin1");
+export const PLACE = "51.5074N 0.1278W";
+
+export function photoWithPlace(): Buffer<ArrayBuffer> {
+  const segment = (marker: number, body: Buffer) => {
+    const size = Buffer.alloc(2);
+    size.writeUInt16BE(body.length + 2);
+    return Buffer.concat([Buffer.from([0xff, marker]), size, body]);
+  };
+  return Buffer.concat([
+    Buffer.from([0xff, 0xd8]),
+    segment(0xe0, latin1("JFIF\0\x01\x02\0\0\x01\0\x01\0\0")),
+    segment(
+      0xe1,
+      latin1(
+        `Exif\0\0MM\0*\0\0\0\x08\0\x01\x88\x25\0\x04\0\0\0\x01\0\0\0\0\0\0\0\0${PLACE}`,
+      ),
+    ),
+    segment(0xdb, Buffer.alloc(65)),
+    segment(0xda, Buffer.alloc(8)),
+    Buffer.from([0x12, 0xff, 0x00, 0x34, 0xff, 0xd9]),
+  ]);
+}
+
 interface Options {
   readonly limits?: UploadLimits;
   readonly appLimits?: UploadLimits;

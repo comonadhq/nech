@@ -165,7 +165,10 @@ export function createFileReceiver({
 } = {}): FileReceiver {
   const turns = createTurns<Sender>({
     ...limits,
-    isFree: ({ isGuest, isLink, workspaceId }, held) => {
+    isFree: ({ callerId, isGuest, isLink, workspaceId }, held) => {
+      const own = held.callers.filter(
+        (other) => other.callerId === callerId && other.isLink === isLink,
+      );
       const links = held.callers.filter((other) => other.isLink);
       const linksOfWorkspace = links.filter(
         (other) => other.workspaceId === workspaceId,
@@ -173,7 +176,7 @@ export function createFileReceiver({
       return (
         held.all < limits.slots &&
         held.ofWorkspace < limits.slotsOfOneWorkspace &&
-        held.ofCaller <
+        own.length <
           (isGuest ? limits.slotsOfOneGuest : limits.slotsOfOneMember) &&
         (!isLink ||
           (links.length < limits.slotsOfLinks &&

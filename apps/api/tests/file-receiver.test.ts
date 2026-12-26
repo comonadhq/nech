@@ -394,7 +394,7 @@ test("[control:file-receiver-slots] eight links at the same time, four of one Wo
     for (const line of lines.slice(-1)) line.error(new Error("reset"));
   }));
 
-test("[control:file-receiver-app-slots] files of the app have slots that no link takes, and sixteen senders are the most", () =>
+test("[control:file-receiver-app-slots] links have eight slots at most, a person has two for files of the app in all Workspaces, and sixteen senders are the most", () =>
   inFolder(async (folder) => {
     const receiver = createFileReceiver({
       folder,
@@ -430,16 +430,16 @@ test("[control:file-receiver-app-slots] files of the app have slots that no link
     for (const caller of ["a", "b", "c", "d"])
       expect(await link("one", caller)).toBe(holds);
     expect(await link("one", "e")).toBe("no_slot");
-    for (const caller of ["e", "f", "g", "a", "b", "c"])
+    for (const caller of ["a", "a", "b", "b", "c", "c"])
       expect(await app("one", caller)).toBe(holds);
     expect(await app("one", "d")).toBe("no_slot");
-    expect(await app("one", "a")).toBe("no_slot");
-    for (const caller of ["a", "b", "c", "d"])
+    expect(await app("two", "a")).toBe("no_slot");
+    for (const caller of ["f", "g", "h", "i"])
       expect(await link("two", caller)).toBe(holds);
-    expect(await link("three", "a")).toBe("no_slot");
-    for (const caller of ["a", "b"])
+    expect(await link("three", "j")).toBe("no_slot");
+    for (const caller of ["d", "e"])
       expect(await app("three", caller)).toBe(holds);
-    expect(await app("four", "a")).toBe("no_slot");
+    expect(await app("four", "f")).toBe("no_slot");
     expect(receiver.senders()).toBe(16);
     for (const line of lines) line.error(new Error("reset"));
     await Promise.all(receiving);

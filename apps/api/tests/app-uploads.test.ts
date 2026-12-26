@@ -1,13 +1,19 @@
 import { randomUUID } from "node:crypto";
 import { formatWithOptions } from "node:util";
 import { expect, spyOn, test } from "bun:test";
+import { hashBearerToken } from "@nech/auth";
 import {
   APP_UPLOAD_LIMITS,
   MAX_ARTEFACT_UPLOAD_BYTES,
+  UPLOAD_ADDRESS_TRIES,
   UPLOAD_LIMITS,
 } from "@nech/domain";
 import type { Fixture } from "../../../packages/db/tests/b17-schema-counts.test";
-import { createFileReceiver, RECEIVER_LIMITS } from "../src/file-receiver";
+import {
+  createFileReceiver,
+  RECEIVER_LIMITS,
+  type FileReceiver,
+} from "../src/file-receiver";
 import { createAppRouter, listProjectedDoors } from "../src/router";
 import { field } from "./b17-connect-routes.test";
 import {
@@ -15,6 +21,7 @@ import {
   answer,
   heldLine,
   PATH,
+  photoWithPlace,
   untilTrue,
   WEB_ORIGIN,
   withApi,
@@ -181,10 +188,39 @@ test("[control:app-upload-size] the door takes the exact size, and a refused fil
     expect((await api.put(secret, TEXT)).status).toBe(201);
   }));
 
+test("[control:app-upload-size] a photo arrives with its own size, and Nech keeps it smaller without its place", () =>
+  withApi(async (api, f) => {
+    const photo = photoWithPlace();
+    const file = fileOf(f, {
+      filename: "trip.jpg",
+      mimeType: "image/jpeg",
+      sizeBytes: photo.length,
+    });
+    const stored = await answer(await api.put(await start(api, file), photo));
+    expect(stored.status).toBe(201);
+    expect(Number(stored.body.sizeBytes)).toBeLessThan(photo.length);
+    const { replayed, ...known } = stored.body;
+    expect(replayed).toBe(false);
+    expect(await api.send(START, file)).toEqual({
+      status: 201,
+      body: { state: "stored", ...known },
+    });
+    await f.admin`update public.artefact_versions
+      set scan_status = 'quarantined', scan_verdict = 'infected', scanned_at = now()
+      where id = ${field(stored.body, "versionId")}`;
+    expect((await api.send(START, file)).body.scanStatus).toBe("quarantined");
+  }));
+
 test("[control:app-upload-no-page] the page of a link shows nothing for the secret of the app", () =>
   withApi(async (api, f) => {
     const secret = await start(api, fileOf(f));
-    expect(await answer(await api.look(secret))).toEqual(ENDED);
+    const wrong = api.runtime.uploadAddressTokens.make().rawToken;
+    expect(await answer(await api.look(wrong))).toEqual(ENDED);
+    for (let turn = 0; turn <= UPLOAD_ADDRESS_TRIES; turn += 1)
+      expect(await answer(await api.look(secret))).toEqual(ENDED);
+    const [row] = await f.admin`select try_count from private.upload_addresses
+      where workspace_id = ${f.ws}`;
+    expect(row).toEqual({ try_count: 0 });
     expect((await api.put(secret, TEXT)).status).toBe(201);
     expect(await answer(await api.look(secret))).toEqual(ENDED);
   }));
@@ -244,6 +280,77 @@ test("[control:app-upload-door-apart] a file of the app arrives while links have
     },
   );
 });
+
+test("[control:app-upload-stop] a closed upload loses its slot while its line still sends", async () => {
+  const inner = createFileReceiver();
+  const nextQuestions: number[] = [];
+  let beforeTheQuestion: () => Promise<unknown> = () => Promise.resolve();
+  const fileReceiver: FileReceiver = {
+    ...inner,
+    receive: (request, options) => {
+      nextQuestions.push(options.endsAt - Date.now());
+      return inner.receive(request, {
+        ...options,
+        endsAt: Date.now(),
+        askForMoreTime: async () => {
+          await beforeTheQuestion();
+          const moment = await options.askForMoreTime();
+          nextQuestions.push((moment ?? 0) - Date.now());
+          return moment === null ? null : Date.now() + 20;
+        },
+      });
+    },
+  };
+  await withApi(
+    async (api, f) => {
+      const file = fileOf(f);
+      const secret = await start(api, file);
+      const { body } = heldLine();
+      const sending = Promise.resolve(api.put(secret, body));
+      await untilTrue(() => nextQuestions.length >= 3);
+      expect(inner.senders()).toBe(1);
+      for (const wait of nextQuestions) {
+        expect(wait).toBeGreaterThan(0);
+        expect(wait).toBeLessThanOrEqual(5_000);
+      }
+      beforeTheQuestion = () => api.send(CLOSE, closeOf(file));
+      expect((await sending).status).toBe(404);
+      expect(inner.senders()).toBe(0);
+    },
+    { fileReceiver },
+  );
+});
+
+test("[control:app-upload-words] the limit of the day has the same words when it comes after the last byte", () =>
+  withApi(
+    async (api, f) => {
+      const secret = await start(api, fileOf(f));
+      await start(api, fileOf(f));
+      await f.admin`update private.upload_addresses set declared_size_bytes = 1_000
+        where workspace_id = ${f.ws} and token_hash <> ${hashBearerToken(secret)}`;
+      expect(await answer(await api.put(secret, TEXT))).toMatchObject({
+        status: 402,
+        body: {
+          error: { message: expect.stringContaining("300 MB in one day") },
+        },
+      });
+    },
+    { appLimits: { ...APP_UPLOAD_LIMITS, bytesInOneDay: 100 } },
+  ));
+
+test("[control:app-upload-letters] a letter that the database cannot store is a wrong input and no failure of Nech", () =>
+  withApi(async (api, f) => {
+    for (const more of [
+      { title: "Plan\0" },
+      { description: "\0" },
+      { idempotencyKey: "a\0b" },
+    ])
+      expect((await api.send(START, fileOf(f, more))).status).toBe(400);
+    expect(
+      (await api.send(CLOSE, { conversationId: f.conv, idempotencyKey: "\0" }))
+        .status,
+    ).toBe(400);
+  }));
 
 test("[control:app-upload-words] a refusal comes before the first byte and says what a person can do", () =>
   withApi(
