@@ -58,6 +58,9 @@ To keep `nech_connect_writer` pinned to its exact table grants, `packages/db/src
 `/guest` renders a mandatory Safety and Guardrails banner, an anti-prompt-injection copyable agent prompt, an expiry countdown, live messages (using `messages.listThread` for `thread_only` contacts so ordinary replies appear), pinned-thread composer lock, and quarantine-scanned Artefact upload (`@nech/ui` `FileInput`) and clean-only download.
 `apps/app/src/lib/webmcp-guest.ts` registers scope-gated tools (`nech_get_channel_context`, `nech_list_messages`, `nech_post_message`, `nech_list_artefacts`, `nech_get_artefact`, `nech_publish_artefact`, and knowledge tools when scoped) on `document.modelContext` (with `AbortSignal`) and `navigator.modelContext` fallback, plus declarative HTML form attributes (`toolname`, `tooldescription`, `toolparamdescription`, zero `toolautosubmit`) with `readOnlyHint`, `untrustedContentHint`, and `consequentialHint` metadata.
 Every consequential WebMCP imperative write requires explicit human confirmation in the browser (using `consequentialHint` plus an in-page confirmation dialog when the browser does not enforce one), sending zero writes on cancel (`D14`).
+A message, a file or a tool write keeps one idempotency key for its content until the answer arrives, so a second press or call stores it one time.
+An empty form ends its keys, so the same words later are a new message.
+`/guest` asks before a guest leaves and before a reload or a step back deletes a text or the content of the file form, and the page of an ended access still shows the text of the message field.
 Workspace channels, `/connections`, and `/contacts` expose a risky `ShareChannelDialog` with mandatory confirmation, active external-access counts, instant channel-owner revoke, and existing `External` sender badges, paired with `/docs/shareable-links` in `apps/web`.
 
 ## Domain and effects

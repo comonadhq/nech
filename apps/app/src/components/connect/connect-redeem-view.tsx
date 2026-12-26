@@ -2,7 +2,6 @@
 
 import { renderConnectGuide } from "@nech/contracts";
 import { Alert, AlertDescription, AlertTitle, Button } from "@nech/ui";
-import Link from "next/link";
 import type * as React from "react";
 import type { ConnectPageManifest } from "../../lib/contacts-model";
 import type { GuestChatHere } from "../../lib/guest-chat-here";
@@ -66,7 +65,7 @@ function JoinedNotice({
               variant="primary"
               size="sm"
               data-testid="open-guest-view-link"
-              render={<Link href="/guest" />}
+              render={<a href="/guest" />}
             >
               Open the chat
             </Button>

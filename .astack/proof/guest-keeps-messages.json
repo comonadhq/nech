@@ -1,0 +1,364 @@
+{
+  "version": 1,
+  "change": "guest-keeps-messages",
+  "base": "88d81bd6122ac4e0e95f44bb9188976fff8f39df",
+  "scope": [
+    {
+      "path": ".astack/archive/guest-files.json",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": ".astack/guest-keeps-messages-links.json",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": ".astack/proof/guest-files.json",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": ".astack/proof/guest-keeps-messages.json",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": "apps/app/e2e/chat-files.spec.ts",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": "apps/app/e2e/guest-keeps-messages.spec.ts",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": "apps/app/e2e/guest-way-back.spec.ts",
+      "obligation": "GUEST-KEEP-03"
+    },
+    {
+      "path": "apps/app/e2e/shareable-webmcp-links.spec.ts",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": "apps/app/e2e/support/guest.ts",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": "apps/app/src/components/connect/chat-here-notice.tsx",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": "apps/app/src/components/connect/connect-redeem-view.tsx",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": "apps/app/src/components/connect/lost-link.tsx",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": "apps/app/src/components/connect/use-connect-join.ts",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/share-dialog-ready.tsx",
+      "obligation": "GUEST-KEEP-04"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-api.ts",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-artefacts-panel.tsx",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-end.tsx",
+      "obligation": "GUEST-KEEP-04"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-guardrails-banner.tsx",
+      "obligation": "GUEST-KEEP-03"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-leave.tsx",
+      "obligation": "GUEST-KEEP-03"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-messages-panel.tsx",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-web-view.tsx",
+      "obligation": "GUEST-KEEP-02"
+    },
+    {
+      "path": "apps/app/src/components/guest/use-form-send.ts",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": "apps/app/src/components/guest/use-guest-session.ts",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": "apps/app/src/lib/guest-notices.ts",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": "apps/app/src/lib/send-once.ts",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": "apps/app/src/lib/shared.ts",
+      "obligation": "GUEST-KEEP-04"
+    },
+    {
+      "path": "apps/app/src/lib/webmcp-guest.ts",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "GUEST-KEEP-04"
+    },
+    {
+      "path": "apps/app/tests/guest-keeps-messages.test.ts",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": "apps/app/tests/send-only-files.test.tsx",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": "apps/app/tests/shareable-webmcp-s2.test.ts",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": "apps/app/tests/webmcp-bridge.test.ts",
+      "obligation": "GUEST-KEEP-03"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": "docs/adr/0029-shareable-webmcp-links-and-thread-isolation.md",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/B23.md",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": "formal/GuestKeepsMessages.cfg",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": "formal/GuestKeepsMessages.tla",
+      "obligation": "GUEST-KEEP-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "GUEST-KEEP-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/app-redesign/B23.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/send-once.ts",
+      "symbol": "SendOnce"
+    },
+    "terms": [
+      "Message",
+      "Artefact",
+      "External Contact",
+      "Guest Web View",
+      "WebMCP Bridge"
+    ],
+    "invariants": [
+      {
+        "name": "One text or file is in the chat one time, also after a lost answer",
+        "modelRef": "OneTextIsThereOneTime"
+      },
+      {
+        "name": "A text that the server answered is in the chat, also when an equal text lost its answer before",
+        "modelRef": "AnAnsweredTextIsThere"
+      },
+      {
+        "name": "No text of the message field goes away before a question",
+        "modelRef": "NoTextGoesAwayUnasked"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/guest-keeps-messages-links.json",
+      "criteria": [
+        "GUEST-KEEP-01",
+        "GUEST-KEEP-02",
+        "GUEST-KEEP-03",
+        "GUEST-KEEP-04"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0029-shareable-webmcp-links-and-thread-isolation.md",
+        "decision": "D4"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Which content has a key without an answer, and when that key ends.",
+    "callersKnow": [
+      "send takes a content and gives the key of this content to the write.",
+      "forget ends all keys, and a form calls it when it is empty."
+    ],
+    "deletionTest": "Without createSendOnce, both forms and each of the four page tools keep their own keys and must each know when one ends.",
+    "alternatives": [
+      {
+        "name": "One key for the last content only",
+        "rejectedBecause": "A second write between a lost answer and its repeat then ends the first key, and the repeat stores the content two times."
+      },
+      {
+        "name": "A key for each content until the page closes",
+        "rejectedBecause": "A guest who writes the same short text again later then sends nothing, with no word about it."
+      },
+      {
+        "name": "A look in the chat after a lost answer",
+        "rejectedBecause": "The look can fail too, and the page cannot tell an old equal text from the new one."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/send-once.ts",
+          "symbol": "createSendOnce"
+        },
+        "modelAction": "LoseTheAnswer"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/guest/use-form-send.ts",
+          "symbol": "useFormSend"
+        },
+        "modelAction": "EmptyTheField"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/guest/guest-web-view.tsx",
+          "symbol": "GuestWebView"
+        },
+        "modelAction": "GoToAnotherPage"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/guest/guest-leave.tsx",
+          "symbol": "GuestLeave"
+        },
+        "modelAction": "Leave"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/guest/guest-end.tsx",
+          "symbol": "GuestEnd"
+        },
+        "modelAction": "EndTheAccess"
+      }
+    ],
+    "omitted": [
+      "An AI that writes the same content again after a lost answer that it never repeated. The tool then answers with the first message and the mark replayed.",
+      "A browser that asks no question before a reload, such as the one of an iPhone."
+    ]
+  },
+  "model": {
+    "module": "formal/GuestKeepsMessages.tla",
+    "config": "formal/GuestKeepsMessages.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One tab of one guest who writes three times with two words, and each order of write, change, empty, send, a lost answer, a lost message, reload or Back, leave and an end of the access."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "OneTextIsThereOneTime",
+      "AnAnsweredTextIsThere",
+      "NoTextGoesAwayUnasked"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/GuestKeepsMessages.tla",
+      "action": "LoseTheAnswer",
+      "original": "  /\\ LET key == KeyFor(field[2]) IN\n       /\\ Store(field, key)\n",
+      "replacement": "  /\\ LET key == nextKey IN\n       /\\ Store(field, key)\n",
+      "defect": "N01: A second press after a lost answer takes a new key",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneTextIsThereOneTime"
+      }
+    },
+    {
+      "file": "formal/GuestKeepsMessages.tla",
+      "action": "LoseTheAnswer",
+      "original": "       /\\ Store(field, key)\n       /\\ keys' = [keys EXCEPT ![field[2]] = key]\n",
+      "replacement": "       /\\ Store(field, key)\n       /\\ keys' = [NoKeys EXCEPT ![field[2]] = key]\n",
+      "defect": "N02: Only the last content keeps its key, so a second content ends the key of the first one",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneTextIsThereOneTime"
+      }
+    },
+    {
+      "file": "formal/GuestKeepsMessages.tla",
+      "action": "EmptyTheField",
+      "original": "  /\\ field' = Nothing\n  /\\ keys' = NoKeys\n  /\\ UNCHANGED <<nextWriting, nextKey, stored, answered, access, isAsking, hasLostUnasked>>\n",
+      "replacement": "  /\\ field' = Nothing\n  /\\ keys' = keys\n  /\\ UNCHANGED <<nextWriting, nextKey, stored, answered, access, isAsking, hasLostUnasked>>\n",
+      "defect": "N03: An old key stays after the field was empty, so the same words later store nothing",
+      "expect": {
+        "kind": "invariant",
+        "name": "AnAnsweredTextIsThere"
+      }
+    },
+    {
+      "file": "formal/GuestKeepsMessages.tla",
+      "action": "GoToAnotherPage",
+      "original": "(field # Nothing /\\ ~BrowserAsks)",
+      "replacement": "(field # Nothing)",
+      "defect": "N04: A reload or a step back deletes a text with no question",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoTextGoesAwayUnasked"
+      }
+    },
+    {
+      "file": "formal/GuestKeepsMessages.tla",
+      "action": "Leave",
+      "original": "  /\\ access = \"open\"\n  /\\ isAsking\n  /\\ access' = \"left\"\n",
+      "replacement": "  /\\ access = \"open\"\n  /\\ access' = \"left\"\n",
+      "defect": "N05: Leave the chat ends the access with no question",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoTextGoesAwayUnasked"
+      }
+    },
+    {
+      "file": "formal/GuestKeepsMessages.tla",
+      "action": "EndTheAccess",
+      "original": "  /\\ access' = \"ended\"\n  /\\ isAsking' = FALSE\n  /\\ field' = field\n",
+      "replacement": "  /\\ access' = \"ended\"\n  /\\ isAsking' = FALSE\n  /\\ field' = Nothing\n",
+      "defect": "N06: The page of an ended access shows no text of the message field",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoTextGoesAwayUnasked"
+      }
+    }
+  ],
+  "limits": ["The browser controls ran in Chromium only."]
+}

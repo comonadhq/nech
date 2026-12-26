@@ -6,7 +6,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@nech/ui";
-import Link from "next/link";
 import type * as React from "react";
 import { nameGuestChat, type GuestChatHere } from "../../lib/guest-chat-here";
 import { BrandLockup } from "../brand-mark";
@@ -37,11 +36,7 @@ export function LostLink({
         </CardHeader>
         <CardContent className="space-y-3 text-sm text-ink">
           {chatHere === null ? null : (
-            <Button
-              size="lg"
-              className="w-full"
-              render={<Link href="/guest" prefetch={false} />}
-            >
+            <Button size="lg" className="w-full" render={<a href="/guest" />}>
               Open the chat
             </Button>
           )}

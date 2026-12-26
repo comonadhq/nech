@@ -519,12 +519,12 @@ describe("the question before a sign-out", () => {
 
 describe("the page of a guest", () => {
   test("[control:message-files-guest-selection] a selected file that left the list does not go out", () => {
-    const list = [
-      { latestVersion: { id: "offer" } },
-      { latestVersion: { id: "plan" } },
-      { latestVersion: null },
-    ];
+    const list = [{ versionId: "offer" }, { versionId: "plan" }];
     expect(keepPresentFiles(["offer", "gone"], list)).toEqual(["offer"]);
+    expect(keepPresentFiles(["plan", "offer"], list)).toEqual([
+      "offer",
+      "plan",
+    ]);
     expect(keepPresentFiles(["offer"], [])).toEqual([]);
   });
 });

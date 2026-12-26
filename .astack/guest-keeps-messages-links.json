@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/app-redesign/B23.md"],
+  "tests": [
+    "apps/app/e2e/guest-keeps-messages.spec.ts",
+    "apps/app/tests/guest-keeps-messages.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "GUEST-KEEP-01",
+      "controls": [
+        "guest-message-once",
+        "guest-ai-once",
+        "guest-file-once",
+        "guest-text-waits",
+        "guest-send-once",
+        "guest-send-words",
+        "guest-notice-words",
+        "guest-file-choice",
+        "guest-access-words"
+      ]
+    },
+    {
+      "criterion": "GUEST-KEEP-02",
+      "controls": ["guest-asks-before-reload"]
+    },
+    {
+      "criterion": "GUEST-KEEP-03",
+      "controls": ["guest-leave-question", "guest-leave-words"]
+    },
+    {
+      "criterion": "GUEST-KEEP-04",
+      "controls": ["guest-end-keeps-text", "guest-end-page"]
+    }
+  ],
+  "exemptions": []
+}

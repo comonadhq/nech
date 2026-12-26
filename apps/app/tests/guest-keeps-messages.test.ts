@@ -1,0 +1,315 @@
+import { describe, expect, test } from "bun:test";
+import type { ArtefactListItemDto } from "@nech/contracts";
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { GuestEnd } from "../src/components/guest/guest-end";
+import { GuestMessagesPanel } from "../src/components/guest/guest-messages-panel";
+import { describeLeaving } from "../src/components/guest/guest-leave";
+import {
+  describeUnclearSend,
+  describeUnloaded,
+  describeUnsentMessage,
+} from "../src/lib/guest-notices";
+import type { GuestSessionPublicView } from "../src/lib/guest-session-model";
+import { createSendOnce, type SendResult } from "../src/lib/send-once";
+import { renderPage } from "./render-page";
+
+const LOST = { ok: false, code: "NETWORK_ERROR" } as const;
+const SENT = { ok: true, code: "" } as const;
+const CONFLICT = { ok: false, code: "IDEMPOTENCY_CONFLICT" } as const;
+const REFUSED = { ok: false, code: "FORBIDDEN" } as const;
+
+async function listKeys(
+  sends: readonly (readonly [string, SendResult])[],
+): Promise<readonly string[]> {
+  let count = 0;
+  const keys: string[] = [];
+  const once = createSendOnce(() => `key-${(count += 1)}`);
+  for (const [content, result] of sends)
+    await once.send(content, async (key) => {
+      keys.push(key);
+      return result;
+    });
+  return keys;
+}
+
+describe("[control:guest-send-once] one content has one key until the server says that it has it", () => {
+  test.each([
+    [
+      "a lost answer",
+      [
+        ["A", LOST],
+        ["A", SENT],
+      ],
+      ["key-1", "key-1"],
+    ],
+    [
+      "a refusal after a lost answer",
+      [
+        ["A", LOST],
+        ["A", REFUSED],
+        ["A", SENT],
+      ],
+      ["key-1", "key-1", "key-1"],
+    ],
+    [
+      "an answer",
+      [
+        ["A", SENT],
+        ["A", SENT],
+      ],
+      ["key-1", "key-2"],
+    ],
+    [
+      "a key that has different content",
+      [
+        ["A", CONFLICT],
+        ["A", SENT],
+      ],
+      ["key-1", "key-2"],
+    ],
+    [
+      "a second content with a lost answer",
+      [
+        ["A", LOST],
+        ["B", LOST],
+        ["A", SENT],
+        ["B", SENT],
+      ],
+      ["key-1", "key-2", "key-1", "key-2"],
+    ],
+    [
+      "a second content with an answer",
+      [
+        ["A", LOST],
+        ["B", SENT],
+        ["A", SENT],
+      ],
+      ["key-1", "key-2", "key-1"],
+    ],
+  ] as const)("%s", async (_case, sends, expected) => {
+    expect(await listKeys(sends)).toEqual([...expected]);
+  });
+
+  test("an empty form ends the key, so the same words later are a new message", async () => {
+    let count = 0;
+    const keys: string[] = [];
+    const once = createSendOnce(() => `key-${(count += 1)}`);
+    const sendYes = () =>
+      once.send("Yes", async (key) => {
+        keys.push(key);
+        return LOST;
+      });
+    await sendYes();
+    once.forget();
+    await sendYes();
+    expect(keys).toEqual(["key-1", "key-2"]);
+  });
+
+  test("an answer that comes after the caller stopped does not end the key", async () => {
+    let count = 0;
+    const keys: string[] = [];
+    const once = createSendOnce(() => `key-${(count += 1)}`);
+    const caller = new AbortController();
+    await once.send(
+      "A",
+      async (key) => {
+        keys.push(key);
+        caller.abort();
+        return SENT;
+      },
+      caller.signal,
+    );
+    await once.send("A", async (key) => {
+      keys.push(key);
+      return SENT;
+    });
+    expect(keys).toEqual(["key-1", "key-1"]);
+  });
+});
+
+test.each([
+  [
+    { status: 0, code: "NETWORK_ERROR" },
+    'No answer from the server. Press "Send message" again. The same text arrives only once.',
+  ],
+  [
+    { status: 503, code: "STORAGE_UNAVAILABLE" },
+    'No answer from the server. Press "Send message" again. The same text arrives only once.',
+  ],
+  [
+    { status: 429, code: "RATE_LIMITED" },
+    'Nech takes no more from you for a moment. Wait a minute, then press "Send message" again.',
+  ],
+  [
+    { status: 404, code: "ARTEFACT_UNAVAILABLE" },
+    'A file of this message is not here any more. Choose your files again, then press "Send message".',
+  ],
+  [
+    { status: 404, code: "MESSAGE_UNAVAILABLE" },
+    "The first message of this thread is not here any more, so nobody can answer in it.",
+  ],
+  [
+    { status: 403, code: "FORBIDDEN" },
+    "Nech did not send your message. Ask the person who sent your link if this chat still takes messages.",
+  ],
+] as const)(
+  "[control:guest-send-words] a guest reads what to do after $status",
+  (failure, words) => {
+    expect(describeUnsentMessage(failure)).toBe(words);
+  },
+);
+
+test("[control:guest-notice-words] a guest reads what to do when a file or the page gets no answer", () => {
+  expect(
+    describeUnclearSend({ status: 0, code: "NETWORK_ERROR" }, "file"),
+  ).toBe(
+    'No answer from the server. Press "Upload file" again. The same file arrives only once. If this happens again, choose the file again or take a smaller one.',
+  );
+  expect(
+    describeUnclearSend({ status: 413, code: "PAYLOAD_TOO_LARGE" }, "file"),
+  ).toBeNull();
+  expect(
+    [0, 429, 404].map((status) =>
+      describeUnloaded({ status, code: "" }, "messages"),
+    ),
+  ).toEqual([
+    'Nech could not load the messages. Check your connection, then press "Refresh".',
+    'Nech takes no more from you for a moment. Wait a minute, then press "Refresh".',
+    'Nech could not load the messages. Press "Refresh" to try again.',
+  ]);
+});
+
+test("[control:guest-leave-words] the question before a guest leaves says only what they lose", () => {
+  const chat = { conversationName: "offers", workspaceName: "Acme" } as const;
+  expect(
+    describeLeaving(
+      { ...chat, state: "active" },
+      { hasText: true, hasFile: true },
+    ),
+  ).toEqual({
+    title: "Leave #offers of Acme?",
+    text: "You can no longer read or write here. The messages that you sent stay in the chat. To come back, you need a new link from the person who sent you this one. The text in the message field goes away. What you put into the file form goes away.",
+    button: "Leave the chat",
+    look: "danger",
+  });
+  expect(
+    describeLeaving(
+      { ...chat, state: "pending_approval" },
+      { hasText: false, hasFile: false },
+    ).text,
+  ).toBe(
+    "This browser then does not wait for the chat any more. To come back, you need a new link from the person who sent you this one.",
+  );
+});
+
+test("[control:guest-end-page] only a block has the red sign, and only a kept text or a newer link has a second part", () => {
+  const show = (reason: "blocked" | "expired" | "replaced", keptText = "") =>
+    renderToStaticMarkup(React.createElement(GuestEnd, { reason, keptText }));
+  expect(show("blocked")).toContain("lucide-shield-off");
+  for (const page of [show("expired"), show("replaced")])
+    expect(page).not.toContain("lucide-shield-off");
+  expect(show("expired")).not.toContain("<button");
+  expect(show("expired", "The offer")).toContain("The offer</textarea>");
+  expect(show("replaced")).toContain("Open the newer chat");
+});
+
+const SESSION: GuestSessionPublicView = {
+  state: "active",
+  contactId: "11111111-1111-4111-8111-111111111111",
+  participantId: "22222222-2222-4222-8222-222222222222",
+  workspaceId: "33333333-3333-4333-8333-333333333333",
+  conversationId: "44444444-4444-4444-8444-444444444444",
+  handle: "dana",
+  displayName: "Dana Reed",
+  workspaceName: "Acme",
+  conversationName: "offers",
+  accessMode: "web_view",
+  historyMode: "thread_only",
+  pinnedThreadRootId: "55555555-5555-4555-8555-555555555555",
+  scopes: ["messages:read", "messages:send", "artefacts:read"],
+  hardExpiresAt: "2030-01-01T00:00:00.000Z",
+  retryAfterSeconds: null,
+};
+
+const makeFile = (
+  name: string,
+  scanStatus: "clean" | "pending",
+): ArtefactListItemDto => ({
+  id: `file-${name}`,
+  conversationId: SESSION.conversationId,
+  createdAt: "2030-01-01T00:00:00.000Z",
+  createdByParticipantId: SESSION.participantId,
+  description: null,
+  isRestricted: false,
+  requestId: null,
+  revokedAt: null,
+  revokedByParticipantId: null,
+  revokeReason: null,
+  sourceMessageId: null,
+  latestVersionNumber: 1,
+  title: name,
+  updatedAt: "2030-01-01T00:00:00.000Z",
+  latestVersion: {
+    id: `version-${name}`,
+    artefactId: `file-${name}`,
+    versionNumber: 1,
+    filename: name,
+    declaredMimeType: "text/plain",
+    detectedMimeType: "text/plain",
+    sizeBytes: 1,
+    sha256: "a".repeat(64),
+    scanStatus,
+    scanEngine: null,
+    scanVerdict: null,
+    scannedAt: null,
+    createdAt: "2030-01-01T00:00:00.000Z",
+    updatedAt: "2030-01-01T00:00:00.000Z",
+    uploadedByParticipantId: SESSION.participantId,
+    revokedAt: null,
+    revokedByParticipantId: null,
+    revokeReason: null,
+  },
+});
+
+const showMessages = (
+  session: GuestSessionPublicView,
+  attachableArtefacts: readonly ArtefactListItemDto[] = [],
+): string =>
+  renderPage(
+    React.createElement(GuestMessagesPanel, {
+      session,
+      messages: [],
+      pinnedRoot: null,
+      activeThreadRootId: null,
+      loading: false,
+      sending: false,
+      error: null,
+      draft: "",
+      attachableArtefacts,
+      onDraftChange: () => undefined,
+      onSelectThread: () => undefined,
+      onSendMessage: async () => ({ ok: true }) as const,
+    }),
+  );
+
+test("[control:guest-file-choice] a message offers only a file that passed the virus check", () => {
+  const page = showMessages(SESSION, [
+    makeFile("offer.txt", "clean"),
+    makeFile("plan.txt", "pending"),
+  ]);
+  expect(page).toContain("offer.txt");
+  expect(page).not.toContain("plan.txt");
+});
+
+test("[control:guest-access-words] a guest of one thread reads what they can do in it", () => {
+  expect(showMessages(SESSION)).toContain(
+    "You can read and write in this thread only.",
+  );
+  const readOnly = showMessages({
+    ...SESSION,
+    scopes: ["messages:read", "artefacts:read"],
+  });
+  expect(readOnly).toContain("You can read this thread only.");
+  expect(readOnly).not.toContain("read and write");
+});
