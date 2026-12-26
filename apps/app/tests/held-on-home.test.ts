@@ -238,7 +238,12 @@ describe("held texts on Home", () => {
   });
 
   test("[control:held-draft-readers] an undo of the change does not hide that somebody new can read the chat", () => {
-    const old = { readKey: "old", seenKey: "old", questionId: null };
+    const old = {
+      readKey: "old",
+      readers: "dana",
+      seenKey: "old",
+      questionId: null,
+    };
     const changed = changeHeldText(EMPTY_HELD_DRAFT, "On Friday.", old);
     expect(changed).toMatchObject({ text: "On Friday.", readKey: "old" });
     expect(changeHeldText(changed, null, old)).toEqual(EMPTY_HELD_DRAFT);
@@ -246,12 +251,15 @@ describe("held texts on Home", () => {
       changeHeldText(changed, null, { ...old, seenKey: "new" }),
     ).toMatchObject({ text: null, readKey: "old" });
     const refused = { code: "CONFLICT", text: "Read it again." };
-    expect(acceptHeldReaders({ ...changed, refused }, "new")).toEqual({
+    expect(
+      acceptHeldReaders({ ...changed, refused }, "new", "dana eli"),
+    ).toEqual({
       ...changed,
       readKey: "new",
+      readers: "dana eli",
       refused: null,
     });
-    expect(acceptHeldReaders(EMPTY_HELD_DRAFT, "new")).toEqual(
+    expect(acceptHeldReaders(EMPTY_HELD_DRAFT, "new", "dana")).toEqual(
       EMPTY_HELD_DRAFT,
     );
   });

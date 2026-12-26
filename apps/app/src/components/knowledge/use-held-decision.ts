@@ -10,7 +10,8 @@ import {
   changeHeldText,
   EMPTY_HELD_DRAFT,
   findLastingYes,
-  findTextOfEarlierCard,
+  readersKeyOf,
+  startFromEarlierCard,
   type HeldDraft,
   type LastingYes,
 } from "../../lib/held-draft";
@@ -46,22 +47,22 @@ export function useHeldDecision({
   const { item } = pending;
   const questionId =
     pending.kind === "answer" ? pending.item.knowledgeRequestId : null;
-  const [first] = React.useState<HeldDraft>(() => {
-    const text =
-      memory === undefined || memory.read(item.id) !== undefined
-        ? null
-        : findTextOfEarlierCard(memory.entries(), item.id, questionId);
-    return text === null
+  const readers = readersKeyOf(item.readers);
+  const [first] = React.useState<HeldDraft>(() =>
+    memory === undefined || memory.read(item.id) !== undefined
       ? EMPTY_HELD_DRAFT
-      : { ...EMPTY_HELD_DRAFT, text, questionId };
-  });
+      : startFromEarlierCard(memory.entries(), item.id, questionId, readers),
+  );
   const { draft, read, write } = useItemDraft(memory, item.id, first);
   const [isOfEarlierCard, setIsOfEarlierCard] = React.useState(
     first.text !== null,
   );
-  const [firstKey, setFirstKey] = React.useState(item.seenKey);
+  const [firstRead, setFirstRead] = React.useState({
+    readKey: item.seenKey,
+    readers,
+  });
   const [always, setAlways] = React.useState<LastingYes>();
-  const readKey = draft.readKey ?? firstKey;
+  const readKey = draft.readKey ?? firstRead.readKey;
   const hasNewReaders = readKey !== item.seenKey;
   React.useEffect(() => {
     if (hasNewReaders) setAlways(undefined);
@@ -138,14 +139,15 @@ export function useHeldDecision({
       write(
         changeHeldText(read(), text, {
           readKey,
+          readers: draft.readers ?? firstRead.readers,
           seenKey: item.seenKey,
           questionId: text === words.text ? null : questionId,
         }),
       );
     },
     acceptReaders: () => {
-      setFirstKey(item.seenKey);
-      write(acceptHeldReaders(read(), item.seenKey));
+      setFirstRead({ readKey: item.seenKey, readers });
+      write(acceptHeldReaders(read(), item.seenKey, readers));
     },
     decide: (decision: Decision, permission: LastingYes = always) => {
       const { text } = read();

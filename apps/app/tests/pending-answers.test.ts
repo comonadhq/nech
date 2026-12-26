@@ -38,7 +38,8 @@ import { WorkspaceChromeProvider } from "../src/components/workspace-chrome";
 import {
   changeHeldText,
   EMPTY_HELD_DRAFT,
-  findTextOfEarlierCard,
+  readersKeyOf,
+  startFromEarlierCard,
   type HeldDraft,
 } from "../src/lib/held-draft";
 import { describeRefusal } from "../src/lib/item-actions";
@@ -329,7 +330,8 @@ describe("answers that need a yes", () => {
 
   test("[control:pending-answer-newer-text] when a newer text of the AI takes the place, the card shows it together with the text that the person began", () => {
     const memory = createItemMemory<HeldDraft>();
-    const about = { readKey: "a", seenKey: "a" };
+    const readers = readersKeyOf(ITEM.readers);
+    const about = { readKey: "a", readers, seenKey: "a" };
     memory.write(
       id(40),
       changeHeldText(EMPTY_HELD_DRAFT, "On Friday, I think.", {
@@ -368,12 +370,14 @@ describe("answers that need a yes", () => {
         typed,
         { ...typed, unresolved: body },
         { ...typed, result: { words: "You sent it.", text: typed.text } },
-      ].map((draft) =>
-        findTextOfEarlierCard(
-          [[id(40), draft]],
-          ITEM.id,
-          ITEM.knowledgeRequestId,
-        ),
+      ].map(
+        (draft) =>
+          startFromEarlierCard(
+            [[id(40), draft]],
+            ITEM.id,
+            ITEM.knowledgeRequestId,
+            readers,
+          ).text,
       ),
     ).toEqual(["On Friday, I think.", "On Friday, I think.", null]);
     const leftAfter = (decision: "send" | "refuse") => {
@@ -393,6 +397,45 @@ describe("answers that need a yes", () => {
       "This answer does not wait any more. Claude wrote a newer text, the question ended, or you decided it in a different window.",
     );
   });
+
+  test.each([
+    { who: "the same guest", isNew: false },
+    { who: "a new guest", isNew: true },
+  ])(
+    "[control:pending-answer-newer-readers] a text that moves to the newer card stops for $who: $isNew",
+    ({ isNew }) => {
+      const memory = createItemMemory<HeldDraft>();
+      const card = (item: Item) =>
+        renderPage(
+          createElement(PendingAnswerCard, {
+            pending: { kind: "answer", item },
+            isWaiting: true,
+            workspace: WORKSPACE,
+            isInChat: false,
+            memory,
+            onDecided: () => {},
+            onStale: () => {},
+          }),
+        );
+      memory.write(
+        id(40),
+        changeHeldText(EMPTY_HELD_DRAFT, "On Friday, I think.", {
+          readKey: "a",
+          readers: readersKeyOf(ITEM.readers),
+          seenKey: "a",
+          questionId: ITEM.knowledgeRequestId,
+        }),
+      );
+      const [guest] = ITEM.readers.filter(({ side }) => side === "outside");
+      if (guest === undefined) throw new Error("expected a guest");
+      const eli = { ...guest, participantId: id(44), displayName: "Eli Stone" };
+      const html = card(
+        isNew ? { ...ITEM, readers: [...ITEM.readers, eli] } : ITEM,
+      );
+      expect(html).toContain("On Friday, I think.</textarea>");
+      expect(html.includes("These readers are right")).toBe(isNew);
+    },
+  );
 
   test("[control:pending-message-words] each reason and each result of a message has its own sentence", () => {
     const words = (item: Partial<PendingMessage>) =>
