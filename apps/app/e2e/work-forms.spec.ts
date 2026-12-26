@@ -3,9 +3,11 @@ import {
   assertZeroAxeViolations,
   choose,
   field,
+  holdLateClickGuard,
   press,
-  pressAtOnce,
+  pressSoonAfter,
   test,
+  WAITS_AFTER_CLOSE_MS,
   type Board,
 } from "./support/harness";
 import {
@@ -174,6 +176,44 @@ test("[control:b06-e2e-new-kept] the text stays when the person closes the form,
   expect(await readRequests(board)).toEqual([]);
 });
 
+for (const [width, name, clickCount] of [
+  [1440, "Close", 1],
+  [390, "Back", 2],
+] as const)
+  test(`[control:b06-e2e-double-open-close] at ${width} px a double click on New request opens one form, and ${clickCount} on ${name} closes it and presses nothing else`, async ({
+    page,
+    board,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await board.alice.login(page);
+    await openWork(page, board, `?holder=${board.bob.id}`);
+    await newRequest(page).dblclick();
+    await expect(page.getByLabel("Task")).toBeVisible();
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await page.getByLabel("Task").fill(TASK);
+    await paneButton(page, name).click({ clickCount });
+    await expect(pane(page)).toHaveCount(0);
+    await page.waitForTimeout(300);
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(pane(page)).toHaveCount(0);
+    await expect(page).toHaveURL(/work\?holder=/u);
+  });
+
+test("[control:b06-e2e-open-again] New request opens the form again at once after Escape, with the text", async ({
+  page,
+  board,
+}) => {
+  await holdLateClickGuard(page);
+  await board.alice.login(page);
+  await openWork(page, board, `?holder=${board.bob.id}`);
+  await newRequest(page).click();
+  await page.getByLabel("Task").fill(TASK);
+  await page.keyboard.press("Escape");
+  await expect(pane(page)).toHaveCount(0);
+  await newRequest(page).click();
+  await expect(page.getByLabel("Task")).toHaveValue(TASK);
+});
+
 for (const [way, isLink] of [
   ["a press", false],
   ["a link", true],
@@ -190,9 +230,12 @@ for (const [way, isLink] of [
     );
     if (!isLink) await newRequest(page).click();
     await page.getByLabel("Task").fill(TASK);
-    await pressAtOnce(paneButton(page, "Close"), newRequest(page));
-    await expect(page.getByLabel("Task")).toHaveValue(TASK);
-    await expect(page).toHaveURL(/new=request/u);
+    for (const waitMs of WAITS_AFTER_CLOSE_MS) {
+      const close = paneButton(page, "Close");
+      await pressSoonAfter(close, newRequest(page), waitMs);
+      await expect(page.getByLabel("Task")).toHaveValue(TASK);
+      await expect(page).toHaveURL(/new=request/u);
+    }
     await paneButton(page, "Close").click();
     await expect(pane(page)).toHaveCount(0);
     await expect(page).not.toHaveURL(/new=request/u);

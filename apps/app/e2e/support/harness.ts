@@ -3,6 +3,7 @@ import {
   parseCreatedInvitation,
   parseRedemption,
 } from "../../src/lib/contacts-model";
+import { READY_AFTER_MS } from "../../src/lib/decision-guard";
 import { EXPECTED_PERSON_ID_HEADER } from "../../src/lib/tab-person";
 import AxeBuilder from "@axe-core/playwright";
 import {
@@ -138,15 +139,29 @@ export async function press(button: Locator): Promise<void> {
   await button.page().waitForTimeout(PLACE_IS_STEADY_MS);
   await button.click();
 }
-export async function pressAtOnce(
+export async function holdLateClickGuard(page: Page): Promise<void> {
+  await page.addInitScript((guardMs) => {
+    const start = window.setTimeout.bind(window);
+    const hold = (run: () => void, ms?: number) =>
+      start(run, ms === guardMs ? guardMs * 1_000 : ms);
+    Object.assign(window, { setTimeout: hold });
+  }, READY_AFTER_MS);
+}
+export const WAITS_AFTER_CLOSE_MS = [0, 20, 50, 100, 250] as const;
+export async function pressSoonAfter(
   first: Locator,
   second: Locator,
+  waitMs: number,
 ): Promise<void> {
   const next = await second.elementHandle();
-  await first.evaluate((element, other) => {
-    for (const target of [element, other])
-      if (target instanceof HTMLElement) target.click();
-  }, next);
+  await first.evaluate(
+    async (element, { other, wait }) => {
+      if (element instanceof HTMLElement) element.click();
+      if (wait > 0) await new Promise((done) => setTimeout(done, wait));
+      if (other instanceof HTMLElement) other.click();
+    },
+    { other: next, wait: waitMs },
+  );
 }
 export async function openWorkspacePage(
   page: Page,

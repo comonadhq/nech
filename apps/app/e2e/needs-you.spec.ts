@@ -4,12 +4,14 @@ import {
   assertZeroAxeViolations,
   closeContext,
   field,
+  holdLateClickGuard,
   PLACE_IS_STEADY_MS,
   press,
-  pressAtOnce,
+  pressSoonAfter,
   requestApproval,
   seedAgentToken,
   test,
+  WAITS_AFTER_CLOSE_MS,
   webOrigin,
   type Board,
 } from "./support/harness";
@@ -1196,6 +1198,28 @@ test("[control:b22-e2e-next-row] a quick press on the next row opens it, also wh
   await expect(paneTitle(page)).toHaveText(DEPLOY.consequences);
 });
 
+test("[control:b22-e2e-open-again] a row opens again at once after Escape, and its Approve still waits", async ({
+  page,
+  board,
+}) => {
+  const { id } = await requestApproval(board, DEPLOY);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await holdLateClickGuard(page);
+  await board.alice.login(page);
+  await openHome(page, board);
+  await homeRowLink(page, DEPLOY.consequences).click();
+  await expect(paneTitle(page)).toHaveText(DEPLOY.consequences);
+  await page.keyboard.press("Escape");
+  await expect(pane(page)).toHaveCount(0);
+  await homeRowLink(page, DEPLOY.consequences).click();
+  await expect(paneTitle(page)).toHaveText(DEPLOY.consequences);
+  await page.keyboard.press("Shift");
+  await approve(page).dispatchEvent("click");
+  await expect(approve(page)).toBeDisabled();
+  await expect(readiness(page)).toHaveText("The buttons work in a moment.");
+  expect(await countDecisions(board, id)).toBe(0);
+});
+
 for (const [way, isLink] of [
   ["a press", false],
   ["a link", true],
@@ -1212,10 +1236,11 @@ for (const [way, isLink] of [
     if (!isLink) await homeRowLink(page, DEPLOY.consequences).click();
     await expect(paneTitle(page)).toHaveText(DEPLOY.consequences);
     const close = page.getByRole("button", { name: "Close", exact: true });
-    await pressAtOnce(close, homeRowLink(page, INVOICE.consequences));
-    await expect(paneTitle(page)).toHaveText(INVOICE.consequences);
-    await pressAtOnce(close, homeRowLink(page, INVOICE.consequences));
-    await expect(paneTitle(page)).toHaveText(INVOICE.consequences);
+    for (const waitMs of WAITS_AFTER_CLOSE_MS)
+      for (const { consequences } of [INVOICE, INVOICE, DEPLOY]) {
+        await pressSoonAfter(close, homeRowLink(page, consequences), waitMs);
+        await expect(paneTitle(page)).toHaveText(consequences);
+      }
     await close.click();
     await expect(pane(page)).toHaveCount(0);
   });

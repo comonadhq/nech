@@ -31,6 +31,8 @@
         "b06-e2e-closed",
         "b06-e2e-accept",
         "b06-e2e-take",
+        "b06-e2e-double-open-close",
+        "b06-e2e-open-again",
         "b06-e2e-open-while-closing",
         "b06-e2e-late-answer",
         "b06-e2e-readers-failed",
