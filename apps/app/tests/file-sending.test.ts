@@ -739,6 +739,24 @@ describe("A message with files", () => {
     expect(run.messages).toEqual([]);
   });
 
+  test("[control:chat-files-access-again] after a refused access, Retry uploads the file again", async () => {
+    const outcomes: UploadOutcome[] = [{ kind: "no-access" }];
+    const run = createHarness({
+      upload: async () => outcomes.shift() ?? stored("a"),
+    });
+    run.memory.openChat(office);
+    run.write("a");
+    await settle();
+    expect(run.status()).toMatchObject({
+      kind: "failed",
+      reason: "You cannot write in this chat any more.",
+    });
+    run.memory.retry(office, "key");
+    await settle();
+    expect(run.status()?.kind).toBe("sent");
+    expect(run.calls).toEqual(["upload a:0", "upload a:0", "message"]);
+  });
+
   test("[control:chat-files-changed] a file that changed on the disk after the choice says so and reaches no server", async () => {
     const changed = Object.assign(new File(["x"], "plan.csv"), {
       slice: () => ({ arrayBuffer: () => Promise.reject(new Error("gone")) }),

@@ -236,6 +236,7 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
           return { kind: "failed", reason: LOST_CONNECTION_REASON };
         case "no-access":
         case "signed-out":
+          set(file.id, WAITING);
           return outcome;
         default: {
           const unhandled: never = outcome;
