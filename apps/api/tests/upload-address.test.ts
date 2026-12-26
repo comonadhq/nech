@@ -540,8 +540,14 @@ test("[control:upload-address-tries] ten bodies of any kind end an address, and 
     const other = await api.secret();
     expect((await api.put(token, "x")).status).toBe(201);
     expect(await answer(await api.put(token, "x"))).toEqual({
-      status: 404,
-      body: TRIED_OUT,
+      status: 409,
+      body: {
+        error: {
+          code: "CONFLICT",
+          message:
+            "This upload link already has a file. Look in the chat before you send it again.",
+        },
+      },
     });
     expect((await api.look(token)).status).toBe(200);
 
@@ -629,6 +635,16 @@ const ENDS_OF_THE_RIGHT: ReadonlyMap<
     "leaves the chat",
     (f, ai) =>
       f.admin`update public.conversation_members set revoked_at = now() where workspace_id = ${f.ws} and participant_id = ${ai}`,
+  ],
+  [
+    "loses its chat to the archive",
+    (f) =>
+      f.admin`update public.conversations set archived_at = now() where workspace_id = ${f.ws} and id = ${f.conv}`,
+  ],
+  [
+    "loses the right to write in the Workspace",
+    (f) =>
+      f.admin`update public.workspaces set deletion_scheduled_at = now(), deletion_due_at = now() + interval '7 days', deletion_requested_by_participant_id = ${f.owner} where id = ${f.ws}`,
   ],
   [
     "loses the access",

@@ -51,6 +51,11 @@ const HAS_A_FILE: ApiErrorSpec = {
   httpStatus: 409,
   trpcCode: "CONFLICT",
 };
+const HAS_THIS_FILE_PERHAPS: ApiErrorSpec = {
+  ...HAS_A_FILE,
+  message:
+    "This upload link already has a file. Look in the chat before you send it again.",
+};
 const TOO_LARGE: ApiErrorSpec = {
   code: "PAYLOAD_TOO_LARGE",
   message: "This file is larger than 25 MB. Nothing was saved.",
@@ -113,6 +118,7 @@ function refusalOf(failure: ArtefactOperationFailure): ApiErrorSpec {
     case "Unauthenticated":
       return ENDED;
     case "Conflict":
+      return ENDED;
     case "IdempotencyConflict":
       return HAS_A_FILE;
     case "PayloadTooLarge":
@@ -123,6 +129,7 @@ function refusalOf(failure: ArtefactOperationFailure): ApiErrorSpec {
         failure.refusal.limit === "tries"
       )
         return TRIED_OUT;
+      if (failure.refusal.kind === "read_only") return ENDED;
       return failure.refusal.kind === "dimension"
         ? { ...mapDomainFailureToApiError(failure), message: WORKSPACE_FULL }
         : mapDomainFailureToApiError(failure);
@@ -310,7 +317,11 @@ export function mountUploadAddressRoutes(
         });
         if (taken.ok) return place;
         place.release();
-        tries.refusal = refusalOf(taken.error);
+        const refusal = refusalOf(taken.error);
+        tries.refusal =
+          refusal === TRIED_OUT && owned.state !== "open"
+            ? HAS_THIS_FILE_PERHAPS
+            : refusal;
         return null;
       },
     });
