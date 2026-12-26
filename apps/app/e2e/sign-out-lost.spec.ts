@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import {
   assertZeroAxeViolations,
+  PLACE_IS_STEADY_MS,
   signOut,
   test,
   webOrigin,
@@ -45,15 +46,10 @@ test("[control:sign-out-lost] when the sign-out does not arrive, the page says s
   await state(page).getByRole("button", { name: "Stay here" }).click();
   await expect(state(page)).toHaveCount(0);
   await expect(composerOf(page)).toHaveValue(text);
-  const isRead = page.waitForResponse(
-    (response) =>
-      response.url().endsWith("/conversations/read") && response.ok(),
-  );
   await board.bob.message("The hall is open.");
   await expect(
     page.getByTestId("message-item").getByText("The hall is open."),
   ).toBeVisible();
-  await isRead;
 
   await page.unroute(LOGOUT);
   await page.route(LOGOUT, (route) =>
@@ -153,4 +149,27 @@ test("[control:sign-out-onboarding-texts] the list of workspaces asks before a s
   await page.waitForURL((url) => url.pathname === "/login");
   await expect(page.getByLabel("Password")).toBeVisible();
   expect(questions).toEqual([]);
+});
+
+test("[control:sign-out-one-load] after a sign-out the chat sends no read position, so the sign-in form opens one time", async ({
+  page,
+  board,
+}) => {
+  await board.alice.login(page);
+  await page.route("**/conversations/read", (route) => route.abort());
+  await board.bob.message("The hall is open.");
+  await expect(
+    page.getByTestId("message-item").getByText("The hall is open."),
+  ).toBeVisible();
+  await page.waitForTimeout(PLACE_IS_STEADY_MS);
+  const calls: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (/\/(login|logout|read)$/u.test(pathname))
+      calls.push(pathname.split("/").at(-1) ?? "");
+  });
+  await signOut(page);
+  await expect(page.getByLabel("Password")).toBeVisible();
+  await page.waitForTimeout(PLACE_IS_STEADY_MS);
+  expect(calls.slice(calls.indexOf("logout"))).toEqual(["logout", "login"]);
 });
