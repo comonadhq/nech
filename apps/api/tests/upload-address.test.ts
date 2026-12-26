@@ -986,6 +986,39 @@ test("[control:file-receiver-slow] ten slow senders with links hold no place, an
   );
 });
 
+test("[control:file-receiver-guest] a guest sends one file at a time, and a member two", async () => {
+  const fileReceiver = createFileReceiver();
+  await withApi(
+    async (api, f) => {
+      const { token: guest } = await f.joinContact();
+      for (const [owner, atOnce] of [
+        [guest, 1],
+        [api.human, 2],
+      ] as const) {
+        const open: {
+          readonly line: ReadableStreamDefaultController<Uint8Array>;
+          readonly answer: Promise<Response>;
+        }[] = [];
+        for (let sender = 0; sender < atOnce; sender += 1) {
+          const { body, line } = heldLine();
+          const token = await api.secret(owner);
+          open.push({
+            answer: Promise.resolve(api.put(token, body)),
+            line: await line,
+          });
+          await untilTrue(() => fileReceiver.senders() === sender + 1);
+        }
+        const oneMore = await api.put(await api.secret(owner), "x");
+        expect(oneMore.status).toBe(503);
+        for (const { line } of open) line.close();
+        for (const { answer: stored } of open)
+          expect((await stored).status).toBe(201);
+      }
+    },
+    { fileReceiver },
+  );
+});
+
 test("[control:file-receiver-late] the bytes stop three minutes after the end of the link, and the answer says it", async () => {
   const inner = createFileReceiver();
   const lateTimes: number[] = [];
