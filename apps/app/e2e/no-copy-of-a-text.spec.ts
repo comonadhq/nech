@@ -75,17 +75,15 @@ async function signInAgain(page: Page, board: Board): Promise<void> {
 }
 
 async function goBackTo(page: Page, address: string): Promise<void> {
-  await expect
-    .poll(
-      async () => {
-        if (page.url() !== address)
-          await page.evaluate(() => window.history.back());
-        await page.waitForTimeout(PLACE_IS_STEADY_MS);
-        return page.url();
-      },
-      { intervals: [0] },
-    )
-    .toBe(address);
+  for (let steps = 0; steps < 4 && page.url() !== address; steps += 1) {
+    const before = page.url();
+    await page.evaluate(() => {
+      setTimeout(() => window.history.back(), 0);
+    });
+    await page.waitForURL((url) => url.href !== before, { waitUntil: "load" });
+    await page.waitForTimeout(PLACE_IS_STEADY_MS);
+  }
+  await expect(page).toHaveURL(address);
 }
 
 async function expectEmpty(

@@ -1,6 +1,11 @@
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { TYPED_TEXT_SCRIPT } from "@nech/ui";
+import { isValidElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import RootLayout from "../src/app/layout";
+import { isRecord } from "../src/lib/shared";
 
 test("[control:no-copy-exceptions] only a name, an email and a password ask the browser for help", () => {
   const root = resolve(import.meta.dir, "..", "src");
@@ -24,4 +29,13 @@ test("[control:no-copy-exceptions] only a name, an email and a password ask the 
     'login-form.tsx "email"',
     'login-form.tsx "new-password"',
   ]);
+});
+
+test("[control:no-copy-script] each page of the app notes what a person types before all other scripts", () => {
+  const { props } = RootLayout({ children: "The page" });
+  const parts = isRecord(props) ? props.children : null;
+  const [head] = Array.isArray(parts) ? parts : [];
+  expect(isValidElement(head) ? renderToStaticMarkup(head) : null).toBe(
+    `<head><script>${TYPED_TEXT_SCRIPT}</script></head>`,
+  );
 });

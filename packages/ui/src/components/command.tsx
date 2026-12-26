@@ -16,6 +16,7 @@ import {
 } from "@ui-sdk/react/command";
 import type * as React from "react";
 import { cn } from "../lib/cn";
+import { useOnlyTypedText } from "../lib/use-only-typed-text";
 
 export {
   UiCommandItemText as CommandItemText,
@@ -49,11 +50,14 @@ export interface CommandInputProps extends Omit<
 }
 
 export function CommandInput({
+  ref,
   className,
   ...props
 }: CommandInputProps): React.JSX.Element | null {
   return (
     <UiCommandInput
+      ref={useOnlyTypedText(ref)}
+      autoComplete="off"
       className={cn(
         "h-9 w-full rounded-md border border-edge bg-surface px-3 text-sm text-ink placeholder:text-ink-muted focus-visible:border-accent disabled:opacity-60",
         className,
