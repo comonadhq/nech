@@ -308,6 +308,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/reply-is-answer.json",
       ".astack/archive/setup-asks-again.json",
       ".astack/archive/no-copy-of-a-text.json",
+      ".astack/archive/ai-also-wrote.json",
     ]) {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     }
