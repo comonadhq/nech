@@ -147,6 +147,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
   const sending = new Map<string, Sending>();
   const scopes = new Map<string, ChatScope>();
   const refused = new Set<string>();
+  const dropping = new Set<Promise<void>>();
   let person = 0;
   let isSigningOut = false;
 
@@ -164,6 +165,16 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
       reduceOutbox(getOutbox(scope), event),
     );
     announce();
+  }
+
+  async function dropFiles(
+    scope: ChatScope,
+    files: readonly ChosenFile[],
+  ): Promise<void> {
+    const drop = effects.dropFiles(scope, files);
+    dropping.add(drop);
+    await drop;
+    dropping.delete(drop);
   }
 
   function forgetTold(key: string): void {
@@ -184,6 +195,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     isSigningOut = false;
     scopes.clear();
     refused.clear();
+    dropping.clear();
     effects.forgetFiles();
     drafts = new Map();
     outboxes = new Map();
@@ -196,7 +208,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
       const { idempotencyKey: key, text, files = [] } = submission;
       if (!refused.delete(key)) continue;
       apply(scope, { kind: "delete", key });
-      void effects.dropFiles(scope, files);
+      void dropFiles(scope, files);
       effects.tellRefused(scope, text);
     }
   }
@@ -311,7 +323,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
         key,
         fileIds: files.map(({ id }) => id),
       });
-      void effects.dropFiles(scope, files);
+      void dropFiles(scope, files);
       void sendWaiting(scope);
     },
     remove: (scope, key) => {
@@ -321,7 +333,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
       refused.delete(key);
       const { files = [] } = entry.submission;
       if (entry.mayHaveArrived) effects.nameFiles(scope, files);
-      else void effects.dropFiles(scope, files);
+      else void dropFiles(scope, files);
     },
     hasUnsentWork: () =>
       [...drafts.values()].some(({ files }) => filesToSend(files).length > 0) ||
@@ -344,10 +356,11 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
             const entry = entryOf(scope, key);
             if (entry === undefined || entry.mayHaveArrived) return;
             if (entry.status.kind === "sent") return;
-            await effects.dropFiles(scope, submission.files ?? []);
+            await dropFiles(scope, submission.files ?? []);
           }),
         ),
       );
+      await Promise.all(dropping);
     },
     showSentUpTo,
     forgetSent: (scope) => {
