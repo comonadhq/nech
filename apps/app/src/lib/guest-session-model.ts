@@ -305,11 +305,6 @@ export function changesFilesOfGuest(type: RealtimeEvent["type"]): boolean {
   );
 }
 
-export const describeUploadRefusal = (code: string, message: string): string =>
-  code === "QUOTA_EXCEEDED"
-    ? "This workspace cannot take this file now. Ask the person who invited you."
-    : message;
-
 export function evaluateGuestSessionTransition(
   input: GuestSessionTransitionInput,
 ): GuestSessionTransitionResult {

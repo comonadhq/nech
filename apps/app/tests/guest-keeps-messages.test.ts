@@ -6,11 +6,13 @@ import { GuestEnd } from "../src/components/guest/guest-end";
 import { GuestMessagesPanel } from "../src/components/guest/guest-messages-panel";
 import { describeLeaving } from "../src/components/guest/guest-leave";
 import {
-  describeUnclearSend,
+  describeClosedStart,
   describeUnloaded,
+  describeUnsentFile,
   describeUnsentMessage,
 } from "../src/lib/guest-notices";
 import type { GuestSessionPublicView } from "../src/lib/guest-session-model";
+import { createFormSender, type FormSendResult } from "../src/lib/form-send";
 import { createSendOnce, type SendResult } from "../src/lib/send-once";
 import { renderPage } from "./render-page";
 
@@ -156,28 +158,139 @@ test.each([
 ] as const)(
   "[control:guest-send-words] a guest reads what to do after $status",
   (failure, words) => {
-    expect(describeUnsentMessage(failure)).toBe(words);
+    expect(describeUnsentMessage(failure, false)).toBe(words);
   },
 );
 
 test("[control:guest-notice-words] a guest reads what to do when a file or the page gets no answer", () => {
+  const busy = "Nech takes no more from you for a moment.";
+  const lost = { status: 0, code: "NETWORK_ERROR" };
+  const limited = { status: 429, code: "RATE_LIMITED" };
   expect(
-    describeUnclearSend({ status: 0, code: "NETWORK_ERROR" }, "file"),
-  ).toBe(
+    [
+      lost,
+      limited,
+      { status: 402, code: "QUOTA_EXCEEDED" },
+      { status: 413, code: "PAYLOAD_TOO_LARGE" },
+      { status: 409, code: "CONFLICT" },
+    ].map((failure) => describeUnsentFile(failure, false)),
+  ).toEqual([
     'No answer from the server. Press "Upload file" again. The same file arrives only once. If this happens again, choose the file again or take a smaller one.',
-  );
+    `${busy} Wait a minute, then press "Upload file" again.`,
+    "This workspace cannot take this file now. Ask the person who invited you.",
+    "This file is too large. Choose a smaller one.",
+    "Nech did not take this file. Try a different file, or ask the person who sent your link if this chat still takes files.",
+  ]);
   expect(
-    describeUnclearSend({ status: 413, code: "PAYLOAD_TOO_LARGE" }, "file"),
-  ).toBeNull();
-  expect(
-    [0, 429, 404].map((status) =>
-      describeUnloaded({ status, code: "" }, "messages"),
+    [lost, limited, { status: 404, code: "NOT_FOUND" }].map((failure) =>
+      describeUnloaded(failure, "messages"),
     ),
   ).toEqual([
     'Nech could not load the messages. Check your connection, then press "Refresh".',
-    'Nech takes no more from you for a moment. Wait a minute, then press "Refresh".',
+    `${busy} Wait a minute, then press "Refresh".`,
     'Nech could not load the messages. Press "Refresh" to try again.',
   ]);
+  expect([
+    describeClosedStart(lost, null),
+    describeClosedStart(lost, 1_000),
+    describeClosedStart(limited, 12_000),
+    describeClosedStart(limited, null),
+  ]).toEqual([
+    'No answer from the server. Check your connection, then press "Try again".',
+    "No answer from the server. This page tries again in 1 second.",
+    `${busy} This page tries again in 12 seconds.`,
+    `${busy} Wait a minute, then press "Try again".`,
+  ]);
+});
+
+test("[control:guest-earlier-try] a refusal after a lost answer says that an earlier try can be there already", () => {
+  const archived = { status: 409, code: "CONFLICT" };
+  expect(describeUnsentMessage(archived, true)).toBe(
+    "Nech did not take this message now. An earlier try can be in the chat already. Look there before you write it again.",
+  );
+  expect(describeUnsentFile(archived, true)).toBe(
+    "Nech did not take this file now. An earlier try can be in the list already. Look there before you upload it again.",
+  );
+  for (const code of ["ARTEFACT_UNAVAILABLE", "MESSAGE_UNAVAILABLE"])
+    expect(describeUnsentMessage({ status: 404, code }, true)).toBe(
+      describeUnsentMessage({ status: 404, code }, false),
+    );
+});
+
+describe("[control:guest-form-send] a form knows if an earlier try can be there already", () => {
+  const refuse = (status: number, code: string) =>
+    ({ ok: false, status, code, hasEnded: false }) as const;
+  const lost = refuse(0, "NETWORK_ERROR");
+  const busy = refuse(429, "RATE_LIMITED");
+  const archived = refuse(404, "CONVERSATION_UNAVAILABLE");
+  const full = refuse(402, "QUOTA_EXCEEDED");
+  const gone = refuse(404, "ARTEFACT_UNAVAILABLE");
+  const sent = { ok: true } as const;
+  const copyOfClosedFile = { ok: true, isClosedCopy: true } as const;
+
+  async function press(answers: readonly FormSendResult[]) {
+    let count = 0;
+    const keys: string[] = [];
+    const left = [...answers];
+    const sender = createFormSender(() => `key-${(count += 1)}`);
+    const presses: string[] = [];
+    while (left.length > 0) {
+      const outcome = await sender.send("A", async (key) => {
+        keys.push(key);
+        return left.shift() ?? lost;
+      });
+      presses.push(
+        outcome.kind === "sent"
+          ? "sent"
+          : `${outcome.kind}, ${outcome.hadNoAnswerBefore ? "can be there" : "is not there"}`,
+      );
+    }
+    return { keys, presses };
+  }
+
+  test.each([
+    ["a refusal of a first try", [archived], ["refused, is not there"]],
+    [
+      "a refusal after a lost answer",
+      [lost, archived],
+      ["unclear, is not there", "unclear, can be there"],
+    ],
+    [
+      "a limit is no lost answer",
+      [busy, archived],
+      ["refused, is not there", "refused, is not there"],
+    ],
+    [
+      "a limit after a lost answer",
+      [lost, busy, archived],
+      [
+        "unclear, is not there",
+        "unclear, can be there",
+        "unclear, can be there",
+      ],
+    ],
+    [
+      "a full workspace after a lost answer",
+      [lost, full],
+      ["unclear, is not there", "refused, is not there"],
+    ],
+    [
+      "a closed file after a lost answer",
+      [lost, gone],
+      ["unclear, is not there", "refused, is not there"],
+    ],
+  ] as const)("%s", async (_case, answers, expected) => {
+    const { keys, presses } = await press(answers);
+    expect(presses).toEqual([...expected]);
+    expect(new Set(keys).size).toBe(1);
+  });
+
+  test("a second try that finds only the closed copy of the file sends it again", async () => {
+    expect(await press([lost, copyOfClosedFile, sent])).toEqual({
+      keys: ["key-1", "key-1", "key-2"],
+      presses: ["unclear, is not there", "sent"],
+    });
+  });
 });
 
 test("[control:guest-leave-words] the question before a guest leaves says only what they lose", () => {

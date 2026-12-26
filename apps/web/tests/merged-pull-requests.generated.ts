@@ -449,5 +449,15 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 202,
     "merged": "2026-12-26",
     "title": "fix(app): a guest loses no message and no text (B23/S2)"
+  },
+  {
+    "number": 204,
+    "merged": "2026-12-26",
+    "title": "fix(app): Back shows the chat that the address names, also while a different chat loads"
+  },
+  {
+    "number": 206,
+    "merged": "2026-12-26",
+    "title": "fix(api): each guest has a limit of their own, and five repairs of the page of a guest (B23/S6)"
   }
 ];

@@ -20,6 +20,8 @@ import {
 } from "@nech/ui";
 import { Lock, MessageSquare, Paperclip, Send } from "lucide-react";
 import * as React from "react";
+import type { FormSendResult } from "../../lib/form-send";
+import { describeUnsentMessage } from "../../lib/guest-notices";
 import {
   resolveGuestThreadTarget,
   type GuestSessionPublicView,
@@ -43,9 +45,16 @@ import { MessageFiles } from "../files/message-files";
 import { PictureGallery } from "../files/picture-gallery";
 import { RichTextView } from "../rich-message/rich-text-view";
 import { useWorkspaceOrigins } from "../rich-message/use-workspace-origins";
-import { useFormSend, type FormSendResult } from "./use-form-send";
+import { useFormSend } from "./use-form-send";
 
 const MAX_FILES_OF_MESSAGE = 10;
+
+interface PressedMessage {
+  readonly text: string;
+  readonly threadId: string | null;
+  readonly tickedVersionIds: readonly string[];
+  readonly versionIds: readonly string[];
+}
 
 export interface GuestMessagesPanelProps {
   readonly session: GuestSessionPublicView;
@@ -159,16 +168,15 @@ export function GuestMessagesPanel({
   const [tickedVersionIds, setTickedVersionIds] = React.useState<
     readonly string[]
   >([]);
+  const [pressed, setPressed] = React.useState<PressedMessage | null>(null);
   const files = filterAttachableCleanArtefacts(attachableArtefacts);
   const selectedVersionIds = keepPresentFiles(tickedVersionIds, files);
   const isFull = selectedVersionIds.length >= MAX_FILES_OF_MESSAGE;
-  const hasLostFile = selectedVersionIds.length < tickedVersionIds.length;
   const surface: FileSurface = {
     kind: "guest",
     contactId: session.contactId,
   };
   const canSend = session.scopes.includes("messages:send");
-  const hasContent = draft.trim() !== "" || selectedVersionIds.length > 0;
   const isThreadOnly = session.historyMode === "thread_only";
   const targetThreadId = resolveGuestThreadTarget({
     historyMode: session.historyMode,
@@ -182,26 +190,47 @@ export function GuestMessagesPanel({
     return [pinnedRoot, ...withoutDup];
   }, [messages, pinnedRoot]);
 
+  const text = draft.trim();
+  const isSamePress =
+    pressed !== null &&
+    pressed.text === text &&
+    pressed.threadId === targetThreadId &&
+    pressed.tickedVersionIds === tickedVersionIds;
+  const versionIds = isSamePress ? pressed.versionIds : selectedVersionIds;
+  const hasLostFile =
+    !isSamePress && selectedVersionIds.length < tickedVersionIds.length;
+  const hasContent = text !== "" || versionIds.length > 0;
   const message = {
-    text: draft.trim(),
+    text,
     ...(targetThreadId !== null ? { threadRootMessageId: targetThreadId } : {}),
-    ...(selectedVersionIds.length > 0
-      ? { artefactVersionIds: selectedVersionIds }
-      : {}),
+    ...(versionIds.length > 0 ? { artefactVersionIds: versionIds } : {}),
   };
-  const { notice, send } = useFormSend(
-    hasContent ? JSON.stringify(message) : null,
-  );
+  const { notice, send } = useFormSend({
+    content: hasContent ? JSON.stringify(message) : null,
+    shown:
+      text === "" && tickedVersionIds.length === 0
+        ? null
+        : JSON.stringify([text, targetThreadId, tickedVersionIds]),
+    endsKeysWhenEmpty: true,
+    describe: describeUnsentMessage,
+  });
 
   async function handleSubmit(
     event: React.FormEvent<HTMLFormElement>,
   ): Promise<void> {
     event.preventDefault();
     if (!canSend || sending) return;
-    const isSent = await send((idempotencyKey) =>
+    setPressed({
+      text,
+      threadId: targetThreadId,
+      tickedVersionIds,
+      versionIds,
+    });
+    const outcome = await send((idempotencyKey) =>
       onSendMessage({ ...message, idempotencyKey }),
     );
-    if (!isSent) return;
+    if (outcome !== "unclear") setPressed(null);
+    if (outcome !== "sent") return;
     onDraftChange("");
     setTickedVersionIds([]);
   }
@@ -473,11 +502,11 @@ export function GuestMessagesPanel({
                 </fieldset>
               ) : null}
 
-              {hasLostFile ? (
+              {hasLostFile && notice === null ? (
                 <Alert tone="warning">
                   <AlertDescription>
-                    A file that you chose is not in the list any more. Your
-                    message goes out without it.
+                    A file that you chose is not in the list any more.
+                    {hasContent ? " Your message goes out without it." : null}
                   </AlertDescription>
                 </Alert>
               ) : null}

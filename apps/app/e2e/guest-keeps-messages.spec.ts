@@ -85,6 +85,7 @@ const readTexts = async (board: Board): Promise<readonly string[]> =>
         on sender.id = message.sender_participant_id
       where message.workspace_id = ${board.id}
         and sender.kind = 'external_contact'
+        and block.value ->> 'type' = 'text'
       order by message.sequence`
   ).map(({ text }) => text);
 
@@ -260,7 +261,6 @@ test("[control:guest-file-once] [control:guest-asks-before-reload] [control:gues
   await withGuest(board, browser, async (tab) => {
     await loseNextAnswer(tab, "/api/guest/artefacts");
     await chooseFile(tab);
-    await tab.getByLabel("Title (optional)").fill("The offer");
     await uploadButton(tab).click();
     const problem = tab
       .getByTestId("guest-artefacts-panel")
@@ -271,9 +271,50 @@ test("[control:guest-file-once] [control:guest-asks-before-reload] [control:gues
     await chooseFile(tab);
     await expect(problem).toBeVisible();
     await uploadButton(tab).click();
-    await expect(tab.getByLabel("Title (optional)")).toHaveValue("");
+    await expect(tab.getByText("No file selected")).toBeVisible();
     await expect(problem).toHaveCount(0);
-    expect(await readFiles(board)).toEqual(["The offer"]);
+    expect(await readFiles(board)).toEqual(["offer.txt"]);
+
+    const sent = tab
+      .getByTestId("guest-messages-panel")
+      .getByText("No answer from the server.");
+    const tick = tab.getByRole("checkbox", { name: "offer.txt" });
+    await expect(tick).toBeVisible({ timeout: 40_000 });
+    await tick.click();
+    await messageField(tab).fill("The price is in the file");
+    await loseNextAnswer(tab, "/api/guest/messages");
+    await sendButton(tab).click();
+    await expect(sent).toBeVisible();
+    const [file] = await board.sql<{ id: string }[]>`
+      select id from public.artefacts where workspace_id = ${board.id}`;
+    await board.alice.api("artefacts/admin-revoke", {
+      artefactId: field(file),
+      reason: "The offer changed",
+    });
+    await expect(tick).toHaveCount(0);
+    await expect(sent).toBeVisible();
+    await expect(tab.getByText("goes out without it")).toHaveCount(0);
+    await sendButton(tab).click();
+    await expect(messageField(tab)).toHaveValue("");
+    expect(await readTexts(board)).toEqual(["The price is in the file"]);
+
+    await loseNextAnswer(tab, "/api/guest/messages");
+    await messageField(tab).fill("One more price");
+    await sendButton(tab).click();
+    await expect(sent).toBeVisible();
+    await tab.route("**/api/guest/messages", (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({
+            status: 409,
+            json: { error: { code: "CONFLICT", message: "archived" } },
+          })
+        : route.fallback(),
+    );
+    await sendButton(tab).click();
+    await expect(
+      tab.getByText("An earlier try can be in the chat already."),
+    ).toBeVisible();
+    await messageField(tab).fill("");
 
     await messageField(tab).pressSequentially("Can you do it for 250?");
     for (const way of ["reload", "back"] as const) {

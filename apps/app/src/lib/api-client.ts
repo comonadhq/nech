@@ -22,12 +22,16 @@ import {
   parseRotation,
   parseVerification,
 } from "./contacts-model";
-import { buildClientIpAttestationHeaders } from "./client-ip-attestation";
+import {
+  buildClientIpAttestationHeaders,
+  extractOriginalClientIp,
+} from "./client-ip-attestation";
 import { HELD_TEXT_QUERY_NAME } from "./held-text-query";
 import {
   CONNECT_RESPONSE_HEADERS,
   CONNECT_TOKEN_PATTERN,
   INVITATION_UNAVAILABLE,
+  clientKeyOf,
   createClientLimiter,
   type ClientLimiter,
 } from "./connect-route";
@@ -2773,16 +2777,21 @@ export interface PublicApiResult {
   readonly retryAfter: string | null;
 }
 
+export interface ConnectGuest {
+  readonly headers: Headers;
+  readonly signal?: AbortSignal | undefined;
+}
+
 async function callPublicApi({
   method,
   path,
   body,
-  signal,
+  guest,
 }: {
   readonly method: "GET" | "POST";
   readonly path: string;
   readonly body?: unknown;
-  readonly signal?: AbortSignal | undefined;
+  readonly guest: ConnectGuest;
 }): Promise<PublicApiResult> {
   try {
     const response = await fetch(new URL(path, getApiBaseUrl()).href, {
@@ -2792,9 +2801,12 @@ async function callPublicApi({
       headers: {
         accept: "application/json",
         ...(body === undefined ? {} : { "content-type": "application/json" }),
+        ...buildClientIpAttestationHeaders(
+          extractOriginalClientIp(guest.headers),
+        ),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      ...(signal === undefined ? {} : { signal }),
+      ...(guest.signal === undefined ? {} : { signal: guest.signal }),
     });
     const data: unknown = await response.json();
     return {
@@ -2816,24 +2828,24 @@ async function callPublicApi({
   }
 }
 
-export function getConnectManifest(token: string, signal?: AbortSignal) {
+export function getConnectManifest(token: string, guest: ConnectGuest) {
   return callPublicApi({
     method: "GET",
     path: "/v1/connect/" + encodeURIComponent(token) + "/manifest",
-    signal,
+    guest,
   });
 }
 
 export function redeemConnectInvitation(
   token: string,
   body: Readonly<Record<string, unknown>>,
-  signal?: AbortSignal,
+  guest: ConnectGuest,
 ) {
   return callPublicApi({
     method: "POST",
     path: "/v1/connect/" + encodeURIComponent(token) + "/redeem",
     body,
-    signal,
+    guest,
   });
 }
 
@@ -2860,13 +2872,12 @@ export function createConnectManifestReader({
 }) {
   return async (
     token: string,
-    clientKey: string,
-    signal?: AbortSignal,
+    guest: ConnectGuest,
   ): Promise<PublicApiResult> => {
     if (!CONNECT_TOKEN_PATTERN.test(token))
       return { status: 404, body: INVITATION_UNAVAILABLE, retryAfter: null };
-    const retry = limiter(clientKey);
-    return retry > 0 ? connectRateLimited(retry) : fetchManifest(token, signal);
+    const retry = limiter(clientKeyOf(guest.headers));
+    return retry > 0 ? connectRateLimited(retry) : fetchManifest(token, guest);
   };
 }
 export const readConnectManifestForPage = createConnectManifestReader({

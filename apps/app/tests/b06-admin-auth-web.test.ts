@@ -65,7 +65,7 @@ import {
   isAdminConnectionsTab,
   memberCredentialStatus,
 } from "../src/components/connections/connections-view-model";
-import type { FormSendResult } from "../src/components/guest/use-form-send";
+import type { FormSendResult } from "../src/lib/form-send";
 import { useGuestSession } from "../src/components/guest/use-guest-session";
 import {
   GUEST_CONTACT_HEADER,
@@ -3615,7 +3615,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         expect(latestGuestRef.current?.terminal).toBeNull();
         expect(latestGuestRef.current?.loading).toBe(true);
         expect(latestGuestRef.current?.bootNotice).toBe(
-          "No answer from the server. This page tries again in 12 seconds.",
+          "Nech takes no more from you for a moment. This page tries again in 12 seconds.",
         );
         expect(scheduled[0]?.ms).toBe(12_000);
 

@@ -211,7 +211,7 @@ export async function POST(
     typeof body.handle === "string" ? body.handle.trim() : undefined;
   const canonicalOrigin = getCanonicalWebOrigin();
 
-  const manifestResult = await getConnectManifest(token, request.signal);
+  const manifestResult = await getConnectManifest(token, request);
   if (manifestResult.status === 404) {
     if (wantsGuestSession) {
       const replayPreCheck = validateGuestSessionPreRedeem(
@@ -229,11 +229,7 @@ export async function POST(
       }
     }
     const upstreamBody = hasBffWrapper ? stripGuestBffFields(body) : body;
-    const replay = await redeemConnectInvitation(
-      token,
-      upstreamBody,
-      request.signal,
-    );
+    const replay = await redeemConnectInvitation(token, upstreamBody, request);
     if (replay.status !== 201) {
       return relayConnectResult(replay);
     }
@@ -286,7 +282,7 @@ export async function POST(
     }
     const upstreamBody = hasBffWrapper ? stripGuestBffFields(body) : body;
     return relayConnectResult(
-      await redeemConnectInvitation(token, upstreamBody, request.signal),
+      await redeemConnectInvitation(token, upstreamBody, request),
     );
   }
 
@@ -308,11 +304,7 @@ export async function POST(
   }
 
   const upstreamBody = stripGuestBffFields(body);
-  const redeemed = await redeemConnectInvitation(
-    token,
-    upstreamBody,
-    request.signal,
-  );
+  const redeemed = await redeemConnectInvitation(token, upstreamBody, request);
   if (redeemed.status !== 201) {
     return relayConnectResult(redeemed);
   }

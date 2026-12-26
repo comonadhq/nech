@@ -1,46 +1,57 @@
 "use client";
 
 import * as React from "react";
-import { createSendOnce } from "../../lib/send-once";
+import {
+  createFormSender,
+  type FormSendOutcome,
+  type FormSendResult,
+} from "../../lib/form-send";
+import type { GuestSendFailure } from "../../lib/guest-notices";
 
-export type FormSendResult =
-  | { readonly ok: true }
-  | {
-      readonly ok: false;
-      readonly code: string;
-      readonly notice: string | null;
-    };
-
-export function useFormSend(
-  content: string | null,
-  isEmpty = content === null,
-): {
+export function useFormSend({
+  content,
+  shown,
+  endsKeysWhenEmpty,
+  describe,
+}: {
+  readonly content: string | null;
+  readonly shown: string | null;
+  readonly endsKeysWhenEmpty: boolean;
+  readonly describe: (
+    failure: GuestSendFailure,
+    hadNoAnswerBefore: boolean,
+  ) => string;
+}): {
   readonly notice: string | null;
   readonly send: (
     sendWith: (idempotencyKey: string) => Promise<FormSendResult>,
-  ) => Promise<boolean>;
+  ) => Promise<FormSendOutcome["kind"]>;
 } {
-  const [once] = React.useState(() =>
-    createSendOnce(() => crypto.randomUUID()),
+  const [sender] = React.useState(() =>
+    createFormSender(() => crypto.randomUUID()),
   );
   const [failed, setFailed] = React.useState<{
-    readonly content: string;
-    readonly notice: string | null;
+    readonly shown: string | null;
+    readonly notice: string;
   } | null>(null);
+  const isOver = endsKeysWhenEmpty && shown === null;
   React.useEffect(() => {
-    if (!isEmpty) return;
-    once.forget();
+    if (!isOver) return;
+    sender.forget();
     setFailed(null);
-  }, [isEmpty, once]);
+  }, [isOver, sender]);
   return {
-    notice:
-      failed !== null && failed.content === content ? failed.notice : null,
+    notice: failed !== null && failed.shown === shown ? failed.notice : null,
     send: async (sendWith) => {
-      if (content === null) return false;
+      if (content === null) return "refused";
       setFailed(null);
-      const result = await once.send(content, sendWith);
-      if (!result.ok) setFailed({ content, notice: result.notice });
-      return result.ok;
+      const outcome = await sender.send(content, sendWith);
+      if (outcome.kind !== "sent" && !outcome.failure.hasEnded)
+        setFailed({
+          shown,
+          notice: describe(outcome.failure, outcome.hadNoAnswerBefore),
+        });
+      return outcome.kind;
     },
   };
 }
