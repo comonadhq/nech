@@ -1714,6 +1714,7 @@ export {
   type MemoryConflictVerdict,
 } from "./ai-prompts";
 export * from "./agent-connect";
+export { toServerKey } from "./message-keys";
 export {
   parseConversationId,
   parseMessageId,

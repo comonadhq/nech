@@ -23,6 +23,7 @@ import {
   type MessageId,
   type Result,
 } from "@nech/auth";
+import { toServerKey } from "@nech/domain";
 import { sql, type SQL } from "drizzle-orm";
 import {
   describeWriteFailure,
@@ -353,7 +354,7 @@ export async function createInvitationInTx(
           input.conversationId,
           notice,
           input.historyMode === "thread_only" ? pinnedRootId : null,
-          `share-notice:${id}`,
+          toServerKey("share-notice", id),
         );
         if (!postedNotice.ok) {
           throw new CreateInvitationSavepointRollback(postedNotice.error);
