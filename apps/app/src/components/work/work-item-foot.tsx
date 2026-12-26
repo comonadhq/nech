@@ -56,11 +56,16 @@ function useTextLeft(
 }
 
 function useHasChanged(version: string) {
-  const [seen, setSeen] = React.useState<string | null>(version);
-  if (seen === null) setSeen(version);
+  const [seen, setSeen] = React.useState(version);
+  const [isOwnChange, setIsOwnChange] = React.useState(false);
+  const isOther = seen !== version;
+  if (isOther && isOwnChange) {
+    setSeen(version);
+    setIsOwnChange(false);
+  }
   return {
-    hasChanged: seen !== null && seen !== version,
-    expectOwnChange: () => setSeen(null),
+    hasChanged: isOther && !isOwnChange,
+    expectOwnChange: () => setIsOwnChange(true),
   };
 }
 
@@ -312,7 +317,7 @@ export function WorkItemFoot({
                 void send(unresolved);
             }}
           >
-            {hasChanged && actions.length > 0 ? (
+            {hasChanged && !isBusy && actions.length > 0 ? (
               <Alert tone="info">
                 <AlertDescription>
                   This changed after you opened it. Read it again.

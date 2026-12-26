@@ -1687,6 +1687,61 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     });
   }, 20_000);
 
+  test("[control:b06-own-change] after an own action the task does not say that it changed, and after a change of the other side it does", async () => {
+    await withMountedDom(async (dom) => {
+      const waiting = makeWaitingRequest(
+        "00000000-0000-4000-8000-0000000000b7",
+      );
+      const client = createAppQueryClient();
+      let { request } = waiting;
+      const change = () => {
+        request = { ...request, transitionCount: request.transitionCount + 1 };
+      };
+      dom.setFetch(async (input, init) => {
+        if (init?.method !== "POST")
+          return answerTask({ ...waiting, request }, input);
+        change();
+        return Response.json({ request });
+      });
+      const page = await dom.mount(
+        wrapProviders(renderTask(waiting.item, createDecisionStore()), {
+          chrome: SAMPLE_CHROME,
+          queryClient: client,
+        }),
+      );
+      const button = () => findButtonByText(page.container, "Accept result");
+      const wait = () =>
+        React.act(
+          () =>
+            new Promise<void>((done) => setTimeout(done, READY_AFTER_MS + 50)),
+        );
+      const readAgain = async () => {
+        await wait();
+        await React.act(() =>
+          client.invalidateQueries({ queryKey: ["work-item"] }),
+        );
+        await wait();
+      };
+      for (let turn = 0; turn < 40 && button() === undefined; turn += 1)
+        await flushDom();
+      await wait();
+      await clickNode(button());
+      await flushDom();
+      expect(request.transitionCount).toBe(waiting.request.transitionCount + 1);
+      await readAgain();
+      expect(button()).toBeDefined();
+      expect(page.container.textContent).not.toContain(
+        "This changed after you opened it.",
+      );
+      change();
+      await readAgain();
+      expect(page.container.textContent).toContain(
+        "This changed after you opened it.",
+      );
+      await page.unmount();
+    });
+  }, 20_000);
+
   test("[control:b05-answered-task] a task that no longer needs the person says so while its row stays in Needs you", () => {
     const { item } = makeWaitingRequest(CONV_ID);
     const { conversation, from } = item;
