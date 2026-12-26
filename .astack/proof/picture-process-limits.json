@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "picture-process-limits",
-  "base": "d779cada32a83e292c98403e5bfefac42f18a2f4",
+  "base": "2c703caf5da703717a80529bf9ac661f7d39ad7f",
   "scope": [
     {
-      "path": ".astack/archive/phone-tabs-and-chats.json",
+      "path": ".astack/archive/true-public-pages.json",
       "obligation": "PICTURE-REACH-01"
     },
     {
@@ -12,11 +12,11 @@
       "obligation": "PICTURE-REACH-01"
     },
     {
-      "path": ".astack/proof/phone-tabs-and-chats.json",
+      "path": ".astack/proof/picture-process-limits.json",
       "obligation": "PICTURE-REACH-01"
     },
     {
-      "path": ".astack/proof/picture-process-limits.json",
+      "path": ".astack/proof/true-public-pages.json",
       "obligation": "PICTURE-REACH-01"
     },
     {
@@ -84,6 +84,10 @@
       "obligation": "PICTURE-REACH-01"
     },
     {
+      "path": "packages/runtime/src/limits-refused-code.ts",
+      "obligation": "PICTURE-WORKER-01"
+    },
+    {
       "path": "packages/runtime/src/picture-child.ts",
       "obligation": "PICTURE-REACH-01"
     },
@@ -122,6 +126,10 @@
     {
       "path": "tests/gates.test.ts",
       "obligation": "PICTURE-REACH-01"
+    },
+    {
+      "path": "tests/worker-node-imports.test.ts",
+      "obligation": "PICTURE-WORKER-01"
     }
   ],
   "domain": {
@@ -158,6 +166,7 @@
         "PICTURE-SAME-01",
         "PICTURE-NONE-01",
         "PICTURE-READY-01",
+        "PICTURE-WORKER-01",
         "PICTURE-RELEASE-01"
       ]
     },

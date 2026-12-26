@@ -4,7 +4,8 @@
   "tests": [
     "apps/api/tests/b24-readiness.test.ts",
     "packages/runtime/tests/process-limits.test.ts",
-    "tests/b24-ops-assets.test.ts"
+    "tests/b24-ops-assets.test.ts",
+    "tests/worker-node-imports.test.ts"
   ],
   "links": [
     {
@@ -36,6 +37,10 @@
         "b24-readiness",
         "lost-release"
       ]
+    },
+    {
+      "criterion": "PICTURE-WORKER-01",
+      "controls": ["worker-node-imports", "worker-node-imports-seen"]
     },
     {
       "criterion": "PICTURE-RELEASE-01",
