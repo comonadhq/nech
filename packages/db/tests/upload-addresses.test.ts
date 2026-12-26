@@ -989,6 +989,10 @@ test("[control:upload-address-ten-tries] ten tries end an address, and no place 
 
 test("[control:upload-address-space] all Workspaces together keep one limit, and only the last place decides", () =>
   withAddresses(async (f) => {
+    const address = must(await open(f, must(await make(f)).rawToken));
+    const version = generateArtefactVersionId();
+    must(await begin(f, address, version));
+    must(await store(f, address, version));
     const { stored } = first(
       await f.admin<
         { stored: string }[]
