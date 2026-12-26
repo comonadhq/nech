@@ -84,8 +84,10 @@ Send ==
   /\ sentLabel' = label
   /\ UNCHANGED <<members, readers, named, inText, label, isRead, before, afterChange, onCard, shownLabel, isChanged, inOwnText, isFresh, hasNewMember>>
 
+StaysSent == isSent /\ UNCHANGED vars
+
 Next ==
-  \/ Read \/ UndoTheChange \/ Send
+  \/ Read \/ UndoTheChange \/ Send \/ StaysSent
   \/ \E one \in People : Leave(one) \/ Join(one)
   \/ \E own \in SUBSET People : Change(own)
   \/ \E other \in Labels : CallAgain(other)
