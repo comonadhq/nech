@@ -244,8 +244,10 @@ test("[control:b05-e2e-two-steps] a person on Home approves in 2 steps, after th
     "production",
   ])
     await expect(text).toContainText(part);
-  await expect(paneTitle(page)).toHaveText(DEPLOY.action);
-  await expect(text).not.toContainText(DEPLOY.action);
+  await expect(paneTitle(page)).toHaveText(DEPLOY.consequences);
+  await expect(text.locator("> div").nth(1)).toHaveText(
+    `Exact action${DEPLOY.action}`,
+  );
   await expect(page.locator("[data-slot=side-pane] header")).toContainText(
     /Expires in 23 hours/,
   );
@@ -317,7 +319,7 @@ test("[control:b05-e2e-no-accident] a double click, a held key and the keys A an
   expect(await countDecisions(board, first.id)).toBe(0);
   await page.waitForTimeout(PLACE_IS_STEADY_MS);
   await approve(page).click({ clickCount: 3, delay: 20 });
-  await expect(paneTitle(page)).toHaveText("delete.backups");
+  await expect(paneTitle(page)).toHaveText(BACKUPS.consequences);
   await expect(approve(page, "delete.backups")).toBeDisabled();
   await expect(readiness(page)).toHaveText("The buttons work in a moment.");
   await expect(paneTitle(page)).toBeFocused();
@@ -348,7 +350,7 @@ test("[control:b05-e2e-held-key] a key that stays down on the first of two Appro
   await expect(homeNotice(page)).toHaveText("1 more needs you.", {
     timeout: 25_000,
   });
-  await expect(paneTitle(page)).toHaveText(DEPLOY.action);
+  await expect(paneTitle(page)).toHaveText(DEPLOY.consequences);
   await expect(approve(page)).toBeEnabled();
   await page.keyboard.press("a");
   for (let turn = 0; turn < 60; turn += 1) {
@@ -526,7 +528,7 @@ test("[control:b22-e2e-news-on-home] news about a decision that is not done move
   await expect(dismiss).toBeVisible();
   await goTo("Home");
   await expect(homeNotice(page)).toHaveText(
-    "The result is unknown. Open it, and send again. (deploy.production)",
+    `The result is unknown. Open it, and send again. (${DEPLOY.consequences})`,
   );
   await expect(dismiss).toHaveCount(0);
   await row(page, INVOICE.consequences).click();
@@ -536,7 +538,7 @@ test("[control:b22-e2e-news-on-home] news about a decision that is not done move
   await goTo("Home");
   releases.shift()?.();
   await expect(homeNotice(page)).toHaveText(
-    "The result is unknown. Open it, and send again. (send.invoice)",
+    `The result is unknown. Open it, and send again. (${INVOICE.consequences})`,
   );
   await expect(dismiss).toHaveCount(0);
 });
@@ -566,7 +568,7 @@ test("[control:b05-e2e-typing] a person who goes on typing after the field went 
   await row(page, INVOICE.consequences).click();
   await page.getByLabel(/^Note or question/).fill("Which customer?");
   await press(page.getByRole("button", { name: "Ask a question" }));
-  await expect(paneTitle(page)).toHaveText(DEPLOY.action);
+  await expect(paneTitle(page)).toHaveText(DEPLOY.consequences);
   await page.keyboard.type("and what is the amount of it", { delay: 60 });
   await page.keyboard.press("Enter");
   await expect(readiness(page)).toHaveText(WORKS_NOW);
@@ -725,7 +727,7 @@ test("[control:b22-e2e-notice-place] on a phone the notice of the last decision 
   await openHome(page, board);
   await row(page, DEPLOY.consequences).click();
   await press(approve(page));
-  await expect(paneTitle(page)).toHaveText(BACKUPS.action);
+  await expect(paneTitle(page)).toHaveText(BACKUPS.consequences);
   await expect(homeNotice(page)).toContainText("Approved deploy.production.");
   await expect(readiness(page)).toHaveText("There is more text below.");
   const foot = await approve(page, BACKUPS.action).boundingBox();
@@ -974,7 +976,7 @@ test("[control:b22-e2e-double-click-place] the late clicks of a double click lea
   await board.alice.login(page);
   await openFirst(page, board);
   const title = paneTitle(page);
-  await expect(title).toHaveText(DEPLOY.action);
+  await expect(title).toHaveText(DEPLOY.consequences);
   await expect(approve(page)).toBeEnabled();
   await page.waitForTimeout(PLACE_IS_STEADY_MS);
   const place = await approve(page).boundingBox();
@@ -993,7 +995,7 @@ test("[control:b22-e2e-double-click-place] the late clicks of a double click lea
     )
       break;
   }
-  await expect(title).toHaveText("delete.backups");
+  await expect(title).toHaveText(BACKUPS.consequences);
   await expect(title).toBeFocused();
   const noteLabel = page.getByText(/^Note or question for/);
   for (let look = 0; look < 100 && !(await noteLabel.isVisible()); look += 1) {
@@ -1037,7 +1039,7 @@ for (const [wanted, words] of [
     await board.alice.login(page);
     await openFirst(page, board);
     const title = paneTitle(page);
-    await expect(title).toHaveText(DEPLOY.action);
+    await expect(title).toHaveText(DEPLOY.consequences);
     await expect(approve(page)).toBeEnabled();
     await page.waitForTimeout(PLACE_IS_STEADY_MS);
     const place = await approve(page).boundingBox();
@@ -1052,7 +1054,7 @@ for (const [wanted, words] of [
       (await title.evaluate((node) => node === document.activeElement));
     for (let step = 0; step < 300 && !(await isNextRead()); step += 1)
       await page.clock.runFor(10);
-    await expect(title).toHaveText("delete.backups");
+    await expect(title).toHaveText(BACKUPS.consequences);
     const note = page.getByLabel(/^Note or question/);
     for (let look = 0; look < 100 && !(await note.isVisible()); look += 1) {
       await page.waitForTimeout(20);
@@ -1064,8 +1066,8 @@ for (const [wanted, words] of [
       await expect(note).toBeFocused();
       await page.keyboard.type("Is it safe?");
       await expect(note).toHaveValue("Is it safe?");
-      await expect(title).toHaveText("delete.backups");
-    } else await expect(title).toHaveText("send.invoice");
+      await expect(title).toHaveText(BACKUPS.consequences);
+    } else await expect(title).toHaveText(INVOICE.consequences);
     expect(await countDecisions(board, second.id)).toBe(0);
   });
 
@@ -1126,13 +1128,13 @@ test("[control:b22-e2e-late-refusal] a refusal that comes after the person opene
   });
   await press(approve(page));
   await row(page, INVOICE.consequences).click();
-  await expect(paneTitle(page)).toHaveText("send.invoice");
+  await expect(paneTitle(page)).toHaveText(INVOICE.consequences);
   release();
   await expect(homeNotice(page)).toHaveText(
     /^Not done yet\. .*\(deploy\.production\)$/,
   );
   await page.getByRole("button", { name: "Open", exact: true }).click();
-  await expect(paneTitle(page)).toHaveText(DEPLOY.action);
+  await expect(paneTitle(page)).toHaveText(DEPLOY.consequences);
   await expect(pane(page)).toContainText("read-only now");
 });
 
@@ -1156,13 +1158,13 @@ test("[control:b22-e2e-unknown-over] when the server has the decision but its an
   });
   await press(approve(page));
   await row(page, INVOICE.consequences).click();
-  await expect(paneTitle(page)).toHaveText(INVOICE.action);
+  await expect(paneTitle(page)).toHaveText(INVOICE.consequences);
   release();
   await expect(homeNotice(page)).toHaveText(
     /^(The result is unknown\. Open it, and send again|This no longer waits for you\. Open it to see the result)\. \(deploy\.production\)/,
   );
   await expect(homeNotice(page)).toContainText(
-    "This no longer waits for you. Open it to see the result. (deploy.production)",
+    `This no longer waits for you. Open it to see the result. (${DEPLOY.consequences})`,
     { timeout: 25_000 },
   );
   expect(await statusOf(board, approval.id)).toBe("approved");
@@ -1188,9 +1190,9 @@ test("[control:b22-e2e-next-row] a quick press on the next row opens it, also wh
   if (upper === null || lower === null) throw new Error("Expected two rows");
   expect(lower.y).toBe(upper.y + upper.height);
   await page.mouse.click(upper.x + 200, lower.y - 6);
-  await expect(paneTitle(page)).toHaveText(INVOICE.action);
+  await expect(paneTitle(page)).toHaveText(INVOICE.consequences);
   await page.mouse.click(upper.x + 200, lower.y + 6);
-  await expect(paneTitle(page)).toHaveText(DEPLOY.action);
+  await expect(paneTitle(page)).toHaveText(DEPLOY.consequences);
 });
 
 test("[control:b05-e2e-second-click] the second click of a double click never sends the answer that waits in the next row", async ({
@@ -1317,7 +1319,7 @@ test("[control:b05-e2e-back-to-list] on a phone a lost answer shows in the list,
   await expect(pane(page)).toHaveCount(0);
   release();
   await expect(homeNotice(page)).toHaveText(
-    "The result is unknown. Open it, and send again. (deploy.production)",
+    `The result is unknown. Open it, and send again. (${DEPLOY.consequences})`,
   );
   await expect(homeNotice(page)).toBeInViewport();
   await expect(row(page, DEPLOY.consequences)).toContainText(
@@ -1391,7 +1393,7 @@ test("[control:b05-e2e-unknown] after a lost answer the row stays, and a second 
   await page.unroute("**/decide");
   await press(page.getByRole("button", { name: "Send again", exact: true }));
   await expect(homeNotice(page)).toContainText("Approved deploy.production.");
-  await expect(paneTitle(page)).toHaveText("send.invoice");
+  await expect(paneTitle(page)).toHaveText(INVOICE.consequences);
   await expect(paneTitle(page)).toBeFocused();
   expect(keys).toHaveLength(2);
   expect(keys[1]).toBe(keys[0]);
@@ -1696,7 +1698,7 @@ test("[control:b05-e2e-count] with more than one page and a new item, the count,
     "Needs you 61",
   );
   await expect(navCount(page)).toHaveText("61");
-  await expect(paneTitle(page)).toHaveText("step.55");
+  await expect(paneTitle(page)).toHaveText("Mail 55 goes out");
   await page.getByRole("button", { name: "Show new order" }).click();
   await expect(needsYou(page).getByTestId("report-row").first()).toContainText(
     DEPLOY.consequences,

@@ -20,7 +20,6 @@ import {
   type ApprovalGroupId,
   type ApprovalRow,
 } from "../../lib/approval-rows";
-import { showHiddenCharacters } from "../../lib/approval-text";
 import { formatWorkParty } from "../../lib/work-row";
 import { formatShortTime, type WorkRowDto } from "../../lib/work-words";
 import { Name, UNKNOWN_RESULT, WorkRowLink } from "./work-row-parts";
@@ -104,15 +103,11 @@ function ApprovalListRow({
   const holder = { name: holderName, mustAct: isOpen && !isQuestion };
   const answer = describeAnswer(row, nowMs);
   const chat = chatOf(row.conversationId);
-  const quietText = hasUnknownResult
-    ? UNKNOWN_RESULT
-    : row.quietText === null
-      ? null
-      : showHiddenCharacters(row.quietText);
+  const quietText = hasUnknownResult ? UNKNOWN_RESULT : row.quietText;
   return (
     <ListRow
       id={row.itemId}
-      title={showHiddenCharacters(row.title)}
+      title={row.title}
       link={<WorkRowLink href={href} onOpen={onOpen} />}
       state={APPROVAL_GROUP_WORDS[row.group].toLowerCase()}
       description={`Asked by ${starterName}. ${holderName === "You" ? "You decide" : `${holderName} decides`}. ${answer.text}. ${chat}.`}

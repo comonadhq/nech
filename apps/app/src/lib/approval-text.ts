@@ -31,6 +31,28 @@ export function showHiddenCharacters(text: string): string {
   });
 }
 
+const MAX_NAME = 120;
+
+export function nameApproval({
+  action,
+  consequences,
+}: {
+  readonly action: string;
+  readonly consequences: string | null;
+}): string {
+  const words = consequences === REMOVED_TEXT ? "" : (consequences ?? "");
+  const [firstLine = ""] = words.trim().split("\n");
+  const characters = Array.from(firstLine.trim());
+  const name =
+    characters.length > MAX_NAME
+      ? `${characters
+          .slice(0, MAX_NAME)
+          .join("")
+          .replace(/\s+\S*$/u, "")}…`
+      : characters.join("");
+  return showHiddenCharacters(name === "" ? action : name);
+}
+
 function readsAsOtherValue(text: string): boolean {
   if (text.trim() !== text || text === "") return true;
   try {

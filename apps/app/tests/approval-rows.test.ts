@@ -7,6 +7,7 @@ import {
   toApprovalRow,
   type ApprovalFilters,
 } from "../src/lib/approval-rows";
+import { nameWaitingItem } from "../src/lib/waiting-item-view";
 
 const NOW_MS = Date.parse("2026-12-26T12:00:00.000Z");
 const at = (hours: number) =>
@@ -119,15 +120,29 @@ describe("the list of approvals", () => {
   });
 });
 
-test("[control:b06-approval-title] a row says what happens, and an approval with removed words shows its action", () => {
-  expect(toApprovalRow(approval("a"), reader)).toMatchObject({
-    title: "Acme gets the invoice by mail.",
-    quietText: "send.invoice",
-  });
-  expect(
-    toApprovalRow(approval("a", { consequences: "[redacted]" }), reader),
-  ).toMatchObject({ title: "send.invoice", quietText: null });
-});
+const HIDDEN = "send\u202E.invoice";
+test.each([
+  ["Acme gets the invoice by mail.", "Acme gets the invoice by mail."],
+  ["Acme gets\u202E it.\nThen Hall gets it.", "Acme gets[U+202E] it."],
+  [`${"word ".repeat(23)}123456789`, `${"word ".repeat(22)}word…`],
+  ["[redacted]", null],
+  [" \n ", null],
+])(
+  "[control:b06-approval-title] an approval has one name, what happens, in its row, on Work and on Home: %j",
+  (consequences, name) => {
+    const over = { action: HIDDEN, consequences };
+    const { title, quietText } = toApprovalRow(approval("a", over), reader);
+    const exactAction = "send[U+202E].invoice";
+    expect({ title, quietText }).toEqual(
+      name === null
+        ? { title: exactAction, quietText: null }
+        : { title: name, quietText: exactAction },
+    );
+    const waiting = { kind: "approval", title: HIDDEN } as const;
+    expect(nameWaitingItem({ ...waiting, about: consequences })).toBe(title);
+    expect(nameWaitingItem({ ...waiting, about: title })).toBe(title);
+  },
+);
 
 test.each([
   [approval("a"), { kind: "other", text: "No answer yet", isUrgent: false }],

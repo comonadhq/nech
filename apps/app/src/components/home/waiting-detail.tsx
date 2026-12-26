@@ -13,7 +13,11 @@ import type { ItemMemory } from "../../lib/item-memory";
 import { formatExpiry } from "../../lib/item-words";
 import { parseGetKnowledgeRequestResponse } from "../../lib/m5-client-model";
 import { formatUtcDateTime } from "../../lib/shared";
-import { itemPageHref, KIND_WORDS } from "../../lib/waiting-item-view";
+import {
+  itemPageHref,
+  KIND_WORDS,
+  nameWaitingItem,
+} from "../../lib/waiting-item-view";
 import { formatWorkParty } from "../../lib/work-row";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { ApprovalCard } from "../approvals/approval-card";
@@ -245,7 +249,7 @@ function WaitingDecision({
           ? undefined
           : formatExpiry(item.closesAt, nowMs)
       }
-      title={showHiddenCharacters(item.title)}
+      title={nameWaitingItem(item)}
       headingRef={headingRef}
       chatHref={waitingItemHref(workspaceSlug, item)}
       foot={

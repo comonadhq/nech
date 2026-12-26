@@ -244,7 +244,7 @@ A filter by person has the ID of the person. A colleague who opens the same addr
 
 ### The approvals
 
-The list has three groups: Needs you, Waits for other people and Decided. A row says who asked, who decides, the answer and the chat. A person cannot answer from the list.
+The list has three groups: Needs you, Waits for other people and Decided. A row has the same title as the open Approval, the first line of its consequences. It also says who asked, who decides, the answer and the chat. A person cannot answer from the list.
 
 | Function                                | What it does                                                                          | Route or endpoint                |
 | --------------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------- |
@@ -292,7 +292,8 @@ The server gives Approvals in the order of their ID. The page reads all pages, 1
 
 | Function                | What it does                                                     | Who               | Route or endpoint                |
 | ----------------------- | ---------------------------------------------------------------- | ----------------- | -------------------------------- |
-| Action and state        | Shows the action name and the state in words.                    | All viewers       | `GET API/approvals/{id}`         |
+| Title and state         | In the feed, the action. In the pane, the first consequence.     | All viewers       | `GET API/approvals/{id}`         |
+| Exact action            | Shows the name of the action, in the pane.                       | All viewers       | Same                             |
 | Consequences and reason | Shows the text of the requester.                                 | All viewers       | Same                             |
 | Parameters              | Shows each bound parameter in full.                              | All viewers       | Same                             |
 | Show all of the text    | Opens the folded text. **Approve** needs it.                     | All viewers       | None                             |

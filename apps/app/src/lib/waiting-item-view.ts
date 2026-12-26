@@ -1,5 +1,9 @@
 import type { WaitingItemDto } from "@nech/contracts";
-import { REMOVED_TEXT, showHiddenCharacters } from "./approval-text";
+import {
+  nameApproval,
+  REMOVED_TEXT,
+  showHiddenCharacters,
+} from "./approval-text";
 import { formatShortExpiry } from "./item-words";
 
 export const KIND_WORDS = {
@@ -136,18 +140,27 @@ export function findApprovalsWithEqualWords(
   );
 }
 
+export function nameWaitingItem({
+  kind,
+  title,
+  about,
+}: Pick<WaitingItemDto, "kind" | "title" | "about">): string {
+  return kind === "approval"
+    ? nameApproval({ action: title, consequences: about })
+    : showHiddenCharacters(title);
+}
+
 export function describeItem(
   item: WaitingItemDto,
   nowMs: number,
 ): ItemDescription {
-  const consequences = readConsequences(item);
-  const isPlain = item.status === "pending" && consequences !== null;
+  const isPlain = item.status === "pending" && readConsequences(item) !== null;
   const words = [
     item.closesAt === null ? null : formatShortExpiry(item.closesAt, nowMs),
     isPlain ? null : describeNext(item).replace(/\.$/u, ""),
   ].filter((part) => part !== null);
   return {
-    title: showHiddenCharacters(consequences ?? item.title),
+    title: nameWaitingItem(item),
     kindWord: KIND_WORDS[item.kind],
     next: words.length === 0 ? null : words.join(". "),
   };

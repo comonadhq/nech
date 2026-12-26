@@ -164,11 +164,14 @@ test.describe("[control:b21-e2e-approvals] Approvals", () => {
     );
     await expect(rows(page, "Needs you")).toHaveCount(2);
     await row(page, "Public release").getByTestId("work-row").click();
+    const title = pane(page).getByRole("heading", { level: 2 });
+    await expect(title).toHaveText("Public release");
+    await expect(
+      pane(page).getByTestId("approval-text").locator("> div").nth(1),
+    ).toHaveText("Exact actionpublish");
     await press(paneButton(page, "Approve publish"));
     await expect(notice(page)).toContainText("Approved publish.");
-    await expect(pane(page).getByRole("heading", { level: 2 })).toHaveText(
-      "send.invoice",
-    );
+    await expect(title).toHaveText("Acme gets the invoice.");
     await expect(rows(page, "Needs you")).toHaveCount(1);
     await page
       .getByRole("button", { name: "Remove the filter Waits for you" })

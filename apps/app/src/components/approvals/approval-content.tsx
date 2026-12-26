@@ -251,6 +251,7 @@ export function ApprovalContent({
           workspaceSlug={workspaceSlug}
           requester={requester}
           endRef={endRef}
+          hasActionInTitle={!isInPane}
           headingLevel={isInPane ? "h3" : "h4"}
           title={
             controls.approve

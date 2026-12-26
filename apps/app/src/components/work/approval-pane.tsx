@@ -6,7 +6,7 @@ import {
   toApprovalRow,
   type ApprovalReader,
 } from "../../lib/approval-rows";
-import { showHiddenCharacters } from "../../lib/approval-text";
+import { nameApproval } from "../../lib/approval-text";
 import type { NotDecided } from "../../lib/decision-news";
 import { formatExpiry } from "../../lib/item-words";
 import { formatWorkParty } from "../../lib/work-row";
@@ -78,7 +78,7 @@ export function ApprovalPane({
       }
       title={
         approval !== null
-          ? showHiddenCharacters(approval.action)
+          ? nameApproval(approval)
           : isFetching
             ? "Loading"
             : "Not here"

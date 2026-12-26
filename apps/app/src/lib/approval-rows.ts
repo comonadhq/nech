@@ -1,5 +1,5 @@
 import type { GetApprovalResponseDto } from "@nech/contracts";
-import { REMOVED_TEXT } from "./approval-text";
+import { nameApproval, showHiddenCharacters } from "./approval-text";
 import type { ApprovalStatus } from "./approvals-model";
 import { formatShortTime } from "./work-words";
 
@@ -86,16 +86,17 @@ export function toApprovalRow(
   approval: GetApprovalResponseDto,
   reader: ApprovalReader,
 ): ApprovalRow {
-  const { action, consequences, status } = approval;
-  const words = consequences === REMOVED_TEXT ? "" : consequences.trim();
+  const { action, status } = approval;
+  const title = nameApproval(approval);
+  const exactAction = showHiddenCharacters(action);
   const isOver =
     isUndecided(status) && Date.parse(approval.expiresAt) <= reader.nowMs;
   return {
     itemId: approval.approvalId,
     group: findGroup(approval, reader),
     status: isOver ? "expired" : status,
-    title: words === "" ? action : words,
-    quietText: words === "" ? null : action,
+    title,
+    quietText: title === exactAction ? null : exactAction,
     requesterId: approval.requesterParticipantId,
     approverId: approval.requiredApproverParticipantId,
     conversationId: approval.conversationId,

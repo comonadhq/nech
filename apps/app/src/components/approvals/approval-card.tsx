@@ -14,7 +14,7 @@ import {
   describeDecision,
   findRequesterPlace,
 } from "../../lib/approval-talk";
-import { describeApprovalText } from "../../lib/approval-text";
+import { describeApprovalText, nameApproval } from "../../lib/approval-text";
 import {
   applyApprovalReadFailure,
   applyApprovalSnapshot,
@@ -174,7 +174,8 @@ export function ApprovalCard({
   }, [card, draft.unresolved, read, write]);
 
   function tellNotDecided(refusal: string | null) {
-    if (card !== undefined) onNotDecided?.({ itemName: card.action, refusal });
+    if (card !== undefined)
+      onNotDecided?.({ itemName: nameApproval(card), refusal });
   }
 
   function finish(done: string) {

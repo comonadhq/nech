@@ -58,7 +58,7 @@ Trigger: a person opens Nech, or selects Home. The navigation shows on each page
    For another AI, the view looks at your newest 200 Mentions of the last 30 days. "All AI" also shows older ones.
 2. Each group shows its count. In each group the newest row is on top.
 3. A row of an item shows its title, its kind, who sent it, the time and when it expires. The Conversation and a button with the next step are there when the list has room.
-   The title of an Approval is its consequences. The open item has the exact action, because the person approves exactly this.
+   The title of an Approval is the first line of its consequences, in the row and in the open item. The exact action stands in the button and in the text of the open item.
    When two open Approvals have the same words, each row also names its action.
    A row of a task shows the task, the AI, the time and the next action, and the Conversation when there is room. An AI of somebody else also has the name of its person.
 4. "Ask" at the right of the bar opens the form for a question. On a phone, it is "Ask a question" in the menu "More".
