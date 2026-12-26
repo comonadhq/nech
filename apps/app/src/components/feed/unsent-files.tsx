@@ -3,6 +3,8 @@
 import { CompactButton } from "@nech/ui";
 import * as React from "react";
 import type { ChosenFile } from "../../lib/chosen-files";
+import { hasContentWithout } from "../../lib/outbox";
+import type { PendingSubmission } from "../../lib/pending-send";
 import { useFilesProgress } from "../chat-memory-provider";
 import { FileTile } from "../files/file-tile";
 
@@ -72,16 +74,18 @@ function StopButton({
 }
 
 export function SendWithoutFiles({
-  files,
+  submission,
   onSendWithout,
 }: {
-  readonly files: readonly ChosenFile[];
+  readonly submission: PendingSubmission;
   readonly onSendWithout: (files: readonly ChosenFile[]) => void;
 }): React.JSX.Element | null {
+  const files = submission.files ?? [];
   const progress = useFilesProgress(files);
   const failed = files.filter((_, index) => progress[index]?.kind === "failed");
   const only = failed.length === 1 ? failed[0] : undefined;
-  if (failed.length === 0) return null;
+  if (failed.length === 0 || !hasContentWithout(submission, failed))
+    return null;
   return (
     <CompactButton
       type="button"

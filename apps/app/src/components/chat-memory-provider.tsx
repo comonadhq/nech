@@ -78,19 +78,26 @@ export function ChatMemoryProvider({
       },
       tellRefused: ({ label }, text) => {
         toast.error(`Nech did not send your message to ${label}`, {
-          description: `You cannot write there any more. Your text: ${text}`,
+          description:
+            text === ""
+              ? "You cannot write there any more."
+              : `You cannot write there any more. Your text: ${text}`,
           duration: Infinity,
-          action: {
-            label: "Copy the text",
-            onAction: () => void navigator.clipboard.writeText(text),
-          },
+          ...(text === ""
+            ? {}
+            : {
+                action: {
+                  label: "Copy the text",
+                  onAction: () => void navigator.clipboard.writeText(text),
+                },
+              }),
         });
       },
       tellFailedElsewhere: (scope) => {
         const { label, href } = scope;
         toast.error(`A Message to ${label} was not sent`, {
           id: `unsent:${href}`,
-          description: "The text waits there with Retry and Delete.",
+          description: "It waits there with Retry and Delete.",
           duration: Infinity,
           action: {
             label: "Open",

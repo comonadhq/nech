@@ -1,0 +1,537 @@
+import { describe, expect, spyOn, test } from "bun:test";
+import type {
+  AgentReportDto,
+  ArtefactRefBlockDto,
+  SendMessageInputDto,
+} from "@nech/contracts";
+import { QueryClient } from "@tanstack/react-query";
+import { NextRequest } from "next/server";
+import { POST as postMessage } from "../src/app/api/workspaces/[workspaceSlug]/messages/route";
+import { ChatMemoryProvider } from "../src/components/chat-memory-provider";
+import { shareThreadRootsOf } from "../src/components/contacts/share-model";
+import { UnsentMessage } from "../src/components/feed/unsent-message";
+import { ReportDetail } from "../src/components/home/report-detail";
+import { describeThreadMessage } from "../src/components/memory/memory-model";
+import { HandoffPackage } from "../src/components/work/handoff-package";
+import { WorkspaceChromeProvider } from "../src/components/workspace-chrome";
+import * as api from "../src/lib/api-client";
+import type { ChatScope, SendOutcome } from "../src/lib/chat-memory";
+import { createItemMemory } from "../src/lib/item-memory";
+import { parseGetHandoffResponse } from "../src/lib/m4-client-model";
+import { getCanonicalWebOrigin } from "../src/lib/origin";
+import { hasContentWithout } from "../src/lib/outbox";
+import {
+  createPendingSubmission,
+  toRetrySendInput,
+} from "../src/lib/pending-send";
+import { sendChatMessage } from "../src/lib/send-message";
+import * as auth from "../src/lib/supabase-server";
+import {
+  composeShellMessage,
+  type WebConversationMessage,
+  type WorkspaceShellView,
+} from "../src/lib/workspace-shell-model";
+import { renderPage } from "./render-page";
+
+const id = (n: number) =>
+  `70000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const [WORKSPACE, CHAT, ALICE, CODEX, VERSION, ROOT] = [
+  id(1),
+  id(2),
+  id(3),
+  id(4),
+  id(5),
+  id(6),
+];
+const AT = "2026-12-26T09:00:00.000Z";
+const CHANNEL = {
+  conversationId: CHAT,
+  slug: "shop",
+  name: "Shop",
+  purpose: "",
+  kind: "public_channel",
+  lastSequence: "1",
+  lastReadSequence: "1",
+  unreadCount: 0,
+  unreadMentionCount: 0,
+  instructionVersion: 0,
+  archivedAt: null,
+  viewerRole: "owner",
+} as const;
+const VIEW: WorkspaceShellView = {
+  workspace: { id: WORKSPACE, slug: "northwind", name: "Northwind" },
+  viewer: {
+    participantId: ALICE,
+    handle: "alice",
+    displayName: "Alice",
+    kind: "human",
+    role: "owner",
+    description: null,
+    capabilities: [],
+    knowledgeDomains: [],
+    profileRevision: 0,
+    canSend: true,
+    canManageWorkspace: true,
+    canCreateChannel: true,
+    canCreateDm: true,
+  },
+  channels: [CHANNEL],
+  discoverableChannels: [],
+  directMessages: [],
+  participants: [],
+  activeChannel: CHANNEL,
+  activeConversation: null,
+  messages: [],
+  nextBeforeSequence: null,
+  memberships: [],
+};
+const OFFICE: ChatScope = {
+  workspaceId: WORKSPACE,
+  workspaceSlug: "northwind",
+  participantId: ALICE,
+  conversationId: CHAT,
+  label: "#shop",
+  href: "/w/northwind/channels/shop",
+};
+const fileBlock = (filename: string): ArtefactRefBlockDto => ({
+  type: "artefact_ref",
+  artefactId: id(7),
+  versionId: VERSION,
+  versionNumber: 1,
+  filename,
+  detectedMimeType: "application/pdf",
+  sizeBytes: 10,
+  sha256: "a".repeat(64),
+});
+const chosen = (name: string) => ({
+  id: name,
+  file: new File(["x"], name),
+  name,
+  refusal: null,
+});
+const messageWith = (
+  ...blocks: readonly [ArtefactRefBlockDto, ...ArtefactRefBlockDto[]]
+): WebConversationMessage => ({
+  status: "live",
+  id: ROOT,
+  conversationId: CHAT,
+  senderParticipantId: CODEX,
+  senderDisplayName: "Codex",
+  senderHandle: "codex",
+  sequence: "7",
+  postedAt: AT,
+  threadRootMessageId: null,
+  broadcastToChannel: false,
+  replyCount: 0,
+  latestReplyAt: null,
+  revisionCount: 0,
+  editedAt: null,
+  deletedAt: null,
+  kind: "message",
+  requestId: null,
+  handoffId: null,
+  knowledgeRequestId: null,
+  correlationId: null,
+  causationId: null,
+  latestReply: null,
+  mentions: [],
+  blocks,
+});
+const pendingWith = (
+  change: Partial<Parameters<typeof createPendingSubmission>[0]>,
+) =>
+  createPendingSubmission({
+    idempotencyKey: "key",
+    conversationId: CHAT,
+    channelSlug: "shop",
+    channelName: "Shop",
+    text: "",
+    ...change,
+  });
+
+async function withFetch<T>(
+  answer: (url: string, body: unknown) => Response,
+  run: () => Promise<T>,
+): Promise<T> {
+  const original = globalThis.fetch;
+  globalThis.fetch = Object.assign(
+    async (input: Parameters<typeof fetch>[0], init?: RequestInit) =>
+      answer(
+        String(input),
+        typeof init?.body === "string" ? JSON.parse(init.body) : null,
+      ),
+    { preconnect: original.preconnect },
+  );
+  try {
+    return await run();
+  } finally {
+    globalThis.fetch = original;
+  }
+}
+
+describe("a message with only files goes out", () => {
+  test("[control:message-files-compose] a new file or a file of the chat is enough, and nothing at all is not", () => {
+    const compose = (options: Parameters<typeof composeShellMessage>[3]) =>
+      composeShellMessage(VIEW, " \n ", "key", options);
+    expect(compose({ hasNewFiles: true })).toEqual({
+      ok: true,
+      input: { conversationId: CHAT, idempotencyKey: "key", blocks: [] },
+    });
+    expect(compose({ artefactVersionIds: [VERSION] })).toEqual({
+      ok: true,
+      input: {
+        conversationId: CHAT,
+        idempotencyKey: "key",
+        blocks: [],
+        artefactVersionIds: [VERSION],
+      },
+    });
+    for (const options of [{}, { hasNewFiles: false, artefactVersionIds: [] }])
+      expect(compose(options)).toEqual({
+        ok: false,
+        reason: "Enter a message before sending.",
+      });
+    expect(
+      composeShellMessage(VIEW, "Look", "key", { hasNewFiles: true }),
+    ).toMatchObject({
+      ok: true,
+      input: { blocks: [{ type: "text", text: "Look" }] },
+    });
+  });
+
+  test("[control:message-files-no-text-block] the message has no text block, and a text of a different message has one", () => {
+    expect(
+      toRetrySendInput(pendingWith({ artefactVersionIds: [VERSION] })),
+    ).toEqual({
+      conversationId: CHAT,
+      idempotencyKey: "key",
+      blocks: [],
+      artefactVersionIds: [VERSION],
+    });
+    expect(toRetrySendInput(pendingWith({ text: "Look" })).blocks).toEqual([
+      { type: "text", text: "Look" },
+    ]);
+  });
+
+  test("[control:message-files-send-without] a message can go without a file only when a text or a different file stays", () => {
+    const [a, b] = [chosen("a.csv"), chosen("b.csv")];
+    expect(hasContentWithout(pendingWith({ files: [a] }), [a])).toBe(false);
+    expect(hasContentWithout(pendingWith({ files: [a, b] }), [a, b])).toBe(
+      false,
+    );
+    expect(hasContentWithout(pendingWith({ files: [a, b] }), [a])).toBe(true);
+    expect(
+      hasContentWithout(pendingWith({ text: "Look", files: [a] }), [a]),
+    ).toBe(true);
+    expect(
+      hasContentWithout(
+        pendingWith({ files: [a], artefactVersionIds: [VERSION] }),
+        [a],
+      ),
+    ).toBe(true);
+  });
+
+  test("[control:message-files-unsent] an unsent message without a text shows its files and no empty paragraph", () => {
+    const show = (text: string) =>
+      renderPage(
+        <ChatMemoryProvider>
+          <UnsentMessage
+            entry={{
+              submission: pendingWith({ text, files: [chosen("a.csv")] }),
+              afterSequence: "1",
+              status: { kind: "failed", reason: "Not now." },
+              mayHaveArrived: false,
+            }}
+            retriedCount={1}
+            isBehindFiles={false}
+            onRetry={() => {}}
+            onDelete={() => {}}
+            onStop={() => {}}
+            onStopLeaves={() => {}}
+            onSendWithout={() => {}}
+          />
+        </ChatMemoryProvider>,
+      );
+    const bare = show("");
+    expect(bare).toContain("a.csv");
+    expect(bare).toContain("Retry");
+    expect(bare).toContain("Delete");
+    expect(bare).not.toContain("whitespace-pre-wrap");
+    expect(show("Look")).toContain("whitespace-pre-wrap");
+  });
+});
+
+describe("the API of the last release", () => {
+  const refuse = () =>
+    Response.json(
+      { error: { code: "INVALID_INPUT", message: "machine words" } },
+      { status: 400 },
+    );
+  const send = (text: string): Promise<SendOutcome> =>
+    withFetch(refuse, () =>
+      sendChatMessage(
+        OFFICE,
+        pendingWith({ text, artefactVersionIds: [VERSION] }),
+      ),
+    );
+
+  test("[control:message-files-old-api] a refusal of a message without a text names the next step, and the files can go back", async () => {
+    expect(await send("")).toEqual({
+      kind: "failed",
+      reason:
+        "Nech takes no message without a text now. Retry in a few minutes, or delete it and write a new one with a text.",
+      mayHaveArrived: false,
+    });
+    expect(await send("Look")).toEqual({
+      kind: "failed",
+      reason: "machine words",
+      mayHaveArrived: false,
+    });
+  });
+});
+
+describe("the route of the app", () => {
+  test("[control:message-files-route] it takes an empty list of blocks only with a file", async () => {
+    const session = spyOn(auth, "getAccessToken").mockResolvedValue({
+      authenticated: true,
+      userId: ALICE,
+      accessToken: "local",
+      email: "alice@example.test",
+    });
+    const found = spyOn(api, "listWorkspaces").mockResolvedValue({
+      ok: true,
+      status: 200,
+      data: {
+        workspaces: [
+          {
+            workspaceSlug: "northwind",
+            workspaceId: WORKSPACE,
+            participantId: ALICE,
+            workspaceName: "Northwind",
+            role: "owner",
+          },
+        ],
+      },
+    });
+    const reached: unknown[] = [];
+    const post = async (input: Partial<SendMessageInputDto>) => {
+      const response = await postMessage(
+        new NextRequest(
+          `${getCanonicalWebOrigin()}/api/workspaces/northwind/messages`,
+          {
+            method: "POST",
+            headers: { origin: getCanonicalWebOrigin() },
+            body: JSON.stringify({
+              conversationId: CHAT,
+              idempotencyKey: "key",
+              ...input,
+            }),
+          },
+        ),
+        { params: Promise.resolve({ workspaceSlug: "northwind" }) },
+      );
+      return response.status;
+    };
+    try {
+      await withFetch(
+        (_url, body) => {
+          reached.push(body);
+          return Response.json(
+            { error: { code: "CONFLICT", message: "reached" } },
+            { status: 409 },
+          );
+        },
+        async () => {
+          expect([
+            await post({ blocks: [], artefactVersionIds: [VERSION] }),
+            await post({ blocks: [] }),
+            await post({ blocks: [], artefactVersionIds: [] }),
+            await post({ artefactVersionIds: [VERSION] }),
+            await post({
+              blocks: [{ type: "text", text: "" }],
+              artefactVersionIds: [VERSION],
+            }),
+          ]).toEqual([409, 400, 400, 400, 400]);
+        },
+      );
+    } finally {
+      session.mockRestore();
+      found.mockRestore();
+    }
+    expect(reached).toEqual([
+      {
+        conversationId: CHAT,
+        idempotencyKey: "key",
+        blocks: [],
+        artefactVersionIds: [VERSION],
+      },
+    ]);
+  });
+});
+
+describe("a reader of a message without a text", () => {
+  const ONE = messageWith(fileBlock("offer.pdf"));
+  const TWO = messageWith(fileBlock("offer.pdf"), fileBlock("plan.pdf"));
+
+  test("[control:message-files-share] the list of threads to share names the file", () => {
+    expect(shareThreadRootsOf([ONE, TWO], CHAT)).toEqual([
+      { id: ROOT, label: "Codex · offer.pdf" },
+      { id: ROOT, label: "Codex · 2 files" },
+    ]);
+  });
+
+  test("[control:message-files-memory] a message in the list for a fact has the name of its file, and the body of the fact stays empty", () => {
+    expect([ONE, TWO].map(describeThreadMessage)).toEqual([
+      { name: "offer.pdf", text: "" },
+      { name: "2 files", text: "" },
+    ]);
+    expect(
+      describeThreadMessage({
+        blocks: [
+          { type: "text", text: " The offer " },
+          { type: "text", text: "of today" },
+          fileBlock("offer.pdf"),
+        ],
+      }),
+    ).toEqual({
+      name: "The offer  of today",
+      text: "The offer  of today",
+    });
+  });
+
+  test("[control:message-files-home] the box of Home names the file when the newest message has no text", () => {
+    const report: AgentReportDto = {
+      rootMessageId: ROOT,
+      ai: {
+        participantId: CODEX,
+        displayName: "Codex",
+        kind: "agent",
+        primaryProvider: "codex",
+        ownerParticipantId: ALICE,
+        ownerDisplayName: "Alice",
+      },
+      conversation: {
+        conversationId: CHAT,
+        kind: "public_channel",
+        channelSlug: "shop",
+        channelName: "Shop",
+        archived: false,
+      },
+      title: "The offer",
+      pullRequest: null,
+      stage: "START",
+      group: "needs_you",
+      need: "mention",
+      nextAction: "",
+      nextActionIsLabelled: false,
+      startedAt: AT,
+      newestAt: AT,
+    };
+    const show = (message: WebConversationMessage) => {
+      const client = new QueryClient();
+      client.setQueryData(["report-thread", "northwind", ROOT], {
+        messages: [message],
+        isComplete: true,
+      });
+      return renderPage(
+        <WorkspaceChromeProvider
+          value={{
+            workspaceSlug: "northwind",
+            status: "unavailable",
+            outcome: { kind: "not_found" },
+          }}
+        >
+          <ReportDetail
+            report={report}
+            view={VIEW}
+            observedAtMs={Date.parse(AT)}
+            headingRef={null}
+            drafts={createItemMemory<string>()}
+            onClose={() => {}}
+            onChanged={() => {}}
+          />
+        </WorkspaceChromeProvider>,
+        client,
+      );
+    };
+    expect(show(ONE)).toContain(">offer.pdf</p>");
+    expect(show(TWO)).toContain(">2 files</p>");
+  });
+
+  test("[control:message-files-handoff] a message that goes with a handoff names its file", () => {
+    const handoff = {
+      id: id(8),
+      workspaceId: WORKSPACE,
+      conversationId: CHAT,
+      requestId: null,
+      senderParticipantId: CODEX,
+      senderDisplayName: "Codex",
+      recipientParticipantId: ALICE,
+      recipientDisplayName: "Alice",
+      status: "open",
+      title: "The offer",
+      objective: "Send it",
+      summary: "It is ready",
+      expectedResult: "Sent",
+      decisions: [],
+      constraints: [],
+      openQuestions: [],
+      citations: [],
+      resultSummary: null,
+      originMessageId: null,
+      latestMessageId: null,
+      closedAt: null,
+      createdAt: AT,
+      updatedAt: AT,
+    };
+    const returnConversation = {
+      id: CHAT,
+      kind: "public_channel",
+      slug: "shop",
+      name: "Shop",
+    };
+    const items = [
+      {
+        itemId: id(9),
+        position: 0,
+        itemKind: "message",
+        redacted: false,
+        sourceConversationId: CHAT,
+        messageId: ROOT,
+        sequence: "7",
+        senderParticipantId: CODEX,
+        senderDisplayName: "Codex",
+        postedAt: AT,
+        note: null,
+        blocks: [fileBlock("offer.pdf")],
+      },
+    ];
+    const detail = parseGetHandoffResponse({
+      handoff,
+      returnConversation,
+      items,
+      transitions: [],
+      exports: [],
+      manifest: {
+        schemaVersion: "nech.handoff.v1",
+        handoff,
+        returnConversation,
+        items,
+        transitions: [],
+        redactedItemCount: 0,
+        memories: [],
+      },
+      markdown: "# The offer",
+    });
+    if (detail === undefined) throw new Error("the page refused the handoff");
+    expect(
+      renderPage(
+        <HandoffPackage
+          workspaceSlug="northwind"
+          detail={detail}
+          onChanged={async () => {}}
+        />,
+      ),
+    ).toContain(">offer.pdf</p>");
+  });
+});

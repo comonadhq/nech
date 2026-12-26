@@ -102,11 +102,6 @@ test("[control:chat-files-e2e-send] dropped, pasted and chosen files go out with
     "1 person and 1 AI in #general get 3 files",
   );
   await assertZeroAxeViolations(page, "files in the field");
-  await sendOf(page).click();
-  await expect(page.getByTestId("composer-area")).toContainText(
-    "Write a few words about the file first. A message needs some text.",
-  );
-  await expect(composerOf(page)).toBeFocused();
   await composerOf(page).fill("The window of today, and the prices");
   await sendOf(page).click();
   await expect(composerOf(page)).toHaveValue("");
@@ -129,6 +124,154 @@ test("[control:chat-files-e2e-send] dropped, pasted and chosen files go out with
     "prices.csv",
     "window.png",
   ]);
+});
+
+async function chooseFile(
+  page: Page,
+  place: Pick<Page, "getByRole">,
+  name: string,
+  buffer: Buffer,
+): Promise<void> {
+  const chooser = page.waitForEvent("filechooser");
+  await place.getByRole("button", { name: "Attach files" }).click();
+  await page.getByRole("menuitem", { name: "From this device" }).click();
+  await (await chooser).setFiles({ name, mimeType: "image/jpeg", buffer });
+}
+
+test("[control:message-files-e2e-only] a photo with no text goes out in a chat and in a thread, and the other person sees both", async ({
+  board,
+  browser,
+  page,
+}) => {
+  await board.bob.login(page);
+  const photo = await photoOf(page, 600, 400);
+  const withPhoto = (reader: Page, name: string) =>
+    reader.getByTestId("message-item").filter({
+      has: reader.getByRole("img", { name }),
+    });
+  await chooseFile(page, page, "parcel.jpg", photo);
+  await expect(tilesOf(page)).toHaveCount(1);
+  await composerOf(page).press("Enter");
+  const parcel = withPhoto(page, "parcel.jpg");
+  await expect(parcel).toHaveCount(1, { timeout: 30_000 });
+  await expect(unsentOf(page)).toHaveCount(0);
+
+  await parcel.hover();
+  await parcel.getByRole("button", { name: "Reply in thread" }).click();
+  const drawer = page.getByTestId("thread-drawer");
+  await chooseFile(page, drawer, "label.jpg", photo);
+  await expect(drawer.getByTestId("file-tile")).toHaveCount(1);
+  await drawer.getByRole("button", { name: "Send reply" }).click();
+  const reply = drawer
+    .getByTestId("thread-message-item")
+    .filter({ has: page.getByRole("img", { name: "label.jpg" }) });
+  await expect(reply).toHaveCount(1, { timeout: 30_000 });
+
+  const stored = await board.sql<{ types: string; isReply: boolean }[]>`
+    select jsonb_path_query_array(blocks, '$[*].type')::text as types,
+      thread_root_message_id is not null as "isReply"
+    from public.messages where workspace_id = ${board.id} order by sequence`;
+  expect([...stored]).toEqual([
+    { types: '["artefact_ref"]', isReply: false },
+    { types: '["artefact_ref"]', isReply: true },
+  ]);
+
+  const context = await browser.newContext();
+  const other = await context.newPage();
+  await board.alice.login(other);
+  const seen = withPhoto(other, "parcel.jpg");
+  await expect(seen).toHaveCount(1);
+  await expect(seen.getByTestId("latest-reply")).toHaveText(
+    "Bob Member · label.jpg",
+  );
+  await assertZeroAxeViolations(other, "a message with only a photo");
+  await seen.getByTestId("latest-reply-bar").click();
+  await expect(
+    other.getByTestId("thread-drawer").getByRole("img", { name: "label.jpg" }),
+  ).toBeVisible();
+  await closeContext(context);
+});
+
+test("[control:message-files-e2e-edit] a person adds a text to a message that had only a file", async ({
+  board,
+  page,
+}) => {
+  await board.bob.login(page);
+  await give(page, "drop", [
+    { name: "offer.csv", type: "text/csv", text: "Table,300" },
+  ]);
+  await sendOf(page).click();
+  const message = page
+    .getByTestId("message-item")
+    .filter({ hasText: "offer.csv" });
+  await expect(message).toHaveCount(1, { timeout: 30_000 });
+  await message.hover();
+  await message.getByRole("button", { name: "Edit", exact: true }).click();
+  const field = page.getByRole("textbox", { name: "Edit message" });
+  await expect(field).toHaveValue("");
+  const save = page.getByRole("button", { name: "Save changes" });
+  await expect(save).toBeDisabled();
+  await field.fill("The offer of today");
+  await save.click();
+  const edited = page
+    .getByTestId("message-item")
+    .filter({ hasText: "The offer of today" });
+  await expect(edited.getByTestId("edited-badge")).toBeVisible();
+  await expect(edited.getByTestId("artefact-card")).toHaveCount(1);
+});
+
+test("[control:message-files-e2e-refused] a refused message with only a file says the next step, offers no empty message, and gives the file back", async ({
+  board,
+  page,
+}) => {
+  await board.bob.login(page);
+  await page.route("**/api/workspaces/*/messages", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({
+          status: 400,
+          json: { error: { code: "INVALID_INPUT", message: "machine words" } },
+        })
+      : route.continue(),
+  );
+  await page.route("**/api/workspaces/*/artefacts", async (route) => {
+    const isBad =
+      route.request().method() === "POST" &&
+      route.request().postDataBuffer()?.includes("old.csv") === true;
+    if (!isBad) return route.continue();
+    await route.fulfill({
+      status: 422,
+      json: { error: { code: "INVALID_INPUT", message: "machine words" } },
+    });
+  });
+  const unsent = unsentOf(page);
+  const sendOne = async (name: string) => {
+    await give(page, "drop", [{ name, type: "text/csv", text: "Table,300" }]);
+    await sendOf(page).click();
+    await expect(unsent).toHaveAttribute("data-status", "failed", {
+      timeout: 30_000,
+    });
+  };
+  await sendOne("offer.csv");
+  await expect(unsent).toContainText(
+    "Nech takes no message without a text now. Retry in a few minutes, or delete it and write a new one with a text.",
+  );
+  await expect(unsent.getByRole("button", { name: "Retry" })).toBeVisible();
+  await unsent.getByRole("button", { name: "Delete" }).click();
+  await expect(unsent).toHaveCount(0);
+  await expect
+    .poll(async () => {
+      const files = await board.sql<{ isBack: boolean }[]>`
+        select revoked_at is not null as "isBack" from public.artefacts where workspace_id = ${board.id}`;
+      return files.map(({ isBack }) => isBack);
+    })
+    .toEqual([true]);
+
+  await sendOne("old.csv");
+  await expect(unsent).toContainText("Nech did not take this file");
+  await expect(
+    unsent.getByRole("button", { name: /^Send without/ }),
+  ).toHaveCount(0);
+  await expect(unsent.getByRole("button")).toHaveText(["Retry", "Delete"]);
 });
 
 test("[control:chat-files-e2e-phone] the empty field has one line, and a phone opens the camera with one press", async ({
@@ -556,6 +699,11 @@ test("[control:chat-files-e2e-said] a screen reader hears the refused file, and 
   page,
 }) => {
   await board.bob.login(page);
+  await composerOf(page).press("Enter");
+  await expect(composerOf(page)).toHaveAttribute("aria-invalid", "true");
+  await expect(composerOf(page)).toHaveAccessibleDescription(
+    /^Write a text or add a file first\./,
+  );
   const heard = page.locator('[aria-live="polite"]');
   await give(page, "drop", [
     { name: "one.csv", type: "text/csv", text: "1" },
@@ -568,12 +716,6 @@ test("[control:chat-files-e2e-said] a screen reader hears the refused file, and 
   await expect(composerOf(page)).toHaveAccessibleDescription(
     "1 person and 1 AI in #general get 1 file",
   );
-  await composerOf(page).press("Enter");
-  await expect(composerOf(page)).toHaveAttribute("aria-invalid", "true");
-  await expect(composerOf(page)).toHaveAccessibleDescription(
-    /^Write a few words about the file first\./,
-  );
-  await give(page, "drop", [{ name: "two.csv", type: "text/csv", text: "2" }]);
   await expect(composerOf(page)).not.toHaveAttribute("aria-invalid");
 });
 
@@ -595,13 +737,26 @@ for (const [width, height] of [
     await give(
       page,
       "drop",
+      Array.from({ length: 10 }, (_, index) => ({
+        name: `empty-${index}.png`,
+        type: "image/png",
+        bytes: 0,
+      })),
+    );
+    await expect(tilesOf(page)).toHaveCount(10);
+    await sendOf(page).tap();
+    await expect(
+      page.getByText("Write a text or add a file first."),
+    ).toBeVisible();
+    await expect(sendOf(page)).toBeInViewport({ ratio: 1 });
+    await give(
+      page,
+      "drop",
       Array.from({ length: 11 }, (_, index) => ({
         name: `stand-${index}.png`,
         type: "image/png",
       })),
     );
-    await sendOf(page).tap();
-    await expect(sendOf(page)).toBeInViewport({ ratio: 1 });
     await composerOf(page).fill("one\ntwo\nthree\nfour\nfive\nsix");
     await expect(sendOf(page)).toBeInViewport({ ratio: 1 });
     await expect(page.getByText(/in #general get 10 files/)).toBeInViewport({

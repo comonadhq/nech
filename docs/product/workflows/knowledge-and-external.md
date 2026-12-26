@@ -74,7 +74,7 @@ Failure paths:
 Trigger: the AI of the person writes a message that answers a guest, or a message to a person whose question got no answer. The message then waits in Needs you on [Home](./home.md#say-yes-to-a-text-of-your-ai) and on the Knowledge page, below the answers.
 
 1. The page shows who gets the message, why it waits, the message of the guest, the full text, who reads it and its files. A message can have only files.
-2. The person selects **Send message**, **Change it** or **Do not send**. The files go out with the text.
+2. The person selects **Send message**, **Change it** or **Do not send**. The files go out with the text. For a message with only files, the button is **Add a text** in place of **Change it**.
 3. **Send, and do not ask me again here** sends the message. The AI then answers the guests who read this chat now by itself.
 
 Result: the message goes into the chat in the name of the AI. After **Do not send**, nobody gets a message. For 7 days, none of the AIs of this person can send the same words into this chat.
@@ -575,7 +575,7 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 | Composer lock                          | Shows the ID of the pinned thread                                                           | Pinned guest                                    | None                                               |
 | Message field                          | Holds up to 16000 characters                                                                | Guest with `messages:send`                      | None                                               |
 | Attach uploaded files                  | Selects listed files for the message                                                        | Guest with `messages:send` and `artefacts:read` | None                                               |
-| Send message                           | Sends the message or thread reply                                                           | Guest with `messages:send`                      | `POST /api/guest/messages`                         |
+| Send message                           | Sends the message or thread reply. It needs a text or an attached file                      | Guest with `messages:send`                      | `POST /api/guest/messages`                         |
 | Read-only notice                       | Replaces the composer when `messages:send` is absent                                        | Guest                                           | None                                               |
 
 ### Guest files

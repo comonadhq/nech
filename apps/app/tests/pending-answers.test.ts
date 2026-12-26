@@ -230,6 +230,24 @@ describe("answers that need a yes", () => {
     expect(gone).not.toContain("do not ask me again");
   });
 
+  test("[control:message-files-held] a message with only files shows their names and no empty box, and the person can add a text", () => {
+    const onlyFile = { ...MESSAGE, answer: "" };
+    const html = showMessages([onlyFile]);
+    expect(html).toContain("<li>plan.pdf</li>");
+    expect(html).not.toContain("border-accent");
+    for (const label of ["Send message", "Add a text", "Do not send"])
+      expect(html).toContain(`>${label}</button>`);
+    expect(showMessages([MESSAGE])).toContain("border-accent");
+    const leadOf = (filenames: readonly string[]) =>
+      wordsOf({ kind: "message", item: { ...onlyFile, filenames } }).lead;
+    expect(leadOf(["plan.pdf"])).toBe(
+      "Dana Reed (guest) wrote this. Claude wants to send the file below.",
+    );
+    expect(leadOf(["plan.pdf", "offer.pdf"])).toBe(
+      "Dana Reed (guest) wrote this. Claude wants to send the files below.",
+    );
+  });
+
   test("[control:held-pane-parts] the pane of Home has the text in its body and each button in its foot, and says its title one time", () => {
     const parts = (pending: PendingItem, isReadOnly = false) => {
       let places: readonly string[] = [];

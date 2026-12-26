@@ -42,9 +42,11 @@ export function UnsentMessage({
       }
     >
       <div className="pl-11">
-        <p className="whitespace-pre-wrap break-words text-sm text-ink">
-          {submission.text}
-        </p>
+        {submission.text === "" ? null : (
+          <p className="whitespace-pre-wrap break-words text-sm text-ink">
+            {submission.text}
+          </p>
+        )}
         {fileCount > 0 ? (
           <p className="mt-1 text-xs text-ink-muted">
             {fileCount === 1
@@ -83,7 +85,10 @@ export function UnsentMessage({
               <span>Delete</span>
             </CompactButton>
             {files.length > 0 ? (
-              <SendWithoutFiles files={files} onSendWithout={onSendWithout} />
+              <SendWithoutFiles
+                submission={submission}
+                onSendWithout={onSendWithout}
+              />
             ) : null}
           </div>
         ) : isBehindFiles || (status.kind === "sending" && files.length > 0) ? (

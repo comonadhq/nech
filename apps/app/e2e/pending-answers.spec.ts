@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import {
@@ -11,6 +12,7 @@ import {
 } from "./support/ai";
 import {
   assertZeroAxeViolations,
+  field,
   leaveBeforeSessionEnds,
   test,
   type Board,
@@ -254,6 +256,54 @@ test("[control:pending-message-journey] a guest reads the reply of an AI only af
   await say(dana, board.general, "And the tables?");
   await say(claude, board.general, "On 9 February.", [dana.id]);
   expect(await readsText("On 9 February.")).toBe(true);
+});
+
+test("[control:message-files-e2e-held] a message of an AI with only a file waits with the name of the file, and the person sends it", async ({
+  page,
+  board,
+}) => {
+  const { claude } = await shop(board);
+  await board.sql`update private.credentials set scopes = scopes || '{artefacts:read}'::text[]
+    where participant_id = ${claude.id}`;
+  const published = await board.alice.write("artefacts", {
+    conversationId: board.general,
+    filename: "offer.csv",
+    content: "Table,300",
+    encoding: "utf8",
+  });
+  const versionId = field(published.version);
+  await expect
+    .poll(async () => {
+      const [version] = await board.sql<{ status: string }[]>`
+        select scan_status as status from public.artefact_versions where id = ${versionId}`;
+      return version?.status;
+    })
+    .toBe("clean");
+  await board.alice.login(page, "knowledge");
+  const dana = await guestAi(board, "Dana Reed");
+  await say(dana, board.general, "Can you send me the offer?");
+  await claude.write("messages", {
+    conversationId: board.general,
+    blocks: [],
+    artefactVersionIds: [versionId],
+    mentionParticipantIds: [dana.id],
+    idempotencyKey: randomUUID(),
+  });
+  const waiting = page.getByTestId("pending-answer");
+  await expect(waiting).toHaveCount(1);
+  await expect(waiting.getByRole("listitem")).toContainText(["offer.csv"]);
+  await expect(
+    waiting.getByRole("button", { name: "Add a text" }),
+  ).toBeVisible();
+  await assertZeroAxeViolations(page, "a held message with only a file");
+  await press(waiting, waiting.getByRole("button", { name: /^Send message/ }));
+  await expect(waiting.getByRole("status")).toHaveText(
+    "You sent the message of Claude to Dana Reed (guest).",
+  );
+  const sent = await board.sql<{ types: string }[]>`
+    select jsonb_path_query_array(blocks, '$[*].type')::text as types
+    from public.messages where workspace_id = ${board.id} and sender_participant_id = ${claude.id}`;
+  expect([...sent]).toEqual([{ types: '["artefact_ref"]' }]);
 });
 
 test("[control:pending-answer-page] the block has no accessibility finding and no sideways scroll", async ({

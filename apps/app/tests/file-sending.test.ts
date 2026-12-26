@@ -753,6 +753,41 @@ describe("A message with files", () => {
     ]);
   });
 
+  test("[control:message-files-refused] a message with only files that Nech refuses stays, Retry sends the same files, and Delete takes them back", async () => {
+    const refusal: SendOutcome = {
+      kind: "failed",
+      reason: "Not without a text",
+      mayHaveArrived: false,
+    };
+    const run = createHarness({ answers: [refusal, refusal] });
+    run.writeAs("key", "", "a");
+    await settle();
+    expect(run.status()).toEqual({
+      kind: "failed",
+      reason: "Not without a text",
+    });
+    run.memory.retry(office, "key");
+    await settle();
+    expect(
+      run.messages.map(({ text, artefactVersionIds }) => [
+        text,
+        artefactVersionIds,
+      ]),
+    ).toEqual([
+      ["", ["from-the-chat", "version-a"]],
+      ["", ["from-the-chat", "version-a"]],
+    ]);
+    run.memory.remove(office, "key");
+    await settle();
+    expect(run.memory.getOutbox(office)).toEqual([]);
+    expect(run.calls).toEqual([
+      "upload a:0",
+      "message",
+      "message",
+      "take back artefact-a",
+    ]);
+  });
+
   test("[control:chat-files-sign-out] before a sign-out, each stored file of an unsent message goes back", async () => {
     const gate = Promise.withResolvers<void>();
     const run = createHarness({

@@ -1,5 +1,10 @@
-import type { GetMemoryResponseDto, MemoryRecordDto } from "@nech/contracts";
+import {
+  nameMessageFiles,
+  type GetMemoryResponseDto,
+  type MemoryRecordDto,
+} from "@nech/contracts";
 import * as model from "../../lib/m5-client-model";
+import type { WebConversationMessage } from "../../lib/workspace-shell-model";
 import type { Source } from "../knowledge/knowledge-model";
 
 export const MEMORY_STATUSES = [
@@ -45,6 +50,19 @@ export const EMPTY_MEMORY_HEAD: MemoryHeadDraft = {
   sources: [],
   sourcesEdited: false,
 };
+
+export function describeThreadMessage({
+  blocks,
+}: Pick<WebConversationMessage, "blocks">): {
+  readonly name: string;
+  readonly text: string;
+} {
+  const text = blocks
+    .map((block) => (block.type === "text" ? block.text : ""))
+    .join(" ")
+    .trim();
+  return { name: text || nameMessageFiles(blocks), text };
+}
 
 export interface KnowledgeMemoryAgentsSurfaceState {
   readonly memoryVersionDrift: boolean;

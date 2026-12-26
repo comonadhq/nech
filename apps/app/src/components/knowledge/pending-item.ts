@@ -111,12 +111,13 @@ function messageWords(item: PendingMessage): PendingWords {
   const to = nameOf(item.asker);
   const blocker = messageBlockerText(item);
   const nobody = "After “Do not send”, nobody gets a message.";
+  const files = item.filenames.length === 1 ? "file" : "files";
   const title = `${agent} wants to send this to ${to}`;
   return {
     lead:
       item.askerText === null
         ? title
-        : `${to} wrote this. ${agent} wants to send the text below.`,
+        : `${to} wrote this. ${agent} wants to send the ${item.answer === "" ? files : "text"} below.`,
     place: `In ${chatOf(item.chat)}`,
     title,
     details: [reasonOf(item)],

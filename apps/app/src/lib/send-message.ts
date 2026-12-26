@@ -9,9 +9,11 @@ const SEND_TIMEOUT_MS = 30_000;
 const UNCONFIRMED = {
   kind: "failed",
   reason:
-    "No answer from the server. Retry is safe, because one text arrives only once.",
+    "No answer from the server. Retry is safe, because one message arrives only once.",
   mayHaveArrived: true,
 } as const satisfies SendOutcome;
+const REFUSED_WITHOUT_TEXT =
+  "Nech takes no message without a text now. Retry in a few minutes, or delete it and write a new one with a text.";
 
 export async function sendChatMessage(
   scope: ChatScope,
@@ -36,7 +38,10 @@ export async function sendChatMessage(
     if (!response.ok) {
       return {
         kind: "failed",
-        reason: readApiError(payload, UNCONFIRMED.reason),
+        reason:
+          response.status === 400 && submission.text === ""
+            ? REFUSED_WITHOUT_TEXT
+            : readApiError(payload, UNCONFIRMED.reason),
         mayHaveArrived: response.status >= 500,
         ...(response.status === 403 || response.status === 404
           ? { isRefused: true }

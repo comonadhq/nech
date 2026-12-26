@@ -77,7 +77,8 @@ export function PendingAnswerFoot({
     : {};
   const nameOf = (label: string) =>
     isInFoot ? {} : { "aria-label": `${label}: ${words.title}` };
-  const change = text === null ? "Change it" : "Undo the change";
+  const startChange = words.text === "" ? "Add a text" : "Change it";
+  const change = text === null ? startChange : "Undo the change";
   const askNoMore = "Send, and do not ask me again here";
   const line = (
     <div

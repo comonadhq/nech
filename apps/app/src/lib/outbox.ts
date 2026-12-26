@@ -1,3 +1,4 @@
+import type { ChosenFile } from "./chosen-files";
 import type { PendingSubmission } from "./pending-send";
 
 export type OutboxStatus =
@@ -202,6 +203,17 @@ export function isBehindFiles(outbox: Outbox, entry: OutboxEntry): boolean {
       ({ status, submission }) =>
         status.kind === "sending" && (submission.files?.length ?? 0) > 0,
     )
+  );
+}
+
+export function hasContentWithout(
+  { text, artefactVersionIds = [], files = [] }: PendingSubmission,
+  left: readonly ChosenFile[],
+): boolean {
+  return (
+    text !== "" ||
+    artefactVersionIds.length > 0 ||
+    files.some((file) => !left.includes(file))
   );
 }
 
