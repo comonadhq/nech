@@ -3,6 +3,7 @@ import type * as React from "react";
 import {
   agentOf,
   chatOf,
+  nameInSentence,
   thisChat,
   type PendingAnswer,
 } from "./pending-answer-text";
@@ -26,12 +27,12 @@ function hrefOf(
 
 export function AlsoWrote({
   what,
-  item: { chat: ownChat, alsoWrote },
+  item: { chat: ownChat, asker, alsoWrote },
   workspaceSlug,
   isChatOfPerson,
 }: {
   readonly what: "question" | "message";
-  readonly item: Pick<PendingAnswer, "chat" | "alsoWrote">;
+  readonly item: Pick<PendingAnswer, "chat" | "asker" | "alsoWrote">;
   readonly workspaceSlug: string;
   readonly isChatOfPerson: (chat: PendingAnswer["chat"]) => boolean;
 }): React.JSX.Element | null {
@@ -50,7 +51,11 @@ export function AlsoWrote({
       >
         wrote in {place}
       </Link>{" "}
-      after this {what}.
+      after{" "}
+      {what === "question"
+        ? "this question"
+        : `the message of ${nameInSentence(asker)}`}
+      .
     </p>
   );
 }

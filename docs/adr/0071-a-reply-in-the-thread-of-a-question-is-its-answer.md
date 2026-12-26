@@ -214,6 +214,8 @@ Nech cannot know that other words have the same sense (D6). So the card of a tex
 
 `Claude also wrote in #sales after this question.`
 
+On the card of a Message, the line ends with `after the message of Dana Reed (guest)`. The words "this message" would also fit the text that waits.
+
 - It names the first text of the AIs of this person after the question that the side of the asker can read now. Its words are the link to this text.
 - A Message that the AI changed after the question counts too. This is also true for a Message with a yes, because the person did not see the new words.
 - A text with a yes of the person, a deleted text and the notice of a Share Link do not count.

@@ -41,14 +41,25 @@ const later = (more: Partial<Later> = {}): Later => ({
   chat: SALES,
   ...more,
 });
+const DANA: Item["asker"] = {
+  ...later().agent,
+  participantId: id(7),
+  displayName: "Dana Reed",
+  kind: "external_contact",
+  primaryProvider: null,
+  ownerDisplayName: null,
+  side: "outside",
+};
 const show = (
   alsoWrote: Later | null | undefined,
   {
     what = "question",
     chat = ORDERS,
+    asker = DANA,
     isMember = true,
   }: {
     readonly what?: "question" | "message";
+    readonly asker?: Item["asker"];
     readonly chat?: Item["chat"];
     readonly isMember?: boolean;
   } = {},
@@ -56,7 +67,7 @@ const show = (
   const html = renderPage(
     <AlsoWrote
       what={what}
-      item={{ chat, ...(alsoWrote === undefined ? {} : { alsoWrote }) }}
+      item={{ chat, asker, ...(alsoWrote === undefined ? {} : { alsoWrote }) }}
       workspaceSlug="northwind"
       isChatOfPerson={() => isMember}
     />,
@@ -75,7 +86,16 @@ describe("the line about a later text of an AI", () => {
       link: "wrote in #Sales UK",
     });
     expect(show(later(), { what: "message" }).text).toBe(
-      "Claude also wrote in #Sales UK after this message.",
+      "Claude also wrote in #Sales UK after the message of Dana Reed (guest).",
+    );
+    const gemini = {
+      ...later().agent,
+      displayName: "Gemini",
+      ownerDisplayName: "Bob Chen",
+      side: "member",
+    } as const;
+    expect(show(later(), { what: "message", asker: gemini }).text).toBe(
+      "Claude also wrote in #Sales UK after the message of Gemini (AI of Bob Chen).",
     );
     expect(show(later({ chat: DIRECT })).text).toBe(
       "Claude also wrote in a direct chat after this question.",
