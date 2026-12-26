@@ -19,6 +19,7 @@ import {
   type DecisionStore,
 } from "../src/components/home/decision-store";
 import { HomeClient } from "../src/components/home/home-client";
+import { AskQuestion } from "../src/components/knowledge/ask-question-dialog";
 import { KnowledgePanel } from "../src/components/knowledge-client";
 import { NewRequest } from "../src/components/work/new-request";
 import { useWorkNews } from "../src/components/work/use-work-news";
@@ -785,7 +786,7 @@ function HomePage({
               domains: EMPTY_TAG_LIST,
               sourcesRequested: true,
               followUpAllowed: true,
-              persistencePreference: "none",
+              mayKeepAnswer: true,
             }),
           )
         }
@@ -953,6 +954,60 @@ describe("a question dialog that the person closed before the answer came", () =
   });
 });
 
+describe("the switch for a fact in the question dialog", () => {
+  const SWITCH = "Keep an answer with a source as a fact of the channel";
+  const DIRECT = id(21);
+  const withDirect: WorkspaceShellView = {
+    ...VIEW,
+    directMessages: [
+      {
+        conversationId: DIRECT,
+        kind: "dm",
+        lastReadSequence: "0",
+        lastSequence: "0",
+        unreadCount: 0,
+        unreadMentionCount: 0,
+        participants: VIEW.participants.slice(0, 2),
+      },
+    ],
+  };
+
+  test("[control:question-fact-switch-stays] it is on in a channel, and the kept text remembers that the person switched it off", async () => {
+    const sent: unknown[] = [];
+    startServer([maya], ({ name, body }) => {
+      if (name === "GET /reports") return Response.json(EMPTY_HOME);
+      if (name !== "POST /knowledge") return null;
+      sent.push(isRecord(body) ? body.persistencePreference : null);
+      return new Response("{}", { status: 503 });
+    });
+    goTo("/w/northwind");
+    const app = await openApp(<HomePage view={VIEW} />);
+    await app.press("Write it");
+    await app.press("Ask");
+    expect(app.get(SWITCH).getAttribute("aria-checked")).toBe("true");
+    await app.press(SWITCH);
+    await app.press("Close");
+    await app.press("Ask");
+    expect(app.get(SWITCH).getAttribute("aria-checked")).toBe("false");
+    await app.press("Send question");
+    expect(sent).toEqual(["none"]);
+  });
+
+  test("[control:question-fact-switch-channel] a direct message has no switch", async () => {
+    startServer([maya]);
+    const app = await openApp(
+      <AskQuestion
+        view={withDirect}
+        conversationId={DIRECT}
+        onCreated={() => undefined}
+        onClose={() => undefined}
+      />,
+    );
+    expect(app.has("Allow follow-up")).toBe(true);
+    expect(app.has(SWITCH)).toBe(false);
+  });
+});
+
 const TOPICS_OPEN = startAiTopicsDraft(claude, { kind: "not_asked" });
 const typedRequest = (over: Partial<NewRequestDraft>) =>
   startNewWork({ ...EMPTY_REQUEST, ...over });
@@ -964,7 +1019,7 @@ const emptyQuestion: QuestionDraft = {
   domains: EMPTY_TAG_LIST,
   sourcesRequested: true,
   followUpAllowed: true,
-  persistencePreference: "none",
+  mayKeepAnswer: true,
 };
 const emptyAnswer: KnowledgeDraft = {
   outcome: "answered",

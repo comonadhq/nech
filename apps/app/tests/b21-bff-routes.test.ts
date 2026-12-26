@@ -4,6 +4,8 @@ import * as auth from "../src/lib/supabase-server";
 import * as api from "../src/lib/api-client";
 import { getCanonicalWebOrigin } from "../src/lib/origin";
 import { GET as listApprovals } from "../src/app/api/workspaces/[workspaceSlug]/approvals/route";
+import { GET as readMemory } from "../src/app/api/workspaces/[workspaceSlug]/memories/[memoryId]/route";
+import { GET as readQuestion } from "../src/app/api/workspaces/[workspaceSlug]/knowledge/[knowledgeRequestId]/route";
 import { GET as listReports } from "../src/app/api/workspaces/[workspaceSlug]/reports/route";
 import { GET as getApproval } from "../src/app/api/workspaces/[workspaceSlug]/approvals/[approvalId]/route";
 import { POST as decideApproval } from "../src/app/api/workspaces/[workspaceSlug]/approvals/[approvalId]/decide/route";
@@ -290,4 +292,53 @@ test("[control:b05-older-api] after a rollback of only the API, Home still gets 
       ]),
     );
   }
+});
+
+test("[control:kept-answer-older-api] a memory and a question open also when the API does not know the parts of a fact", async () => {
+  const id = "30000000-0000-4000-8000-000000000001";
+  const queriesOf = async (
+    open: (url: string) => Promise<Response>,
+    name: string,
+  ) => {
+    const queries: string[] = [];
+    await fakeApi(
+      (_body, url) => {
+        const { searchParams } = new URL(url);
+        queries.push(String(searchParams));
+        return Response.json(
+          { error: { code: "INVALID_INPUT", message: "no" } },
+          { status: searchParams.has("includeFact") ? 400 : 404 },
+        );
+      },
+      async () => {
+        const response = await open(`${name}/${id}?includeFact=true`);
+        expect(response.status).toBe(404);
+      },
+    );
+    return queries;
+  };
+  expect(
+    await queriesOf(
+      (url) =>
+        readMemory(request(url), {
+          params: Promise.resolve({ workspaceSlug, memoryId: id }),
+        }),
+      "memories",
+    ),
+  ).toEqual([`includeFact=true&memoryId=${id}`, `memoryId=${id}`]);
+  expect(
+    await queriesOf(
+      (url) =>
+        readQuestion(request(url), {
+          params: Promise.resolve({
+            workspaceSlug,
+            knowledgeRequestId: id,
+          }),
+        }),
+      "knowledge",
+    ),
+  ).toEqual([
+    `includeFact=true&knowledgeRequestId=${id}`,
+    `knowledgeRequestId=${id}`,
+  ]);
 });

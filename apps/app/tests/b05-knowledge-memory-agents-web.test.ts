@@ -812,6 +812,20 @@ describe("B05 Memory, Knowledge, Agents, and Conversation Panels", () => {
       { withNuqs: false },
     );
     expect(askHtml).toContain("Ask question");
+    const askIn = (conversationId: string) =>
+      renderWithProviders(
+        React.createElement(AskQuestion, {
+          view: CHROME_VIEW,
+          conversationId,
+          onCreated: () => undefined,
+          onClose: () => undefined,
+        }),
+        { withNuqs: false },
+      ).includes("Keep an answer with a source as a fact of the channel");
+    expect({
+      channel: askIn(CHROME_VIEW.channels[0]?.conversationId ?? ""),
+      directMessage: askIn(CHROME_VIEW.directMessages[0]?.conversationId ?? ""),
+    }).toEqual({ channel: true, directMessage: false });
   });
 
   test("[control:b05-agents-model] gates admin edits and 409 conflicts, names an AI with no person, and keeps the old profile with a notice after a failed refresh", async () => {

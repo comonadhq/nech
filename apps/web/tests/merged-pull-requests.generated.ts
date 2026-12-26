@@ -414,5 +414,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 189,
     "merged": "2026-12-26",
     "title": "feat: a message can have only files, and its files go with it when the person says so"
+  },
+  {
+    "number": 190,
+    "merged": "2026-12-26",
+    "title": "feat: an answer with a source stays as a fact, and the next AI finds it"
   }
 ];

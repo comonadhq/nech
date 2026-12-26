@@ -73,9 +73,10 @@ export async function fetchKnowledgeList(params: {
 export async function fetchKnowledgeDetail(params: {
   readonly workspaceSlug: string;
   readonly knowledgeRequestId: string;
+  readonly includeFact?: boolean;
   readonly signal?: AbortSignal | undefined;
 }): Promise<GetKnowledgeRequestResponseDto> {
-  const path = `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/knowledge/${encodeURIComponent(params.knowledgeRequestId)}`;
+  const path = `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/knowledge/${encodeURIComponent(params.knowledgeRequestId)}${params.includeFact === true ? "?includeFact=true" : ""}`;
   let res: Response;
   try {
     res = await fetchWorkspaceApi(path, {

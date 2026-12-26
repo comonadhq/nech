@@ -33,6 +33,7 @@ import {
   type RlsTx,
   type StorageFailure,
 } from "./rls";
+import { toPgUuidArrayLiteral } from "./messaging";
 import {
   memoryConflicts,
   memoryRecords,
@@ -100,6 +101,7 @@ export interface MemoryDbRecord {
   readonly createdAt: Date;
   readonly updatedAt: Date;
   readonly terminalAt: Date | null;
+  readonly fact?: FactStateRecord;
 }
 
 export interface MemoryVersionSnapshotDbRecord {
@@ -246,6 +248,14 @@ export interface MemoryExtractionReceiptDbRecord {
   readonly replayed: boolean;
 }
 
+const CONFIRMED_FACT_SQLSTATE = "NB405";
+const LOST_FACT_SQLSTATE = "NB406";
+export const CONFIRMED_FACT_REFUSAL =
+  "a person confirmed this fact, so only a person can change or end it. If it is wrong, call dispute_memory with your reason and the source, and a person decides";
+
+const LOST_FACT_REFUSAL =
+  "the source or the text of this fact is gone, so nobody can change or confirm it. Ask the question again to get a new fact";
+
 export type MemoryDbFailure =
   | { readonly _tag: "InvalidInput"; readonly reason: string }
   | { readonly _tag: "Forbidden"; readonly reason: string }
@@ -304,6 +314,7 @@ export interface MemoryFilterDbInput {
 }
 
 export interface ListMemoriesDbQuery {
+  readonly includeFact?: boolean;
   readonly filters: MemoryFilterDbInput;
   readonly limit: number;
   readonly cursor: {
@@ -322,6 +333,7 @@ export interface ListMemoriesDbResult {
 }
 
 export interface SearchMemoriesDbQuery {
+  readonly includeFact?: boolean;
   readonly text: string;
   readonly filters: MemoryFilterDbInput;
   readonly limit: number;
@@ -1535,6 +1547,10 @@ export async function transitionMemoryInTx(
   try {
     await tx.execute(sql`set local lock_timeout = '2s'`);
     await tx.execute(sql`set local statement_timeout = '5s'`);
+    if (input.sources !== null)
+      await tx.execute(
+        sql`select private.lock_sources_in_tx(${input.memoryId}::uuid, ${JSON.stringify(input.sources)}::text::jsonb)`,
+      );
     rows = await tx.execute(sql`
       select
         outcome,
@@ -1568,12 +1584,39 @@ export async function transitionMemoryInTx(
       ok: false,
       error:
         mapQuotaError(error) ??
+        mapFactError(error) ??
         storageFailure(
           `transition_memory_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
         ),
     };
   }
 
+  const written = readMemoryWrite(rows);
+  return !written.ok &&
+    input.action === "confirm" &&
+    (written.error._tag === "InvalidTransition" ||
+      written.error._tag === "IdempotencyConflict")
+    ? await confirmFactInTx(tx, input)
+    : written;
+}
+
+function mapFactError(error: unknown): MemoryDbFailure | undefined {
+  switch (readPgErrorCode(error)) {
+    case CONFIRMED_FACT_SQLSTATE:
+      return {
+        _tag: "HumanConfirmationRequired",
+        reason: CONFIRMED_FACT_REFUSAL,
+      };
+    case LOST_FACT_SQLSTATE:
+      return { _tag: "InvalidTransition", reason: LOST_FACT_REFUSAL };
+    default:
+      return undefined;
+  }
+}
+
+function readMemoryWrite(
+  rows: Iterable<unknown>,
+): Result<MemoryWriteDbResult, MemoryDbFailure> {
   const [row] = Array.from(rows);
   if (!isRecord(row) || typeof row.outcome !== "string") {
     return {
@@ -1716,10 +1759,315 @@ export async function transitionMemoryInTx(
   }
 }
 
+interface ConfirmFactDbInput {
+  readonly memoryId: MemoryId;
+  readonly expectedVersion: number;
+  readonly idempotencyKey: IdempotencyKey;
+}
+
+async function confirmFactInTx(
+  tx: RlsTx,
+  input: ConfirmFactDbInput,
+): Promise<Result<MemoryWriteDbResult, MemoryDbFailure>> {
+  try {
+    await tx.execute(sql`set local lock_timeout = '2s'`);
+    await tx.execute(sql`set local statement_timeout = '5s'`);
+    return readMemoryWrite(
+      await tx.execute(sql`
+        select outcome, record_json, null::jsonb as replaced_json,
+            ${input.memoryId}::text as conflict_memory_id,
+            current_version as conflict_current_version, replayed,
+            null::integer as invalid_source_index
+          from private.confirm_fact_in_tx(
+            ${input.memoryId}::uuid,
+            ${input.expectedVersion}::integer,
+            ${input.idempotencyKey}::text
+          )`),
+    );
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        mapQuotaError(error) ??
+        storageFailure(
+          `confirm_fact_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
+        ),
+    };
+  }
+}
+
+export interface DisagreementRecord {
+  readonly memoryId: MemoryId | null;
+  readonly text: string | null;
+  readonly reason: string;
+}
+
+export interface FactStateRecord {
+  readonly endsAt: Date | null;
+  readonly answerMessageId: MessageId | null;
+  readonly saidByDisplayName: string | null;
+  readonly confirmedByDisplayName: string | null;
+  readonly doesNotAgreeWith: DisagreementRecord | null;
+}
+
+export interface SimilarFactRecord extends FactStateRecord {
+  readonly memoryId: MemoryId;
+  readonly question: string;
+  readonly answer: string;
+  readonly isAnswerCut: boolean;
+  readonly isSaidToBeWrong: boolean;
+  readonly saidByParticipantId: ParticipantId;
+  readonly keptAt: Date;
+  readonly confirmedByParticipantId: ParticipantId | null;
+  readonly confirmedAt: Date | null;
+}
+
+const SIMILAR_FACT_LIMIT = 3;
+const QUESTIONS_WITH_FACTS_LIMIT = 10;
+const SIMILAR_FACT_CHARACTERS = 1_000;
+
+function readFactState(
+  row: Readonly<Record<string, unknown>>,
+): FactStateRecord | undefined {
+  const endsAt = parseOptionalDate(row.ends_at);
+  const answerMessageId = parseOptionalUuid(
+    row.answer_message_id,
+    parseMessageId,
+  );
+  const otherId = parseOptionalUuid(row.other_memory_id, parseMemoryId);
+  const otherText = parseOptionalString(row.other_text);
+  const reason = parseOptionalString(row.reason);
+  const saidBy = parseOptionalString(row.said_by_display_name);
+  const confirmedBy = parseOptionalString(row.confirmed_by_display_name);
+  if (
+    !saidBy.ok ||
+    !confirmedBy.ok ||
+    !endsAt.ok ||
+    !answerMessageId.ok ||
+    !otherId.ok ||
+    !otherText.ok ||
+    !reason.ok
+  )
+    return undefined;
+  return {
+    endsAt: endsAt.value,
+    answerMessageId: answerMessageId.value,
+    saidByDisplayName: saidBy.value,
+    confirmedByDisplayName: confirmedBy.value,
+    doesNotAgreeWith:
+      reason.value === null
+        ? null
+        : {
+            memoryId: otherId.value,
+            text: otherText.value,
+            reason: reason.value,
+          },
+  };
+}
+
+function readSimilarFact(
+  row: Readonly<Record<string, unknown>>,
+): SimilarFactRecord | undefined {
+  const state = readFactState(row);
+  const memoryId = parseOptionalUuid(row.memory_id, parseMemoryId);
+  const saidBy = parseOptionalUuid(
+    row.said_by_participant_id,
+    parseParticipantId,
+  );
+  const confirmedBy = parseOptionalUuid(
+    row.confirmed_by_participant_id,
+    parseParticipantId,
+  );
+  const confirmedAt = parseOptionalDate(row.confirmed_at);
+  const keptAt = parseOptionalDate(row.kept_at);
+  if (
+    state === undefined ||
+    !memoryId.ok ||
+    memoryId.value === null ||
+    !saidBy.ok ||
+    saidBy.value === null ||
+    !confirmedBy.ok ||
+    !confirmedAt.ok ||
+    !keptAt.ok ||
+    keptAt.value === null ||
+    typeof row.question !== "string" ||
+    typeof row.answer !== "string" ||
+    typeof row.is_answer_cut !== "boolean" ||
+    typeof row.is_said_to_be_wrong !== "boolean"
+  )
+    return undefined;
+  return {
+    ...state,
+    memoryId: memoryId.value,
+    question: row.question,
+    answer: row.answer,
+    isAnswerCut: row.is_answer_cut,
+    isSaidToBeWrong: row.is_said_to_be_wrong,
+    saidByParticipantId: saidBy.value,
+    keptAt: keptAt.value,
+    confirmedByParticipantId: confirmedBy.value,
+    confirmedAt: confirmedAt.value,
+  };
+}
+
+export interface QuestionForFacts {
+  readonly id: KnowledgeRequestId;
+  readonly conversationId: ConversationId;
+  readonly question: string;
+}
+
+export async function findFactsForQuestionsInTx(
+  tx: RlsTx,
+  questions: readonly QuestionForFacts[],
+  ownFactId: MemoryId | null = null,
+): Promise<
+  Result<
+    ReadonlyMap<KnowledgeRequestId, readonly SimilarFactRecord[]>,
+    StorageFailure
+  >
+> {
+  const found = new Map<KnowledgeRequestId, readonly SimilarFactRecord[]>();
+  const asked = questions.slice(0, QUESTIONS_WITH_FACTS_LIMIT);
+  if (asked.length === 0) return { ok: true, value: found };
+  const rows = await tx.execute(sql`
+    with f as materialized (
+      select * from private.find_similar_facts(
+        ${toPgUuidArrayLiteral(asked.map(({ conversationId }) => conversationId))}::uuid[],
+        ${toPgTextArrayLiteral(asked.map(({ question }) => question))}::text[],
+        ${SIMILAR_FACT_LIMIT + 1}::integer)
+    ), people as materialized (
+      select p.id, p.display_name
+        from public.participants p
+       where p.workspace_id = private.current_workspace_id()
+         and p.id in (select said_by_participant_id from f union select confirmed_by_participant_id from f)
+    )
+    select f.place, f.memory_id, f.question,
+        left(f.answer, ${SIMILAR_FACT_CHARACTERS}::integer) as answer,
+        char_length(f.answer) > ${SIMILAR_FACT_CHARACTERS}::integer as is_answer_cut,
+        f.is_said_to_be_wrong,
+        f.said_by_participant_id, said.display_name as said_by_display_name,
+        by.display_name as confirmed_by_display_name,
+        f.answer_message_id, f.kept_at, f.ends_at,
+        f.confirmed_by_participant_id, f.confirmed_at,
+        d.other_memory_id, left(d.other_text, ${SIMILAR_FACT_CHARACTERS}::integer) as other_text, d.reason
+      from f
+      left join people said on said.id = f.said_by_participant_id
+      left join people by on by.id = f.confirmed_by_participant_id
+      left join lateral private.open_disagreement(f.memory_id) d on f.is_disputed
+     where f.memory_id is distinct from ${ownFactId}::uuid
+     order by f.place, f.rank`);
+  for (const row of rows) {
+    const fact = isRecord(row) ? readSimilarFact(row) : undefined;
+    const question = isRecord(row) ? asked[Number(row.place) - 1] : undefined;
+    if (fact === undefined || question === undefined)
+      return { ok: false, error: storageFailure("corrupt similar fact row") };
+    const earlier = found.get(question.id) ?? [];
+    if (earlier.length < SIMILAR_FACT_LIMIT)
+      found.set(question.id, [...earlier, fact]);
+  }
+  return { ok: true, value: found };
+}
+
+export async function findCitedFactsInTx(
+  tx: RlsTx,
+  messageIds: readonly MessageId[],
+): Promise<Result<readonly SimilarFactRecord[], StorageFailure>> {
+  if (messageIds.length === 0) return { ok: true, value: [] };
+  const rows = await tx.execute(sql`
+    select r.id as memory_id, r.title as question,
+        left(coalesce(r.body, r.summary, r.title), ${SIMILAR_FACT_CHARACTERS}::integer) as answer,
+        char_length(coalesce(r.body, r.summary, r.title)) > ${SIMILAR_FACT_CHARACTERS}::integer as is_answer_cut,
+        r.status = 'disputed' as is_said_to_be_wrong,
+        d.said_by_participant_id, p.display_name as said_by_display_name,
+        by.display_name as confirmed_by_display_name,
+        d.answer_message_id, r.created_at as kept_at, r.ends_at,
+        r.confirmed_by_participant_id, r.confirmed_at,
+        d.other_memory_id, left(d.other_text, ${SIMILAR_FACT_CHARACTERS}::integer) as other_text, d.reason
+      from public.memory_records r
+     cross join lateral private.describe_facts(array[r.id]) d
+      left join public.participants p on p.id = d.said_by_participant_id
+      left join public.participants by on by.id = d.confirmed_by_participant_id
+     where r.answer_message_id = any(${toPgUuidArrayLiteral(messageIds)}::uuid[])
+       and r.status in ('active', 'disputed')
+     order by r.created_at desc`);
+  const facts: SimilarFactRecord[] = [];
+  for (const row of rows) {
+    const fact = isRecord(row) ? readSimilarFact(row) : undefined;
+    if (fact === undefined)
+      return { ok: false, error: storageFailure("corrupt cited fact row") };
+    facts.push(fact);
+  }
+  return { ok: true, value: facts };
+}
+
+export interface KeptFactRecord {
+  readonly memoryId: MemoryId;
+  readonly endsAt: Date | null;
+  readonly conversationId: ConversationId;
+  readonly question: string;
+}
+
+export async function findKeptFactInTx(
+  tx: RlsTx,
+  answerMessageId: MessageId,
+): Promise<Result<KeptFactRecord | null, StorageFailure>> {
+  const [row] = await tx.execute(sql`
+    select id, ends_at, conversation_id, title from public.memory_records
+     where answer_message_id = ${answerMessageId}::uuid and status = 'active'
+     limit 1`);
+  if (!isRecord(row)) return { ok: true, value: null };
+  const memoryId = parseMemoryId(String(row.id));
+  const conversationId = parseConversationId(String(row.conversation_id));
+  const endsAt = parseOptionalDate(row.ends_at);
+  return memoryId.ok &&
+    conversationId.ok &&
+    endsAt.ok &&
+    typeof row.title === "string"
+    ? {
+        ok: true,
+        value: {
+          memoryId: memoryId.value,
+          endsAt: endsAt.value,
+          conversationId: conversationId.value,
+          question: row.title,
+        },
+      }
+    : { ok: false, error: storageFailure("corrupt kept fact row") };
+}
+
+async function addFactStates(
+  tx: RlsTx,
+  records: readonly MemoryDbRecord[],
+  isWanted: boolean,
+): Promise<Result<readonly MemoryDbRecord[], StorageFailure>> {
+  if (!isWanted || records.length === 0) return { ok: true, value: records };
+  const states = new Map<string, FactStateRecord>();
+  const rows = await tx.execute(sql`
+    select d.memory_id, d.ends_at, d.answer_message_id, p.display_name as said_by_display_name,
+        by.display_name as confirmed_by_display_name, d.other_memory_id, d.other_text, d.reason
+      from private.describe_facts(${toPgUuidArrayLiteral(records.map(({ id }) => id))}::uuid[]) d
+      left join public.participants p on p.id = d.said_by_participant_id
+      left join public.participants by on by.id = d.confirmed_by_participant_id`);
+  for (const row of rows) {
+    const state = isRecord(row) ? readFactState(row) : undefined;
+    if (state === undefined || !isRecord(row))
+      return { ok: false, error: storageFailure("corrupt fact state row") };
+    states.set(String(row.memory_id), state);
+  }
+  return {
+    ok: true,
+    value: records.map((record) => {
+      const fact = states.get(record.id);
+      return fact === undefined ? record : { ...record, fact };
+    }),
+  };
+}
+
 export async function getMemoryInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
   memoryId: MemoryId,
+  includeFact = false,
 ): Promise<Result<MemoryDetailDbRecord, MemoryDbFailure>> {
   const access = await assertMemoryReadAccessInTx(tx, principal);
   if (!access.ok) return access;
@@ -1808,10 +2156,12 @@ export async function getMemoryInTx(
     }
   }
 
+  const described = await addFactStates(tx, [parsedRecord.value], includeFact);
+  if (!described.ok) return described;
   return {
     ok: true,
     value: {
-      record: parsedRecord.value,
+      record: described.value[0] ?? parsedRecord.value,
       latestSources,
       openConflict,
     },
@@ -1869,6 +2219,7 @@ export async function listMemoriesInTx(
     from public.memory_records r
     where r.workspace_id = ${principal.workspaceId}::uuid
       and r.status = any(${statusesLiteral}::text[])
+      and (r.ends_at is null or r.ends_at > now())
       and (${kindsLiteral}::text[] is null or r.kind = any(${kindsLiteral}::text[]))
       and (${query.filters.scope}::text is null or r.scope = ${query.filters.scope}::text)
       and (${query.filters.conversationId}::uuid is null or r.conversation_id = ${query.filters.conversationId}::uuid)
@@ -1905,11 +2256,17 @@ export async function listMemoriesInTx(
   const hasMore = parsedRows.length > query.limit;
   const page = hasMore ? parsedRows.slice(0, query.limit) : parsedRows;
   const last = page[page.length - 1];
+  const records = await addFactStates(
+    tx,
+    page.map((p) => p.record),
+    query.includeFact === true,
+  );
+  if (!records.ok) return records;
 
   return {
     ok: true,
     value: {
-      records: page.map((p) => p.record),
+      records: records.value,
       hasMore,
       nextCursor:
         hasMore && last !== undefined
@@ -2049,6 +2406,7 @@ export async function searchMemories(
           where r.workspace_id = ${principal.workspaceId}::uuid
             and r.search_vector @@ q.query
             and r.status = any(${statusesLiteral}::text[])
+            and (r.ends_at is null or r.ends_at > now())
             and (${kindsLiteral}::text[] is null or r.kind = any(${kindsLiteral}::text[]))
             and (${query.filters.scope}::text is null or r.scope = ${query.filters.scope}::text)
             and (${query.filters.conversationId}::uuid is null or r.conversation_id = ${query.filters.conversationId}::uuid)
@@ -2125,11 +2483,20 @@ export async function searchMemories(
       const hasMore = hits.length > query.limit;
       const page = hasMore ? hits.slice(0, query.limit) : hits;
       const last = page[page.length - 1];
+      const records = await addFactStates(
+        tx,
+        page.map((hit) => hit.record),
+        query.includeFact === true,
+      );
+      if (!records.ok) return records;
 
       return {
         ok: true,
         value: {
-          hits: page,
+          hits: page.map((hit, index) => ({
+            ...hit,
+            record: records.value[index] ?? hit.record,
+          })),
           hasMore,
           nextCursor:
             hasMore && last !== undefined

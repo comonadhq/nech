@@ -589,7 +589,6 @@ A narrow page shows the topics and the trouble below the name, and leaves out "W
 | "Question"        | Holds the question. Necessary                                          | All roles | Form                                               |
 | "Purpose"         | Holds the purpose. Necessary                                           | All roles | Form                                               |
 | "Domains"         | Adds up to 8 domain tags                                               | All roles | Form                                               |
-| "Persistence"     | Selects `none`, `thread`, `personal` or `shared`                       | All roles | Form                                               |
 | "Request sources" | Asks for sources. On by default                                        | All roles | Form                                               |
 | "Allow follow-up" | Permits a follow-up. On by default                                     | All roles | Form                                               |
 | "Send question"   | Opens a direct message if necessary, and creates the Knowledge Request | All roles | `POST {ws}/direct-messages`, `POST {ws}/knowledge` |

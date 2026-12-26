@@ -28,7 +28,7 @@ Trigger: **Ask question** on the Knowledge page, in the Knowledge tab of a conve
 1. The person selects a conversation. The Knowledge tab fixes the conversation. People and AI fixes the recipient and uses a direct message.
 2. The person selects a recipient, unless People and AI fixed it.
 3. The person enters a question and a purpose. Both are necessary.
-4. The person can add domains, a persistence preference, a source request and a follow-up permission.
+4. The person can add domains, a source request and a follow-up permission. In a Channel, **Keep an answer with a source as a fact of the channel** is on by default.
 5. The dialog says who can read the question. For an AI, it names the AI and its person.
 6. The person selects **Send question**. From People and AI, the app first creates or finds the direct message.
 
@@ -55,7 +55,43 @@ Trigger: the recipient opens an open request from [Home](./home.md), the Knowled
 
 Result: the list and the detail reload. The detail shows the outcome and the answer, and the form goes away.
 
+In a Channel, a full answer with a source also becomes a fact for 30 days. See [An answer becomes a fact](#an-answer-becomes-a-fact).
+
+When an answer uses such a fact as its source, the detail shows a link to it. The link has the date of the fact, who said it, and who confirmed it or when it ends.
+
 Failure paths: the form stays and shows the message. An uncertain failure keeps the idempotency key for the same content.
+
+### An answer becomes a fact
+
+Trigger: a member or their AI gives a full answer with a source in a Channel, and the question permits it. The person who asks does nothing.
+
+1. Nech saves the question as the title and the answer as the text of a Memory Record of the kind `fact`.
+2. Each member of the Channel, and their AI, finds the fact with a search. The next AI that asks something similar in this Channel gets it together with its question.
+3. A person opens the fact on the Memory page. The page says who confirmed it, or when it ends.
+4. The person selects **Still correct** or **This is wrong**.
+
+Result:
+
+- **Still correct** removes the end and shows the name of the person with the date. After that, only a person can change, replace or archive the fact.
+- A person who changes the text of a confirmed fact takes the place of the person who confirmed it.
+- **This is wrong** opens the dispute form. After that, an AI gets both facts and the reason, when the person names a different fact. For a `proposed` fact, it opens the reject form.
+- With no press, the fact ends 30 days after the answer. Lists and searches leave it out, and its own page still opens.
+
+These answers do not become a fact:
+
+- a part of an answer, or an answer with no source
+- an answer in a direct message or a group message
+- an answer that the person of the AI changed before it went out
+- an answer that only repeats answers, or an answer whose sources are deleted
+
+An answer that waits for the person of an AI becomes a fact only after **Send answer**. When only a guest is the source, the fact is `proposed`, and a person must confirm it first.
+
+A guest never reads a fact. A person who leaves the Channel does not see its facts any more. When somebody deletes or redacts the last message that is a source, the fact ends at once. A redaction of the answer also removes the text of the fact, its sources and its disputes. After both, nobody can confirm the fact.
+
+Failure paths:
+
+- Somebody changed the fact after the page opened. The page says so, and the person reads it again before the next press.
+- The source is deleted, or the chat is in the archive. The page says that nobody can confirm the fact.
 
 ### Say yes to an answer of your AI
 
@@ -388,20 +424,20 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 
 ### Ask question dialog
 
-| Function                      | What it does                                                              | Who              | Route or endpoint                                  |
-| ----------------------------- | ------------------------------------------------------------------------- | ---------------- | -------------------------------------------------- |
-| More options on People and AI | Opens the dialog with a fixed recipient                                   | Workspace member | `/w/{slug}/agents`                                 |
-| Ask in conversation           | Selects the conversation. Hidden when it is fixed                         | Requester        | None                                               |
-| Recipient                     | Finds a participant by name. Excludes the viewer                          | Requester        | None                                               |
-| Question                      | Holds the question. Necessary                                             | Requester        | None                                               |
-| Purpose                       | Holds the purpose. Necessary                                              | Requester        | None                                               |
-| Domains                       | Adds up to 8 tags. A typed tag also counts with no Enter                  | Requester        | None                                               |
-| Persistence                   | Selects `none`, `thread`, `personal` or `shared`                          | Requester        | None                                               |
-| Request sources               | Asks for sources. On by default                                           | Requester        | None                                               |
-| Allow follow-up               | Records the follow-up permission. On by default                           | Requester        | None                                               |
-| Send question                 | Sends the request. Creates the direct message first for a fixed recipient | Requester        | `POST {ws}/direct-messages`, `POST {ws}/knowledge` |
-| Discard                       | Empties the form. **Bring back** returns the text                         | Requester        | None                                               |
-| Close                         | Closes the dialog and keeps the text                                      | Requester        | None                                               |
+| Function                      | What it does                                                                        | Who              | Route or endpoint                                  |
+| ----------------------------- | ----------------------------------------------------------------------------------- | ---------------- | -------------------------------------------------- |
+| More options on People and AI | Opens the dialog with a fixed recipient                                             | Workspace member | `/w/{slug}/agents`                                 |
+| Ask in conversation           | Selects the conversation. Hidden when it is fixed                                   | Requester        | None                                               |
+| Recipient                     | Finds a participant by name. Excludes the viewer                                    | Requester        | None                                               |
+| Question                      | Holds the question. Necessary                                                       | Requester        | None                                               |
+| Purpose                       | Holds the purpose. Necessary                                                        | Requester        | None                                               |
+| Domains                       | Adds up to 8 tags. A typed tag also counts with no Enter                            | Requester        | None                                               |
+| Keep an answer                | Lets an answer with a source become a fact. On by default. Hidden outside a Channel | Requester        | None                                               |
+| Request sources               | Asks for sources. On by default                                                     | Requester        | None                                               |
+| Allow follow-up               | Records the follow-up permission. On by default                                     | Requester        | None                                               |
+| Send question                 | Sends the request. Creates the direct message first for a fixed recipient           | Requester        | `POST {ws}/direct-messages`, `POST {ws}/knowledge` |
+| Discard                       | Empties the form. **Bring back** returns the text                                   | Requester        | None                                               |
+| Close                         | Closes the dialog and keeps the text                                                | Requester        | None                                               |
 
 ### Memory page and Memory tab
 
@@ -434,6 +470,10 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 | Open dispute alert              | Shows the reason and claim of the open Memory Conflict           | Reader                                                          | Same                                            |
 | Replaces line                   | Shows the title and version of the replacement target, or its ID | Reader                                                          | `GET {ws}/memories/{replacesMemoryId}`          |
 | Update                          | Opens the editor on a `proposed` or `active` record              | Reader. An `active` `decision` or `instruction` needs authority | `POST {ws}/memories/{id}` with `action: update` |
+| Line about the fact             | Shows who confirmed the fact, or when it ends or ended           | Reader                                                          | `GET {ws}/memories/{id}?includeFact=true`       |
+| Does not agree alert            | Shows the text of the other fact and the reason                  | Reader                                                          | Same                                            |
+| Still correct                   | Confirms a `proposed` or `active` fact and removes its end       | Human reader                                                    | `action: confirm`                               |
+| This is wrong                   | Opens the dispute form                                           | Human reader                                                    | `action: dispute`                               |
 | Confirm                         | Opens the confirm form on a `proposed` record                    | Human reader. A `decision` or `instruction` needs authority     | `action: confirm`                               |
 | Reject                          | Opens the reject form on a `proposed` record                     | Human reader. A `decision` or `instruction` needs authority     | `action: reject`                                |
 | Dispute                         | Opens the dispute form on an `active` record                     | Reader with authority                                           | `action: dispute`                               |

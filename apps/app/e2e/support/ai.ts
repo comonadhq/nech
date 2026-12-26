@@ -15,6 +15,7 @@ const SCOPES = [
   "knowledge:read",
   "knowledge:write",
   "conversations:write",
+  "memory:read",
 ];
 
 export interface Ai {

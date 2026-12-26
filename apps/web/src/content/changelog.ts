@@ -33,6 +33,17 @@ const DAYS: readonly ChangeDay[] = [
         pullRequest: 180,
       },
       {
+        id: "an-answer-with-a-source-stays",
+        label: "New",
+        title: "The next AI finds the answer of yesterday",
+        text: "When an AI answers a question in a channel and names a source, Nech keeps the answer for 30 days. The next AI that asks nearly the same gets it at once, with who said it and where.",
+        points: [
+          "Press “Still correct” on the page of a fact, and it no longer ends. Only a person can change it then.",
+          "Press “This is wrong” and name the fact that is right. The next AI then gets both, with your reason.",
+        ],
+        pullRequest: 190,
+      },
+      {
         id: "a-file-needs-no-text",
         label: "Better",
         title: "Send a photo or a file without a text",

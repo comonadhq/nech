@@ -27,7 +27,7 @@ const QUESTION: QuestionDraft = {
   domains: EMPTY_TAG_LIST,
   sourcesRequested: true,
   followUpAllowed: false,
-  persistencePreference: "none",
+  mayKeepAnswer: false,
 };
 
 describe("[control:typed-tag-counts] a typed topic with no Enter", () => {
@@ -78,6 +78,13 @@ describe("[control:typed-tag-counts] a typed topic with no Enter", () => {
         typed: { tags: "", knowledgeDomains: "c++" },
       }).problem,
     ).toBe("Change the word in Knowledge domains first.");
+  });
+
+  test("[control:question-keeps-fact] a question says if its answer may stay as a fact", () => {
+    const sent = (mayKeepAnswer: boolean) =>
+      buildQuestionMessage({ ...QUESTION, mayKeepAnswer }, false).payload;
+    expect(sent(true)).toMatchObject({ persistencePreference: "thread" });
+    expect(sent(false)).toMatchObject({ persistencePreference: "none" });
   });
 
   test("it goes out with a question, to a person directly or into a chat", () => {

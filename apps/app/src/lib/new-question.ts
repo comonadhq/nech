@@ -11,7 +11,7 @@ export interface QuestionDraft {
   readonly domains: TagList;
   readonly sourcesRequested: boolean;
   readonly followUpAllowed: boolean;
-  readonly persistencePreference: string;
+  readonly mayKeepAnswer: boolean;
 }
 
 export const hasQuestionText = ({
@@ -55,7 +55,7 @@ export function buildQuestionMessage(
       domains: addDomains(draft).tags,
       sourcesRequested: draft.sourcesRequested,
       followUpAllowed: draft.followUpAllowed,
-      persistencePreference: draft.persistencePreference,
+      persistencePreference: draft.mayKeepAnswer ? "thread" : "none",
     },
   };
 }

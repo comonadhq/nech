@@ -94,7 +94,7 @@ export function useQuestionForm({
       domains: EMPTY_TAG_LIST,
       sourcesRequested: true,
       followUpAllowed: true,
-      persistencePreference: "none",
+      mayKeepAnswer: true,
     }),
     [firstChatId, recipientId],
   );

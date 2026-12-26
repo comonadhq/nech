@@ -65,6 +65,11 @@ export function AskQuestion({
   });
   const { draft, change, isBusy, isUnknown } = form;
   const isReadOnly = isBusy || isUnknown;
+  const isInChannel =
+    recipient === undefined &&
+    view.channels.some(
+      ({ conversationId: chatId }) => chatId === draft.conversationId,
+    );
 
   return (
     <Dialog
@@ -139,15 +144,13 @@ export function AskQuestion({
             list={draft.domains}
             onChange={(domains) => change({ domains })}
           />
-          <Choice
-            label="Persistence"
-            value={draft.persistencePreference}
-            options={["none", "thread", "personal", "shared"]}
-            disabled={isReadOnly}
-            onChange={(persistencePreference) =>
-              change({ persistencePreference })
-            }
-          />
+          {isInChannel ? (
+            <Check
+              label="Keep an answer with a source as a fact of the channel"
+              checked={draft.mayKeepAnswer}
+              onChange={(mayKeepAnswer) => change({ mayKeepAnswer })}
+            />
+          ) : null}
           <Check
             label="Request sources"
             checked={draft.sourcesRequested}
