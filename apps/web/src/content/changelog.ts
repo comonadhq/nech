@@ -19,7 +19,7 @@ const DAYS: readonly ChangeDay[] = [
         label: "Fixed",
         title:
           "The back button closes the picture or the thread, and not the chat",
-        text: "On a phone, back first closes the large picture, then the thread, and only then leaves the chat. A reload shows the same thread or picture again.",
+        text: "On a phone, back first closes the large picture, then the thread, and only then leaves the chat. A reload shows the same thread again, and also the picture when its message is one of the newest.",
         pullRequest: 170,
       },
       {
