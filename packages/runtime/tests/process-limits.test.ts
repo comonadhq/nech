@@ -66,6 +66,49 @@ test.skipIf(!hasLimits)(
         after: each(false),
         otherCalls: [],
         canReadTheTime: true,
+        permitted: [
+          "brk",
+          "clock_getres",
+          "clock_nanosleep",
+          "close",
+          "epoll_create1",
+          "epoll_ctl",
+          "epoll_pwait",
+          "epoll_wait",
+          "eventfd2",
+          "exit",
+          "exit_group",
+          "fstat",
+          "futex",
+          "getpid",
+          "getrandom",
+          "gettid",
+          "lseek",
+          "madvise",
+          "membarrier",
+          "mmap",
+          "mprotect",
+          "mremap",
+          "munmap",
+          "nanosleep",
+          "poll",
+          "read",
+          "readv",
+          "recvfrom",
+          "restart_syscall",
+          "rseq",
+          "rt_sigaction",
+          "rt_sigprocmask",
+          "rt_sigreturn",
+          "sched_getaffinity",
+          "sched_yield",
+          "sendto",
+          "set_robust_list",
+          "shutdown",
+          "sigaltstack",
+          "write",
+          "writev",
+        ],
       });
     } finally {
       rmSync(place, { recursive: true });
@@ -109,6 +152,9 @@ test.skipIf(!hasLimits)(
             valueOf(child.pid, "NoNewPrivs", thread) !== 1,
         ),
       ).toEqual([]);
+      expect(readFileSync(`/proc/${child.pid}/oom_score_adj`, "utf8")).toBe(
+        "1000\n",
+      );
       expect(() => readFileSync(`/proc/${child.pid}/environ`)).toThrow(
         "EACCES",
       );
@@ -183,6 +229,63 @@ test.skipIf(process.platform === "win32")(
     });
   },
 );
+
+for (const way of ["32-bit", "x32"])
+  test.skipIf(!hasLimits)(
+    `[control:picture-process-entries] a ${way} call ends the process, because its numbers mean different calls`,
+    async () => {
+      const probe = Bun.spawn(
+        [
+          process.execPath,
+          join(import.meta.dir, "other-entries-probe.ts"),
+          way,
+        ],
+        { stdout: "pipe", stderr: "ignore" },
+      );
+      expect(await new Response(probe.stdout).text()).toBe("set");
+      await probe.exited;
+      expect(probe.signalCode).toBe("SIGSYS");
+    },
+  );
+
+test("[control:picture-process-bounds] the process gets no setting of the API, it cannot refuse its end, and a cut picture never counts", async () => {
+  const place = folder();
+  const draw = async (source: string, timeoutMs = 5_000) => {
+    const drawn = await Effect.runPromise(
+      Effect.result(
+        createPictureMaker({ child: childWith(place, source), timeoutMs }).make(
+          {
+            key: "a",
+            bytes: new Uint8Array(8),
+            form: { longestSide: 10, maxBytes: null },
+            shape: { width: 10, height: 10 },
+          },
+        ),
+      ),
+    );
+    if (drawn._tag === "Failure") return drawn.failure._tag;
+    const { length } = drawn.success;
+    return length > 100 ? length : Buffer.from(drawn.success).toString();
+  };
+  try {
+    expect(
+      await draw("process.stdout.write(Object.keys(process.env).join(' '));"),
+    ).toBe("NODE_ENV");
+    expect(
+      await draw(
+        "process.on('SIGTERM', () => {}); setTimeout(() => process.exit(1), 4_000);",
+        500,
+      ),
+    ).toBe("StorageUnavailable");
+    const write = (bytes: number) =>
+      draw(`await Bun.write(Bun.stdout, 'x'.repeat(${bytes}));`);
+    expect(await write(8_000_000)).toBe(8_000_000);
+    for (let turn = 0; turn < 5; turn += 1)
+      expect(await write(8_000_001)).toBe("StorageUnavailable");
+  } finally {
+    rmSync(place, { recursive: true });
+  }
+});
 
 test("[control:picture-process-refused] without its limits, the process draws nothing, and the reader can try again", async () => {
   const place = folder();

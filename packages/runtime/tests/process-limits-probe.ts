@@ -33,7 +33,11 @@ const isPermitted = (number: number, ...values: number[]): boolean => {
 };
 
 const NO_SIGNAL = 0;
-const FLAGS_THAT_START_NOTHING = 0x800;
+const SHARES_MEMORY = 0x100;
+const SHARES_SIGNALS = 0x800;
+const TWO_FLAGS_THAT_EXCLUDE_EACH_OTHER = 0x1000 | 0x100000;
+const FLAGS_THAT_START_NOTHING =
+  SHARES_MEMORY | SHARES_SIGNALS | TWO_FLAGS_THAT_EXCLUDE_EACH_OTHER;
 const ATTACH_WITHOUT_STOP = 0x4206;
 const SET_OWNER_OF_SIGNALS = 8;
 const sleepers = [1, 2].map(() => {
@@ -118,5 +122,12 @@ const after = tryEach();
 const otherCalls = limits === "set" ? listOtherPermittedCalls() : null;
 const canReadTheTime = isPermitted(CLOCK_GETTIME, 1);
 process.stdout.write(
-  JSON.stringify({ before, limits, after, otherCalls, canReadTheTime }),
+  JSON.stringify({
+    before,
+    limits,
+    after,
+    otherCalls,
+    canReadTheTime,
+    permitted: Object.keys(PERMITTED_CALLS).sort(),
+  }),
 );

@@ -72,7 +72,8 @@ function drawInChild(
     });
     child.stdin.on("error", () => child.kill("SIGKILL"));
     child.on("close", (code) => {
-      if (code === null) resolve({ kind: "stopped" });
+      if (code === null || length > MAX_MADE_PICTURE_BYTES)
+        resolve({ kind: "stopped" });
       else if (code === LIMITS_REFUSED_CODE) resolve({ kind: "no_limits" });
       else if (code !== 0 || length === 0) resolve({ kind: "refused" });
       else resolve({ kind: "picture", bytes: Buffer.concat(parts) });

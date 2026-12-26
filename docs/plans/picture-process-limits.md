@@ -82,6 +82,7 @@ The inputs were each format, damaged files, 48 million points, a slow sender and
 | What | Result |
 |---|---|
 | Calls on the list | 41, and three with a rule: a new thread, a signal to itself, and a clock that is not of a process |
+| Calls of the list in these runs | 23. The other 18 do the same work in a different way, such as `read` for a pipe |
 | Calls that Bun tries and does not need | `clone3`, `epoll_pwait2`, `fallocate`, `ioctl`, `openat`, `prctl` |
 | 300 pictures, 6 at a time, on a busy machine | one result for each file, no failure |
 | The tests in the image of the API, with 1 GB and no network | all pass |
