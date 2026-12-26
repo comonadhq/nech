@@ -3,6 +3,8 @@
 import { CompactButton } from "@nech/ui";
 import * as React from "react";
 import type { ChosenFile } from "../../lib/chosen-files";
+import { hasContentWithout, withoutStoredFiles } from "../../lib/outbox";
+import type { PendingSubmission } from "../../lib/pending-send";
 import { useFilesProgress } from "../chat-memory-provider";
 import { FileTile } from "../files/file-tile";
 
@@ -71,22 +73,49 @@ function StopButton({
   );
 }
 
-export function SendWithoutFiles({
-  files,
+const SEND_WITHOUT_CLASS =
+  "h-auto min-h-(--nech-size-control) shrink whitespace-normal [overflow-wrap:anywhere]";
+
+export function SendWithoutStoredFiles({
+  submission,
   onSendWithout,
 }: {
-  readonly files: readonly ChosenFile[];
-  readonly onSendWithout: (files: readonly ChosenFile[]) => void;
+  readonly submission: PendingSubmission;
+  readonly onSendWithout: () => void;
 }): React.JSX.Element | null {
-  const progress = useFilesProgress(files);
-  const failed = files.filter((_, index) => progress[index]?.kind === "failed");
-  const only = failed.length === 1 ? failed[0] : undefined;
-  if (failed.length === 0) return null;
+  const count = submission.artefactVersionIds?.length ?? 0;
+  if (count === 0 || !hasContentWithout(withoutStoredFiles(submission), []))
+    return null;
   return (
     <CompactButton
       type="button"
       variant="secondary"
-      className="h-auto min-h-(--nech-size-control) shrink whitespace-normal [overflow-wrap:anywhere]"
+      className={SEND_WITHOUT_CLASS}
+      onClick={onSendWithout}
+    >
+      Send without the {count === 1 ? "file" : `${count} files`} from this chat
+    </CompactButton>
+  );
+}
+
+export function SendWithoutFiles({
+  submission,
+  onSendWithout,
+}: {
+  readonly submission: PendingSubmission;
+  readonly onSendWithout: (files: readonly ChosenFile[]) => void;
+}): React.JSX.Element | null {
+  const files = submission.files ?? [];
+  const progress = useFilesProgress(files);
+  const failed = files.filter((_, index) => progress[index]?.kind === "failed");
+  const only = failed.length === 1 ? failed[0] : undefined;
+  if (failed.length === 0 || !hasContentWithout(submission, failed))
+    return null;
+  return (
+    <CompactButton
+      type="button"
+      variant="secondary"
+      className={SEND_WITHOUT_CLASS}
       onClick={() => onSendWithout(failed)}
     >
       Send without{" "}

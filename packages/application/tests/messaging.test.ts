@@ -21,9 +21,11 @@ import {
 } from "@nech/domain";
 import { Cause, Effect, Exit, Layer } from "effect";
 import {
+  deleteMessage,
   MessagingService,
   MessagingServiceLive,
   ParticipantInvocation,
+  previewMessageDeletion,
   sendMessage,
   UnitOfWork,
   type MessageTransactionScope,
@@ -125,6 +127,7 @@ describe("packages/application MessagingService and UnitOfWork seam", () => {
         appendMessage: () => appendResult,
         editMessage: notUsed,
         deleteMessage: notUsed,
+        previewMessageDeletion: notUsed,
         listConversationMessages: notUsed,
         listHomeFacts: notUsed,
         readWork: notUsed,
@@ -230,6 +233,7 @@ describe("packages/application MessagingService and UnitOfWork seam", () => {
         appendMessage: deny,
         editMessage: deny,
         deleteMessage: deny,
+        previewMessageDeletion: deny,
         listConversationMessages: deny,
         listHomeFacts: deny,
         readWork: deny,
@@ -424,5 +428,43 @@ describe("packages/application MessagingService and UnitOfWork seam", () => {
         expect(failure.success.error._tag).toBe("InvalidInput");
       }
     }
+  });
+
+  test("[control:message-deletion-preview-reads] the preview of a deletion only reads, and the deletion writes", async () => {
+    const conversationId = parseConversationId(randomUUID());
+    const messageId = parseMessageId(randomUUID());
+    if (!conversationId.ok || !messageId.ok) throw new Error("bad test ids");
+    const target = {
+      conversationId: conversationId.value,
+      messageId: messageId.value,
+    };
+    const principal = await makeVerifiedMachinePrincipal();
+    const answer = (reason: string) => () =>
+      Effect.fail(new StorageUnavailable({ reason }));
+    const run = <E>(
+      program: Effect.Effect<unknown, E, ParticipantInvocation | UnitOfWork>,
+    ) =>
+      Effect.runPromise(
+        Effect.flip(program).pipe(
+          Effect.provideService(UnitOfWork, {
+            transaction: answer("opened a write"),
+            readSnapshot: answer("opened a read"),
+          }),
+          Effect.provideService(ParticipantInvocation, {
+            currentPrincipal: Effect.succeed(principal),
+          }),
+        ),
+      );
+    expect(
+      await run(
+        previewMessageDeletion({
+          _tag: "PreviewMessageDeletionQuery",
+          ...target,
+        }),
+      ),
+    ).toEqual(new StorageUnavailable({ reason: "opened a read" }));
+    expect(
+      await run(deleteMessage({ _tag: "DeleteMessageCommand", ...target })),
+    ).toEqual(new StorageUnavailable({ reason: "opened a write" }));
   });
 });

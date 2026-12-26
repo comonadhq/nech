@@ -15,6 +15,7 @@ import { PendingAnswerCard } from "../knowledge/pending-answer-card";
 import type { PendingItem } from "../knowledge/pending-item";
 import { usePendingAnswers } from "../knowledge/use-pending-answers";
 import {
+  filesAddressFor,
   formatConversationName,
   isChatOfPerson,
 } from "../list-page/conversation-name";
@@ -125,6 +126,7 @@ export function HeldTextDetail({
         pending={pending}
         isWaiting={!isGone && (found !== undefined || query.isFetching)}
         workspace={view.workspace}
+        filesAddress={filesAddressFor(conversation, view)}
         memory={memory}
         pane={{ title, isReadOnly, render }}
         onDecided={(text) => {

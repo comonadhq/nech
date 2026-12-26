@@ -404,5 +404,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 173,
     "merged": "2026-12-26",
     "title": "fix(app): the first pages keep a text that comes before the page is ready"
+  },
+  {
+    "number": 177,
+    "merged": "2026-12-26",
+    "title": "feat: Home shows each text of an AI that waits for your yes (B08)"
   }
 ];

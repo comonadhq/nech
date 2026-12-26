@@ -1,3 +1,4 @@
+import type { ChosenFile } from "./chosen-files";
 import type { PendingSubmission } from "./pending-send";
 
 export type OutboxStatus =
@@ -7,6 +8,7 @@ export type OutboxStatus =
       readonly kind: "failed";
       readonly reason: string;
       readonly isStopped?: true;
+      readonly isFileGone?: true | undefined;
     }
   | {
       readonly kind: "sent";
@@ -41,6 +43,7 @@ export type OutboxEvent =
       readonly key: string;
       readonly reason: string;
       readonly mayHaveArrived: boolean;
+      readonly isFileGone?: true | undefined;
     }
   | { readonly kind: "stop"; readonly key: string }
   | { readonly kind: "retry"; readonly key: string }
@@ -133,7 +136,11 @@ export function reduceOutbox(outbox: Outbox, event: OutboxEvent): Outbox {
         if (index === failed)
           return {
             ...entry,
-            status: { kind: "failed", reason: event.reason },
+            status: {
+              kind: "failed",
+              reason: event.reason,
+              isFileGone: event.isFileGone,
+            },
             mayHaveArrived: entry.mayHaveArrived || event.mayHaveArrived,
           };
         return index > failed && entry.status.kind === "waiting"
@@ -170,7 +177,9 @@ export function reduceOutbox(outbox: Outbox, event: OutboxEvent): Outbox {
               ...entry,
               status: { kind: "waiting" },
               submission: {
-                ...entry.submission,
+                ...(entry.status.isFileGone === true
+                  ? withoutStoredFiles(entry.submission)
+                  : entry.submission),
                 files: entry.submission.files?.filter(
                   ({ id }) => !event.fileIds.includes(id),
                 ),
@@ -203,6 +212,23 @@ export function isBehindFiles(outbox: Outbox, entry: OutboxEntry): boolean {
         status.kind === "sending" && (submission.files?.length ?? 0) > 0,
     )
   );
+}
+
+export function hasContentWithout(
+  { text, artefactVersionIds = [], files = [] }: PendingSubmission,
+  left: readonly ChosenFile[],
+): boolean {
+  return (
+    text !== "" ||
+    artefactVersionIds.length > 0 ||
+    files.some((file) => !left.includes(file))
+  );
+}
+
+export function withoutStoredFiles(
+  submission: PendingSubmission,
+): PendingSubmission {
+  return { ...submission, artefactVersionIds: undefined };
 }
 
 export function countRetried(outbox: Outbox, key: string): number {

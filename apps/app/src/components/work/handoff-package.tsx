@@ -1,6 +1,6 @@
 "use client";
 
-import type { GetHandoffResponseDto } from "@nech/contracts";
+import { nameMessageFiles, type GetHandoffResponseDto } from "@nech/contracts";
 import {
   Button,
   CompactButton,
@@ -108,7 +108,7 @@ function Evidence({
           {showHiddenCharacters(
             item.blocks
               .flatMap((block) => (block.type === "text" ? [block.text] : []))
-              .join("\n"),
+              .join("\n") || nameMessageFiles(item.blocks),
           )}
         </p>
         <Quiet>{item.senderDisplayName}</Quiet>

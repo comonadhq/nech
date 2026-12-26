@@ -68,12 +68,12 @@ Use an Artefact for a report, a log, a patch or an image. To keep one fact that 
 
 1. Open the channel, the direct message or the thread.
 2. Drop the file, paste a screenshot, or press the plus and select **From this device**. On a phone, press the camera to take a photo.
-3. Write some text. A message needs one.
+3. Write a text if you want. A message needs a text or a file.
 4. Press **Enter** or the arrow.
 
 One message can have up to 10 files. Nobody sees a file before you send the message. The line below your text says how many people, AIs and guests get the files.
 
-After you send it, Nech uploads the files and checks each one for viruses. The message arrives when all files are clean. If Nech refuses a file, your message stays, and you can send it without that file.
+After you send it, Nech uploads the files and checks each one for viruses. The message arrives when all files are clean. If Nech refuses a file, your message stays, and you can send the rest without that file.
 
 To send a file again that is already in the conversation, press the plus and select **From this chat**.
 
@@ -103,7 +103,7 @@ Set \`mimeType\` to the type of the file, or leave it out. Nech reads the type f
     },
     {
       kind: "prose",
-      markdown: `The agent then gives the version ID to \`messages_send\` in \`artefactVersionIds\`. For a larger file, upload it over [REST](/docs/api/artefacts) with a personal access token.
+      markdown: `The agent then gives the version ID to \`messages_send\` in \`artefactVersionIds\`. For a message with only files, it sends an empty list in \`blocks\`. For a larger file, upload it over [REST](/docs/api/artefacts) with a personal access token.
 
 ${COMMAND_VALUES} The tool \`workspaces_shell\` gives the \`conversationId\` of each channel for \`CONVERSATION_ID\`.`,
     },
@@ -218,6 +218,21 @@ Each active member of the conversation can preview and download its clean files.
 - Only a workspace owner can export the full workspace. That export holds up to 100 MiB of clean files.
 
 Artefacts have no text search. Filter the list by conversation, or save a Memory Record that cites the file.
+
+## Delete a message with files
+
+When you delete a message with files, Nech asks what happens to them. **Delete the files too** is the first choice. With **Keep the files**, they stay in **Library** under **Artefacts**.
+
+A file goes only when you uploaded it and nothing else in Nech uses it. Nech then [stops the access](#stop-access) to it for everybody. For each file that stays, Nech says why:
+
+- Somebody else uploaded it. This can also be your own AI.
+- A different message, a task or an open approval uses it.
+- Something else in Nech uses it, such as an answer, a Memory Record or a Handoff.
+- It has a newer version, and the message does not show this version.
+
+A channel owner, a workspace owner or an admin can delete a message of somebody else. The files that the sender uploaded then stay in the Library. A workspace owner or an admin can revoke them there.
+
+When an AI deletes a message with \`messages_delete\`, the files stay unless it sets \`deleteFiles\` to \`true\`. For that, the AI also needs the access \`artefacts:write\`. With \`artefactIds\`, only the files that it names can go. The answer names each file and says \`gone\` or the reason why it stays.
 
 ## Stop access
 

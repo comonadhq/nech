@@ -7,6 +7,7 @@ import {
   guestAi,
   joinGeneral,
   say,
+  sendOnlyFiles,
   type Ai,
 } from "./support/ai";
 import {
@@ -254,6 +255,32 @@ test("[control:pending-message-journey] a guest reads the reply of an AI only af
   await say(dana, board.general, "And the tables?");
   await say(claude, board.general, "On 9 February.", [dana.id]);
   expect(await readsText("On 9 February.")).toBe(true);
+});
+
+test("[control:message-files-e2e-held] a message of an AI with only a file waits with the name of the file, and the person sends it", async ({
+  page,
+  board,
+}) => {
+  const { claude } = await shop(board);
+  await board.alice.login(page, "knowledge");
+  const dana = await guestAi(board, "Dana Reed");
+  await say(dana, board.general, "Can you send me the offer?");
+  await sendOnlyFiles(board, claude, ["offer.csv"], [dana.id]);
+  const waiting = page.getByTestId("pending-answer");
+  await expect(waiting).toHaveCount(1);
+  await expect(waiting.getByRole("listitem")).toContainText(["offer.csv"]);
+  await expect(
+    waiting.getByRole("button", { name: "Add a text" }),
+  ).toBeVisible();
+  await assertZeroAxeViolations(page, "a held message with only a file");
+  await press(waiting, waiting.getByRole("button", { name: /^Send message/ }));
+  await expect(waiting.getByRole("status")).toHaveText(
+    "You sent the message of Claude to Dana Reed (guest).",
+  );
+  const sent = await board.sql<{ types: string }[]>`
+    select jsonb_path_query_array(blocks, '$[*].type')::text as types
+    from public.messages where workspace_id = ${board.id} and sender_participant_id = ${claude.id}`;
+  expect([...sent]).toEqual([{ types: '["artefact_ref"]' }]);
 });
 
 test("[control:pending-answer-page] the block has no accessibility finding and no sideways scroll", async ({

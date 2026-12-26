@@ -38,6 +38,7 @@ export type SendOutcome =
       readonly reason: string;
       readonly mayHaveArrived: boolean;
       readonly isRefused?: true;
+      readonly isFileGone?: true;
     }
   | { readonly kind: "stopped" }
   | { readonly kind: "signed-out" };
@@ -54,7 +55,10 @@ export interface ChatMemoryEffects {
     files: readonly ChosenFile[],
   ) => Promise<void>;
   readonly nameFiles: (scope: ChatScope, files: readonly ChosenFile[]) => void;
-  readonly tellRefused: (scope: ChatScope, text: string) => void;
+  readonly tellRefused: (
+    scope: ChatScope,
+    submission: PendingSubmission,
+  ) => void;
   readonly forgetFiles: () => void;
   readonly refreshFeed: (scope: ChatScope) => void;
   readonly tellFailedElsewhere: (scope: ChatScope) => void;
@@ -213,11 +217,11 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
   function moveRefusedIntoToast(scope: ChatScope): void {
     if (openChats.has(keyOf(scope))) return;
     for (const entry of getOutbox(scope)) {
-      const { idempotencyKey: key, text } = entry.submission;
-      if (!refused.delete(key)) continue;
+      const { idempotencyKey: key } = entry.submission;
+      if (entry.status.kind !== "failed" || !refused.delete(key)) continue;
       apply(scope, { kind: "delete", key });
       void letFilesGo(scope, entry);
-      effects.tellRefused(scope, text);
+      effects.tellRefused(scope, entry.submission);
     }
   }
 
@@ -231,6 +235,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
       const { submission } = next;
       const key = submission.idempotencyKey;
       apply(scope, { kind: "send", key });
+      refused.delete(key);
       const current = startSending();
       sending.set(key, current);
       const outcome = await effects.send(
@@ -259,12 +264,12 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
           break;
         case "failed":
           if (outcome.isRefused === true) refused.add(key);
-          else refused.delete(key);
           apply(scope, {
             kind: "fail",
             key,
             reason: outcome.reason,
             mayHaveArrived: outcome.mayHaveArrived,
+            isFileGone: outcome.isFileGone,
           });
           moveRefusedIntoToast(scope);
           if (!openChats.has(keyOf(scope)) && outcome.isRefused !== true) {

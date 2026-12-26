@@ -1,5 +1,6 @@
 import {
   describeGrantScopes,
+  nameMessageFiles,
   type CreateInvitationInputDto,
 } from "@nech/contracts";
 import {
@@ -288,7 +289,7 @@ export function shareThreadRootsOf(
       const preview =
         text?.type === "text"
           ? text.text.slice(0, 80)
-          : `Message ${message.sequence}`;
+          : nameMessageFiles(message.blocks) || `Message ${message.sequence}`;
       return {
         id: message.id,
         label: `${formatSenderName(message)} · ${preview}`,

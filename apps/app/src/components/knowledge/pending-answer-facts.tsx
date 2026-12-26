@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type * as React from "react";
 import { showHiddenCharacters } from "../../lib/approval-text";
 import { formatUtcDateTime } from "../../lib/shared";
@@ -8,7 +9,7 @@ import {
   sourceTitle,
   type PendingAnswer,
 } from "./pending-answer-text";
-import type { PendingItem } from "./pending-item";
+import type { PendingItem, PendingMessage } from "./pending-item";
 
 function Fact({
   label,
@@ -58,12 +59,48 @@ function SourceFacts({
   );
 }
 
+function FileFacts({
+  item,
+  filesAddress,
+}: {
+  readonly item: PendingMessage;
+  readonly filesAddress: string | null;
+}): React.JSX.Element {
+  const files = item.filenames.length === 1 ? "the file" : "the files";
+  return (
+    <Fact label="Files">
+      <ul>
+        {item.filenames.map((filename, index) => (
+          <li key={index}>{showHiddenCharacters(filename)}</li>
+        ))}
+      </ul>
+      {item.blockedBy !== null ? null : (
+        <p className="text-sm font-medium">
+          You cannot open {files} here yet.{" "}
+          {filesAddress === null ? (
+            `Ask ${agentOf(item)} what is in ${item.filenames.length === 1 ? "it" : "them"} before you send.`
+          ) : (
+            <Link
+              href={filesAddress}
+              className="text-accent underline underline-offset-2 hover:text-accent-hover"
+            >
+              Look at {files} in the Library before you send
+            </Link>
+          )}
+        </p>
+      )}
+    </Fact>
+  );
+}
+
 export function PendingAnswerFacts({
   pending,
+  filesAddress,
   isChanged,
   hasEnd,
 }: {
   readonly pending: PendingItem;
+  readonly filesAddress: string | null;
   readonly isChanged: boolean;
   readonly hasEnd: boolean;
 }): React.JSX.Element {
@@ -79,13 +116,7 @@ export function PendingAnswerFacts({
       {pending.kind === "answer" ? (
         <SourceFacts item={pending.item} isChanged={isChanged} />
       ) : pending.item.filenames.length === 0 ? null : (
-        <Fact label="Files">
-          <ul>
-            {pending.item.filenames.map((filename, index) => (
-              <li key={index}>{showHiddenCharacters(filename)}</li>
-            ))}
-          </ul>
-        </Fact>
+        <FileFacts item={pending.item} filesAddress={filesAddress} />
       )}
       {hasEnd ? (
         <Fact label="Ends">

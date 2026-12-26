@@ -4,7 +4,31 @@ import { Button } from "@nech/ui";
 import { History, MessageSquareText, Pencil, Trash2 } from "lucide-react";
 import type * as React from "react";
 import { reasons } from "../../lib/compliance-model";
+import { mayDecide } from "../../lib/decision-guard";
 import type { WebConversationMessage } from "../../lib/workspace-shell-model";
+import { useDecisionGuard } from "../use-decision-guard";
+
+function ConfirmDeleteButton({
+  busy,
+  onConfirm,
+}: {
+  readonly busy: boolean;
+  readonly onConfirm: () => void;
+}): React.JSX.Element {
+  const { guard } = useDecisionGuard("deletion");
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="danger"
+      className="h-7 px-2 text-xs"
+      disabled={busy || !mayDecide(guard, "deletion")}
+      onClick={onConfirm}
+    >
+      {busy ? "Deleting..." : "Confirm delete"}
+    </Button>
+  );
+}
 
 export interface MessageRedactControlsProps {
   readonly busy: boolean;
@@ -164,16 +188,7 @@ export function MessageCardActions({
 
       {canDelete && confirmingDelete ? (
         <>
-          <Button
-            type="button"
-            size="sm"
-            variant="danger"
-            className="h-7 px-2 text-xs"
-            disabled={busy}
-            onClick={onConfirmDelete}
-          >
-            {busy ? "Deleting..." : "Confirm delete"}
-          </Button>
+          <ConfirmDeleteButton busy={busy} onConfirm={onConfirmDelete} />
           <Button
             type="button"
             size="sm"

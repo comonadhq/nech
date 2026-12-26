@@ -508,6 +508,13 @@ export const ArtefactVersionIdsInputSchema = Schema.Array(
   ),
 );
 
+const TEXT_OR_FILE_RULE = "Write a text or add a file";
+
+const hasTextOrFile = (input: {
+  readonly blocks: readonly unknown[];
+  readonly artefactVersionIds?: readonly string[] | undefined;
+}) => input.blocks.length > 0 || (input.artefactVersionIds?.length ?? 0) > 0;
+
 export const SendMessageInputSchema = Schema.Struct({
   conversationId: UuidStringSchema,
   idempotencyKey: Schema.String.check(
@@ -517,7 +524,9 @@ export const SendMessageInputSchema = Schema.Struct({
       toJsonSchema: () => ({ pattern: "^\\s*\\S[\\s\\S]*$" }),
     }),
   ),
-  blocks: LiveBlocksSchema,
+  blocks: Schema.Array(TextBlockSchema).check(
+    Schema.isMaxLength(MAX_MESSAGE_BLOCKS),
+  ),
   causationId: Schema.optionalKey(UuidStringSchema),
   correlationId: Schema.optionalKey(UuidStringSchema),
   threadRootMessageId: Schema.optionalKey(UuidStringSchema),
@@ -525,7 +534,13 @@ export const SendMessageInputSchema = Schema.Struct({
   mentionParticipantIds: Schema.optionalKey(MentionParticipantIdsInputSchema),
   artefactVersionIds: Schema.optionalKey(ArtefactVersionIdsInputSchema),
   senderHarness: Schema.optionalKey(SenderHarnessInputSchema),
-});
+}).check(
+  Schema.makeFilter(hasTextOrFile, {
+    description: TEXT_OR_FILE_RULE,
+    message: TEXT_OR_FILE_RULE,
+    toJsonSchema: () => ({}),
+  }),
+);
 
 export const SendMessageResponseSchema = Schema.Struct({
   id: Schema.NullOr(UuidStringSchema),
@@ -569,10 +584,47 @@ export const EditMessageResponseSchema = Schema.Struct({
   ),
 });
 
+export const FILE_STAYS_BECAUSE_VALUES = [
+  "closed",
+  "other_person",
+  "task",
+  "message",
+  "approval",
+  "elsewhere",
+  "newer_version",
+  "no_right",
+] as const;
+export type FileStaysBecause = (typeof FILE_STAYS_BECAUSE_VALUES)[number];
+
+const DELETED_FILE_RESULT_VALUES = [
+  "gone",
+  "kept",
+  ...FILE_STAYS_BECAUSE_VALUES,
+] as const;
+export type DeletedFileResult = (typeof DELETED_FILE_RESULT_VALUES)[number];
+
 export const DeleteMessageInputSchema = Schema.Struct({
   conversationId: UuidStringSchema,
   messageId: UuidStringSchema,
-});
+  deleteFiles: Schema.optionalKey(Schema.Boolean),
+  artefactIds: Schema.optionalKey(
+    Schema.Array(UuidStringSchema).check(
+      Schema.isMaxLength(MAX_MESSAGE_ARTEFACT_ATTACHMENTS),
+    ),
+  ),
+}).check(
+  Schema.makeFilter(
+    (input: {
+      readonly deleteFiles?: boolean;
+      readonly artefactIds?: readonly string[];
+    }) => input.artefactIds === undefined || input.deleteFiles === true,
+    {
+      description: "Name files in artefactIds only with deleteFiles true",
+      message: "Name files in artefactIds only with deleteFiles true",
+      toJsonSchema: () => ({}),
+    },
+  ),
+);
 
 export const DeleteMessageResponseSchema = Schema.Struct({
   id: UuidStringSchema,
@@ -581,6 +633,31 @@ export const DeleteMessageResponseSchema = Schema.Struct({
   deletedAt: IsoUtcTimestampSchema,
   deletedByParticipantId: UuidStringSchema,
   alreadyDeleted: Schema.Boolean,
+  files: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        artefactId: UuidStringSchema,
+        filename: ArtefactRefBlockSchema.fields.filename,
+        result: Schema.Literals(DELETED_FILE_RESULT_VALUES),
+      }),
+    ),
+  ),
+});
+
+export const PreviewMessageDeletionInputSchema = Schema.Struct({
+  conversationId: UuidStringSchema,
+  messageId: UuidStringSchema,
+});
+
+export const PreviewMessageDeletionResponseSchema = Schema.Struct({
+  files: Schema.Array(
+    Schema.Struct({
+      artefactId: UuidStringSchema,
+      filename: ArtefactRefBlockSchema.fields.filename,
+      staysBecause: Schema.NullOr(Schema.Literals(FILE_STAYS_BECAUSE_VALUES)),
+      uploadedByParticipantId: Schema.NullOr(UuidStringSchema),
+    }),
+  ),
 });
 
 export const ListThreadMessagesInputSchema = Schema.Struct({
@@ -765,6 +842,12 @@ export type DeleteMessageInput = Schema.Schema.Type<
 >;
 export type DeleteMessageResponse = Schema.Schema.Type<
   typeof DeleteMessageResponseSchema
+>;
+export type PreviewMessageDeletionInput = Schema.Schema.Type<
+  typeof PreviewMessageDeletionInputSchema
+>;
+export type PreviewMessageDeletionResponse = Schema.Schema.Type<
+  typeof PreviewMessageDeletionResponseSchema
 >;
 export type ListThreadMessagesInput = Schema.Schema.Type<
   typeof ListThreadMessagesInputSchema
@@ -1011,7 +1094,7 @@ export interface SendMessage {
   readonly _tag: "SendMessage";
   readonly conversationId: ConversationId;
   readonly idempotencyKey: IdempotencyKey;
-  readonly blocks: readonly [TextBlock, ...TextBlock[]];
+  readonly blocks: readonly TextBlock[];
   readonly causationId?: MessageId | undefined;
   readonly correlationId?: MessageId | undefined;
   readonly threadRootMessageId?: MessageId | undefined;
@@ -1088,6 +1171,14 @@ export interface DeleteMessageCommand {
   readonly _tag: "DeleteMessageCommand";
   readonly conversationId: ConversationId;
   readonly messageId: MessageId;
+  readonly deleteFiles?: boolean | undefined;
+  readonly artefactIds?: readonly string[] | undefined;
+}
+
+export interface DeletedFileSnapshot {
+  readonly artefactId: string;
+  readonly filename: string;
+  readonly result: DeletedFileResult;
 }
 
 export interface DeletedMessageSnapshot {
@@ -1097,6 +1188,22 @@ export interface DeletedMessageSnapshot {
   readonly deletedAt: Date;
   readonly deletedByParticipantId: ParticipantId;
   readonly alreadyDeleted: boolean;
+  readonly files?: readonly DeletedFileSnapshot[] | undefined;
+}
+
+export interface PreviewMessageDeletionQuery {
+  readonly _tag: "PreviewMessageDeletionQuery";
+  readonly conversationId: ConversationId;
+  readonly messageId: MessageId;
+}
+
+export interface MessageDeletionPreviewSnapshot {
+  readonly files: readonly {
+    readonly artefactId: string;
+    readonly filename: string;
+    readonly staysBecause: FileStaysBecause | null;
+    readonly uploadedByParticipantId: ParticipantId | null;
+  }[];
 }
 
 export interface ListThreadMessagesQuery {
@@ -1252,10 +1359,7 @@ export function parseSendMessageCommand(
   if (!parsedKey.ok) {
     issues.push(parsedKey.error);
   }
-  const [firstBlock, ...restBlocks] = input.blocks;
-  if (firstBlock === undefined) {
-    issues.push("blocks must contain at least one text block");
-  }
+  if (!hasTextOrFile(input)) issues.push(TEXT_OR_FILE_RULE);
   function reference(
     field: "threadRootMessageId" | "causationId" | "correlationId",
   ) {
@@ -1296,12 +1400,7 @@ export function parseSendMessageCommand(
       parsedSenderHarness = normalizedHarness.value;
     }
   }
-  if (
-    !parsedConversation.ok ||
-    !parsedKey.ok ||
-    firstBlock === undefined ||
-    issues.length > 0
-  ) {
+  if (!parsedConversation.ok || !parsedKey.ok || issues.length > 0) {
     return Effect.fail(
       new InvalidInput({
         reason: issues[0] ?? "invalid send message input",
@@ -1313,7 +1412,7 @@ export function parseSendMessageCommand(
     _tag: "SendMessage",
     conversationId: parsedConversation.value,
     idempotencyKey: parsedKey.value,
-    blocks: [firstBlock, ...restBlocks],
+    blocks: input.blocks,
     ...(causationId === undefined ? {} : { causationId }),
     ...(correlationId === undefined ? {} : { correlationId }),
     ...(parsedRoot !== undefined ? { threadRootMessageId: parsedRoot } : {}),
@@ -1383,9 +1482,13 @@ export function parseEditMessageCommand(
   });
 }
 
-export function parseDeleteMessageCommand(
-  input: DeleteMessageInput,
-): Effect.Effect<DeleteMessageCommand, InvalidInput> {
+function parseMessageTarget(input: {
+  readonly conversationId: string;
+  readonly messageId: string;
+}): Effect.Effect<
+  { readonly conversationId: ConversationId; readonly messageId: MessageId },
+  InvalidInput
+> {
   const parsedConv = parseConversationId(input.conversationId);
   const parsedMsg = parseMessageId(input.messageId);
   if (!parsedConv.ok || !parsedMsg.ok) {
@@ -1395,10 +1498,37 @@ export function parseDeleteMessageCommand(
     return Effect.fail(new InvalidInput({ reason, issues: [reason] }));
   }
   return Effect.succeed({
-    _tag: "DeleteMessageCommand",
     conversationId: parsedConv.value,
     messageId: parsedMsg.value,
   });
+}
+
+export function parseDeleteMessageCommand(
+  input: DeleteMessageInput,
+): Effect.Effect<DeleteMessageCommand, InvalidInput> {
+  return parseMessageTarget(input).pipe(
+    Effect.map((target) => ({
+      _tag: "DeleteMessageCommand",
+      ...target,
+      ...(input.deleteFiles !== undefined
+        ? { deleteFiles: input.deleteFiles }
+        : {}),
+      ...(input.artefactIds !== undefined
+        ? { artefactIds: input.artefactIds }
+        : {}),
+    })),
+  );
+}
+
+export function parsePreviewMessageDeletionQuery(
+  input: PreviewMessageDeletionInput,
+): Effect.Effect<PreviewMessageDeletionQuery, InvalidInput> {
+  return parseMessageTarget(input).pipe(
+    Effect.map((target) => ({
+      _tag: "PreviewMessageDeletionQuery",
+      ...target,
+    })),
+  );
 }
 
 export function parseListThreadMessagesQuery(
@@ -1890,6 +2020,28 @@ export function toDeleteMessageWireRecord(
     deletedAt: deleted.deletedAt.toISOString(),
     deletedByParticipantId: deleted.deletedByParticipantId,
     alreadyDeleted: deleted.alreadyDeleted,
+    ...(deleted.files !== undefined
+      ? {
+          files: deleted.files.map(({ artefactId, filename, result }) => ({
+            artefactId,
+            filename,
+            result,
+          })),
+        }
+      : {}),
+  };
+}
+
+export function toPreviewMessageDeletionWireRecord(
+  preview: MessageDeletionPreviewSnapshot,
+): PreviewMessageDeletionResponse {
+  return {
+    files: preview.files.map((file) => ({
+      artefactId: file.artefactId,
+      filename: file.filename,
+      staysBecause: file.staysBecause,
+      uploadedByParticipantId: file.uploadedByParticipantId,
+    })),
   };
 }
 

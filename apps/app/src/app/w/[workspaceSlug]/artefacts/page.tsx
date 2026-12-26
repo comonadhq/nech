@@ -5,6 +5,10 @@ import { listArtefacts } from "../../../../lib/api-client";
 import { loadM4WorkspaceContext } from "../../../../lib/m4-page-context";
 import { sanitizeReturnUrl, UUID_PATTERN } from "../../../../lib/return-url";
 import { readFirst } from "../../../../lib/shared";
+import {
+  chatFilesAddressOf,
+  libraryAddressOf,
+} from "../../../../lib/shared-files";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +16,7 @@ interface ArtefactsPageProps {
   readonly params: Promise<{ readonly workspaceSlug: string }>;
   readonly searchParams: Promise<{
     readonly artefactId?: string | readonly string[] | undefined;
+    readonly conversationId?: string | readonly string[] | undefined;
   }>;
 }
 
@@ -26,13 +31,19 @@ export default async function WorkspaceArtefactsPage({
     rawArtefactId !== undefined && UUID_PATTERN.test(rawArtefactId)
       ? rawArtefactId.toLowerCase()
       : null;
+  const askedConversationId = readFirst(query.conversationId)?.trim();
+  const ownAddress =
+    initialSelectedArtefactId !== null
+      ? libraryAddressOf(workspaceSlug, initialSelectedArtefactId)
+      : askedConversationId !== undefined &&
+          UUID_PATTERN.test(askedConversationId)
+        ? chatFilesAddressOf(workspaceSlug, askedConversationId)
+        : `/w/${workspaceSlug}/artefacts`;
 
   const outcome = await loadM4WorkspaceContext(workspaceSlug);
   switch (outcome.kind) {
     case "unauthenticated": {
-      const target = sanitizeReturnUrl(
-        `/w/${workspaceSlug}/artefacts${initialSelectedArtefactId !== null ? `?artefactId=${encodeURIComponent(initialSelectedArtefactId)}` : ""}`,
-      );
+      const target = sanitizeReturnUrl(ownAddress);
       redirect(`/login?next=${encodeURIComponent(target)}`);
     }
     case "not_found":
@@ -41,8 +52,14 @@ export default async function WorkspaceArtefactsPage({
       return <WorkspaceUnavailable message={outcome.message} />;
     case "ok": {
       const ctx = outcome.context;
+      const initialConversationId = ctx.conversations.find(
+        ({ id }) => id === askedConversationId,
+      )?.id;
       const listed = await listArtefacts(ctx.accessToken, ctx.workspaceId, {
         limit: 50,
+        ...(initialConversationId === undefined
+          ? {}
+          : { conversationId: initialConversationId }),
       });
       if (!listed.ok) {
         if (listed.status === 401) {
@@ -62,6 +79,7 @@ export default async function WorkspaceArtefactsPage({
           initialHasMore={listed.data.hasMore}
           initialNextCursor={listed.data.nextCursor}
           initialSelectedArtefactId={initialSelectedArtefactId}
+          initialConversationId={initialConversationId}
         />
       );
     }

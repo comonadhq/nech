@@ -11,6 +11,8 @@ const FIRST_MIGRATION_WITH_THE_RULE = "20270115000100";
 const TABLES_THAT_ARE_NEW_AND_SMALL: Readonly<Record<string, string>> = {
   "20270117000100_pending_messages.sql private.pending_answers":
     "The migration before it makes this table, and it has one row for each text that waited (ADR 0065)",
+  "20270117000300_message_files.sql private.pending_answers":
+    "It still has one row for each text that waited, and a held Message can now have only files (ADR 0070)",
 };
 
 const WAY_OUT =
@@ -71,9 +73,9 @@ function tablesWithReadRows(sql: string): readonly string[] {
 }
 
 test("[control:migration-old-rows] a new migration reads the old rows of a present table only in a step of its own", () => {
-  const files = readdirSync(MIGRATIONS).filter(
-    (name) => name >= FIRST_MIGRATION_WITH_THE_RULE,
-  );
+  const files = readdirSync(MIGRATIONS)
+    .filter((name) => name >= FIRST_MIGRATION_WITH_THE_RULE)
+    .sort();
   expect(files.length).toBeGreaterThan(0);
   const refused = files.flatMap((name) =>
     tablesWithReadRows(readFileSync(join(MIGRATIONS, name), "utf8")).map(

@@ -219,6 +219,7 @@ import {
   type CreateWorkspaceResponse,
   type RenameWorkspaceResponse,
   type DeleteMessageResponse,
+  type PreviewMessageDeletionResponse,
   type DeliveryAdminDomainFailure,
   type DestinationPolicyOptions,
   type EditMessageResponse,
@@ -408,6 +409,7 @@ import {
   decodeDeclineHandoffInput,
   decodeDeclineRequestInput,
   decodeDeleteMessageInput,
+  decodePreviewMessageDeletionInput,
   decodeDisputeMemoryInput,
   decodeEditMessageInput,
   decodeExportHandoffInput,
@@ -502,6 +504,7 @@ import {
   encodeCreateHandoff,
   encodeCreateRequest,
   encodeDeletedMessage,
+  encodeMessageDeletionPreview,
   encodeEditedMessage,
   encodeExportHandoff,
   encodeExtractMemories,
@@ -1613,6 +1616,11 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<DeleteMessageResponse, MessageOperationFailure>>;
+  readonly runPreviewMessageDeletion: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<PreviewMessageDeletionResponse, MessageOperationFailure>>;
   readonly runListAgentReports: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -3392,6 +3400,24 @@ export function createProcessRuntime(
         principal,
         program,
         "message delete interrupted or failed",
+        options,
+      );
+    },
+
+    runPreviewMessageDeletion: (principal, rawInput, options) => {
+      const program = decodePreviewMessageDeletionInput(rawInput).pipe(
+        Effect.flatMap((query) =>
+          Effect.gen(function* () {
+            const messaging = yield* MessagingService;
+            return yield* messaging.previewDeletion(query);
+          }),
+        ),
+        Effect.flatMap(encodeMessageDeletionPreview),
+      );
+      return runTenant(
+        principal,
+        program,
+        "message deletion preview interrupted or failed",
         options,
       );
     },

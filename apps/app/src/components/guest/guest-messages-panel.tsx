@@ -121,6 +121,17 @@ function renderGuestBlock(
   }
 }
 
+export function keepPresentFiles(
+  selectedVersionIds: readonly string[],
+  artefacts: readonly {
+    readonly latestVersion: { readonly id: string } | null;
+  }[],
+): readonly string[] {
+  return selectedVersionIds.filter((id) =>
+    artefacts.some(({ latestVersion }) => latestVersion?.id === id),
+  );
+}
+
 export function GuestMessagesPanel({
   session,
   messages,
@@ -136,14 +147,19 @@ export function GuestMessagesPanel({
   const { origins: workspaceOrigins, hasResolvedOrigin } =
     useWorkspaceOrigins();
   const [draft, setDraft] = React.useState("");
-  const [selectedVersionIds, setSelectedVersionIds] = React.useState<
+  const [tickedVersionIds, setTickedVersionIds] = React.useState<
     readonly string[]
   >([]);
+  const selectedVersionIds = keepPresentFiles(
+    tickedVersionIds,
+    attachableArtefacts,
+  );
   const surface: FileSurface = {
     kind: "guest",
     contactId: session.contactId,
   };
   const canSend = session.scopes.includes("messages:send");
+  const hasContent = draft.trim() !== "" || selectedVersionIds.length > 0;
   const isThreadOnly = session.historyMode === "thread_only";
   const targetThreadId = resolveGuestThreadTarget({
     historyMode: session.historyMode,
@@ -161,7 +177,7 @@ export function GuestMessagesPanel({
     event: React.FormEvent<HTMLFormElement>,
   ): Promise<void> {
     event.preventDefault();
-    if (!canSend || sending || draft.trim().length === 0) return;
+    if (!canSend || sending || !hasContent) return;
     const ok = await onSendMessage({
       text: draft.trim(),
       ...(targetThreadId !== null
@@ -173,7 +189,7 @@ export function GuestMessagesPanel({
     });
     if (ok) {
       setDraft("");
-      setSelectedVersionIds([]);
+      setTickedVersionIds([]);
     }
   }
 
@@ -416,7 +432,7 @@ export function GuestMessagesPanel({
                             checked={selectedVersionIds.includes(versionId)}
                             disabled={sending}
                             onCheckedChange={(checked) => {
-                              setSelectedVersionIds((current) =>
+                              setTickedVersionIds((current) =>
                                 checked === true
                                   ? current.includes(versionId)
                                     ? current
@@ -444,7 +460,7 @@ export function GuestMessagesPanel({
                   variant="primary"
                   size="sm"
                   data-testid="guest-send-message-button"
-                  disabled={sending || draft.trim().length === 0}
+                  disabled={sending || !hasContent}
                 >
                   <Send className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{sending ? "Sending..." : "Send message"}</span>

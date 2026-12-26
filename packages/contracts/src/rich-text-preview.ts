@@ -375,13 +375,31 @@ export function truncateCodePoints(
   return `${points.slice(0, maxCodePoints - 1).join("")}…`;
 }
 
+function toPlainLine(value: string): string {
+  return stripDisallowedPreviewChars(value).replace(/\s+/g, " ").trim();
+}
+
+export function nameMessageFiles(blocks: readonly unknown[]): string {
+  const names = blocks.flatMap((block) =>
+    isObjectRecord(block) &&
+    block.type === "artefact_ref" &&
+    typeof block.filename === "string"
+      ? [toPlainLine(block.filename)]
+      : [],
+  );
+  return names.length > 1 ? `${names.length} files` : (names[0] ?? "");
+}
+
 export function toPlainMessagePreview(input: PlainMessagePreviewInput): string {
   const extracted = extractRawPreviewSource(input.blocks, input.text);
   if (extracted.redacted) {
     return truncateCodePoints(REDACTED_PREVIEW_TEXT, input.maxCodePoints);
   }
   if (extracted.source.trim() === "") {
-    return "";
+    return truncateCodePoints(
+      nameMessageFiles(input.blocks ?? []),
+      input.maxCodePoints,
+    );
   }
 
   const plainMentionLabels = new Map<string, string>();
@@ -412,9 +430,5 @@ export function toPlainMessagePreview(input: PlainMessagePreviewInput): string {
 
   const parts: string[] = [];
   collectBlockParts(doc.blocks, parts);
-  const rawPlain = stripDisallowedPreviewChars(parts.join(" "))
-    .replace(/\s+/g, " ")
-    .trim();
-
-  return truncateCodePoints(rawPlain, input.maxCodePoints);
+  return truncateCodePoints(toPlainLine(parts.join(" ")), input.maxCodePoints);
 }

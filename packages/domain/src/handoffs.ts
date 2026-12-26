@@ -27,6 +27,7 @@ import {
   type Result,
   type WorkspaceId,
 } from "@nech/auth";
+import { nameMessageFiles } from "@nech/contracts";
 import { Data, Effect, Schema } from "effect";
 import { MAX_ARTEFACT_STORAGE_BYTES } from "./artefacts";
 import {
@@ -946,10 +947,11 @@ export function renderHandoffMarkdown(manifest: HandoffManifest): string {
           `${item.position}. [Redacted: \`${item.reason}\`] (${item.itemKind}, item \`${item.itemId}\`)`,
         );
       } else if (item.itemKind === "message") {
-        const textPreview = item.blocks
-          .filter((b) => b.type === "text")
-          .map((b) => b.text)
-          .join(" ");
+        const textPreview =
+          item.blocks
+            .filter((b) => b.type === "text")
+            .map((b) => b.text)
+            .join(" ") || nameMessageFiles(item.blocks);
         lines.push(
           `${item.position}. Message \`${item.messageId}\` by ${item.senderDisplayName} at ${item.postedAt}: ${textPreview}`,
         );

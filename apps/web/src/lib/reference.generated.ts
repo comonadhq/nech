@@ -7231,7 +7231,7 @@ export const REFERENCE = {
       "/v1/messages": {
         "post": {
           "operationId": "messages.send",
-          "description": "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do",
+          "description": "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. It needs a text or a file: blocks can be [] when artefactVersionIds has a file. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do",
           "security": [
             {
               "bearerAuth": []
@@ -7405,30 +7405,6 @@ export const REFERENCE = {
                     },
                     "blocks": {
                       "type": "array",
-                      "prefixItems": [
-                        {
-                          "type": "object",
-                          "properties": {
-                            "type": {
-                              "type": "string",
-                              "enum": [
-                                "text"
-                              ]
-                            },
-                            "text": {
-                              "type": "string",
-                              "minLength": 1,
-                              "maxLength": 16000
-                            }
-                          },
-                          "required": [
-                            "type",
-                            "text"
-                          ],
-                          "additionalProperties": false
-                        }
-                      ],
-                      "minItems": 1,
                       "items": {
                         "type": "object",
                         "properties": {
@@ -7502,7 +7478,8 @@ export const REFERENCE = {
                     "idempotencyKey",
                     "blocks"
                   ],
-                  "additionalProperties": false
+                  "additionalProperties": false,
+                  "description": "Write a text or add a file"
                 }
               }
             }
@@ -8350,7 +8327,7 @@ export const REFERENCE = {
         },
         "delete": {
           "operationId": "messages.delete",
-          "description": "Soft-delete a Message as its author, a Workspace owner or admin, or a Channel owner",
+          "description": "Soft-delete a Message as its author, a Workspace owner or admin, or a Channel owner. The files of the message stay. With deleteFiles true, each file that you uploaded and that nothing else uses goes for all readers, or only the ones that you name in artefactIds. The reply names each file with gone or the reason why it stays",
           "security": [
             {
               "bearerAuth": []
@@ -8368,6 +8345,20 @@ export const REFERENCE = {
               }
             },
             {
+              "name": "artefactIds",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                  "format": "uuid"
+                },
+                "maxItems": 10
+              }
+            },
+            {
               "name": "conversationId",
               "in": "query",
               "required": true,
@@ -8375,6 +8366,14 @@ export const REFERENCE = {
                 "type": "string",
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
                 "format": "uuid"
+              }
+            },
+            {
+              "name": "deleteFiles",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "boolean"
               }
             },
             {
@@ -8425,6 +8424,45 @@ export const REFERENCE = {
                       },
                       "alreadyDeleted": {
                         "type": "boolean"
+                      },
+                      "files": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "artefactId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "filename": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 255
+                            },
+                            "result": {
+                              "type": "string",
+                              "enum": [
+                                "gone",
+                                "kept",
+                                "closed",
+                                "other_person",
+                                "task",
+                                "message",
+                                "approval",
+                                "elsewhere",
+                                "newer_version",
+                                "no_right"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "artefactId",
+                            "filename",
+                            "result"
+                          ],
+                          "additionalProperties": false
+                        }
                       }
                     },
                     "required": [
@@ -9889,6 +9927,148 @@ export const REFERENCE = {
             },
             "409": {
               "description": "Conflict or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          }
+        }
+      },
+      "/v1/messages/deletion": {
+        "get": {
+          "operationId": "messages.previewDeletion",
+          "description": "Read what a deletion does to the files of a Message, before you delete it. A file with staysBecause null goes for all readers when you delete the Message with deleteFiles true. The list is empty when the Message has no files, or when you cannot read it",
+          "security": [
+            {
+              "humanParticipantJwtAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "conversationId",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "messageId",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-access": "human",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "PreviewMessageDeletionResponse",
+                    "type": "object",
+                    "properties": {
+                      "files": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "artefactId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "filename": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 255
+                            },
+                            "staysBecause": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "closed",
+                                    "other_person",
+                                    "task",
+                                    "message",
+                                    "approval",
+                                    "elsewhere",
+                                    "newer_version",
+                                    "no_right"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "uploadedByParticipantId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "artefactId",
+                            "filename",
+                            "staysBecause",
+                            "uploadedByParticipantId"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "files"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "403": {
+              "description": "Human participant session or scope authority required"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict, version conflict, or idempotency conflict"
             },
             "429": {
               "description": "Rate limited"
@@ -69925,7 +70105,7 @@ export const REFERENCE = {
     },
     {
       "name": "messages_send",
-      "description": "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do",
+      "description": "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. It needs a text or a file: blocks can be [] when artefactVersionIds has a file. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do",
       "scope": [
         "messages:send"
       ],
@@ -69947,30 +70127,6 @@ export const REFERENCE = {
           },
           "blocks": {
             "type": "array",
-            "prefixItems": [
-              {
-                "type": "object",
-                "properties": {
-                  "type": {
-                    "type": "string",
-                    "enum": [
-                      "text"
-                    ]
-                  },
-                  "text": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 16000
-                  }
-                },
-                "required": [
-                  "type",
-                  "text"
-                ],
-                "additionalProperties": false
-              }
-            ],
-            "minItems": 1,
             "items": {
               "type": "object",
               "properties": {
@@ -70044,7 +70200,8 @@ export const REFERENCE = {
           "idempotencyKey",
           "blocks"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "Write a text or add a file"
       }
     },
     {
@@ -70143,7 +70300,7 @@ export const REFERENCE = {
     },
     {
       "name": "messages_delete",
-      "description": "Soft-delete a Message as its author, a Workspace owner or admin, or a Channel owner",
+      "description": "Soft-delete a Message as its author, a Workspace owner or admin, or a Channel owner. The files of the message stay. With deleteFiles true, each file that you uploaded and that nothing else uses goes for all readers, or only the ones that you name in artefactIds. The reply names each file with gone or the reason why it stays",
       "scope": [
         "messages:send"
       ],
@@ -70161,13 +70318,26 @@ export const REFERENCE = {
             "type": "string",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
             "format": "uuid"
+          },
+          "deleteFiles": {
+            "type": "boolean"
+          },
+          "artefactIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "maxItems": 10
           }
         },
         "required": [
           "conversationId",
           "messageId"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "Name files in artefactIds only with deleteFiles true"
       }
     },
     {

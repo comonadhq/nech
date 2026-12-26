@@ -4,6 +4,7 @@ Status: Accepted
 Date: 2026-12-25
 Supersedes: none
 Amends: 0012, 0024
+Amended by: 0070
 
 ## Context
 
@@ -131,6 +132,8 @@ The upload key is the ID of the choice, so a lost answer stores the file one tim
 The app asks for the check of each file by the number of this file. The list of the chat has only its newest files, so a clean file can be missing there.
 A sign-out takes back the files of a message that did not go out. When the message is on its way, the app waits for its answer. It keeps the files when the message arrived or no answer came. A message with closed files is worse than a file with no message.
 The sign-out also waits for each upload that runs, and then takes its file back. It waits 5 seconds at most for all of this. After that, a file can stay in the Conversation, and the person does not read it, because the app is closed for them. The same is true for a file whose upload got no answer. A member can revoke such a file in the Library.
+
+`ADR 0070` amends this decision. The decision above covers a Message that did not go out. The deletion of a sent Message can also close its files.
 
 ## Domain and effects
 

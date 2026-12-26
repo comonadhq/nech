@@ -219,6 +219,7 @@ import {
   createRequestInTx,
   createWorkspaceWithGeneral,
   deleteMessageInTx,
+  previewMessageDeletionInTx,
   editMessageInTx,
   exchangeCode,
   findAgentsInTx,
@@ -402,6 +403,8 @@ import {
   type CreateWorkspaceCommand,
   type DeletedMessageSnapshot,
   type DeleteMessageCommand,
+  type MessageDeletionPreviewSnapshot,
+  type PreviewMessageDeletionQuery,
   type EditedMessageSnapshot,
   type EditMessageCommand,
   type ConversationFeedSnapshot,
@@ -821,6 +824,17 @@ function createMessageReadScope(
         mapMessageQueryFailure,
       ),
 
+    previewMessageDeletion: (
+      query: PreviewMessageDeletionQuery,
+    ): Effect.Effect<
+      MessageDeletionPreviewSnapshot,
+      MessageMutationFailure | StorageUnavailable
+    > =>
+      runDbCall(
+        () => previewMessageDeletionInTx(rlsTx, principal, query),
+        mapMessageMutationFailure,
+      ),
+
     listThreadMessages: (
       query: ListThreadMessagesQuery,
     ): Effect.Effect<
@@ -930,6 +944,12 @@ function createMessageTransactionScope(
           deleteMessageInTx(rlsTx, principal, {
             conversationId: command.conversationId,
             messageId: command.messageId,
+            ...(command.deleteFiles !== undefined
+              ? { deleteFiles: command.deleteFiles }
+              : {}),
+            ...(command.artefactIds !== undefined
+              ? { artefactIds: command.artefactIds }
+              : {}),
           }),
         mapMessageMutationFailure,
       ),

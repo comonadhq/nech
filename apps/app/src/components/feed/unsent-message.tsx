@@ -5,7 +5,12 @@ import { RotateCcw, Trash2 } from "lucide-react";
 import type * as React from "react";
 import type { ChosenFile } from "../../lib/chosen-files";
 import type { OutboxEntry } from "../../lib/outbox";
-import { SendWithoutFiles, StopSend, UnsentFiles } from "./unsent-files";
+import {
+  SendWithoutFiles,
+  SendWithoutStoredFiles,
+  StopSend,
+  UnsentFiles,
+} from "./unsent-files";
 
 export function UnsentMessage({
   entry,
@@ -42,9 +47,11 @@ export function UnsentMessage({
       }
     >
       <div className="pl-11">
-        <p className="whitespace-pre-wrap break-words text-sm text-ink">
-          {submission.text}
-        </p>
+        {submission.text === "" ? null : (
+          <p className="whitespace-pre-wrap break-words text-sm text-ink">
+            {submission.text}
+          </p>
+        )}
         {fileCount > 0 ? (
           <p className="mt-1 text-xs text-ink-muted">
             {fileCount === 1
@@ -82,8 +89,16 @@ export function UnsentMessage({
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Delete</span>
             </CompactButton>
-            {files.length > 0 ? (
-              <SendWithoutFiles files={files} onSendWithout={onSendWithout} />
+            {status.isFileGone === true ? (
+              <SendWithoutStoredFiles
+                submission={submission}
+                onSendWithout={() => onSendWithout([])}
+              />
+            ) : files.length > 0 ? (
+              <SendWithoutFiles
+                submission={submission}
+                onSendWithout={onSendWithout}
+              />
             ) : null}
           </div>
         ) : isBehindFiles || (status.kind === "sending" && files.length > 0) ? (

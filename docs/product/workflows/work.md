@@ -159,6 +159,8 @@ The app always creates a new Artefact. Only the API can add a version to an Arte
 
 Result: the browser saves the file, or the badge changes to `revoked` and the download button goes away. A revocation is permanent.
 
+A person can also revoke their files when they [delete a message](./conversations.md#delete-a-message).
+
 Preview rules: only clean `text/plain`, `text/markdown`, `text/csv` and `application/json` content shows. The preview stops at 64 KiB and then shows `truncated`.
 
 Failure paths: a refused download returns a JSON error to the browser and no message in the app. The API codes are `ARTEFACT_NOT_READY`, `ARTEFACT_QUARANTINED`, `ARTEFACT_SCAN_FAILED` and `ARTEFACT_REVOKED`.
@@ -270,14 +272,14 @@ The server gives Approvals in the order of their ID. The page reads all pages, 1
 
 ### Artefacts list
 
-| Function                  | What it does                                                                     | Who         | Route or endpoint                            |
-| ------------------------- | -------------------------------------------------------------------------------- | ----------- | -------------------------------------------- |
-| Item count                | Shows the number of loaded rows in `All artefacts (n)`.                          | All members | None                                         |
-| Refresh                   | Loads the list again.                                                            | All members | `GET API/artefacts`                          |
-| Conversation filter       | Limits the list to one conversation. Archived channels are in the options.       | All members | `GET API/artefacts?conversationId=`          |
-| Include revoked artefacts | Adds revoked Artefacts. It is off by default.                                    | All members | `GET API/artefacts?includeRevoked=true`      |
-| Select a row              | Shows the title, scan status, file name, version and size, and opens the detail. | All members | `GET API/artefacts/{id}?includeContent=true` |
-| Load more                 | Adds the next page.                                                              | All members | `GET API/artefacts?cursor=`                  |
+| Function                  | What it does                                                                                                                                                      | Who         | Route or endpoint                            |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | -------------------------------------------- |
+| Item count                | Shows the number of loaded rows in `All artefacts (n)`.                                                                                                           | All members | None                                         |
+| Refresh                   | Loads the list again.                                                                                                                                             | All members | `GET API/artefacts`                          |
+| Conversation filter       | Limits the list to one conversation. Archived channels are in the options. The address `/w/{slug}/artefacts?conversationId={id}` opens the page with this filter. | All members | `GET API/artefacts?conversationId=`          |
+| Include revoked artefacts | Adds revoked Artefacts. It is off by default.                                                                                                                     | All members | `GET API/artefacts?includeRevoked=true`      |
+| Select a row              | Shows the title, scan status, file name, version and size, and opens the detail.                                                                                  | All members | `GET API/artefacts/{id}?includeContent=true` |
+| Load more                 | Adds the next page.                                                                                                                                               | All members | `GET API/artefacts?cursor=`                  |
 
 ### Artefact detail
 
@@ -404,9 +406,9 @@ Revocation is a separate flag on the Artefact and on each version.
 | Path                  | Query parameters                                                                                                        |
 | --------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `/w/{slug}/work`      | `view`, `requestId`, `handoffId`, `approvalId`, `new`, `in`, `holder`, `from`, `state`, `kind`, `show`, `who`, `answer` |
-| `/w/{slug}/artefacts` | `artefactId`                                                                                                            |
+| `/w/{slug}/artefacts` | `artefactId`, `conversationId`                                                                                          |
 
-The filters of the Artefacts are not in the URL. An open item has one history entry, so "Back" on a phone closes it.
+`conversationId` opens the Artefacts with this filter. A later change of a filter does not change the URL. An open item has one history entry, so "Back" on a phone closes it.
 
 The old addresses redirect with 307, because their links stay in old Messages:
 

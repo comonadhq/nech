@@ -32,6 +32,7 @@ export function PendingAnswerCard({
   pending,
   isWaiting,
   workspace,
+  filesAddress,
   memory,
   pane,
   onDecided,
@@ -41,6 +42,7 @@ export function PendingAnswerCard({
   readonly pending: PendingItem;
   readonly isWaiting: boolean;
   readonly workspace: { readonly slug: string; readonly name: string };
+  readonly filesAddress: string | null;
   readonly memory?: ItemMemory<HeldDraft> | undefined;
   readonly pane?: HeldPane;
   readonly onDecided: (text: string) => void;
@@ -126,17 +128,21 @@ export function PendingAnswerCard({
       {words.newerText === null || !isOpen ? null : (
         <Alert tone="warning">{words.newerText}</Alert>
       )}
-      <div className="space-y-4">
+      <div className="space-y-4 empty:hidden">
         {text === null ? (
-          <p
-            className={`border-l-2 border-accent bg-surface-subtle font-medium whitespace-pre-wrap ${isInPane ? "p-3 text-base" : "p-4 text-lg"}`}
-          >
-            {showHiddenCharacters(words.text)}
-          </p>
+          words.text === "" ? null : (
+            <p
+              className={`border-l-2 border-accent bg-surface-subtle font-medium whitespace-pre-wrap ${isInPane ? "p-3 text-base" : "p-4 text-lg"}`}
+            >
+              {showHiddenCharacters(words.text)}
+            </p>
+          )
         ) : (
           <div className="space-y-1">
             <Label htmlFor={textId}>
-              Your text in place of the text of {agentName}
+              {words.text === ""
+                ? "Your text"
+                : `Your text in place of the text of ${agentName}`}
             </Label>
             <Textarea
               ref={textRef}
@@ -166,6 +172,7 @@ export function PendingAnswerCard({
       </div>
       <PendingAnswerFacts
         pending={pending}
+        filesAddress={filesAddress}
         isChanged={text !== null}
         hasEnd={!isInPane}
       />

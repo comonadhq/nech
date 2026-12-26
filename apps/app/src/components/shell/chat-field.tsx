@@ -86,7 +86,7 @@ export function ChatField({
   const isPickerShown = isAttaching || draft.artefactVersionIds.length > 0;
   const outgoing = filesToSend(draft.files);
   const fileCount = outgoing.length + draft.artefactVersionIds.length;
-  const hasText = draft.text.trim() !== "";
+  const hasContent = draft.text.trim() !== "" || fileCount > 0;
 
   function focusField(): void {
     formRef.current?.querySelector("textarea")?.focus();
@@ -109,12 +109,8 @@ export function ChatField({
     event.preventDefault();
     if (isDisabled) return;
 
-    if (!hasText) {
-      setError(
-        fileCount > 0
-          ? "Write a few words about the file first. A message needs some text."
-          : "Write something first.",
-      );
+    if (!hasContent) {
+      setError("Write a text or add a file first.");
       focusField();
       return;
     }
@@ -130,6 +126,7 @@ export function ChatField({
       {
         conversationId: scope.conversationId,
         artefactVersionIds: draft.artefactVersionIds,
+        hasNewFiles: outgoing.length > 0,
         threadRootMessageId: scope.threadRootMessageId,
         broadcastToChannel: draft.isAlsoForChannel,
       },
@@ -232,7 +229,7 @@ export function ChatField({
           <CompactButton
             type="submit"
             size="bar-icon"
-            variant={hasText && !isDisabled ? "primary" : "ghost"}
+            variant={hasContent && !isDisabled ? "primary" : "ghost"}
             aria-label={sendLabel}
             disabled={isDisabled}
           >
