@@ -130,6 +130,56 @@ test.each(["false", "", "TRUE", "1"])(
   },
 );
 
+const NAMED = [FILE.artefactId, "20000000-0000-4000-8000-000000000002"];
+
+test("[control:message-deletion-named-route] the named files reach the API in one key", async () => {
+  expect(
+    await withApi(
+      () => Response.json(deleted),
+      () =>
+        deleteMessage(
+          requestFor(
+            `messages?${PLACE}&deleteFiles=true&artefactIds=${NAMED.join(",")}`,
+            "DELETE",
+          ),
+          context,
+        ),
+    ),
+  ).toEqual({
+    calls: [
+      `DELETE /v1/messages?${PLACE}&deleteFiles=true&artefactIds=${NAMED.join("%2C")}`,
+    ],
+    status: 200,
+    body: deleted,
+  });
+});
+
+test.each([
+  [
+    "a list of files without the word deleteFiles",
+    `artefactIds=${FILE.artefactId}`,
+  ],
+  ["an empty list", "deleteFiles=true&artefactIds="],
+  ["a name in place of an ID", "deleteFiles=true&artefactIds=offer.pdf"],
+  [
+    "eleven files",
+    `deleteFiles=true&artefactIds=${Array.from({ length: 11 }, () => FILE.artefactId).join(",")}`,
+  ],
+])(
+  "[control:message-deletion-named-route] %s stops before the API",
+  async (_, query) => {
+    const { calls, status } = await withApi(
+      () => Response.json(deleted),
+      () =>
+        deleteMessage(
+          requestFor(`messages?${PLACE}&${query}`, "DELETE"),
+          context,
+        ),
+    );
+    expect({ calls, status }).toEqual({ calls: [], status: 400 });
+  },
+);
+
 test("[control:message-deletion-look] the page reads what happens to the files, and an older API gives its 404", async () => {
   const preview = {
     files: [{ ...FILE, staysBecause: null, uploadedByParticipantId: null }],

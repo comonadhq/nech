@@ -749,6 +749,7 @@ export async function deleteMessage(
   messageId: string,
   options?: {
     readonly deleteFiles?: true | undefined;
+    readonly artefactIds?: readonly string[] | undefined;
     readonly signal?: AbortSignal | undefined;
   },
 ): Promise<ApiCallResult<DeletedMessage>> {
@@ -761,6 +762,7 @@ export async function deleteMessage(
       conversationId,
       messageId,
       deleteFiles: options?.deleteFiles === true ? "true" : undefined,
+      artefactIds: options?.artefactIds?.join(","),
     },
     parse: parseDeleteMessageResponse,
     malformedMessage: "malformed delete message response",

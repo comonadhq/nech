@@ -243,12 +243,12 @@ describe("[control:message-deletion-end] what the dialog says after the deletion
             { ...plan, result: "task" },
           ],
         },
-        [OFFER],
+        [offer],
       ),
     ).toBeNull();
     expect(
       endOfDeletion({ ...ANSWER, files: [{ ...offer, result: "closed" }] }, [
-        OFFER,
+        offer,
       ]),
     ).toBeNull();
     expect(endOfDeletion(ANSWER, [])).toBeNull();
@@ -263,7 +263,7 @@ describe("[control:message-deletion-end] what the dialog says after the deletion
           { ...plan, result: "task" },
         ],
       },
-      [OFFER],
+      [offer],
     );
     expect(end).toEqual({
       kind: "some_stayed",
@@ -279,9 +279,8 @@ describe("[control:message-deletion-end] what the dialog says after the deletion
   });
 
   test("it does not guess the files of a message that was deleted before", () => {
-    const end = endOfDeletion({ ...ANSWER, alreadyDeleted: true }, [OFFER]);
+    const end = endOfDeletion({ ...ANSWER, alreadyDeleted: true }, [offer]);
     expect(end).toEqual({ kind: "deleted_before" });
-    expect(endOfDeletion(ANSWER, [OFFER])).toEqual(end);
     if (end === null) throw new Error("the dialog closed");
     expect(asked(end)).toEqual({
       title: "This message is deleted already",
@@ -289,6 +288,24 @@ describe("[control:message-deletion-end] what the dialog says after the deletion
       first: { label: "Close", press: "close" },
       second: null,
     });
+  });
+
+  test("[control:message-deletion-dropped-field] a server that did not take the word about the files keeps them, and the message is deleted", () => {
+    const end = endOfDeletion(ANSWER, [offer]);
+    expect(end).toEqual({
+      kind: "some_stayed",
+      files: [{ ...offer, result: "unknown" }],
+    });
+    if (end?.kind !== "some_stayed") throw new Error("no file stayed");
+    expect(asked(end)).toEqual({
+      title: "The message is deleted",
+      text: "Something changed while this question was open, so 1 file stays.",
+      first: { label: "Close", press: "close" },
+      second: null,
+    });
+    expect(end.files.map(describeDeletedFile)).toEqual([
+      { name: "offer.pdf", fate: "stays." },
+    ]);
   });
 });
 

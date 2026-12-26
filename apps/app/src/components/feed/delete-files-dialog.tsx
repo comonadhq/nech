@@ -21,6 +21,7 @@ import {
   describeDeletedFile,
   describeFileToDelete,
   endOfDeletion,
+  findFilesThatGo,
   LOOKING_WORDS,
   LOOKUP_FAILED_WORDS,
   SOMEBODY_TAKES_BACK_WORDS,
@@ -301,23 +302,18 @@ export function DeleteFilesDialog({
     isRunning.current = true;
     setRunning(kind);
     setError(null);
-    const deletesFiles = kind === "with_files";
+    const goes =
+      kind === "with_files" ? findFilesThatGo(lookup.data?.files ?? []) : [];
     const result = await submitMessageDelete({
       workspaceSlug,
       expectedWorkspaceId: view.workspace.id,
       conversationId: message.conversationId,
       messageId: message.id,
-      deletesFiles,
+      filesToDelete: goes.map(({ artefactId }) => artefactId),
     });
     if (result.ok) {
       setHasDeleted(true);
-      const goes = (lookup.data?.files ?? []).filter(
-        ({ staysBecause }) => staysBecause === null,
-      );
-      const ending = endOfDeletion(
-        result.answer,
-        deletesFiles ? goes.map(({ artefactId }) => artefactId) : [],
-      );
+      const ending = endOfDeletion(result.answer, goes);
       if (ending === null) {
         try {
           await onMutated();

@@ -19,6 +19,7 @@ import {
   requireUniqueQueryParams,
   resolveWorkspaceRouteContext,
 } from "../../../../../lib/route-helpers";
+import { UUID_PATTERN } from "../../../../../lib/return-url";
 import { isRecord } from "../../../../../lib/shared";
 
 interface RouteParams {
@@ -276,6 +277,21 @@ export async function DELETE(
       "deleteFiles can only have the value true",
     );
   }
+  const artefactIds = request.nextUrl.searchParams
+    .get("artefactIds")
+    ?.split(",");
+  if (
+    artefactIds !== undefined &&
+    (deleteFiles === null ||
+      artefactIds.length > 10 ||
+      !artefactIds.every((id) => UUID_PATTERN.test(id)))
+  ) {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      "artefactIds needs deleteFiles and takes 1 to 10 file IDs",
+    );
+  }
 
   const { workspaceSlug } = await context.params;
   const ctx = await resolveWorkspaceRouteContext(workspaceSlug, request.signal);
@@ -289,7 +305,7 @@ export async function DELETE(
       messageId,
       {
         signal: request.signal,
-        ...(deleteFiles === "true" ? { deleteFiles: true } : {}),
+        ...(deleteFiles === "true" ? { deleteFiles: true, artefactIds } : {}),
       },
     ),
   );

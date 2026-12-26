@@ -249,6 +249,12 @@ const MESSAGE_ONLY: DeletionQuestion = {
   second: null,
 };
 
+export function findFilesThatGo(
+  files: readonly FileToDelete[],
+): readonly FileToDelete[] {
+  return files.filter(({ staysBecause }) => staysBecause === null);
+}
+
 function askAboutFiles(count: number, isAnswered: boolean): DeletionQuestion {
   const files = count === 1 ? "the file" : "the files";
   return {
@@ -283,7 +289,7 @@ export function askAboutDeletion(
         },
       };
     case "answered": {
-      const goes = step.files.filter((file) => file.staysBecause === null);
+      const goes = findFilesThatGo(step.files);
       return goes.length === 0
         ? MESSAGE_ONLY
         : askAboutFiles(goes.length, true);
@@ -314,14 +320,19 @@ export function askAboutDeletion(
 
 export function endOfDeletion(
   answer: Pick<DeletedMessage, "alreadyDeleted" | "files">,
-  filesCalledGone: readonly string[],
+  filesCalledGone: readonly Pick<FileToDelete, "artefactId" | "filename">[],
 ): DeletionEnd | null {
   if (answer.alreadyDeleted) return { kind: "deleted_before" };
-  if (filesCalledGone.length === 0) return null;
-  if (answer.files === undefined) return { kind: "deleted_before" };
-  const files = answer.files.filter(
+  const answered =
+    answer.files ??
+    filesCalledGone.map(({ artefactId, filename }) => ({
+      artefactId,
+      filename,
+      result: "unknown" as const,
+    }));
+  const files = answered.filter(
     ({ artefactId, result }) =>
-      filesCalledGone.includes(artefactId) &&
+      filesCalledGone.some((file) => file.artefactId === artefactId) &&
       result !== "gone" &&
       result !== "closed",
   );

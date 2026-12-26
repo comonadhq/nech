@@ -5,6 +5,7 @@ import {
   closeContext,
   field,
   isRecord,
+  press,
   signInPasswordToken,
   test,
   webOrigin,
@@ -77,6 +78,24 @@ const dialogOf = (page: Page) => page.getByTestId("delete-files-dialog");
 const linesOf = (page: Page) => dialogOf(page).getByRole("listitem");
 const buttonOf = (page: Page, name: string) =>
   dialogOf(page).getByRole("button", { name, exact: true });
+
+async function deleteByApi(
+  board: Board,
+  { email, password }: Board["alice"],
+  message: unknown,
+): Promise<void> {
+  const deletion = await fetch(
+    `${API_ORIGIN}/v1/messages?conversationId=${board.general}&messageId=${field(message)}`,
+    {
+      method: "DELETE",
+      headers: {
+        authorization: `Bearer ${await signInPasswordToken(email, password)}`,
+        "x-nech-workspace-id": board.id,
+      },
+    },
+  );
+  expect(deletion.status).toBe(200);
+}
 
 async function askToDelete(page: Page, text: string): Promise<void> {
   const message = messageWith(page, text);
@@ -259,21 +278,7 @@ test("[control:message-files-e2e-delete-meanwhile] the question stays while the 
   expect(await dialogOf(page).boundingBox()).toEqual(before);
   await expect(buttonOf(page, "Delete the file too")).toBeFocused();
 
-  const token = await signInPasswordToken(
-    board.alice.email,
-    board.alice.password,
-  );
-  const deletion = await fetch(
-    `${API_ORIGIN}/v1/messages?conversationId=${board.general}&messageId=${field(roof)}`,
-    {
-      method: "DELETE",
-      headers: {
-        authorization: `Bearer ${token}`,
-        "x-nech-workspace-id": board.id,
-      },
-    },
-  );
-  expect(deletion.status).toBe(200);
+  await deleteByApi(board, board.alice, roof);
   await expect(dialogOf(page)).toContainText("This message is deleted already");
   await buttonOf(page, "Close").click();
   await expect(dialogOf(page)).toHaveCount(0);
@@ -315,4 +320,29 @@ test("[control:message-files-e2e-delete-changed] ten long names leave the button
     join public.artefacts a on a.workspace_id = v.workspace_id and a.id = v.artefact_id
     where v.workspace_id = ${board.id} and a.revoked_at is null`;
   expect(open.map(({ filename }) => filename)).toEqual([names[2]]);
+});
+
+test("[control:message-files-e2e-delete-named] a file that the dialog called staying stays, also when its other use ends while the dialog is open", async ({
+  board,
+  page,
+}) => {
+  const photo = await share(board, board.bob, "roof.png");
+  const contract = await share(board, board.bob, "contract.png");
+  const first = await sendWith(board, board.bob, "The first one", [contract]);
+  await sendWith(board, board.bob, "The roof and the contract", [
+    photo,
+    contract,
+  ]);
+  await board.bob.login(page);
+  await askToDelete(page, "The roof and the contract");
+  await expect(linesOf(page)).toHaveText([
+    "roof.png goes away too, for everybody.",
+    "contract.png stays, because a different message has it too.",
+  ]);
+  await deleteByApi(board, board.bob, first);
+  await press(buttonOf(page, "Delete the file too"));
+  await expect(dialogOf(page)).toHaveCount(0);
+  await expect(page.getByTestId("deleted-tombstone")).toHaveCount(2);
+  expect(await openFile(board, page, photo)).toBe(409);
+  expect(await openFile(board, page, contract)).toBe(200);
 });

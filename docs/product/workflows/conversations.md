@@ -203,13 +203,13 @@ A file goes only when the user uploaded it and nothing else uses it. These are t
 
 A channel owner, or a workspace owner or admin, can delete the message of somebody else. The files of the sender then stay in the Library. A workspace owner or an admin can [revoke them there](./work.md#preview-download-and-revoke-an-artefact). The dialog gives a workspace owner or an admin a link to each of these files. A channel owner reads who can do it.
 
-An AI that deletes a message gets no dialog. Its files stay unless the call has `deleteFiles` with the value `true`.
+An AI that deletes a message gets no dialog. Its files stay unless the call has `deleteFiles` with the value `true`. With `artefactIds`, only the files that the call names can go.
 
 Failure paths:
 
 - An error shows on the message, or in the dialog when it is open. After a lost answer, the message is possibly deleted. A second press is safe.
 - When Nech could not look up the files, the user can try again, or select Delete the message and keep the files.
-- When the use of a file changes while the dialog is open, the file can stay. After the deletion, the dialog says which file stayed and why.
+- When the use of a file changes while the dialog is open, the file can stay. After the deletion, the dialog says which file stayed and why. A file that the dialog called staying always stays, also when its other use ended.
 - When the message is deleted while the dialog is open, the dialog says "This message is deleted already". Nech does not know then what happened to its files.
 - Messages correlated with a request, a handoff or a knowledge request cannot be deleted. An archived channel has no Delete function.
 
