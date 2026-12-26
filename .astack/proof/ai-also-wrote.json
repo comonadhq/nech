@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "ai-also-wrote",
-  "base": "54d657eaeeaa207b3c6cdae5533f6fc77f48c3b6",
+  "base": "c7d67d4d6cb8462f7e0d29956235af5d74301ec6",
   "scope": [
     {
-      "path": ".astack/archive/file-receiver.json",
+      "path": ".astack/archive/no-copy-of-a-text.json",
       "obligation": "ALSO-WROTE-01"
     },
     {
@@ -12,7 +12,7 @@
       "obligation": "ALSO-WROTE-01"
     },
     {
-      "path": ".astack/proof/file-receiver.json",
+      "path": ".astack/proof/no-copy-of-a-text.json",
       "obligation": "ALSO-WROTE-01"
     },
     {
