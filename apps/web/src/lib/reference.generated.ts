@@ -51855,7 +51855,7 @@ export const REFERENCE = {
       "/v1/knowledge/pending-answers": {
         "get": {
           "operationId": "knowledge.listPendingAnswers",
-          "description": "List the answers of your AIs that wait for your yes, oldest first. Each item has the full text, its readers and its sources. With includeWhatGoesOut, each message also has its label, the people who get a notice and its place. An owner or admin also sees the answers of a service to a guest",
+          "description": "List the answers of your AIs that wait for your yes, oldest first. Each item has the full text, its readers and its sources. With includeWhatGoesOut, each message also has its label, the people who get a notice and its place. With includeAlsoWrote, each item names the first text of your AIs after the question. An owner or admin also sees the answers of a service to a guest",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -51870,6 +51870,14 @@ export const REFERENCE = {
               "schema": {
                 "type": "string",
                 "format": "uuid"
+              }
+            },
+            {
+              "name": "includeAlsoWrote",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "boolean"
               }
             },
             {
@@ -52312,6 +52320,138 @@ export const REFERENCE = {
                               "minimum": 0,
                               "maximum": 9007199254740991
                             },
+                            "alsoWrote": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "agent": {
+                                      "type": "object",
+                                      "properties": {
+                                        "participantId": {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        "displayName": {
+                                          "type": "string"
+                                        },
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "human",
+                                            "agent",
+                                            "service",
+                                            "external_contact"
+                                          ]
+                                        },
+                                        "primaryProvider": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "ownerDisplayName": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "participantId",
+                                        "displayName",
+                                        "kind",
+                                        "primaryProvider",
+                                        "ownerDisplayName"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "messageId": {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    "threadRootMessageId": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "chat": {
+                                      "type": "object",
+                                      "properties": {
+                                        "conversationId": {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "public_channel",
+                                            "private_channel",
+                                            "dm",
+                                            "group_dm"
+                                          ]
+                                        },
+                                        "channelSlug": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "channelName": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "conversationId",
+                                        "kind",
+                                        "channelSlug",
+                                        "channelName"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": [
+                                    "agent",
+                                    "messageId",
+                                    "threadRootMessageId",
+                                    "chat"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "mayPermitWorkspace": {
                               "type": "boolean"
                             },
@@ -52650,6 +52790,138 @@ export const REFERENCE = {
                               "type": "integer",
                               "minimum": 0,
                               "maximum": 9007199254740991
+                            },
+                            "alsoWrote": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "agent": {
+                                      "type": "object",
+                                      "properties": {
+                                        "participantId": {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        "displayName": {
+                                          "type": "string"
+                                        },
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "human",
+                                            "agent",
+                                            "service",
+                                            "external_contact"
+                                          ]
+                                        },
+                                        "primaryProvider": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "ownerDisplayName": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "participantId",
+                                        "displayName",
+                                        "kind",
+                                        "primaryProvider",
+                                        "ownerDisplayName"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    "messageId": {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    "threadRootMessageId": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "chat": {
+                                      "type": "object",
+                                      "properties": {
+                                        "conversationId": {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "public_channel",
+                                            "private_channel",
+                                            "dm",
+                                            "group_dm"
+                                          ]
+                                        },
+                                        "channelSlug": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "channelName": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "conversationId",
+                                        "kind",
+                                        "channelSlug",
+                                        "channelName"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": [
+                                    "agent",
+                                    "messageId",
+                                    "threadRootMessageId",
+                                    "chat"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             },
                             "goesOut": {
                               "type": "object",

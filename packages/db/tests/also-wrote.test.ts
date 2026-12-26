@@ -1,0 +1,249 @@
+import { expect, test } from "bun:test";
+import type { ConversationId, MessageId } from "@nech/auth";
+import { findTextsAfterQuestionInTx, withRlsTransaction } from "@nech/db";
+import { fixture, must, type Fixture } from "./b17-schema-counts.test";
+import {
+  answer,
+  ask,
+  decide,
+  edit,
+  idOf,
+  office,
+  onlyWaiting,
+  say,
+  share,
+  type Somebody,
+} from "./pending-messages-fixture";
+import { waitingAnswersOf, waitingMessages } from "./reply-answers-fixture";
+
+const lineFor = async (f: Fixture, reader: Somebody, cardId: string) => {
+  const found = must(
+    await withRlsTransaction(f.db, reader.principal, (tx) =>
+      findTextsAfterQuestionInTx(tx, [cardId]),
+    ),
+  ).get(cardId);
+  return found === undefined
+    ? undefined
+    : {
+        by: found.writerParticipantId,
+        text: found.messageId,
+        in: found.chat.conversationId,
+      };
+};
+
+async function waitingAnswer(
+  f: Fixture,
+  asker: Somebody,
+  asked: Somebody,
+  person: Somebody,
+  room: ConversationId,
+) {
+  const question = await ask(f, asker, asked, room);
+  await answer(f, asked, question.id, "She is away on Monday.");
+  const [card, ...others] = await waitingAnswersOf(f, person);
+  if (card === undefined || others.length > 0)
+    throw new Error("expected exactly one waiting answer");
+  return card.id;
+}
+
+const remove = (f: Fixture, id: MessageId) =>
+  f.admin.begin(async (tx) => {
+    await tx`set local session_replication_role = replica`;
+    await tx`update public.messages set deleted_at = now(), deleted_by_participant_id = sender_participant_id, blocks = '[]' where id = ${id}`;
+  });
+
+const change = (f: Fixture, id: string, text: string) =>
+  f.admin.begin(async (tx) => {
+    await tx`set local session_replication_role = replica`;
+    await tx`update public.messages set edited_at = clock_timestamp(), revision_count = revision_count + 1,
+      blocks = jsonb_build_array(jsonb_build_object('type', 'text', 'text', ${text}::text)) where id = ${id}`;
+  });
+
+test("[control:also-wrote-first] the card names the first text of each AI of the person after the question, where the side of the asker reads", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat, leave } = await office(f);
+    const [claude, codex] = [await ai(alice), await ai(alice)];
+    const [bob, zoe] = [await person(), await person()];
+    const gemini = await ai(bob);
+    const orders = await chat(alice, bob, claude);
+    const sales = await chat(zoe, bob, claude);
+    const ofHisAi = await chat(zoe, gemini, codex);
+    const withoutHim = await chat(alice, zoe, claude);
+    const before = await idOf(say(f, claude, sales, { text: "Build 1." }));
+    const card = await waitingAnswer(f, bob, claude, alice, orders);
+
+    await idOf(say(f, claude, withoutHim, { text: "Build 2." }));
+    await idOf(say(f, zoe, sales, { text: "Thanks." }));
+    expect(await lineFor(f, alice, card)).toBeUndefined();
+
+    const first = await idOf(say(f, codex, ofHisAi, { text: "Build 3." }));
+    const second = await idOf(say(f, claude, sales, { text: "Build 4." }));
+    expect(await lineFor(f, alice, card)).toEqual({
+      by: codex.id,
+      text: first,
+      in: ofHisAi,
+    });
+    await remove(f, first);
+    expect((await lineFor(f, alice, card))?.text).toBe(second);
+    await remove(f, second);
+    expect(await lineFor(f, alice, card)).toBeUndefined();
+
+    expect(await edit(f, claude, sales, before, { text: "Build 5." })).toBe(
+      "edited",
+    );
+    expect((await lineFor(f, alice, card))?.text).toBe(before);
+    await leave(bob);
+    expect(await lineFor(f, alice, card)).toBeUndefined();
+  }));
+
+test("[control:also-wrote-known] a text with a yes of the person and the notice of a share link are no news", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat } = await office(f);
+    const [claude, codex] = [await ai(alice), await ai(alice)];
+    const bob = await person();
+    const room = await chat(alice, bob, claude, codex);
+    const card = await waitingAnswer(f, bob, claude, alice, room);
+    const other = await ask(f, bob, codex, room);
+    await answer(f, codex, other.id, "Ask Claude.");
+    const decided = (await waitingAnswersOf(f, alice)).find(
+      ({ id }) => id !== card,
+    );
+    if (decided === undefined) throw new Error("expected a second answer");
+    expect(await decide(f, alice, decided)).toBe("sent");
+    must(await say(f, claude, room, { text: "Bob?", mentions: [bob.id] }));
+    expect(await decide(f, alice, await onlyWaiting(f, alice))).toBe("sent");
+    await f.admin`update public.conversation_members set role = 'owner' where conversation_id = ${room} and participant_id = ${claude.id}`;
+    must(await share(f, claude, room, null));
+    const [notices] = await f.admin<
+      { count: number }[]
+    >`select count(*)::int as count from public.messages where conversation_id = ${room} and idempotency_key like 'share-notice:%'`;
+    expect(notices?.count).toBe(1);
+    expect(await lineFor(f, alice, card)).toBeUndefined();
+    must(await share(f, claude, room, "The chairs"));
+    expect((await lineFor(f, alice, card))?.by).toBe(claude.id);
+  }));
+
+test("[control:also-wrote-guest] for a guest, only a text that this guest can read counts", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat, guest } = await office(f);
+    const [claude, bob] = [await ai(alice), await person()];
+    const room = await chat(alice, bob, claude);
+    const elsewhere = await chat(alice, bob, claude);
+    const early = await idOf(say(f, bob, room, { text: "The hall" }));
+    const old = await idOf(say(f, claude, room, { text: "Build 0." }));
+    const dana = await guest(room);
+    await idOf(say(f, dana, room, { text: "When do they come?" }));
+    must(await say(f, claude, room, { text: "On Monday." }));
+    const [item] = await waitingMessages(f, alice);
+    if (item === undefined) throw new Error("expected a waiting message");
+    await idOf(say(f, claude, elsewhere, { text: "Build 7." }));
+    await idOf(say(f, bob, room, { text: "And the hall?", thread: early }));
+    await idOf(say(f, claude, room, { text: "It is free.", thread: early }));
+    await change(f, old, "Build 0 is old.");
+    expect(await lineFor(f, alice, item.id)).toBeUndefined();
+    const talk = await idOf(say(f, bob, room, { text: "A new talk" }));
+    const seen = await idOf(
+      say(f, claude, room, { text: "Build 8.", thread: talk }),
+    );
+    expect((await lineFor(f, alice, item.id))?.text).toBe(seen);
+    await f.admin`update private.pending_answers set created_at = now() - interval '8 days', expires_at = now() - interval '1 second' where id = ${item.id}`;
+    expect(await lineFor(f, alice, item.id)).toBeUndefined();
+  }));
+
+test("[control:also-wrote-pinned] for a guest of one thread, a change of its first message counts", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat, guest } = await office(f);
+    const [claude, bob] = [await ai(alice), await person()];
+    const room = await chat(alice, bob, claude);
+    const first = await idOf(say(f, claude, room, { text: "The chairs" }));
+    const dana = await guest(room, false, {
+      historyMode: "thread_only",
+      pinnedThreadRootId: first,
+    });
+    await idOf(say(f, dana, room, { text: "When?", thread: first }));
+    must(await say(f, claude, room, { text: "On Monday.", thread: first }));
+    const [item] = await waitingMessages(f, alice);
+    if (item === undefined) throw new Error("expected a waiting message");
+    expect(await lineFor(f, alice, item.id)).toBeUndefined();
+    await change(f, first, "The chairs, on Tuesday");
+    expect((await lineFor(f, alice, item.id))?.text).toBe(first);
+  }));
+
+test("[control:also-wrote-changed-later] new words in a message with a yes count, because the person did not see them", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat } = await office(f);
+    const [claude, bob] = [await ai(alice), await person()];
+    const room = await chat(alice, bob, claude);
+    const card = await waitingAnswer(f, bob, claude, alice, room);
+    must(await say(f, claude, room, { text: "Bob?", mentions: [bob.id] }));
+    expect(await decide(f, alice, await onlyWaiting(f, alice))).toBe("sent");
+    expect(await lineFor(f, alice, card)).toBeUndefined();
+    const [sent] = await f.admin<
+      { id: string }[]
+    >`select message_id as id from private.pending_answers where workspace_id = ${f.ws} and status = 'sent'`;
+    if (sent === undefined) throw new Error("expected a sent message");
+    await change(f, sent.id, "Bob, on Monday.");
+    expect(String((await lineFor(f, alice, card))?.text)).toBe(sent.id);
+  }));
+
+test("[control:also-wrote-removed-ai] a removed AI of the asker reads nothing", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat } = await office(f);
+    const [claude, bob, zoe] = [
+      await ai(alice),
+      await person(),
+      await person(),
+    ];
+    const gemini = await ai(bob);
+    const room = await chat(alice, bob, claude);
+    const sales = await chat(zoe, gemini, claude);
+    const card = await waitingAnswer(f, bob, claude, alice, room);
+    const text = await idOf(say(f, claude, sales, { text: "Build 12." }));
+    expect((await lineFor(f, alice, card))?.text).toBe(text);
+    await f.admin`update public.participants set revoked_at = now() where id = ${gemini.id}`;
+    expect(await lineFor(f, alice, card)).toBeUndefined();
+  }));
+
+test("[control:also-wrote-own-side] for a question between two AIs of one person, the guests who read count", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat, guest } = await office(f);
+    const [claude, codex] = [await ai(alice), await ai(alice)];
+    const bob = await person();
+    const room = await chat(alice, bob, claude, codex);
+    const withoutGuest = await chat(alice, bob, claude, codex);
+    await guest(room);
+    const card = await waitingAnswer(f, codex, claude, alice, room);
+    await idOf(say(f, claude, withoutGuest, { text: "Build 10." }));
+    expect(await lineFor(f, alice, card)).toBeUndefined();
+    const report = await idOf(say(f, claude, room, { text: "Build 11." }));
+    expect((await lineFor(f, alice, card))?.text).toBe(report);
+  }));
+
+test("[control:also-wrote-reader] only who decides reads the line, and only for a chat that this person can open", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat } = await office(f);
+    const [claude, bob, zoe] = [
+      await ai(alice),
+      await person(),
+      await person(),
+    ];
+    const room = await chat(alice, bob, claude);
+    const sales = await chat(zoe, bob, claude);
+    const card = await waitingAnswer(f, bob, claude, alice, room);
+    const text = await idOf(say(f, claude, sales, { text: "Build 9." }));
+    expect((await lineFor(f, alice, card))?.text).toBe(text);
+    for (const other of [bob, claude, zoe])
+      expect(await lineFor(f, other, card)).toBeUndefined();
+    await f.admin.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      await tx`update public.participants set kind = 'service', owner_participant_id = null where id = ${claude.id}`;
+    });
+    expect(await lineFor(f, alice, card)).toBeUndefined();
+    await f.admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values (${f.ws}, ${sales}, ${alice.id}, 'member')`;
+    expect((await lineFor(f, alice, card))?.text).toBe(text);
+    await f.admin.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      await tx`update public.knowledge_requests set created_at = now() - interval '2 hours', expires_at = now() - interval '1 second' where workspace_id = ${f.ws}`;
+    });
+    expect(await lineFor(f, alice, card)).toBeUndefined();
+  }));

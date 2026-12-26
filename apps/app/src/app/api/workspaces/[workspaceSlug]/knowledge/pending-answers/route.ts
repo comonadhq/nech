@@ -17,7 +17,8 @@ interface RouteParams {
   readonly params: Promise<{ readonly workspaceSlug: string }>;
 }
 
-const FLAGS = ["includeMessages", "includeWhatGoesOut"];
+const NEW_FLAGS = ["includeAlsoWrote", "includeWhatGoesOut"];
+const FLAGS = ["includeMessages", ...NEW_FLAGS];
 
 export async function GET(request: NextRequest, context: RouteParams) {
   const { workspaceSlug } = await context.params;
@@ -29,7 +30,7 @@ export async function GET(request: NextRequest, context: RouteParams) {
     ).map((flag) => [flag, "true"]),
   );
   return relayApiResult(
-    await readWithNewFields(["includeWhatGoesOut"], query, (form) =>
+    await readWithNewFields(NEW_FLAGS, query, (form) =>
       readWorkspaceData(
         ctx,
         request.signal,

@@ -135,6 +135,7 @@ Trigger: the AI of the person writes a message that answers a guest, or a messag
 
 1. The page shows who gets the message, why it waits, the message of the guest, the full text, who reads it and its files. A message can have only files.
    The page shows who gets a notice under **Notice**. **Place** says that a reply also stands in the channel, and **Label** shows the words beside the name of the AI. A row with nothing to say is not there. A free text of the AI stands in quotes.
+   When an AI of the person wrote somewhere after the question, and the asker can read it, the page says so in one line. The line opens this message (`ADR 0071 D7`).
    The person opens each file there, also when they are not in the chat (`ADR 0076`). A picture shows at once, and a member of the chat also gets the link **Inspect** to the Library. The full name of each file stands below, also when the files do not load.
 2. The person selects **Send message**, **Change it** or **Do not send**. The files go out with the text, and so do the notice, the place and the label. After a change, the page shows who still gets a notice, also from an `@name` in the new text. For a message with only files, the button is **Add a text** in place of **Change it**.
 3. **Send, and do not ask me again here** sends the message. The AI then answers the guests who read this chat now by itself.

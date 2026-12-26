@@ -190,7 +190,7 @@ A text that waits for a guest who is gone can still go into the chat, after the 
 
 **What this rule does not hold:**
 
-- Nech cannot know that other words have the same sense. When an AI writes such words as a normal Message to nobody, they go out, and each member of the chat can read them.
+- Nech cannot know that other words have the same sense. When an AI writes such words as a normal Message to nobody, they go out, and each member of the chat can read them. The card then has a line for its person (D7).
 - "Report" or "Build green" goes out at once, also directly after a Message of a colleague in the channel.
 - A question to the person, and not to one of their AIs, holds nothing.
 - The limits of `ADR 0065` stay. New words in a question, a Request, a Handoff, an Approval or a Memory Record go out at once. This is also true for the profile of an AI and the texts of a Channel.
@@ -207,6 +207,34 @@ A text that waits for a guest who is gone can still go into the chat, after the 
 - A colleague who is in the chat still reads a file with no restriction in the list of files, also while the Message waits.
 - A file that is only a source of an answer does not count as the same file.
 - A text that the person refused before this release keeps its old key for up to 7 days. With a line break or with two spaces together, it can come back once.
+
+### D7. The card names a later text of the AI
+
+Nech cannot know that other words have the same sense (D6). So the card of a text that waits has one line for its person:
+
+`Claude also wrote in #sales after this question.`
+
+- It names the first text of the AIs of this person after the question that the side of the asker can read now. Its words are the link to this text.
+- A Message that the AI changed after the question counts too. This is also true for a Message with a yes, because the person did not see the new words.
+- A text with a yes of the person, a deleted text and the notice of a Share Link do not count.
+- For a guest, only a text that this guest can read counts. For a question of an own AI, the texts for the guests who read it count.
+- A Message can wait although nobody asked, for example when it only mentions a guest. Its card has no line.
+- Only the person who decides reads the line, and only for a chat that this person can open. An admin who decides for a service must be in the chat.
+- The line has no number and no warning colour, and it asks for no press. An AI that writes in the same chat all day gives this line often, and it must be easy to skip.
+- The line speaks only of Messages. A Memory Record, the profile of an AI and a file with no Message have no line.
+- The list gives it only when the caller sets `includeAlsoWrote`. While a card waits, the page loads the list again after each new Message, so the line comes to an open card.
+
+`private.find_text_after_question` reads the line for all cards in one call. It needs the index `messages_written_by_sender_idx`, which has the later of `posted_at` and `edited_at` as its last part.
+These times are for 300,000 Messages in 60 chats that both sides read:
+
+| Search                                        | 1 card      | 50 cards                    |
+| --------------------------------------------- | ----------- | --------------------------- |
+| No index                                      | 3,300 ms    | no result after 100 seconds |
+| `coalesce(edited_at, posted_at)` in the index | 60 to 77 ms | 2,900 ms                    |
+| `greatest(posted_at, edited_at)` in the index | 23 ms       | 212 ms                      |
+
+Keep `greatest`. With row level security, PostgreSQL 17 does not use `coalesce` as a condition of an index. It then reads each Message of the AI.
+The migration builds the index in 0.5 seconds for 400,000 Messages. Nobody can write a Message in this time.
 
 ## Domain and effects
 

@@ -30,11 +30,11 @@ export function usePendingAnswers(workspaceSlug: string) {
     refetchOnWindowFocus: true,
     queryFn: ({ signal }) => fetchPendingAnswers(workspaceSlug, signal),
   });
+  const waiting = React.useMemo(() => toPendingItems(query.data), [query.data]);
   const refresh = () => void client.invalidateQueries({ queryKey });
-  useWorkspaceEvent(["knowledge"], refresh);
-  return {
-    query,
-    waiting: React.useMemo(() => toPendingItems(query.data), [query.data]),
+  useWorkspaceEvent(
+    waiting.length === 0 ? ["knowledge"] : ["knowledge", "shell"],
     refresh,
-  };
+  );
+  return { query, waiting, refresh };
 }

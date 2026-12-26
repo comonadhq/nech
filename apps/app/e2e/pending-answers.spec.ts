@@ -310,6 +310,43 @@ test("[control:goes-out-journey] the card shows the notice, the place and the la
   );
 });
 
+test("[control:also-wrote-journey] a line on the card opens the message that the AI wrote after the question", async ({
+  page,
+  board,
+}) => {
+  const { claude, gemini } = await shop(board);
+  await board.alice.login(page, "knowledge");
+  await askAndAnswer(
+    board,
+    gemini,
+    claude,
+    "When do the 40 chairs arrive?",
+    "On 6 February.",
+  );
+  const waiting = page.getByTestId("pending-answer");
+  await expect(waiting).toContainText("On 6 February.");
+  await expect(waiting).not.toContainText("also wrote");
+  const isListRead = ({ url }: { url: () => string }) =>
+    url().includes("/knowledge/pending-answers");
+  await expect(async () => {
+    const late = await page
+      .waitForRequest(isListRead, { timeout: 2_000 })
+      .catch(() => null);
+    expect(late).toBeNull();
+  }).toPass();
+  await say(claude, board.general, "The hall is free in week 6.");
+  await expect(waiting).toContainText(
+    "Claude also wrote in #General after this question.",
+    { timeout: 20_000 },
+  );
+  await assertZeroAxeViolations(page, "a card with a later text of the AI");
+  await waiting.getByRole("link", { name: "wrote in #General" }).click();
+  await expect(page).toHaveURL(/\/channels\/general\?thread=.+&message=.+/);
+  await expect(
+    page.getByRole("dialog").or(page.getByRole("complementary")).last(),
+  ).toContainText("The hall is free in week 6.");
+});
+
 test("[control:message-files-e2e-held] a message of an AI with only a file waits with the name of the file, and the person sends it", async ({
   page,
   board,
