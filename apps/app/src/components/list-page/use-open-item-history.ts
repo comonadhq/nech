@@ -23,27 +23,45 @@ export function useOpenItemHistory<Item>({
 
   const hasOwnEntry = React.useRef(false);
   const isGoingBack = React.useRef(false);
+  const opensNext = React.useRef<{ readonly item: Item } | null>(null);
   const latestOpenKey = React.useRef(openKey);
+
+  function open(item: Item) {
+    if (isGoingBack.current) {
+      opensNext.current = { item };
+      return;
+    }
+    setClosingKey(null);
+    if (latestOpenKey.current !== null || hasOwnEntry.current) {
+      write(item);
+      return;
+    }
+    hasOwnEntry.current = true;
+    const listAddress = addressOf(window.location.href, null);
+    window.history.replaceState(null, "", listAddress);
+    window.history.pushState(null, "", addressOf(listAddress, item));
+    queueMicrotask(() => write(item));
+  }
+  const latestOpen = React.useRef(open);
+  React.useLayoutEffect(() => {
+    latestOpen.current = open;
+  });
+
   React.useLayoutEffect(() => {
     latestOpenKey.current = openKey;
     isGoingBack.current = false;
-    if (openKey === null) hasOwnEntry.current = false;
+    const next = opensNext.current;
+    opensNext.current = null;
+    if (openKey !== null) return;
+    hasOwnEntry.current = false;
+    if (next !== null) latestOpen.current(next.item);
   }, [openKey]);
 
   return {
     isClosing: openKey !== null && openKey === closingKey,
-    open: (item) => {
-      if (latestOpenKey.current !== null || hasOwnEntry.current) {
-        write(item);
-        return;
-      }
-      hasOwnEntry.current = true;
-      const listAddress = addressOf(window.location.href, null);
-      window.history.replaceState(null, "", listAddress);
-      window.history.pushState(null, "", addressOf(listAddress, item));
-      queueMicrotask(() => write(item));
-    },
+    open,
     goToList: () => {
+      opensNext.current = null;
       setClosingKey(latestOpenKey.current);
       if (hasOwnEntry.current) {
         hasOwnEntry.current = false;

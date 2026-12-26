@@ -138,6 +138,16 @@ export async function press(button: Locator): Promise<void> {
   await button.page().waitForTimeout(PLACE_IS_STEADY_MS);
   await button.click();
 }
+export async function pressAtOnce(
+  first: Locator,
+  second: Locator,
+): Promise<void> {
+  const next = await second.elementHandle();
+  await first.evaluate((element, other) => {
+    for (const target of [element, other])
+      if (target instanceof HTMLElement) target.click();
+  }, next);
+}
 export async function openWorkspacePage(
   page: Page,
   destination: string,
