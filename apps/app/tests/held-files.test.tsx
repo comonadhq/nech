@@ -22,6 +22,8 @@ import {
   maySendAfter,
   parseListHeldFilesResponse,
 } from "../src/lib/held-files";
+import { EMPTY_HELD_DRAFT, type HeldDraft } from "../src/lib/held-draft";
+import { createItemMemory, type ItemMemory } from "../src/lib/item-memory";
 import { fileAddressesOf } from "../src/lib/shared-files";
 import {
   listNodes,
@@ -170,12 +172,14 @@ function Pane({
   isInPane = true,
   isWaiting = true,
   address = "",
+  memory,
 }: {
   readonly client: QueryClient;
   readonly pending?: PendingItem;
   readonly isInPane?: boolean;
   readonly isWaiting?: boolean;
   readonly address?: string;
+  readonly memory?: ItemMemory<HeldDraft>;
 }) {
   return (
     <NuqsTestingAdapter searchParams={address}>
@@ -185,6 +189,7 @@ function Pane({
           isWaiting={isWaiting}
           workspace={{ slug: "northwind", name: "Northwind Studio" }}
           isInChat={false}
+          memory={memory}
           {...(isInPane
             ? {
                 pane: {
@@ -214,7 +219,7 @@ const nodesOf = (tag: string): readonly DomNode[] => {
   return listNodes(root).filter(({ tagName }) => tagName === tag);
 };
 
-const ANSWER: PendingItem = {
+const ANSWER: Extract<PendingItem, { readonly kind: "answer" }> = {
   kind: "answer",
   item: {
     id: HELD,
@@ -341,11 +346,20 @@ describe("[control:held-pane-look] the person sends after a look at the files", 
   const openPane = async (
     pending: PendingItem,
     ...answers: readonly (() => Response | Promise<Response>)[]
+  ) => openPaneWith(undefined, pending, ...answers);
+  const openPaneWith = async (
+    memory: ItemMemory<HeldDraft> | undefined,
+    pending: PendingItem,
+    ...answers: readonly (() => Response | Promise<Response>)[]
   ) => {
     const reads = answerReads(...answers);
     const client = new QueryClient();
     const page = await openRoot(
-      <Pane client={client} pending={pending} />,
+      <Pane
+        client={client}
+        pending={pending}
+        {...(memory === undefined ? {} : { memory })}
+      />,
       () => client.isFetching() > 0,
     );
     await seeAll();
@@ -461,6 +475,28 @@ describe("[control:held-pane-look] the person sends after a look at the files", 
     });
     await page.settle();
     expect(page.textOf("held-files")).toContain("press to download");
+  });
+
+  test("a newer answer brings its own files, and the text that the person began waits for no file", async () => {
+    const memory = createItemMemory<HeldDraft>();
+    memory.write(id(6), {
+      ...EMPTY_HELD_DRAFT,
+      text: "Dana, I send it on Monday.",
+      questionId: ANSWER.item.knowledgeRequestId,
+    });
+    const { page, reads } = await openPaneWith(memory, ANSWER, () =>
+      list(photo(20)),
+    );
+    expect(reads).toEqual([expect.stringContaining(HELD)]);
+    expect(page.text()).toContain("Your text is below it.");
+    const [picture] = nodesOf("IMG");
+    expect(picture?.getAttribute("src")).toContain(`pendingAnswerId=${HELD}`);
+    expect(page.isOff("Send answer")).toBe(false);
+    await page.press("Undo the change");
+    await seeAll();
+    expect(page.isOff("Send answer")).toBe(true);
+    await finish(picture, "load");
+    expect(page.isOff("Send answer")).toBe(false);
   });
 
   test("no large picture opens while the decision is on its way", async () => {
