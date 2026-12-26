@@ -1,0 +1,357 @@
+{
+  "version": 1,
+  "change": "ai-also-wrote",
+  "base": "d3939b1177e29283c5f87ecaa2412a1209ec384f",
+  "scope": [
+    {
+      "path": ".astack/archive/what-goes-out.json",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": ".astack/proof/ai-also-wrote.json",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": ".astack/proof/what-goes-out.json",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": ".astack/reply-is-answer-links.json",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "ALSO-WROTE-05"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "ALSO-WROTE-05"
+    },
+    {
+      "path": "apps/api/tests/pending-answers.test.ts",
+      "obligation": "ALSO-WROTE-05"
+    },
+    {
+      "path": "apps/app/e2e/pending-answers.spec.ts",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/knowledge/pending-answers/route.ts",
+      "obligation": "ALSO-WROTE-05"
+    },
+    {
+      "path": "apps/app/src/components/home/held-text-detail.tsx",
+      "obligation": "ALSO-WROTE-05"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/also-wrote.tsx",
+      "obligation": "ALSO-WROTE-03"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answer-card.tsx",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answer-text.ts",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answers-api.ts",
+      "obligation": "ALSO-WROTE-05"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answers.tsx",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/use-pending-answers.ts",
+      "obligation": "ALSO-WROTE-05"
+    },
+    {
+      "path": "apps/app/src/lib/m5-client-model.ts",
+      "obligation": "ALSO-WROTE-05"
+    },
+    {
+      "path": "apps/app/tests/also-wrote.test.tsx",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "apps/app/tests/gone-held-text.test.tsx",
+      "obligation": "ALSO-WROTE-05"
+    },
+    {
+      "path": "apps/app/tests/held-files.test.tsx",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "apps/app/tests/moved-text-readers.test.tsx",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "apps/app/tests/pending-answers.test.ts",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "docs/adr/0071-a-reply-in-the-thread-of-a-question-is-its-answer.md",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "docs/plans/ask-and-know/B03.md",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "docs/plans/ask-and-know/index.md",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "formal/AlsoWrote.cfg",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "formal/AlsoWrote.tla",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "packages/db/src/pending-answers.ts",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "packages/db/tests/also-wrote.test.ts",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "ALSO-WROTE-04"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "ALSO-WROTE-04"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "ALSO-WROTE-04"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "ALSO-WROTE-04"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "ALSO-WROTE-04"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "ALSO-WROTE-04"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "ALSO-WROTE-04"
+    },
+    {
+      "path": "packages/domain/src/pending-answers.ts",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270118000500_text_after_question.sql",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zhc_text_after_question.sql",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "ALSO-WROTE-04"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "ALSO-WROTE-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/ask-and-know/B03.md",
+    "aggregate": {
+      "path": "packages/domain/src/pending-answers.ts",
+      "symbol": "PendingMessage"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Conversation",
+      "Message",
+      "Thread",
+      "Agent Owner",
+      "External Contact",
+      "Knowledge Request",
+      "Pending Answer"
+    ],
+    "invariants": [
+      {
+        "name": "The line names only a text that is news for the asker",
+        "modelRef": "TheLineIsTrue"
+      },
+      {
+        "name": "When such a text exists, the card has the line",
+        "modelRef": "NoNewsIsSilent"
+      },
+      {
+        "name": "The line names the first of these texts",
+        "modelRef": "TheLineIsTheFirst"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/reply-is-answer-links.json",
+      "criteria": [
+        "ALSO-WROTE-01",
+        "ALSO-WROTE-02",
+        "ALSO-WROTE-03",
+        "ALSO-WROTE-04",
+        "ALSO-WROTE-05"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0071-a-reply-in-the-thread-of-a-question-is-its-answer.md",
+        "decision": "D7"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Which AIs belong to the person, which chats the side of the asker reads, and which texts had a yes.",
+    "callersKnow": [
+      "findTextsAfterQuestionInTx gives at most one text for each card.",
+      "The list gives null when no such text exists."
+    ],
+    "deletionTest": "Without the function, the page must search each chat of both sides and repeat the rule of the guest.",
+    "alternatives": [
+      {
+        "name": "A stop for all texts while one answer waits",
+        "rejectedBecause": "It also stops each harmless report, for as long as the person is away."
+      },
+      {
+        "name": "A comparison of the sense of two texts",
+        "rejectedBecause": "Nech cannot know that other words have the same sense, and a wrong guess hides a text."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/pending-answers.ts",
+          "symbol": "findTextsAfterQuestionInTx"
+        },
+        "modelAction": "Ask"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/knowledge/also-wrote.tsx",
+          "symbol": "AlsoWrote"
+        },
+        "modelAction": "Write"
+      }
+    ],
+    "omitted": [
+      "A fact in Memory, the profile of an AI and a file with no Message. ADR 0071 D7 names them.",
+      "The time between a new Message and the next read of the list."
+    ]
+  },
+  "model": {
+    "module": "formal/AlsoWrote.tla",
+    "config": "formal/AlsoWrote.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two texts, two chats and six times, with each order of ask, write, change, delete, join and leave."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "TheLineIsTrue",
+      "NoNewsIsSilent",
+      "TheLineIsTheFirst"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/AlsoWrote.tla",
+      "action": "Change",
+      "original": "  /\\ edited' = [edited EXCEPT ![text] = now]\n",
+      "replacement": "  /\\ edited' = edited\n",
+      "defect": "N01: A search that does not see a changed text",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoNewsIsSilent"
+      }
+    },
+    {
+      "file": "formal/AlsoWrote.tla",
+      "action": "Change",
+      "original": "  /\\ hasYes' = [hasYes EXCEPT ![text] = FALSE]\n",
+      "replacement": "  /\\ hasYes' = hasYes\n",
+      "defect": "N02: A yes that also counts for new words",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoNewsIsSilent"
+      }
+    },
+    {
+      "file": "formal/AlsoWrote.tla",
+      "action": "Delete",
+      "original": "  /\\ isDeleted' = [isDeleted EXCEPT ![text] = TRUE]\n",
+      "replacement": "  /\\ isDeleted' = isDeleted\n",
+      "defect": "N03: A line that names a deleted text",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheLineIsTrue"
+      }
+    },
+    {
+      "file": "formal/AlsoWrote.tla",
+      "action": "Write",
+      "original": "  /\\ hasYes' = [hasYes EXCEPT ![text] = yes]\n",
+      "replacement": "  /\\ hasYes' = [hasYes EXCEPT ![text] = FALSE]\n",
+      "defect": "N04: A line that names a text with a yes",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheLineIsTrue"
+      }
+    }
+  ],
+  "limits": [
+    "The model does not hold the rights of the database and the history of a guest. The database tests hold them.",
+    "The browser controls ran in Chromium only."
+  ]
+}

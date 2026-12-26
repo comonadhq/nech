@@ -2,41 +2,46 @@
   "version": 1,
   "specs": ["docs/plans/ask-and-know/B03.md"],
   "tests": [
-    "packages/db/tests/held-extras.test.ts",
+    "packages/db/tests/also-wrote.test.ts",
     "apps/api/tests/pending-answers.test.ts",
-    "apps/app/tests/what-goes-out.test.ts",
-    "apps/app/tests/ai-topics.test.ts"
+    "apps/app/tests/also-wrote.test.tsx",
+    "apps/app/tests/gone-held-text.test.tsx"
   ],
   "links": [
     {
-      "criterion": "GOES-OUT-01",
+      "criterion": "ALSO-WROTE-01",
       "controls": [
-        "held-extras-true",
-        "held-extras-blocked",
-        "goes-out-notice",
-        "goes-out-card",
-        "goes-out-readers"
+        "also-wrote-first",
+        "also-wrote-own-side",
+        "also-wrote-pinned",
+        "also-wrote-changed-later",
+        "also-wrote-words"
       ]
     },
     {
-      "criterion": "GOES-OUT-02",
-      "controls": ["goes-out-after-change", "goes-out-below"]
+      "criterion": "ALSO-WROTE-02",
+      "controls": [
+        "also-wrote-known",
+        "also-wrote-guest",
+        "also-wrote-removed-ai"
+      ]
     },
     {
-      "criterion": "GOES-OUT-03",
-      "controls": ["held-extras-label", "goes-out-label"]
+      "criterion": "ALSO-WROTE-03",
+      "controls": ["also-wrote-link"]
     },
     {
-      "criterion": "GOES-OUT-04",
-      "controls": ["held-extras-reader"]
+      "criterion": "ALSO-WROTE-04",
+      "controls": ["also-wrote-reader"]
     },
     {
-      "criterion": "GOES-OUT-05",
-      "controls": ["held-extras-door", "goes-out-older-api", "goes-out-parse"]
-    },
-    {
-      "criterion": "SETUP-PAGES-01",
-      "controls": ["ai-topics-since-pages"]
+      "criterion": "ALSO-WROTE-05",
+      "controls": [
+        "also-wrote-door",
+        "also-wrote-older-api",
+        "also-wrote-parse",
+        "gone-held-text"
+      ]
     }
   ],
   "exemptions": [
@@ -47,6 +52,11 @@
     },
     {
       "control": "pending-message-tools",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/api/tests/pending-answers.test.ts."
+    },
+    {
+      "control": "held-extras-door",
       "kind": "regression",
       "reason": "Preserves existing regression control in shared test file apps/api/tests/pending-answers.test.ts."
     },
@@ -74,71 +84,6 @@
       "control": "pending-answer-doors",
       "kind": "regression",
       "reason": "Preserves existing regression control in shared test file apps/api/tests/pending-answers.test.ts."
-    },
-    {
-      "control": "ai-topics-form",
-      "kind": "regression",
-      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
-    },
-    {
-      "control": "ai-topics-dropped",
-      "kind": "regression",
-      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
-    },
-    {
-      "control": "ai-topics-saved-wins",
-      "kind": "regression",
-      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
-    },
-    {
-      "control": "ai-topics-saved-topics",
-      "kind": "regression",
-      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
-    },
-    {
-      "control": "ai-topics-draft",
-      "kind": "regression",
-      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
-    },
-    {
-      "control": "ai-topics-no-topics",
-      "kind": "regression",
-      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
-    },
-    {
-      "control": "ai-topics-enter",
-      "kind": "regression",
-      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
-    },
-    {
-      "control": "ai-topics-question-state",
-      "kind": "regression",
-      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
-    },
-    {
-      "control": "ai-topics-question-earlier",
-      "kind": "regression",
-      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
-    },
-    {
-      "control": "ai-topics-early-reply",
-      "kind": "regression",
-      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
-    },
-    {
-      "control": "ai-topics-question-before-hello",
-      "kind": "regression",
-      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
-    },
-    {
-      "control": "ai-topics-question-pages",
-      "kind": "regression",
-      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
-    },
-    {
-      "control": "ai-topics-stale-save",
-      "kind": "regression",
-      "reason": "Preserves existing regression control in shared test file apps/app/tests/ai-topics.test.ts."
     }
   ]
 }
