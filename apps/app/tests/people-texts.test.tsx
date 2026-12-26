@@ -24,6 +24,7 @@ import { WorkspaceChromeProvider } from "../src/components/workspace-chrome";
 import type { DirectoryRow } from "../src/lib/people-directory-model";
 import { isRecord } from "../src/lib/shared";
 import type { WorkspaceShellView } from "../src/lib/workspace-shell-model";
+import { act } from "./support/watched-step";
 
 interface DomEvent {
   readonly type: string;
@@ -315,7 +316,7 @@ beforeEach(() => {
       addEventListener: () => {},
       removeEventListener: () => {},
     }),
-    IS_REACT_ACT_ENVIRONMENT: true,
+    IS_REACT_ACT_ENVIRONMENT: false,
   };
   dom.defaultView = page;
   environmentManager.setIsServer(() => false);
@@ -512,7 +513,7 @@ const CHROME = {
 
 let isReading = () => false;
 const settle = () =>
-  React.act(async () => {
+  act(async () => {
     for (let turn = 0; turn < 200 && isReading(); turn += 1) await Bun.sleep(5);
     await Bun.sleep(15);
   });
@@ -525,7 +526,7 @@ async function openApp(first: Shown | null) {
   const client = createAppQueryClient();
   isReading = () => client.isFetching() > 0;
   const show = (shown: Shown | null) =>
-    React.act(async () =>
+    act(async () =>
       root.render(
         <AppRouterContext.Provider value={ROUTER}>
           <NuqsTestingAdapter>
@@ -543,7 +544,7 @@ async function openApp(first: Shown | null) {
         </AppRouterContext.Provider>,
       ),
     );
-  leavePage = () => React.act(async () => root.unmount());
+  leavePage = () => act(async () => root.unmount());
   const find = (name: string) =>
     listNodes(dom.body).find(
       (node) =>
@@ -560,7 +561,7 @@ async function openApp(first: Shown | null) {
     return node;
   };
   const send = async (node: DomNode, ...events: readonly DomEvent[]) => {
-    await React.act(async () => {
+    await act(async () => {
       for (const event of events) node.dispatchEvent(event);
     });
     await settle();
@@ -608,12 +609,17 @@ function waitForAnswer() {
   };
 }
 
+const listNotDecided = (
+  calls: readonly Parameters<typeof toast.error>[],
+): readonly Parameters<typeof toast.error>[] =>
+  calls.filter(([, options]) => options?.id?.startsWith("not-decided:"));
+
 const spyOnToasts = () => {
   const shown = spyOn(toast, "error");
   shown.mockClear();
   const gone = spyOn(toast, "dismiss");
   gone.mockClear();
-  return { shown, gone };
+  return { listShown: () => listNotDecided(shown.mock.calls), gone };
 };
 
 describe("a text of the page", () => {
@@ -635,19 +641,21 @@ describe("a text of the page", () => {
     startServer([maya], ({ name }) =>
       name === "POST /direct-messages" ? late.promise : null,
     );
-    const { shown, gone } = spyOnToasts();
+    const { listShown, gone } = spyOnToasts();
     const app = await openApp({ participantId: MAYA });
     await app.type(ASK_MAYA, QUESTION);
     await app.submit("ask-field");
     await app.show(null);
     late.end(403);
     await settle();
-    const [text, options] = shown.mock.calls[0] ?? [];
+    const [text, options] = listShown()[0] ?? [];
     expect(text).toBe(
       "Not done yet. Maya Ortiz cannot get your question now. Your text is still here. (Your question to Maya Ortiz)",
     );
     expect(options?.action?.label).toBe("Open");
-    options?.action?.onAction?.(undefined, { source: "mouse" });
+    await act(async () => {
+      options?.action?.onAction?.(undefined, { source: "mouse" });
+    });
     expect(visited.at(-1)).toBe(MAYA_HREF);
     await app.show({ participantId: MAYA });
     expect(app.get(ASK_MAYA).value).toBe(QUESTION);
@@ -660,7 +668,7 @@ describe("a text of the page", () => {
     const server = startServer([maya], ({ name }) =>
       name === "POST /knowledge" ? late.promise : null,
     );
-    const { shown } = spyOnToasts();
+    const { listShown } = spyOnToasts();
     const app = await openApp({ participantId: MAYA });
     await app.type(ASK_MAYA, QUESTION);
     await app.submit("ask-field");
@@ -672,7 +680,7 @@ describe("a text of the page", () => {
     await settle();
     expect(app.text()).toContain("The result is unknown.");
     expect(server.count("POST /knowledge")).toBe(1);
-    expect(shown).not.toHaveBeenCalled();
+    expect(listShown()).toEqual([]);
   });
 
   test("[control:people-text-not-saved] a save that failed after the person left says so", async () => {
@@ -680,7 +688,7 @@ describe("a text of the page", () => {
     startServer([alice], ({ name }) =>
       name === "PATCH /participants/me" ? late.promise : null,
     );
-    const { shown } = spyOnToasts();
+    const { listShown } = spyOnToasts();
     const app = await openApp({ participantId: ALICE });
     await app.press(EDIT);
     await app.type("description", "I know the rent.");
@@ -688,7 +696,7 @@ describe("a text of the page", () => {
     await app.show(null);
     late.end(503);
     await settle();
-    expect(shown.mock.calls[0]?.[0]).toBe(
+    expect(listShown()[0]?.[0]).toBe(
       "The result is unknown. Open it, and try again. (Your profile)",
     );
     await app.show({ participantId: ALICE });
@@ -812,7 +820,7 @@ describe("who can read a question", () => {
       if (ms === 60_000 && typeof run === "function") minutes.push(() => run());
     timer.mockRestore();
     server.store({ ...claude, ownerParticipantId: OSCAR });
-    await React.act(async () => {
+    await act(async () => {
       for (const run of minutes) run();
     });
     await settle();
@@ -850,6 +858,44 @@ describe("the form of a profile", () => {
     expect(app.text()).not.toContain("Your changes are gone.");
     expect(app.find("description")).toBeUndefined();
     expect(app.text()).toContain("I know the rent.");
+  });
+
+  test("[control:people-discard-unknown-topics] topics and a text that the server stores in its own form are never called gone or changed by somebody", async () => {
+    const { server, app } = await openForm(loseSave, "I know\u200b the rent. ");
+    await app.type("Topics", "Customer success");
+    await app.submit("profile-form");
+    expect(app.text()).toContain("The result is unknown.");
+    server.store({
+      ...alice,
+      description: "I know the rent.",
+      knowledgeDomains: ["customer-success", "offers"],
+      profileRevision: 4,
+    });
+    await app.press("Discard");
+    expect(app.text()).toContain(
+      "Nech saved your changes already, so it could not discard them.",
+    );
+    expect(app.text()).not.toContain("Your changes are gone.");
+    expect(app.find("description")).toBeUndefined();
+  });
+
+  test("[control:people-save-again-saved] a second save of topics that the server has already is saved, and nobody else changed them", async () => {
+    let isDown = true;
+    const { server, app } = await openForm(({ name }) => {
+      if (name !== "PATCH /participants/me") return null;
+      return isDown ? "no answer" : new Response("{}", { status: 409 });
+    }, "");
+    await app.type("Topics", "customer success");
+    await app.submit("profile-form");
+    server.store({
+      ...alice,
+      knowledgeDomains: ["customer-success", "offers"],
+      profileRevision: 4,
+    });
+    isDown = false;
+    await app.press("Save again");
+    expect(app.text()).toContain("Your profile is saved.");
+    expect(app.text()).not.toContain("Somebody changed this profile.");
   });
 
   test("[control:people-discard-unknown-gone] a text that the server does not have is gone, and it can come back", async () => {
@@ -909,7 +955,7 @@ describe("the form of a profile", () => {
     const { server, app } = await openForm(saveAll, "");
     await app.type("Topics", "Customer success");
     await app.submit("profile-form");
-    expect(savedTopics(server)).toEqual([["offers", "customer-success"]]);
+    expect(savedTopics(server)).toEqual([["customer-success", "offers"]]);
     expect(app.text()).toContain("Your profile is saved.");
   });
 
@@ -969,8 +1015,10 @@ describe("the form of a profile", () => {
     const rule =
       "Nech cannot save c++. Use only the letters a to z, digits and hyphens, and 64 characters at most.";
     expect(app.text()).toContain(rule);
+    expect(app.text().split(rule)).toHaveLength(2);
     await app.submit("profile-form");
-    expect(app.text()).toContain(rule);
+    expect(app.text().split(rule)).toHaveLength(2);
+    expect(app.text()).toContain("Change the word in Topics first.");
     expect(savedTopics(server)).toEqual([]);
   });
 });

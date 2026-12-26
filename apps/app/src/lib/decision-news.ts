@@ -12,6 +12,16 @@ export interface NotDecidedItem extends NotDecided {
   readonly href: string;
 }
 
+export type ItemPlace = Pick<NotDecidedItem, "workspaceId" | "itemId">;
+
+export const buildHomeRowHref = (homePath: string, itemId: string): string =>
+  `${homePath}?report=${itemId}`;
+
+export const isNewsOfHomeRow = (
+  { href, itemId }: Pick<NotDecidedItem, "href" | "itemId">,
+  homePath: string,
+): boolean => href === buildHomeRowHref(homePath, itemId);
+
 export const isNewsOfPage = (
   { href }: Pick<NotDecidedItem, "href">,
   pagePath: string,

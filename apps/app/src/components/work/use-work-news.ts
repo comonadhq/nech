@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import * as React from "react";
 import {
   describeNotDecided,
@@ -47,7 +46,6 @@ export function useWorkNews({
   readonly openKey: string | null;
   readonly onOpen: (place: WorkPlace) => void;
 }) {
-  const router = useRouter();
   const [news, setNews] = React.useState(NO_NEWS);
   const isOnPage = useIsOnPage();
   const latestOpenKey = React.useRef(openKey);
@@ -66,8 +64,9 @@ export function useWorkNews({
     [stores, workspaceId],
   );
   React.useEffect(() => {
-    if (openKey !== null) stores.forgetNotDecided(openKey);
-  }, [stores, openKey]);
+    if (openKey !== null)
+      stores.forgetNotDecided({ workspaceId, itemId: openKey });
+  }, [stores, workspaceId, openKey]);
 
   function describe(): {
     readonly text: string;
@@ -99,7 +98,7 @@ export function useWorkNews({
               setNews(NO_NEWS);
               if (isNewsOfPage(news.item, workPath))
                 onOpen(readPlace(news.item.href));
-              else router.push(news.item.href);
+              else stores.openItem(news.item);
             },
           },
         };

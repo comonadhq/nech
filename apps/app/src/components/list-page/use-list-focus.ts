@@ -98,52 +98,74 @@ function listRowLinks(list: HTMLElement | null): readonly HTMLElement[] {
   return [...(list?.querySelectorAll<HTMLElement>("[data-list-row]") ?? [])];
 }
 
-function useFocusOfLeavingRow(
-  listRef: React.RefObject<HTMLElement | null>,
-  summaryRef: React.RefObject<HTMLElement | null>,
-): void {
+function findRowOf(control: Element, list: HTMLElement | null) {
+  const row =
+    control
+      .closest("[data-slot=list-row]")
+      ?.querySelector<HTMLElement>("[data-list-row]") ?? null;
+  return {
+    row,
+    rowPlace: listRowLinks(list).findIndex((link) => link === row),
+  };
+}
+
+function isBesidePane(control: Element): boolean {
+  return control.closest("[data-slot=list-pane]") === null;
+}
+
+function useFocusOfLeavingControl({
+  listRef,
+  headingRef,
+  summaryRef,
+}: Pick<ListFocus, "listRef" | "headingRef" | "summaryRef">): void {
   const focused = React.useRef<{
-    readonly row: HTMLElement;
-    readonly place: number;
+    readonly control: HTMLElement;
+    readonly row: HTMLElement | null;
+    readonly rowPlace: number;
   } | null>(null);
   React.useEffect(() => {
-    const list = listRef.current;
-    if (list === null) return;
+    const page =
+      listRef.current?.closest<HTMLElement>("[data-slot=list-page]") ??
+      listRef.current;
+    if (page === null) return;
     const remember = () => {
-      const place = listRowLinks(list).findIndex(
-        (row) => row === document.activeElement,
-      );
-      const row = listRowLinks(list)[place];
-      focused.current = row === undefined ? null : { row, place };
+      const { activeElement: control } = document;
+      focused.current =
+        control instanceof HTMLElement &&
+        page.contains(control) &&
+        isBesidePane(control)
+          ? { control, ...findRowOf(control, listRef.current) }
+          : null;
     };
     const forget = () =>
       queueMicrotask(() => {
-        if (focused.current?.row.isConnected === true) remember();
+        if (focused.current?.control.isConnected === true) remember();
       });
-    list.addEventListener("focusin", remember);
-    list.addEventListener("focusout", forget);
+    page.addEventListener("focusin", remember);
+    page.addEventListener("focusout", forget);
     return () => {
-      list.removeEventListener("focusin", remember);
-      list.removeEventListener("focusout", forget);
+      page.removeEventListener("focusin", remember);
+      page.removeEventListener("focusout", forget);
     };
   }, [listRef]);
   React.useLayoutEffect(() => {
     if (focused.current === null) return;
-    const { row, place } = focused.current;
-    const rows = listRowLinks(listRef.current);
-    if (row.isConnected) {
-      focused.current = { row, place: rows.indexOf(row) };
+    const { control, row, rowPlace } = focused.current;
+    if (control.isConnected) {
+      focused.current = { control, ...findRowOf(control, listRef.current) };
       return;
     }
-    const sameRow = rows.find(
-      ({ dataset }) => dataset.listRow === row.dataset.listRow,
-    );
-    const neighbour = rows[Math.min(place, rows.length - 1)];
     focused.current = null;
-    if (document.activeElement === document.body)
-      (sameRow ?? neighbour ?? summaryRef.current)?.focus({
-        preventScroll: true,
-      });
+    if (document.activeElement !== document.body) return;
+    const rows = listRowLinks(listRef.current);
+    const nextRow =
+      row === null
+        ? undefined
+        : (rows.find(
+            ({ dataset }) => dataset.listRow === row.dataset.listRow,
+          ) ?? rows[Math.min(rowPlace, rows.length - 1)]);
+    const title = isOnScreen(listRef.current) ? summaryRef : headingRef;
+    (nextRow ?? title.current)?.focus({ preventScroll: true });
   });
 }
 
@@ -177,7 +199,7 @@ export function useListFocus({
   const shouldReadNext = React.useRef(false);
   const lastOpenId = React.useRef(openId);
   const lastPress = useLastPress();
-  useFocusOfLeavingRow(listRef, summaryRef);
+  useFocusOfLeavingControl({ listRef, headingRef, summaryRef });
   useOpenRowInView(listRef, openId, hasRows);
 
   React.useEffect(() => {

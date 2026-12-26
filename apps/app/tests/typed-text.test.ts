@@ -45,6 +45,17 @@ describe("[control:typed-tag-counts] a typed topic with no Enter", () => {
     });
   });
 
+  test("[control:typed-tag-no-change] a word that adds nothing gives back the same tags", () => {
+    const tags = ["rent", "offers"];
+    for (const typed of ["", "c++", " Offers, rent "])
+      expect(addTypedTags({ tags, typed }, 8).tags).toBe(tags);
+    expect(addTypedTags({ tags, typed: "law" }, 2).tags).toBe(tags);
+    expect(addTypedTags({ tags, typed: "law" }, 8).tags).toEqual([
+      ...tags,
+      "law",
+    ]);
+  });
+
   test("it is saved with a memory, and one that is not possible stops the save", () => {
     const draft = { ...EMPTY_MEMORY_HEAD, title: "Rent", tags: ["flat"] };
     const { typed: _, ...head } = draft;

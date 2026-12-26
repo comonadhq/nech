@@ -4,7 +4,9 @@ import {
   type ContactAction,
   type ContactRow,
 } from "../../lib/contacts-model";
-import type { GuestRow } from "../../lib/guest-rows";
+import type { NotDecidedItem } from "../../lib/decision-news";
+import type { GuestRow, GuestState } from "../../lib/guest-rows";
+import { buildPeopleHref } from "../../lib/people-address";
 import { formatUtcDateTime } from "../../lib/shared";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { describeShareScope } from "../contacts/share-model";
@@ -18,6 +20,14 @@ export interface QuestionWords {
   readonly look: "danger" | "primary";
 }
 
+export type AccessItem = Pick<
+  NotDecidedItem,
+  "workspaceId" | "itemId" | "href"
+>;
+
+export const UNKNOWN_RESULT =
+  "The result is unknown. Look here again before you try it a second time.";
+
 const WORD_LIST = new Intl.ListFormat("en-GB");
 
 const READS = {
@@ -30,6 +40,33 @@ const READS = {
 
 export const writeUtcTime = (iso: string): string =>
   `${formatUtcDateTime(iso)} UTC`;
+
+export const nameAccessItem = (
+  { id, slug }: WorkspaceShellView["workspace"],
+  participantId: string,
+): AccessItem => ({
+  workspaceId: id,
+  itemId: `access:${participantId}`,
+  href: buildPeopleHref(slug, { open: { kind: "participant", participantId } }),
+});
+
+const ACTION_NAMES = {
+  approve: (name) => `Let ${name} in`,
+  block: (name) => `Block ${name}`,
+  unblock: (name) => `Unblock ${name}`,
+  revoke: (name) => `Stop the access of ${name}`,
+  rotate: (name) => `Make a new key for ${name}`,
+  verifyDomain: (name) => `Check the address of ${name}`,
+} as const satisfies Readonly<Record<ContactAction, (name: string) => string>>;
+
+export const nameAction = (action: ContactAction, name: string): string =>
+  ACTION_NAMES[action](name);
+
+export const describeAccessFailure = ({
+  itemName,
+  refusal,
+}: Pick<NotDecidedItem, "itemName" | "refusal">): string =>
+  `${refusal ?? UNKNOWN_RESULT} (${itemName})`;
 
 export function describeRights(given: readonly string[]): string {
   return WORD_LIST.format(
@@ -70,8 +107,9 @@ export function describeReading(
     case "blocked":
       return "It reads and writes nothing while it is blocked.";
     case "ended":
-      return status === "revoked"
-        ? "It has no access any more."
+      if (status === "revoked") return "It has no access any more.";
+      return status === "blocked"
+        ? "Its time is over, so it has no access any more. It is also blocked."
         : "Its time is over, so it has no access any more.";
     default: {
       const unhandled: never = state;
@@ -83,55 +121,70 @@ export function describeReading(
 export const nameStop = ({ state }: Pick<GuestRow, "state">): string =>
   state === "waits" ? "Do not let it in" : "Stop its access";
 
-function askBeforeStop({
-  name,
+const AFTER_STOP = {
+  waits: "After this, it cannot come in. To let it in later, make a new link.",
+  in: "After this, it cannot read or write here. Its messages stay. To let it in again, make a new link.",
+  blocked:
+    "It is blocked, so it reads and writes nothing now. After this, nobody can unblock it. Its messages stay. To let it in again, make a new link.",
+  ended:
+    "Its time is over already. After this, it does not count in the limit for guests. Its messages stay.",
+} as const satisfies Readonly<Record<GuestState, string>>;
+
+const WITH_NEW_KEY = {
+  waits: "The guest still waits, also with the new key.",
+  in: "The guest is out until it gets the new key.",
+  blocked: "The guest stays blocked, also with the new key.",
+  ended: "The guest stays out, also with the new key.",
+} as const satisfies Readonly<Record<GuestState, string>>;
+
+function describeUnblock({
   state,
-}: Pick<GuestRow, "name" | "state">): QuestionWords {
-  const button = nameStop({ state });
-  if (state === "waits")
-    return {
-      title: `Do not let ${name} in?`,
-      text: "It gets no access. To let it in later, make a new link.",
-      button,
-      look: "danger",
-    };
-  return {
-    title: `Stop the access of ${name}?`,
-    text:
-      state === "ended"
-        ? "Its time is over already. After this, it does not count in the limit for guests. Its messages stay."
-        : "It cannot read or write here any more. Its messages stay. To let it in again, make a new link.",
-    button,
-    look: "danger",
-  };
+  endsAt,
+}: Pick<GuestRow, "state" | "endsAt">): string {
+  if (state === "ended")
+    return "Its time is over. After this, it is not blocked any more, but it still cannot read or write here. To let it in again, make a new link.";
+  return endsAt === null
+    ? "After this, it has its access again, with no end date."
+    : `After this, it has its access again. The access ends ${writeUtcTime(endsAt)}.`;
 }
 
 export function askBefore(
   action: AskedAction,
-  guest: Pick<GuestRow, "name" | "state">,
+  guest: Pick<GuestRow, "name" | "state" | "endsAt">,
 ): QuestionWords {
-  const { name } = guest;
+  const { name, state } = guest;
   switch (action) {
     case "revoke":
-      return askBeforeStop(guest);
+      return {
+        title:
+          state === "waits"
+            ? `Do not let ${name} in?`
+            : `Stop the access of ${name}?`,
+        text: AFTER_STOP[state],
+        button: nameStop(guest),
+        look: "danger",
+      };
     case "block":
       return {
         title: `Block ${name}?`,
-        text: "It reads and writes nothing until an owner or admin unblocks it. Its messages stay.",
+        text:
+          state === "ended"
+            ? "Its time is over already, so it has no access. After this, it is also blocked. Its messages stay."
+            : "After this, it reads and writes nothing until an owner or admin unblocks it. Its messages stay.",
         button: "Block it",
         look: "danger",
       };
     case "unblock":
       return {
         title: `Unblock ${name}?`,
-        text: "It can read and write again until its access ends.",
+        text: describeUnblock(guest),
         button: "Unblock it",
         look: "primary",
       };
     case "rotate":
       return {
         title: `Make a new key for ${name}?`,
-        text: "The old key stops at once. The guest is out until it gets the new key. Nech shows the new key one time.",
+        text: `After this, the old key does not work. ${WITH_NEW_KEY[state]} Nech shows the new key one time.`,
         button: "Make a new key",
         look: "danger",
       };

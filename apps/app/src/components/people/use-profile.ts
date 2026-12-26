@@ -1,11 +1,15 @@
 "use client";
 
-import type { ParticipantProfileDto } from "@nech/contracts";
+import type {
+  ParticipantProfileDto,
+  WorkspaceShellParticipantDto,
+} from "@nech/contracts";
 import { toast } from "@nech/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { fetchParticipantDetail, fetchSelfProfile } from "../agents/agents-api";
+import { peopleDirectoryQuery } from "../agents/use-people-directory";
 import { useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceEvent } from "../workspace-chrome";
 
@@ -23,6 +27,27 @@ export const readNewestProfile = (place: {
     () => null,
   );
 
+const nameNewPerson = (
+  people: readonly WorkspaceShellParticipantDto[],
+  { participantId, ownerParticipantId }: ParticipantProfileDto,
+): readonly WorkspaceShellParticipantDto[] =>
+  people.map((one) =>
+    one.participantId !== participantId ||
+    one.directory === undefined ||
+    one.directory.ownerParticipantId === ownerParticipantId
+      ? one
+      : {
+          ...one,
+          directory: {
+            ...one.directory,
+            ownerParticipantId,
+            ownerDisplayName:
+              people.find((other) => other.participantId === ownerParticipantId)
+                ?.displayName ?? null,
+          },
+        },
+  );
+
 export function useKeepProfile(
   workspaceSlug: string,
   participantId: string,
@@ -30,27 +55,44 @@ export function useKeepProfile(
   const queryClient = useQueryClient();
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const queryKey = profileKey(workspaceScope, participantId);
+  const { queryKey: listKey } = peopleDirectoryQuery(
+    workspaceSlug,
+    workspaceScope,
+  );
   return (participant) => {
     queryClient.setQueryData(queryKey, { participant });
+    queryClient.setQueryData(listKey, (people) =>
+      people === undefined ? undefined : nameNewPerson(people, participant),
+    );
     void queryClient.invalidateQueries({ queryKey });
+    void queryClient.invalidateQueries({ queryKey: listKey });
   };
 }
 
 export function useParticipantProfile(
   workspaceSlug: string,
-  participantId: string,
+  participantId: string | null,
 ) {
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
+  const isAsked = participantId !== null;
   const query = useQuery({
-    queryKey: profileKey(workspaceScope, participantId),
+    queryKey: profileKey(workspaceScope, participantId ?? ""),
+    enabled: isAsked,
     retry: false,
     refetchInterval: REFRESH_INTERVAL_MS,
     queryFn: ({ signal }) =>
-      fetchParticipantDetail({ workspaceSlug, participantId, signal }),
+      fetchParticipantDetail({
+        workspaceSlug,
+        participantId: participantId ?? "",
+        signal,
+      }),
   });
-  useWorkspaceEvent(["agents"], () => void query.refetch());
+  useWorkspaceEvent(["agents"], () => {
+    if (isAsked) void query.refetch();
+  });
   return {
     profile: query.data?.participant,
+    isLoading: query.isLoading,
     hasFailed: query.isError,
     refresh: () => void query.refetch(),
   };

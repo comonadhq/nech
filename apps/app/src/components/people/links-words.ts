@@ -1,5 +1,9 @@
 import type { InvitationRow } from "../../lib/contacts-model";
+import type { NotDecidedItem } from "../../lib/decision-news";
+import { nameChatForViewer } from "../../lib/guest-rows";
+import { buildPeopleHref } from "../../lib/people-address";
 import { capitalize } from "../../lib/work-words";
+import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { isShareLinkLiveAt } from "../contacts/external-access";
 import { describeShareWindow } from "../contacts/share-model";
 import { writeUtcTime } from "./guest-words";
@@ -22,6 +26,27 @@ export const LINK_STATE_WORDS = {
   stopped: "Stopped",
   ended: "Ended",
 } as const satisfies Readonly<Record<LinkState, string>>;
+
+const LINK_ITEM = "link:";
+
+export const isLinkItem = ({
+  itemId,
+}: Pick<NotDecidedItem, "itemId">): boolean => itemId.startsWith(LINK_ITEM);
+
+export const nameLinkChat = (
+  view: WorkspaceShellView,
+  { conversationId }: Pick<InvitationRow, "conversationId">,
+): string => nameChatForViewer(view, conversationId) ?? "a channel";
+
+export const nameLinkItem = (
+  view: WorkspaceShellView,
+  link: Pick<InvitationRow, "id" | "conversationId" | "createdAt">,
+): Omit<NotDecidedItem, "refusal"> => ({
+  workspaceId: view.workspace.id,
+  itemId: `${LINK_ITEM}${link.id}`,
+  href: buildPeopleHref(view.workspace.slug, { open: { kind: "links" } }),
+  itemName: `Stop link to ${nameLinkChat(view, link)}, made ${writeUtcTime(link.createdAt)}`,
+});
 
 export function readLinkState(link: InvitationRow, nowMs: number): LinkState {
   switch (link.status) {

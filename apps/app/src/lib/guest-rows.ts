@@ -1,4 +1,9 @@
-import { contactActionsFor, type ContactRow } from "./contacts-model";
+import {
+  canOpenContactsView,
+  contactActionsFor,
+  managedConversationIds,
+  type ContactRow,
+} from "./contacts-model";
 import type { DirectoryRow } from "./people-directory-model";
 import type { WorkspaceShellView } from "./workspace-shell-model";
 
@@ -49,15 +54,31 @@ export function describeAddress({
     : `says ${domain}, not checked`;
 }
 
-function readState(contact: ContactRow, nowMs: number): GuestState {
-  if (contact.status === "revoked") return "ended";
-  if (contact.status === "blocked") return "blocked";
+export const mayManageGuestsOf = (
+  view: WorkspaceShellView,
+  conversationId: string | null,
+): boolean =>
+  view.viewer.canManageWorkspace ||
+  (conversationId !== null && managedConversationIds(view).has(conversationId));
+
+export const nameGuestRights = (view: WorkspaceShellView): string =>
+  [
+    view.viewer.role,
+    canOpenContactsView(view),
+    ...[...managedConversationIds(view)].toSorted(),
+  ].join(" ");
+
+function readState(
+  { status, hardExpiresAt }: Pick<ContactRow, "status" | "hardExpiresAt">,
+  nowMs: number,
+): GuestState {
   if (
-    contact.hardExpiresAt !== null &&
-    Date.parse(contact.hardExpiresAt) <= nowMs
+    status === "revoked" ||
+    (hardExpiresAt !== null && Date.parse(hardExpiresAt) <= nowMs)
   )
     return "ended";
-  return contact.status === "pending_approval" ? "waits" : "in";
+  if (status === "blocked") return "blocked";
+  return status === "pending_approval" ? "waits" : "in";
 }
 
 const byName = (a: GuestRow, b: GuestRow) =>
@@ -85,7 +106,10 @@ export function groupGuests({
 }): GuestGroups {
   const viewerId = view.viewer.participantId;
   const facts = new Map(directory.map((row) => [row.participantId, row]));
-  const managed = contacts.map((contact): GuestRow => {
+  const own = contacts.filter(({ conversationId }) =>
+    mayManageGuestsOf(view, conversationId),
+  );
+  const managed = own.map((contact): GuestRow => {
     const place = nameChatForViewer(view, contact.conversationId);
     const known = facts.get(contact.participantId);
     return {

@@ -3,6 +3,7 @@
 import type { ParticipantProfileDto } from "@nech/contracts";
 import {
   Alert,
+  AlertDescription,
   Button,
   Combobox,
   ComboboxContent,
@@ -16,7 +17,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@nech/ui";
-import type * as React from "react";
+import * as React from "react";
 import { hasQuestionText } from "../../lib/new-question";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { TagListField } from "../chrome/tag-field";
@@ -33,6 +34,7 @@ export interface AskQuestionProps {
   readonly view: WorkspaceShellView;
   readonly conversationId?: string | undefined;
   readonly recipient?: ParticipantProfileDto | undefined;
+  readonly blocked?: string | null;
   readonly onCreated: (id: string) => void;
   readonly onClose: () => void;
 }
@@ -41,14 +43,20 @@ export function AskQuestion({
   view,
   recipient,
   conversationId,
+  blocked = null,
   onCreated,
   onClose,
 }: AskQuestionProps): React.JSX.Element {
+  const readersId = React.useId();
   const choices = conversationOptions(view);
+  const members =
+    (conversationId ? view.activeConversation?.members : view.participants) ??
+    [];
   const form = useQuestionForm({
     view,
     recipient,
     conversationId,
+    members,
     firstChatId: conversationId ?? choices[0]?.id ?? "",
     onSent: (id) => {
       onCreated(id);
@@ -57,9 +65,6 @@ export function AskQuestion({
   });
   const { draft, change, isBusy, isUnknown } = form;
   const isReadOnly = isBusy || isUnknown;
-  const members =
-    (conversationId ? view.activeConversation?.members : view.participants) ??
-    [];
 
   return (
     <Dialog
@@ -154,12 +159,25 @@ export function AskQuestion({
             onChange={(followUpAllowed) => change({ followUpAllowed })}
           />
         </fieldset>
+        <p
+          id={readersId}
+          aria-live="polite"
+          className="text-sm text-ink-secondary empty:hidden [overflow-wrap:anywhere]"
+        >
+          {blocked ?? form.readersText}
+        </p>
         <DecisionNotice
           isUnknown={isUnknown}
           refusal={form.refusal}
-          canSend={!isBusy}
+          canSend={!isBusy && blocked === null}
           onSendAgain={form.sendAgain}
-        />
+        >
+          {isUnknown && form.refusal !== null ? (
+            <Alert tone="danger">
+              <AlertDescription>{form.refusal}</AlertDescription>
+            </Alert>
+          ) : null}
+        </DecisionNotice>
         {form.goneText === null ? null : (
           <Alert className="flex flex-wrap items-center gap-2">
             {form.goneText}{" "}
@@ -170,8 +188,11 @@ export function AskQuestion({
         )}
         <div className="flex flex-wrap gap-3">
           <Button
+            aria-describedby={readersId}
             disabled={
               isReadOnly ||
+              blocked !== null ||
+              form.isReadingReaders ||
               !draft.participantId ||
               !draft.question.trim() ||
               !draft.purpose.trim()

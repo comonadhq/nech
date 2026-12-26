@@ -5,19 +5,25 @@ import {
   type ConnectionSummaryDto,
   type ParticipantProfileDto,
 } from "@nech/contracts";
-import type * as React from "react";
+import * as React from "react";
 import { hasOnlyEndedAccess } from "../../lib/connection-access-model";
 import type { DirectoryRow } from "../../lib/people-directory-model";
+import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { AnswerPermissions } from "../agents/answer-permissions";
 import { AiByItselfPanel } from "../ai-setup/ai-by-itself-panel";
 import { AiTopicsPanel } from "../ai-topics/ai-topics-panel";
+import { useShownItem } from "../home/decision-store";
 import { OwnAiChats, SharedChats } from "./ai-pane-chats";
 import { Trouble } from "./ai-pane-trouble";
+import { isFocusLost } from "./guest-focus";
+import { ClosableFailure } from "./guest-parts";
+import { nameAccessItem, nameAction } from "./guest-words";
 import type { ParticipantPaneProps } from "./pane-props";
 import type { ProfileRights } from "./profile-head";
 import { Topics } from "./profile-parts";
 import { OpenTasks } from "./profile-tasks";
 import { StopAccess } from "./stop-access";
+import { useAccessFailures } from "./use-guests";
 
 const NO_CONNECTIONS: readonly ConnectionSummaryDto[] = [];
 
@@ -30,6 +36,26 @@ type AiContentProps = Pick<
   readonly onStopped: () => void;
   readonly onFocusLost: () => void;
 };
+
+function useStopFailure(
+  { workspace }: Pick<WorkspaceShellView, "workspace">,
+  { participantId, displayName }: ParticipantProfileDto,
+) {
+  const item = nameAccessItem(workspace, participantId);
+  const { find, keep, forget } = useAccessFailures(workspace.id);
+  const tellNotStopped = useShownItem(item);
+  return {
+    reason: find(item.itemId)?.refusal ?? null,
+    close: () => forget(item.itemId),
+    tell: (refusal: string) => {
+      const news = { itemName: nameAction("revoke", displayName), refusal };
+      keep({ ...item, ...news });
+      tellNotStopped(news);
+    },
+  };
+}
+
+type StopFailure = ReturnType<typeof useStopFailure>;
 
 export function nameWorksThrough(
   { displayName, primaryProvider }: ParticipantProfileDto,
@@ -65,10 +91,13 @@ function OwnAi({
   tasks,
   connections = NO_CONNECTIONS,
   nowMs,
+  stopFailure,
   onStopped,
   onFocusLost,
   onChanged,
-}: AiContentProps): React.JSX.Element {
+}: AiContentProps & {
+  readonly stopFailure: StopFailure;
+}): React.JSX.Element {
   const { participantId, displayName } = profile;
   const workspaceSlug = view.workspace.slug;
   return (
@@ -103,6 +132,9 @@ function OwnAi({
         participantId={participantId}
         workspaceSlug={workspaceSlug}
         connections={connections}
+        failure={stopFailure.reason}
+        onFailed={stopFailure.tell}
+        onFailureClosed={stopFailure.close}
         onStopped={onStopped}
         onFocusLost={onFocusLost}
         onChanged={onChanged}
@@ -149,9 +181,28 @@ export function AiPaneContent(props: AiContentProps): React.JSX.Element {
     rights,
     trouble,
     connections = NO_CONNECTIONS,
+    onFocusLost,
   } = props;
+  const isOwn = rights.kind === "own_ai" && rights.actsForIt;
+  const stopFailure = useStopFailure(view, profile);
+  const wasOwn = React.useRef(isOwn);
+  React.useEffect(() => {
+    const hasNewPerson = wasOwn.current && !isOwn;
+    wasOwn.current = isOwn;
+    if (hasNewPerson && stopFailure.reason !== null && isFocusLost())
+      onFocusLost();
+  });
   return (
     <>
+      {stopFailure.reason === null ? null : (
+        <ClosableFailure
+          text={stopFailure.reason}
+          onClose={() => {
+            stopFailure.close();
+            onFocusLost();
+          }}
+        />
+      )}
       {rights.actsForIt ? (
         <Trouble
           trouble={trouble}
@@ -160,8 +211,8 @@ export function AiPaneContent(props: AiContentProps): React.JSX.Element {
           participantId={profile.participantId}
         />
       ) : null}
-      {rights.kind === "own_ai" && rights.actsForIt ? (
-        <OwnAi {...props} />
+      {isOwn ? (
+        <OwnAi {...props} stopFailure={stopFailure} />
       ) : (
         <OtherAi {...props} />
       )}

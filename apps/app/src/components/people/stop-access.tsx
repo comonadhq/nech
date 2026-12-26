@@ -17,6 +17,7 @@ import {
   CompactButton,
 } from "@nech/ui";
 import * as React from "react";
+import { hasOnlyEndedAccess } from "../../lib/connection-access-model";
 import { READY_AFTER_MS } from "../../lib/decision-guard";
 import {
   fetchAdminConnections,
@@ -145,7 +146,7 @@ export function describeStop(
   name: string,
   connections: readonly StoppedConnection[],
 ): string {
-  return `${name} cannot read or write here any more. This ends its access through ${nameApps(connections)}. Its messages stay. You can connect the same AI again here later. A new sign-in from its app alone does not bring it back.`;
+  return `After this, ${name} cannot read or write here. This ends its access through ${nameApps(connections)}. Its messages stay. You can connect the same AI again here later. A new sign-in from its app alone does not bring it back.`;
 }
 
 interface Question {
@@ -197,6 +198,9 @@ export function StopAccess({
   participantId,
   workspaceSlug,
   connections,
+  failure,
+  onFailed,
+  onFailureClosed,
   onStopped,
   onFocusLost,
   onChanged,
@@ -205,12 +209,17 @@ export function StopAccess({
   readonly participantId: string;
   readonly workspaceSlug: string;
   readonly connections: readonly ConnectionSummaryDto[];
+  readonly failure: string | null;
+  readonly onFailed: (reason: string) => void;
+  readonly onFailureClosed: () => void;
   readonly onStopped: () => void;
   readonly onFocusLost: () => void;
   readonly onChanged: () => Promise<void>;
 }): React.JSX.Element {
   const active = connections.filter(({ status }) => status === "active");
-  const [question, ask] = React.useState<Question | null>(null);
+  const [asked, ask] = React.useState<readonly StoppedConnection[] | null>(
+    null,
+  );
   const [isReading, setIsReading] = React.useState(false);
   const [isBusy, setIsBusy] = React.useState(false);
   const reading = React.useRef<AbortController | null>(null);
@@ -222,6 +231,12 @@ export function StopAccess({
     if (document.activeElement === document.body) onFocusLost();
   }, [hasAccess, onFocusLost]);
 
+  const isAnswered =
+    asked === null && failure !== null && hasOnlyEndedAccess(connections);
+  React.useEffect(() => {
+    if (isAnswered) onFailureClosed();
+  }, [isAnswered, onFailureClosed]);
+
   React.useEffect(() => () => reading.current?.abort(), []);
 
   function finish() {
@@ -230,10 +245,16 @@ export function StopAccess({
     onStopped();
   }
 
+  function askAgain({ connections: left, failure: reason }: Question) {
+    ask(left);
+    if (reason !== null) onFailed(reason);
+  }
+
   async function open() {
     const turn = new AbortController();
     reading.current = turn;
-    ask({ connections: active, failure: null });
+    onFailureClosed();
+    ask(active);
     setIsReading(true);
     const found = await findQuestion(
       workspaceSlug,
@@ -244,26 +265,24 @@ export function StopAccess({
     if (turn.signal.aborted) return;
     setIsReading(false);
     if (found === null) finish();
-    else ask(found);
+    else askAgain(found);
     await onChanged();
   }
 
   function close() {
     reading.current?.abort();
     ask(null);
+    onFailureClosed();
   }
 
-  async function stop(asked: Question) {
+  async function stop(wanted: readonly StoppedConnection[]) {
     if (isBusy) return;
     setIsBusy(true);
-    const outcome = await stopConnections(
-      workspaceSlug,
-      participantId,
-      asked.connections,
-    );
+    onFailureClosed();
+    const outcome = await stopConnections(workspaceSlug, participantId, wanted);
     if (outcome.kind === "stopped") finish();
     else
-      ask({
+      askAgain({
         connections: outcome.connections,
         failure: describeOutcome(name, outcome),
       });
@@ -285,7 +304,7 @@ export function StopAccess({
         </div>
       )}
       <AlertDialog
-        open={question !== null}
+        open={asked !== null}
         onOpenChange={(isOpen) => {
           if (!isOpen && !isBusy) close();
         }}
@@ -296,13 +315,11 @@ export function StopAccess({
             Stop the access of {name}?
           </AlertDialogTitle>
           <AlertDialogDescription>
-            {question === null
-              ? null
-              : describeStop(name, question.connections)}
+            {asked === null ? null : describeStop(name, asked)}
           </AlertDialogDescription>
-          {question === null || question.failure === null ? null : (
+          {failure === null ? null : (
             <Alert tone="danger" className="mt-4">
-              <AlertDescription>{question.failure}</AlertDescription>
+              <AlertDescription>{failure}</AlertDescription>
             </Alert>
           )}
           <div className="mt-5 flex flex-wrap justify-end gap-2">
@@ -311,7 +328,7 @@ export function StopAccess({
               key={isReading ? "reading" : "ready"}
               isBusy={isBusy || isReading}
               onPress={() => {
-                if (question !== null) void stop(question);
+                if (asked !== null) void stop(asked);
               }}
             />
           </div>

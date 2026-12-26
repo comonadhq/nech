@@ -27,12 +27,11 @@ import { PeopleBar, PeopleFilterLine } from "./people-header";
 import { PeopleRows } from "./people-rows";
 import { NobodyMatches, PeopleFailed, PeopleLoading } from "./people-states";
 import { startProfileDraft } from "./profile-draft";
-import { usePageWidth } from "../list-page/use-page-width";
+import { useIsPhone } from "../list-page/use-page-width";
+import { useNewAi } from "./use-new-ai";
 import { usePeopleAddress } from "./use-people-address";
 import { usePeopleList } from "./use-people-list";
 import { useStartProfileEdit } from "./use-profile";
-
-const PHONE_BELOW_PX = 512;
 
 export interface PeopleClientProps {
   readonly view: WorkspaceShellView;
@@ -54,8 +53,7 @@ export function PeopleClient({
   const [isAddingAi, setIsAddingAi] = React.useState(false);
   const [isInviting, setIsInviting] = React.useState(false);
   const inviteRef = React.useRef<HTMLButtonElement>(null);
-  const [pageWidth, measurePage] = usePageWidth();
-  const isPhone = pageWidth !== null && pageWidth < PHONE_BELOW_PX;
+  const [isPhone, measurePage] = useIsPhone();
   const nowMs = useNow() ?? 0;
   const {
     list,
@@ -66,6 +64,7 @@ export function PeopleClient({
     error,
     readError,
     refresh,
+    readPeopleFirst,
   } = usePeopleList(view, filters, nowMs, setNews);
   const focus = useListFocus({
     openId: openKey,
@@ -101,12 +100,21 @@ export function PeopleClient({
     setNews(null);
     address.openPlace(next);
   }
-  function clearFilters() {
-    address.clearFilters();
-    focus.summaryRef.current?.focus();
-  }
   const openParticipant = (participantId: string) =>
     open({ kind: "participant", participantId });
+  const showNewAi = useNewAi({
+    openKey,
+    readPeople: readPeopleFirst,
+    onOpen: openParticipant,
+    onTell: (participantId, name) =>
+      setNews({
+        text: `${name} is in Nech now.`,
+        action: {
+          label: "Open",
+          onPress: () => goOnTo({ kind: "participant", participantId }),
+        },
+      }),
+  });
 
   async function editProfile() {
     openParticipant(viewerId);
@@ -132,7 +140,6 @@ export function PeopleClient({
     titleRef: focus.summaryRef,
     inviteRef,
     onInvite: managedChannels.length === 0 ? null : () => setIsInviting(true),
-    onChipRemoved: () => focus.summaryRef.current?.focus(),
     onChange: address.changeFilters,
     onClear: address.clearFilters,
     onAddAi: () => setIsAddingAi(true),
@@ -156,13 +163,15 @@ export function PeopleClient({
       return (
         <LinksPane
           {...common}
+          mayManage={guests.mayManage}
           links={guests.links}
-          hasReadFailed={guests.readError !== ""}
+          hasReadFailed={guests.haveLinksFailed}
           onInvite={header.onInvite}
           onRetry={() => void guests.refresh()}
           managed={guests.managed}
           isBusy={guests.isBusy}
-          error={guests.failureOf("links")}
+          failures={guests.linkFailures}
+          onFailureClosed={guests.forgetFailure}
           onStop={guests.stopLink}
         />
       );
@@ -174,6 +183,7 @@ export function PeopleClient({
           key={participantId}
           {...common}
           guest={row.guest}
+          read={guests.guestRead}
           isBusy={guests.isBusy}
           error={guests.failureOf(participantId)}
           onAct={guests.act}
@@ -185,11 +195,7 @@ export function PeopleClient({
         {...common}
         participantId={participantId}
         drafts={drafts}
-        onRetryGuests={
-          guests.mayManage && guests.readError !== ""
-            ? () => void guests.refresh()
-            : null
-        }
+        guestRead={guests.guestRead}
         person={row?.type === "person" ? row.person : null}
         ai={row?.type === "ai" ? row.ai : null}
         trouble={row?.type === "ai" ? row.trouble : null}
@@ -245,13 +251,17 @@ export function PeopleClient({
               <PeopleFailed text={error} onRetry={() => void refresh()} />
             )
           ) : held.groups.length === 0 ? (
-            <NobodyMatches filters={filters} onClearFilters={clearFilters} />
+            <NobodyMatches
+              filters={filters}
+              onClearFilters={address.clearFilters}
+            />
           ) : (
             <PeopleRows
               groups={held.groups}
               viewerId={viewerId}
               nowMs={nowMs}
               activeId={place === null ? null : openKey}
+              viewKey={address.viewKey}
               showsEach={address.hasFilter}
               openLinkCount={openLinkCount}
               hrefOf={address.hrefOf}
@@ -277,10 +287,7 @@ export function PeopleClient({
           onOpenChange={setIsAddingAi}
           workspaceSlug={slug}
           links={aiSetupLinks}
-          onClosed={async (participantId) => {
-            await refresh();
-            if (participantId !== null) openParticipant(participantId);
-          }}
+          onClosed={(participantId) => void showNewAi(participantId)}
         />
       ) : null}
     </div>

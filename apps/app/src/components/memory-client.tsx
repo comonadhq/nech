@@ -203,30 +203,19 @@ function MemoryPanelBody({
         </Tabs>
       ) : null}
       <div className="grid gap-3 md:grid-cols-3">
-        <TextField
-          label="Search memories"
-          value={query}
-          onChange={(value) => {
-            setQuery(value);
-            onSelect(null);
-          }}
-        />
+        <TextField label="Search memories" value={query} onChange={setQuery} />
         <TagListField
           label="Filter tags"
+          isFilter
           limit={16}
           list={tagFilter}
-          onChange={(list) => {
-            setTagFilter(list);
-            if (list.tags !== tags) onSelect(null);
-          }}
+          onChange={setTagFilter}
         />
         <TagListField
           label="Filter knowledge domains"
+          isFilter
           list={domainFilter}
-          onChange={(list) => {
-            setDomainFilter(list);
-            if (list.tags !== domains) onSelect(null);
-          }}
+          onChange={setDomainFilter}
         />
       </div>
       <fieldset className="flex flex-wrap gap-3">
@@ -236,14 +225,13 @@ function MemoryPanelBody({
             key={status}
             label={status}
             checked={checked.includes(status)}
-            onChange={(on) => {
-              onSelect(null);
+            onChange={(on) =>
               setChecked(
                 on
                   ? [...checked, status]
                   : checked.filter((item) => item !== status),
-              );
-            }}
+              )
+            }
           />
         ))}
       </fieldset>
@@ -254,14 +242,13 @@ function MemoryPanelBody({
             key={kind}
             label={kind}
             checked={filterKinds.includes(kind)}
-            onChange={(on) => {
-              onSelect(null);
+            onChange={(on) =>
               setKinds(
                 on
                   ? [...filterKinds, kind]
                   : filterKinds.filter((item) => item !== kind),
-              );
-            }}
+              )
+            }
           />
         ))}
       </fieldset>

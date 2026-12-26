@@ -18,6 +18,7 @@ import {
 } from "./knowledge/knowledge-model";
 import { PendingAnswers } from "./knowledge/pending-answers";
 import { SourceEditor, SourceList } from "./knowledge/source-controls";
+import { useQuestionDialog } from "./knowledge/use-question-dialog";
 import { useKnowledgeData } from "./knowledge/use-knowledge-data";
 import { useOptionalQueryClient, useOptionalWorkspaceId } from "./providers";
 import { Choice, conversationOptions } from "./workspace-chrome";
@@ -41,7 +42,10 @@ function KnowledgePanelBody({
   selectedId,
   onSelect,
 }: KnowledgePanelBodyProps): React.JSX.Element {
-  const [asking, setAsking] = React.useState(false);
+  const [asking, setAsking] = useQuestionDialog(
+    view.workspace.id,
+    conversationId,
+  );
   const stores = useDecisionStores();
   const queryClient = useOptionalQueryClient();
   const workspaceScope = useOptionalWorkspaceId() ?? view.workspace.slug;
@@ -78,7 +82,10 @@ function KnowledgePanelBody({
           workspace={view.workspace}
           memory={heldTexts}
           onDecided={(itemId) => {
-            stores.forgetNotDecided(itemId);
+            stores.forgetNotDecided({
+              workspaceId: view.workspace.id,
+              itemId,
+            });
             void forgetDecidedItem(queryClient, workspaceScope, itemId);
             data.refreshAll();
           }}

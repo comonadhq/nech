@@ -8,7 +8,7 @@ import { findLimitProblem } from "./item-actions";
 import { parseNewlineItems } from "./m4-client-model";
 import {
   buildMessage,
-  findFirst,
+  findAll,
   findTextRule,
   MAX_LONG_TEXT,
   MAX_TITLE,
@@ -285,12 +285,12 @@ export function listChatsWithout(
   );
 }
 
-export function findHandoffProblem(
+export function findHandoffProblems(
   draft: NewHandoffDraft,
   chat: ChatChoice | null,
   chatsWithoutPerson: ReadonlySet<string>,
-): FieldProblem<HandoffField> | null {
-  return findFirst<HandoffField>([
+): readonly FieldProblem<HandoffField>[] {
+  return findAll<HandoffField>([
     [
       "title",
       findTextRule(draft.title, "Write a name for this work.", MAX_TITLE),

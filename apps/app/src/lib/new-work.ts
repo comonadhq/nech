@@ -64,6 +64,7 @@ export interface NewWorkMessage {
 export interface FieldProblem<Field> {
   readonly field: Field;
   readonly text: string;
+  readonly nextStep?: string;
 }
 
 export function listChatsWith(
@@ -176,14 +177,36 @@ export function buildRequestMessage(
   });
 }
 
-type Rule<Field> = readonly [Field, string | null];
+type Rule<Field> = readonly [
+  field: Field,
+  text: string | null,
+  nextStep?: string,
+];
 
-export function findFirst<Field>(
+export const findAll = <Field>(
   rules: readonly Rule<Field>[],
-): FieldProblem<Field> | null {
-  for (const [field, text] of rules) if (text !== null) return { field, text };
-  return null;
+): readonly FieldProblem<Field>[] =>
+  rules.flatMap(([field, text, nextStep]) =>
+    text === null
+      ? []
+      : [{ field, text, ...(nextStep === undefined ? {} : { nextStep }) }],
+  );
+
+export function keepTrueProblems<Field>(
+  shown: readonly FieldProblem<Field>[],
+  findProblems: () => readonly FieldProblem<Field>[],
+): readonly FieldProblem<Field>[] {
+  if (shown.length === 0) return shown;
+  const found = findProblems();
+  return shown.filter((one) =>
+    found.some(({ field, text }) => field === one.field && text === one.text),
+  );
 }
+
+export const describeNextStep = ([
+  first,
+]: readonly FieldProblem<unknown>[]): string =>
+  first?.nextStep ?? first?.text ?? "";
 
 export const findTextRule = (
   text: string,
@@ -195,11 +218,11 @@ export const findTextRule = (
 export type RequestField =
   "title" | "details" | "person" | "capabilities" | "chat";
 
-export function findRequestProblem(
+export function findRequestProblems(
   draft: NewRequestDraft,
   chat: ChatChoice | null,
-): FieldProblem<RequestField> | null {
-  return findFirst<RequestField>([
+): readonly FieldProblem<RequestField>[] {
+  return findAll<RequestField>([
     ["title", findTextRule(draft.title, "Write what you need.", MAX_TITLE)],
     ["details", findLimitProblem(draft.details, MAX_LONG_TEXT)],
     [
@@ -208,7 +231,11 @@ export function findRequestProblem(
         ? null
         : "Choose who does it.",
     ],
-    ["capabilities", draft.isForAnyone ? addCapabilities(draft).problem : null],
+    [
+      "capabilities",
+      draft.isForAnyone ? addCapabilities(draft).problem : null,
+      "Change what they must know first.",
+    ],
     ["chat", chat === null ? "Choose a chat." : null],
   ]);
 }

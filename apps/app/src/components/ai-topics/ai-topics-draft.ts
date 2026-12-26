@@ -51,6 +51,11 @@ export function useAiTopicsDraft(participantId: string) {
   );
 }
 
+export function useHasTypedAiTopics(): () => boolean {
+  const drafts = React.useContext(AiTopicsDraftsContext);
+  return () => drafts !== undefined && hasTypedAiTopics(drafts);
+}
+
 export function useForgetAiTopicsDrafts(): () => void {
   const drafts = React.useContext(AiTopicsDraftsContext);
   return React.useCallback(() => {
@@ -121,6 +126,9 @@ export function isTyped({ opened, ...typed }: AiTopicsDraft): boolean {
     typed.topics !== opened.topics
   );
 }
+
+export const hasTypedAiTopics = (drafts: AiTopicsDrafts): boolean =>
+  drafts.entries().some(([, draft]) => draft !== null && isTyped(draft));
 
 export function endTopic(topics: string): string {
   const typed = topics.trimEnd();

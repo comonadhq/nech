@@ -7,7 +7,9 @@ import type * as React from "react";
 import { showStoredText } from "../../lib/approval-text";
 import type { AiTasks } from "../../lib/ai-tasks";
 import { needsPerson, type AiTrouble } from "../../lib/ai-trouble";
+import { nameInviter, type GuestRow } from "../../lib/guest-rows";
 import type { DirectoryRow } from "../../lib/people-directory-model";
+import { formatShortTime } from "../../lib/work-words";
 import { WORK_MARKS } from "../work/work-row-parts";
 
 export function PeopleRowLink({
@@ -95,6 +97,65 @@ export function WorksOn({ tasks }: { readonly tasks: AiTasks }) {
       {count === 1 ? null : (
         <span className="shrink-0 text-ink-muted">{count - 1} more</span>
       )}
+    </span>
+  );
+}
+
+const DAY = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
+
+export function LastMessage({
+  at,
+  nowMs,
+}: {
+  readonly at: string | null;
+  readonly nowMs: number;
+}): React.JSX.Element | null {
+  return at === null ? null : (
+    <time dateTime={at}>
+      {formatShortTime(Math.max(0, nowMs - Date.parse(at)))}
+    </time>
+  );
+}
+
+export function describeGuestNote(guest: GuestRow): string {
+  const { state, endsAt } = guest;
+  const inviter = nameInviter(guest);
+  switch (state) {
+    case "waits":
+      return "waits for its manager";
+    case "blocked":
+      return "blocked";
+    case "ended":
+      return "no access any more";
+    case "in":
+      return endsAt !== null
+        ? `until ${DAY.format(new Date(endsAt))}`
+        : inviter === null
+          ? ""
+          : `invited by ${inviter}`;
+    default: {
+      const unhandled: never = state;
+      return unhandled;
+    }
+  }
+}
+
+export const Quiet = ({ children }: { readonly children: React.ReactNode }) => (
+  <span className="truncate text-ink-muted">{children}</span>
+);
+
+export function DecideSign(): React.JSX.Element {
+  return (
+    <span
+      aria-hidden="true"
+      className="flex shrink-0 items-center gap-1.5 font-medium text-warning"
+    >
+      <StateMark state="need" className="h-3 w-3" />
+      Decide
     </span>
   );
 }

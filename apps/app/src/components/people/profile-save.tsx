@@ -8,7 +8,7 @@ import {
   parseGetParticipantResponse,
   type SavedProfileResponse,
 } from "../../lib/m5-client-model";
-import type { FieldProblem } from "../../lib/new-work";
+import { describeNextStep, keepTrueProblems } from "../../lib/new-work";
 import { buildPeopleHref } from "../../lib/people-address";
 import { readJsonSafe } from "../../lib/shared";
 import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
@@ -23,11 +23,11 @@ import { useItemDraft } from "../use-item-draft";
 import { useWorkspaceChrome } from "../workspace-chrome";
 import type { ParticipantPaneProps } from "./pane-props";
 import {
-  addProfileTags,
   changeProfileDraft,
   cleanProfileDraft,
   EMPTY_ASK,
-  findProfileProblem,
+  findProfileProblems,
+  findTagProblems,
   hasTyped,
   isBusy,
   isLocked,
@@ -43,6 +43,7 @@ import {
   type ProfileField,
   type ProfileForm,
   type ProfileFormDraft,
+  type ProfileProblem,
   type TagName,
 } from "./profile-draft";
 import { readNewestProfile, useKeepProfile } from "./use-profile";
@@ -182,8 +183,14 @@ export function useProfileForm({
     write(next);
     tellRefusal(next, "text" in next.save ? next.save.text : null);
   }
-  const [problem, setProblem] =
-    React.useState<FieldProblem<ProfileField | null> | null>(null);
+  const [shown, setShown] = React.useState<readonly ProfileProblem[]>([]);
+  const problems =
+    draft === null
+      ? []
+      : keepTrueProblems(shown, () =>
+          findProfileProblems(cleanProfileDraft(draft), isSelf),
+        );
+  if (problems.length < shown.length) setShown(problems);
   const ownerChange =
     draft === null || draft.form === "name"
       ? null
@@ -250,9 +257,9 @@ export function useProfileForm({
     const now = readForm(read());
     if (now === null || isBusy(now)) return null;
     const clean = cleanProfileDraft(now);
-    const found = findProfileProblem(clean, isSelf);
-    setProblem(found);
-    return found === null ? clean : null;
+    const found = findProfileProblems(clean, isSelf);
+    setShown(found);
+    return found.length === 0 ? clean : null;
   }
 
   async function save() {
@@ -304,7 +311,7 @@ export function useProfileForm({
   async function discard() {
     const discarded = readForm(read());
     if (discarded === null || isBusy(discarded)) return;
-    setProblem(null);
+    setShown([]);
     if (discarded.save.kind !== "unknown") {
       throwAway(discarded);
       return;
@@ -328,26 +335,29 @@ export function useProfileForm({
   return {
     draft,
     isSelf,
-    problem,
+    problem: (field: ProfileField): string | null =>
+      problems.find((one) => one.field === field)?.text ?? null,
+    nextStep: describeNextStep(problems),
     ownerChange,
     start: (form: ProfileForm, profile: ParticipantProfileDto) =>
       write(startProfileDraft(form, profile)),
     change: (change: Partial<Pick<ParticipantProfileDto, ProfileField>>) => {
       const now = readForm(read());
-      setProblem(null);
       if (now !== null) write(changeProfileDraft(now, change));
     },
     type: (field: TagName, text: string) => {
       const now = readForm(read());
-      setProblem(null);
       if (now !== null) write(typeTags(now, field, text));
     },
     endTyping: (field: TagName) => {
       const now = readForm(read());
       if (now === null || now.typed[field].trim() === "") return;
-      const text = addProfileTags(now, field).problem;
-      write(takeTypedTags(now, field));
-      setProblem(text === null ? null : { field, text });
+      const next = takeTypedTags(now, field);
+      write(next);
+      setShown((before) => [
+        ...before.filter((one) => one.field !== field),
+        ...findTagProblems(next, [field]),
+      ]);
     },
     takeSaved: (field: ProfileField) => {
       const now = readForm(read());

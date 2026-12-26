@@ -1,4 +1,4 @@
-import { CompactButton, PaneSection } from "@nech/ui";
+import { Alert, AlertDescription, CompactButton, PaneSection } from "@nech/ui";
 import { Globe } from "lucide-react";
 import type * as React from "react";
 import {
@@ -12,7 +12,70 @@ import {
 } from "../../lib/guest-rows";
 import { formatLastContact } from "../../lib/people-directory-model";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import { DetailFailure } from "../list-page/detail-states";
 import { describeReading, describeRights, writeUtcTime } from "./guest-words";
+import type { GuestRead } from "./pane-props";
+
+export function ClosableFailure({
+  text,
+  closeName = "Dismiss",
+  onClose,
+}: {
+  readonly text: string;
+  readonly closeName?: string;
+  readonly onClose: () => void;
+}): React.JSX.Element {
+  return (
+    <Alert tone="danger" className="mt-4 grid justify-items-start gap-2">
+      <AlertDescription className="[overflow-wrap:anywhere]">
+        {text}
+      </AlertDescription>
+      <CompactButton
+        variant="secondary"
+        size="form"
+        aria-label={closeName}
+        onClick={onClose}
+      >
+        Dismiss
+      </CompactButton>
+    </Alert>
+  );
+}
+
+export function GuestUnread({
+  read,
+  onFocusLost,
+}: {
+  readonly read: GuestRead;
+  readonly onFocusLost: () => void;
+}): React.JSX.Element {
+  switch (read.kind) {
+    case "running":
+      return <p className="mt-4 text-ink-secondary">Loading the guest</p>;
+    case "failed":
+      return (
+        <div className="mt-4">
+          <DetailFailure
+            reason="Nech could not read this guest."
+            onRetry={() => {
+              read.onRetry();
+              onFocusLost();
+            }}
+          />
+        </div>
+      );
+    case "done":
+      return (
+        <p className="mt-4 text-ink-secondary">
+          The person who manages its channel sees more.
+        </p>
+      );
+    default: {
+      const unhandled: never = read;
+      return unhandled;
+    }
+  }
+}
 
 export function GuestFacts({
   guest,

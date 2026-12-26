@@ -3,7 +3,7 @@ import {
   buildHandoffMessage,
   describeLink,
   EMPTY_HANDOFF,
-  findHandoffProblem,
+  findHandoffProblems,
   hasMoreThanNeeded,
   listChatsWithout,
   listCleanFiles,
@@ -15,9 +15,11 @@ import {
 import {
   buildRequestMessage,
   describeCreateRefusal,
+  describeNextStep,
   describeReaders,
   EMPTY_REQUEST,
-  findRequestProblem,
+  findRequestProblems,
+  keepTrueProblems,
   listChatsWith,
   NEW_CHAT_ID,
   pickChat,
@@ -173,21 +175,24 @@ describe("a new request", () => {
       capabilities: ["taxes"],
       typedCapability: "Car insurance",
     };
-    expect(findRequestProblem(typed, channel)).toBeNull();
+    expect(findRequestProblems(typed, channel)).toEqual([]);
     expect(buildRequestMessage(typed, channel).payload).toMatchObject({
       requiredCapabilities: ["taxes", "car-insurance"],
     });
     const impossible = { ...typed, typedCapability: "c++" };
-    expect(findRequestProblem(impossible, channel)).toEqual({
-      field: "capabilities",
-      text: "Nech cannot save c++. Use only the letters a to z, digits and hyphens, and 64 characters at most.",
-    });
+    expect(findRequestProblems(impossible, channel)).toEqual([
+      {
+        field: "capabilities",
+        text: "Nech cannot save c++. Use only the letters a to z, digits and hyphens, and 64 characters at most.",
+        nextStep: "Change what they must know first.",
+      },
+    ]);
     expect(
-      findRequestProblem(
+      findRequestProblems(
         { ...impossible, isForAnyone: false, personId: "bob" },
         channel,
       ),
-    ).toBeNull();
+    ).toEqual([]);
   });
 
   test.each([
@@ -203,18 +208,43 @@ describe("a new request", () => {
   ] as const)(
     "[control:b06-new-request-problem] the first missing part is named, in the order of the form (%#)",
     (unfinished, chat, field, text) => {
-      expect(findRequestProblem(unfinished, chat)).toEqual({ field, text });
+      expect(findRequestProblems(unfinished, chat)[0]).toEqual({ field, text });
     },
   );
 
-  test("[control:b06-new-request-ready] a complete request, also a free one with no person, has no problem", () => {
-    expect(findRequestProblem(draft, channel)).toBeNull();
+  test("[control:b06-new-request-reason] a shown reason stays while it is true, also when an earlier field gets a problem, and it goes when its field is right", () => {
+    const shown = findRequestProblems({ ...draft, personId: null }, channel);
+    const after = (next: Partial<typeof draft>) =>
+      keepTrueProblems(shown, () =>
+        findRequestProblems({ ...draft, personId: null, ...next }, channel),
+      );
+    expect(shown).toEqual([{ field: "person", text: "Choose who does it." }]);
+    expect(after({ details: "12 bills" })).toEqual(shown);
+    expect(after({ title: "" })).toEqual(shown);
+    expect(after({ personId: "bob" })).toEqual([]);
+    expect(after({ isForAnyone: true })).toEqual([]);
+  });
+
+  test("[control:b06-new-next-step] the foot repeats a reason only when the field has no shorter next step", () => {
+    const title = { field: "title", text: "Write what you need." };
+    expect(describeNextStep([title])).toBe("Write what you need.");
     expect(
-      findRequestProblem(
+      describeNextStep([
+        { ...title, nextStep: "Write the task first." },
+        title,
+      ]),
+    ).toBe("Write the task first.");
+    expect(describeNextStep([])).toBe("");
+  });
+
+  test("[control:b06-new-request-ready] a complete request, also a free one with no person, has no problem", () => {
+    expect(findRequestProblems(draft, channel)).toEqual([]);
+    expect(
+      findRequestProblems(
         { ...draft, personId: null, isForAnyone: true },
         channel,
       ),
-    ).toBeNull();
+    ).toEqual([]);
   });
 });
 
@@ -324,7 +354,7 @@ describe("work that goes on to somebody", () => {
   ] as const)(
     "[control:b06-pass-on-problem] each part that is missing or wrong is named (%#)",
     (unfinished, field, text) => {
-      expect(findHandoffProblem(unfinished, channel, new Set())).toEqual({
+      expect(findHandoffProblems(unfinished, channel, new Set())[0]).toEqual({
         field,
         text,
       });
@@ -452,7 +482,7 @@ describe("work that goes on to somebody", () => {
       personId: "bob",
       summary: "Flights are done.",
     };
-    expect(findHandoffProblem(short, channel, new Set())).toBeNull();
+    expect(findHandoffProblems(short, channel, new Set())).toEqual([]);
     expect(buildHandoffMessage(short, channel).payload).toMatchObject({
       objective: "Trip",
       expectedResult: "Say when it is finished, and what the result is.",
@@ -522,14 +552,14 @@ describe("work that goes on to somebody", () => {
     const chats = (...ids: readonly string[]) =>
       ids.map((conversationId) => ({ conversationId }));
     const find = (open: readonly string[], shared?: readonly string[]) =>
-      findHandoffProblem(
+      findHandoffProblems(
         { ...draft, facts: [], files: [file] },
         channel,
         listChatsWithout(
           chats(...open),
           shared === undefined ? undefined : chats(...shared),
         ),
-      )?.text ?? null;
+      )[0]?.text ?? null;
     expect([
       find(["c1", "finance"], ["c1"]),
       find(["c1", "finance"], ["c1", "finance"]),
@@ -545,8 +575,8 @@ describe("work that goes on to somebody", () => {
 
   test("[control:b06-pass-on-ready] complete work has no problem", () => {
     expect(
-      findHandoffProblem({ ...draft, facts: [fact] }, channel, new Set()),
-    ).toBeNull();
+      findHandoffProblems({ ...draft, facts: [fact] }, channel, new Set()),
+    ).toEqual([]);
   });
 });
 

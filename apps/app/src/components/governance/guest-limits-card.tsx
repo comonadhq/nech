@@ -122,7 +122,7 @@ export function GuestLimitsCard({
             <LimitField
               name="maxPendingInvitations"
               label="Most open links"
-              use={`${limits.pendingInvitations} open now.`}
+              use={`${limits.pendingInvitations} open now in all channels.`}
               value={shown.maxPendingInvitations}
               highest={limits.ceilingPendingInvitations}
               isSaving={isSaving}

@@ -261,7 +261,11 @@ test("a guest leaves the group Guests at the moment when its access ends", () =>
   const end = "2026-12-26T09:00:05.000Z";
   const row: ContactRow = { ...contact, status: "active", hardExpiresAt: end };
   const names = (nowMs: number) => {
-    const { inside, stopped } = groupOf(member, row, nowMs);
+    const { inside, stopped } = groupOf(
+      { ...member, channels: [{ ...channel, viewerRole: "owner" }] },
+      row,
+      nowMs,
+    );
     return {
       inside: inside.map(({ name }) => name),
       stopped: stopped.map(({ name, state }) => `${name}, ${state}`),

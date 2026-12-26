@@ -2,12 +2,17 @@
 
 import type { ParticipantProfileDto } from "@nech/contracts";
 import { useRouter } from "next/navigation";
+import * as React from "react";
 import { HAS_NEWER_TEXT } from "../../lib/decision-news";
 import type { ItemMemory } from "../../lib/item-memory";
 import { describeGoneQuestion } from "../../lib/new-question";
 import { findLimitProblem } from "../../lib/item-actions";
 import { isAmbiguousSubmissionStatus } from "../../lib/m4-client-model";
 import { buildPeopleHref } from "../../lib/people-address";
+import {
+  describeNotSent,
+  type QuestionReaders,
+} from "../../lib/question-readers";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { useShownItem } from "../home/decision-store";
 import {
@@ -22,8 +27,7 @@ import {
   type AskDraft,
   type ProfileDraft,
 } from "./profile-draft";
-import { findPersonName, type PaneKind } from "./profile-head";
-import { readNewestProfile, useKeepProfile } from "./use-profile";
+import { useReadersCheck } from "./use-readers-check";
 
 export const ASK_PURPOSE = "Asked in People and AI";
 const MAX_QUESTION = 4_000;
@@ -33,62 +37,50 @@ type Recipient = Pick<ParticipantProfileDto, "participantId" | "displayName">;
 export type AskOutcome =
   | { readonly kind: "sent"; readonly knowledgeRequestId: string }
   | { readonly kind: "no_chat" }
-  | { readonly kind: "new_person"; readonly newest: ParticipantProfileDto }
   | { readonly kind: "unknown" }
   | { readonly kind: "refused"; readonly text: string };
 
-const NOT_SENT =
-  "Nech did not send your question. Check your connection and try again.";
+const THING = "your question";
 
-function describeRefusal(status: number | null, name: string): string {
+function describeRefusal(
+  status: number | null,
+  name: string,
+  isAgain: boolean,
+): string {
   switch (status) {
     case 402:
-      return "The Workspace is read-only now, or its plan has reached a limit.";
+      return `The Workspace is read-only now, or its plan has reached a limit.${isAgain ? " Nech did not send it again." : ""}`;
     case 400:
     case 403:
     case 404:
-      return `${name} cannot get your question now. Your text is still here.`;
+      return `${name} cannot get your question now. ${isAgain ? "Nech did not send it again." : "Your text is still here."}`;
     default:
-      return "Nech did not send your question. Try again in a minute.";
+      return `Nech did not send ${isAgain ? "it again" : THING}. Try again in a minute.`;
   }
 }
-
-const describeNewPerson = (
-  name: string,
-  personName: string | undefined,
-  isAgain: boolean,
-) =>
-  [
-    personName === undefined
-      ? `${name} is not your AI any more.`
-      : `${name} belongs to ${personName} now, who can read this too.`,
-    isAgain ? "Nech did not send it again." : "Nech did not send it.",
-  ].join(" ");
 
 export async function sendQuestion({
   workspaceSlug,
   recipient: { participantId, displayName },
   question,
   key,
-  onlyPersonId = null,
+  isAgain = false,
 }: {
   readonly workspaceSlug: string;
   readonly recipient: Recipient;
   readonly question: string;
   readonly key: string;
-  readonly onlyPersonId?: string | null;
+  readonly isAgain?: boolean;
 }): Promise<AskOutcome> {
-  if (onlyPersonId !== null) {
-    const newest = await readNewestProfile({ workspaceSlug, participantId });
-    if (newest === null) return { kind: "no_chat" };
-    if (newest.ownerParticipantId !== onlyPersonId)
-      return { kind: "new_person", newest };
-  }
+  const refuse = (status: number | null): AskOutcome => ({
+    kind: "refused",
+    text: describeRefusal(status, displayName, isAgain),
+  });
   const chat = await createDirectMessage({ workspaceSlug, participantId });
   if (!chat.ok)
     return isAmbiguousSubmissionStatus(chat.status)
       ? { kind: "no_chat" }
-      : { kind: "refused", text: describeRefusal(chat.status, displayName) };
+      : refuse(chat.status);
   const sent = await submitKnowledgeQuestion({
     workspaceSlug,
     payload: {
@@ -107,7 +99,7 @@ export async function sendQuestion({
     return { kind: "sent", knowledgeRequestId: sent.data.request.id };
   return isAmbiguousSubmissionStatus(sent.status)
     ? { kind: "unknown" }
-    : { kind: "refused", text: describeRefusal(sent.status, displayName) };
+    : refuse(sent.status);
 }
 
 export function findQuestionProblem(text: string): string | null {
@@ -119,20 +111,39 @@ export function findQuestionProblem(text: string): string | null {
 const readAsk = (draft: ProfileDraft): AskDraft =>
   draft.kind === "ask" ? draft : EMPTY_ASK;
 
+export function useTellSent(
+  workspaceSlug: string,
+  onNews: (news: PeopleNews) => void,
+): (knowledgeRequestId: string) => void {
+  const router = useRouter();
+  return (knowledgeRequestId) =>
+    onNews({
+      text: "Your question is sent.",
+      action: {
+        label: "Open",
+        onPress: () =>
+          router.push(
+            `/w/${workspaceSlug}/knowledge?knowledgeRequestId=${knowledgeRequestId}`,
+          ),
+      },
+    });
+}
+
 export function useAsk({
   view,
   recipient,
-  kind,
+  readers,
+  isBlocked,
   drafts,
   onNews,
 }: {
   readonly view: WorkspaceShellView;
   readonly recipient: Recipient;
-  readonly kind: PaneKind;
+  readonly readers: QuestionReaders;
+  readonly isBlocked: boolean;
   readonly drafts: ItemMemory<ProfileDraft>;
   readonly onNews: (news: PeopleNews) => void;
 }) {
-  const router = useRouter();
   const workspaceSlug = view.workspace.slug;
   const { participantId, displayName } = recipient;
   const itemId = askKeyOf(participantId);
@@ -143,7 +154,19 @@ export function useAsk({
     forget,
   } = useItemDraft<ProfileDraft>(drafts, itemId, EMPTY_ASK);
   const write = (next: AskDraft) => keep(next);
-  const keepProfile = useKeepProfile(workspaceSlug, participantId);
+  React.useEffect(
+    () => () => {
+      if (readAsk(read()).text === "") forget();
+    },
+    [read, forget],
+  );
+  const checkReaders = useReadersCheck({
+    view,
+    participantId,
+    named: readers,
+    thing: THING,
+  });
+  const tellSent = useTellSent(workspaceSlug, onNews);
   const tellNotSent = useShownItem({
     workspaceId: view.workspace.id,
     itemId,
@@ -170,34 +193,28 @@ export function useAsk({
       });
   }
 
-  const tellSent = (knowledgeRequestId: string) =>
-    onNews({
-      text: "Your question is sent.",
-      action: {
-        label: "Open",
-        onPress: () =>
-          router.push(
-            `/w/${workspaceSlug}/knowledge?knowledgeRequestId=${knowledgeRequestId}`,
-          ),
-      },
-    });
-
   async function send() {
     const now = readAsk(read());
-    if (now.state === "sending") return;
+    if (now.state === "sending" || isBlocked) return;
     const problem = findQuestionProblem(now.text);
     if (problem !== null) {
       write({ ...now, refusal: problem });
       return;
     }
     const key = now.key ?? crypto.randomUUID();
+    const isAgain = now.state === "unknown";
     write({ ...now, key, state: "sending", refusal: null });
+    const newReaders = await checkReaders(isAgain);
+    if (newReaders !== null) {
+      keepNotSent({ ...now, refusal: newReaders });
+      return;
+    }
     const outcome = await sendQuestion({
       workspaceSlug,
       recipient,
       question: now.text.trim(),
       key,
-      onlyPersonId: kind === "own_ai" ? view.viewer.participantId : null,
+      isAgain,
     });
     switch (outcome.kind) {
       case "sent":
@@ -205,32 +222,13 @@ export function useAsk({
         tellSent(outcome.knowledgeRequestId);
         return;
       case "no_chat":
-        keepNotSent({
-          ...now,
-          refusal: now.state === "unknown" ? null : NOT_SENT,
-        });
-        return;
-      case "new_person":
-        keepProfile(outcome.newest);
-        keepNotSent({
-          ...now,
-          refusal: describeNewPerson(
-            displayName,
-            findPersonName(view, outcome.newest),
-            now.state === "unknown",
-          ),
-        });
+        keepNotSent({ ...now, refusal: describeNotSent(THING, isAgain) });
         return;
       case "unknown":
         keepNotSent({ ...now, key, state: "unknown", refusal: null });
         return;
       case "refused":
-        keepNotSent({
-          ...now,
-          key: null,
-          state: "typing",
-          refusal: outcome.text,
-        });
+        keepNotSent({ ...now, refusal: outcome.text });
         return;
       default: {
         const unhandled: never = outcome;
@@ -242,9 +240,10 @@ export function useAsk({
   return {
     ask: readAsk(draft),
     send,
-    tellSent,
     change: (text: string) => {
-      if (readAsk(read()).state === "typing") write({ ...EMPTY_ASK, text });
+      if (readAsk(read()).state !== "typing") return;
+      if (text === "" && !isBlocked) forget();
+      else write({ ...EMPTY_ASK, text });
     },
     discard: () => {
       const gone = readAsk(read());

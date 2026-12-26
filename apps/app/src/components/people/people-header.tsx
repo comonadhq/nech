@@ -52,7 +52,6 @@ export interface PeopleHeaderProps {
   readonly openLinkCount: number;
   readonly inviteRef: React.Ref<HTMLButtonElement>;
   readonly onInvite: (() => void) | null;
-  readonly onChipRemoved: () => void;
   readonly titleRef: React.Ref<HTMLHeadingElement>;
   readonly onChange: (next: Partial<PeopleFilters>) => void;
   readonly onClear: () => void;
@@ -261,7 +260,7 @@ export function PeopleBar(props: PeopleHeaderProps): React.JSX.Element {
 }
 
 export function PeopleFilterLine(props: PeopleHeaderProps): React.JSX.Element {
-  const { filters, isPhone, onChange, onChipRemoved, onClear } = props;
+  const { filters, isPhone, onChange, onClear } = props;
   const [isSearching, setIsSearching] = React.useState(false);
   const shows = (
     <SegmentedControl<"all" | "yours" | "guests">
@@ -282,10 +281,7 @@ export function PeopleFilterLine(props: PeopleHeaderProps): React.JSX.Element {
       <FilterChip
         label={ONLY_WORDS[filters.only]}
         removeLabel={`Remove the filter ${ONLY_WORDS[filters.only]}`}
-        onRemove={() => {
-          onChange({ only: null });
-          onChipRemoved();
-        }}
+        onRemove={() => onChange({ only: null })}
       />
     );
   if (isPhone)

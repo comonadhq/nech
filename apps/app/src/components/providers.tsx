@@ -23,8 +23,8 @@ import { createItemMemory } from "../lib/item-memory";
 import type { PendingSubmission } from "../lib/pending-send";
 import {
   AiTopicsDraftsProvider,
+  hasTypedAiTopics,
   useForgetAiTopicsDrafts,
-  isTyped,
   type AiTopicsDraft,
 } from "./ai-topics/ai-topics-draft";
 import { ChatMemoryProvider, useChatMemory } from "./chat-memory-provider";
@@ -178,11 +178,7 @@ export function Providers({
   const [aiTopicsDrafts] = React.useState(
     createItemMemory<AiTopicsDraft | null>,
   );
-  useAskBeforeLoss(() =>
-    aiTopicsDrafts
-      .entries()
-      .some(([, draft]) => draft !== null && isTyped(draft)),
-  );
+  useAskBeforeLoss(() => hasTypedAiTopics(aiTopicsDrafts));
 
   const [pendingByWorkspace, setPendingByWorkspace] = React.useState<
     Readonly<Record<string, PendingSubmission>>

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 
-function isFocusLost(): boolean {
+export function isFocusLost(): boolean {
   const { activeElement } = document;
   return (
     activeElement === null ||

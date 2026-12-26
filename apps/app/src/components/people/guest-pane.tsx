@@ -14,14 +14,21 @@ import * as React from "react";
 import type { ContactAction } from "../../lib/contacts-model";
 import type { GuestRow } from "../../lib/guest-rows";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import { useShownItem } from "../home/decision-store";
 import { PaneFrame } from "../list-page/pane-frame";
 import { useFocusAfterAct } from "./guest-focus";
-import { GuestAccess, GuestFacts, GuestIdentity } from "./guest-parts";
+import {
+  GuestAccess,
+  GuestFacts,
+  GuestIdentity,
+  GuestUnread,
+} from "./guest-parts";
 import { GuestQuestion } from "./guest-question";
 import {
   askBefore,
   listGuestActions,
   nameStop,
+  nameAccessItem,
   type AskedAction,
 } from "./guest-words";
 import type { GuestPaneProps } from "./pane-props";
@@ -112,11 +119,13 @@ export function GuestPane({
   nowMs,
   onClose,
   guest,
+  read = { kind: "done" },
   isBusy,
   error,
   onAct,
 }: GuestPaneProps): React.JSX.Element {
-  const { contact, state, mayLetIn } = guest;
+  const { contact, state, mayLetIn, participantId } = guest;
+  useShownItem(nameAccessItem(view.workspace, participantId));
   const [asked, ask] = React.useState<AskedAction | null>(null);
   const insideRef = useFocusAfterAct(isBusy, state);
   const actions = listGuestActions(view, guest);
@@ -190,9 +199,12 @@ export function GuestPane({
         className="outline-none"
       >
         {contact === null ? (
-          <p className="mt-4 text-ink-secondary">
-            The person who manages its channel sees more.
-          </p>
+          <GuestUnread
+            read={read}
+            onFocusLost={() =>
+              insideRef.current?.focus({ preventScroll: true })
+            }
+          />
         ) : (
           <>
             <GuestAccess view={view} guest={guest} contact={contact} />

@@ -24,10 +24,11 @@ export function addTypedTags(
 ): AddedTags {
   const { topics, dropped } = readTopicList(typed);
   const all = [...new Set([...known, ...topics])];
+  const kept = all.slice(0, limit);
   const rest = [...all.slice(limit), ...dropped].join(", ");
   const isFull = all.length > limit || topics.length === MOST_TOPICS_READ;
   return {
-    tags: all.slice(0, limit),
+    tags: kept.length === known.length ? known : kept,
     rest,
     problem:
       rest === ""

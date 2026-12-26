@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import type { WorkspaceShellParticipantDto } from "@nech/contracts";
+import { PEOPLE_COLUMNS } from "../src/components/people/people-rows";
+import {
+  chooseFold,
+  followOpenRow,
+  isFoldOpen,
+  UNTOUCHED_FOLD,
+} from "../src/lib/group-fold";
 import type { GuestRow, GuestState } from "../src/lib/guest-rows";
 import {
   NO_PEOPLE_FILTERS,
@@ -180,5 +187,53 @@ describe("the list of People and AI", () => {
       tasks: { count: 2 },
     });
     expect(findPeopleRow(build(), "Nobody")).toBeUndefined();
+  });
+});
+
+const STEP_REM = { compact: 32, medium: 46, wide: 60 } as const;
+const SCROLLBAR_REM = 11 / 16;
+const ROW_WITHOUT_COLUMNS_REM = 2 + 1.75 + 10 + 3.5 + SCROLLBAR_REM;
+
+test.each(["compact", "medium", "wide"] as const)(
+  "[control:people-columns-fit] from the step %s on, the row has room for its columns, its name and its time",
+  (step) => {
+    const shown = PEOPLE_COLUMNS.filter(
+      ({ from }) => STEP_REM[from] <= STEP_REM[step],
+    );
+    const columnsRem = shown.reduce(
+      (sum, { width }) => sum + Number.parseFloat(width),
+      0,
+    );
+    expect(ROW_WITHOUT_COLUMNS_REM + columnsRem).toBeLessThanOrEqual(
+      STEP_REM[step],
+    );
+  },
+);
+
+describe("the group of guests with no access", () => {
+  const isOpen = (
+    fold: typeof UNTOUCHED_FOLD,
+    viewKey = "",
+    hasFilter = false,
+  ) => isFoldOpen(fold, viewKey, hasFilter);
+
+  test("[control:people-fold-start] a filter opens the group, and a press of the person wins in that view only", () => {
+    expect(isOpen(UNTOUCHED_FOLD)).toBe(false);
+    expect(isOpen(UNTOUCHED_FOLD, "guests", true)).toBe(true);
+    const hidden = chooseFold(UNTOUCHED_FOLD, "guests", false);
+    expect(isOpen(hidden, "guests", true)).toBe(false);
+    expect(isOpen(hidden, "guests old", true)).toBe(true);
+    const shown = chooseFold(hidden, "", true);
+    expect(isOpen(shown)).toBe(true);
+    expect(isOpen(shown, "guests", true)).toBe(false);
+  });
+
+  test("[control:people-fold-open-row] an open guest opens the group one time, and the group stays when its item closes", () => {
+    const opened = followOpenRow(UNTOUCHED_FOLD, "", "Old");
+    expect(isOpen(opened)).toBe(true);
+    expect(isOpen(followOpenRow(opened, "", null))).toBe(true);
+    const hidden = chooseFold(opened, "", false);
+    expect(isOpen(followOpenRow(hidden, "", "Old"))).toBe(false);
+    expect(isOpen(followOpenRow(hidden, "", "Older"))).toBe(true);
   });
 });

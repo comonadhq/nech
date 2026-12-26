@@ -7,6 +7,7 @@ import type {
   ContactRow,
   InvitationRow,
 } from "../../lib/contacts-model";
+import type { NotDecidedItem } from "../../lib/decision-news";
 import type { GuestRow } from "../../lib/guest-rows";
 import type { ItemMemory } from "../../lib/item-memory";
 import type { PeoplePlace } from "../../lib/people-address";
@@ -44,20 +45,27 @@ export interface ParticipantPaneProps extends PeoplePaneProps {
   readonly connections: readonly ConnectionSummaryDto[] | undefined;
 }
 
+export type GuestRead =
+  | { readonly kind: "running" | "done" }
+  | { readonly kind: "failed"; readonly onRetry: () => void };
+
 export interface GuestPaneProps extends PeoplePaneProps {
   readonly guest: GuestRow;
+  readonly read?: GuestRead;
   readonly isBusy: boolean;
   readonly error: string | null;
   readonly onAct: (contact: ContactRow, action: ContactAction) => Promise<void>;
 }
 
 export interface LinksPaneProps extends PeoplePaneProps {
+  readonly mayManage: boolean;
   readonly links: readonly InvitationRow[] | undefined;
   readonly hasReadFailed: boolean;
   readonly onInvite: (() => void) | null;
   readonly onRetry: () => void;
   readonly managed: ReadonlySet<string>;
   readonly isBusy: boolean;
-  readonly error: string | null;
-  readonly onStop: (invitationId: string) => Promise<void>;
+  readonly failures: readonly NotDecidedItem[];
+  readonly onFailureClosed: (itemId: string) => void;
+  readonly onStop: (link: InvitationRow) => Promise<void>;
 }

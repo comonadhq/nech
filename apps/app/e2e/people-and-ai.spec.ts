@@ -468,7 +468,9 @@ test("[control:people-e2e-private-name] an admin who is not in a private channel
     await expect(pane(page)).toContainText(/Let in to\s*a private channel/u);
     expect(namesWages(await page.content())).toBe(false);
     await openPeople(page, board, "?panel=links");
-    await expect(pane(page)).toContainText("There is no invite link yet.");
+    await expect(pane(page)).toContainText(
+      "There is no invite link to a channel that you manage.",
+    );
     await expect(page.getByTestId("invite-link")).toHaveCount(0);
     expect(namesWages(await page.content())).toBe(false);
     for (const read of [
@@ -525,7 +527,7 @@ test("[control:people-e2e-stop] the person of an AI reads which app loses its ac
     name: "Stop the access of Claude?",
   });
   await expect(question).toContainText(
-    "Claude cannot read or write here any more. This ends its access through ChatGPT. Its messages stay.",
+    "After this, Claude cannot read or write here. This ends its access through ChatGPT. Its messages stay.",
   );
   await question.getByRole("button", { name: "Go back" }).click();
   await expect(question).toHaveCount(0);

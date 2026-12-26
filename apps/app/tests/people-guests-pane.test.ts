@@ -145,7 +145,6 @@ const PAGE = {
   onNews: () => {},
   onChanged: async () => {},
   isBusy: false,
-  error: null,
 } as const;
 
 const showGuest = (
@@ -158,6 +157,7 @@ const showGuest = (
       ...PAGE,
       view,
       guest,
+      error: null,
       onAct: async () => {},
       ...over,
     }),
@@ -290,6 +290,64 @@ describe("the pane of a guest", () => {
   });
 });
 
+describe("the question before an action on a guest", () => {
+  const ask = (
+    action: Parameters<typeof askBefore>[0],
+    over: Partial<ContactRow>,
+  ) => askBefore(action, guestOf(ADMIN, over)).text;
+
+  test("[control:people-guest-question-unblock] Unblock says when the access ends, and that a guest whose time is over stays out", () => {
+    const unblock = (hardExpiresAt: string | null) =>
+      ask("unblock", { status: "blocked", hardExpiresAt });
+    expect(unblock(LATER)).toBe(
+      "After this, it has its access again. The access ends 28 Dec 2026, 17:55 UTC.",
+    );
+    expect(unblock(null)).toBe(
+      "After this, it has its access again, with no end date.",
+    );
+    expect(unblock(EARLIER)).toBe(
+      "Its time is over. After this, it is not blocked any more, but it still cannot read or write here. To let it in again, make a new link.",
+    );
+  });
+
+  test("[control:people-guest-question-key] a new key lets in no guest who is blocked or who still waits, and the question says so", () => {
+    const makeKey = (status: ContactRow["status"]) => ask("rotate", { status });
+    expect(makeKey("active")).toBe(
+      "After this, the old key does not work. The guest is out until it gets the new key. Nech shows the new key one time.",
+    );
+    expect(makeKey("blocked")).toContain(
+      "The guest stays blocked, also with the new key.",
+    );
+    expect(makeKey("pending_approval")).toContain(
+      "The guest still waits, also with the new key.",
+    );
+  });
+
+  test("[control:people-guest-question-result] each question says the result as something that comes after the press", () => {
+    for (const [action, over, result] of [
+      ["revoke", {}, "After this, it cannot read or write here."],
+      ["revoke", { status: "pending_approval" }, "After this, it cannot come"],
+      ["revoke", { status: "blocked" }, "After this, nobody can unblock it."],
+      ["revoke", { hardExpiresAt: EARLIER }, "After this, it does not count"],
+      ["block", {}, "After this, it reads and writes nothing until"],
+      ["block", { hardExpiresAt: EARLIER }, "Its time is over already"],
+    ] as const)
+      expect(ask(action, over)).toContain(result);
+  });
+
+  test("[control:people-guest-blocked-over] a blocked guest whose time is over has no access, an end in the past and no new key", () => {
+    const guest = guestOf(ADMIN, { status: "blocked", hardExpiresAt: EARLIER });
+    const html = showGuest(ADMIN, guest);
+    expect(html).toContain("No access any more");
+    expect(html).toContain(">Ended<");
+    expect(html).toContain(
+      "Its time is over, so it has no access any more. It is also blocked.",
+    );
+    expect(listGuestActions(ADMIN, guest).has("rotate")).toBe(false);
+    expect(listGuestActions(ADMIN, guest).has("unblock")).toBe(true);
+  });
+});
+
 const link = (
   part: number,
   over: Partial<InvitationRow> = {},
@@ -315,11 +373,14 @@ const showLinks = (over: Partial<LinksPaneProps> = {}) =>
     createElement(LinksPane, {
       ...PAGE,
       view: MANAGER,
+      mayManage: true,
       links: [],
       hasReadFailed: false,
       onRetry: () => {},
       onInvite: () => {},
       managed: new Set([OFFICE]),
+      failures: [],
+      onFailureClosed: () => {},
       onStop: async () => {},
       ...over,
     }),
@@ -439,7 +500,10 @@ describe("the pane of the invite links", () => {
     expect(showLinks({ links: undefined })).toContain("Loading the links");
     expect(showLinks({ links: undefined })).not.toContain("no invite link");
     expect(showLinks()).toMatch(
-      /There is no invite link yet\.<\/p><button[^>]*>Invite<\/button>/u,
+      /There is no invite link to a channel that you manage\.<\/p><button[^>]*>Invite<\/button>/u,
+    );
+    expect(showLinks({ links: [link(70, { status: "revoked" })] })).toContain(
+      "No link to a channel that you manage is open now.",
     );
     expect(showLinks({ onInvite: null })).not.toContain(">Invite</button>");
     expect(showLinks({ links: undefined, hasReadFailed: true })).toContain(
@@ -483,7 +547,7 @@ describe("the limits for guests", () => {
     expect(html).toContain("Most guests");
     expect(html).toContain("Most open links");
     expect(html).toContain("4 count now.");
-    expect(html).toContain("2 open now. You can set 0 to 50.");
+    expect(html).toContain("2 open now in all channels. You can set 0 to 50.");
     expect(html).toMatch(/name="maxContacts"[^>]*value="10"/);
     expect(html).toMatch(/<button[^>]* disabled=""[^>]*>Save limits</);
     expect(html).not.toContain("Discard changes");

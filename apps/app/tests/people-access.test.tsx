@@ -178,7 +178,7 @@ describe("the question before it stops", () => {
     const question = await ask();
     expect(question).toEqual({ connections: [claude, codex], failure: null });
     expect(describeStop("Claude", question?.connections ?? [])).toStartWith(
-      "Claude cannot read or write here any more. This ends its access through Claude and Codex. Its messages stay.",
+      "After this, Claude cannot read or write here. This ends its access through Claude and Codex. Its messages stay.",
     );
   });
 
@@ -199,7 +199,7 @@ describe("the question before it stops", () => {
 
   test("[control:people-stop-words] it says what comes back and what does not", () => {
     expect(describeStop("Claude", [codex])).toBe(
-      "Claude cannot read or write here any more. This ends its access through Codex. Its messages stay. You can connect the same AI again here later. A new sign-in from its app alone does not bring it back.",
+      "After this, Claude cannot read or write here. This ends its access through Codex. Its messages stay. You can connect the same AI again here later. A new sign-in from its app alone does not bring it back.",
     );
   });
 });

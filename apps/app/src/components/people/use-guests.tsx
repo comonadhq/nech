@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  skipToken,
   useMutation,
   useQuery,
   useQueryClient,
@@ -12,7 +13,10 @@ import {
   managedConversationIds,
   type ContactAction,
   type ContactRow,
+  type InvitationRow,
 } from "../../lib/contacts-model";
+import type { NotDecidedItem } from "../../lib/decision-news";
+import { mayManageGuestsOf, nameGuestRights } from "../../lib/guest-rows";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import {
   deleteWorkspaceContact,
@@ -25,20 +29,54 @@ import {
   type ContactWriteOutcome,
 } from "../contacts/contacts-api";
 import { useCopyOnce } from "../copy-once-dialog";
+import { useDecisionStores } from "../home/decision-store";
 import { useOptionalWorkspaceId } from "../providers";
+import { useIsOnPage } from "../use-is-on-page";
 import { useWorkspaceEvent } from "../workspace-chrome";
-import type { PeopleNews } from "./pane-props";
+import {
+  describeAccessFailure,
+  nameAction,
+  nameAccessItem,
+} from "./guest-words";
+import { isLinkItem, nameLinkItem } from "./links-words";
+import type { GuestRead, PeopleNews } from "./pane-props";
 
 type Outcome =
   | { readonly ok: true; readonly text: string }
-  | { readonly ok: false; readonly error: string };
+  | { readonly ok: false; readonly refusal: string | null };
 
 const NO_CONTACTS: readonly ContactRow[] = [];
+const NO_FAILURES: readonly NotDecidedItem[] = [];
 const GUEST_FACTS = ["workspace-contacts", "workspace-invitations"] as const;
 const REFRESH_INTERVAL_MS = 60_000;
 
-const UNKNOWN_RESULT =
-  "The result is unknown. Look here again before you try it a second time.";
+const KEY_NOT_SEEN =
+  "Nech made a new key, but nobody saw it. The old key does not work any more. Make a new key again.";
+
+export function useAccessFailures(workspaceId: string) {
+  const queryClient = useQueryClient();
+  const queryKey = ["access-failures", workspaceId];
+  const { data: all = NO_FAILURES } = useQuery<readonly NotDecidedItem[]>({
+    queryKey,
+    queryFn: skipToken,
+    staleTime: Infinity,
+    gcTime: Infinity,
+  });
+  const change = (itemId: string, next: readonly NotDecidedItem[]) =>
+    queryClient.setQueryData<readonly NotDecidedItem[]>(
+      queryKey,
+      (now = NO_FAILURES) => [
+        ...now.filter((failure) => failure.itemId !== itemId),
+        ...next,
+      ],
+    );
+  return {
+    all,
+    find: (itemId: string) => all.find((failure) => failure.itemId === itemId),
+    keep: (failure: NotDecidedItem) => change(failure.itemId, [failure]),
+    forget: (itemId: string) => change(itemId, []),
+  };
+}
 
 export async function forgetGuestFacts(
   queryClient: QueryClient,
@@ -60,7 +98,7 @@ function toOutcome<Answer>(
   if (result.ok) return { ok: true, text: describe(result.data) };
   return {
     ok: false,
-    error: result.isUnknown === true ? UNKNOWN_RESULT : result.error,
+    refusal: result.isUnknown === true ? null : result.error,
   };
 }
 
@@ -79,10 +117,15 @@ export function useGuests(
   const scope = useOptionalWorkspaceId() ?? slug;
   const mayManage = canOpenContactsView(view);
   const { enqueue, dialog } = useCopyOnce();
+  const isOnPage = useIsOnPage();
   const queryClient = useQueryClient();
+  const rights = nameGuestRights(view);
+  const knownRights = React.useRef(rights);
   React.useEffect(() => {
-    if (!mayManage) void forgetGuestFacts(queryClient, scope);
-  }, [mayManage, queryClient, scope]);
+    const hasChanged = knownRights.current !== rights;
+    knownRights.current = rights;
+    if (hasChanged || !mayManage) void forgetGuestFacts(queryClient, scope);
+  }, [rights, mayManage, queryClient, scope]);
   const contacts = useQuery({
     queryKey: [GUEST_FACTS[0], scope],
     enabled: mayManage,
@@ -128,19 +171,20 @@ export function useGuests(
               ? `The address of ${displayName} is checked.`
               : `Nech did not find the sign of ${displayName} at this address.`,
         );
-      case "rotate":
-        return toOutcome(
-          await rotateWorkspaceContactCredential(slug, id),
-          ({ credential }) => {
-            enqueue({
-              title: `Copy the new key for ${displayName}`,
-              description:
-                "Nech shows this key one time. The old key does not work any more.",
-              value: credential.token,
-            });
-            return `${displayName} has a new key.`;
-          },
-        );
+      case "rotate": {
+        const result = await rotateWorkspaceContactCredential(slug, id);
+        if (result.ok && !isOnPage.current)
+          return { ok: false, refusal: KEY_NOT_SEEN };
+        return toOutcome(result, ({ credential }) => {
+          enqueue({
+            title: `Copy the new key for ${displayName}`,
+            description:
+              "Nech shows this key one time. The old key does not work any more.",
+            value: credential.token,
+          });
+          return `${displayName} has a new key.`;
+        });
+      }
       default: {
         const unhandled: never = action;
         return unhandled;
@@ -160,52 +204,58 @@ export function useGuests(
     }) => run(contact, action),
   });
   const stopping = useMutation({
-    mutationFn: (invitationId: string) =>
-      deleteWorkspaceInvitation(slug, invitationId),
+    mutationFn: async (invitationId: string) =>
+      toOutcome(
+        await deleteWorkspaceInvitation(slug, invitationId),
+        () => "The link is stopped.",
+      ),
   });
-  const [failure, setFailure] = React.useState<{
-    readonly id: string;
-    readonly text: string;
-  } | null>(null);
   const isBusy = acting.isPending || stopping.isPending;
+  const { tellNotDecided } = useDecisionStores();
+  const failures = useAccessFailures(view.workspace.id);
+
+  async function tellResult(
+    item: Omit<NotDecidedItem, "refusal">,
+    answer: Promise<Outcome>,
+  ) {
+    failures.forget(item.itemId);
+    const outcome = await answer.catch((): Outcome => ({
+      ok: false,
+      refusal: null,
+    }));
+    if (outcome.ok) onNews({ text: outcome.text });
+    else {
+      const failure = { ...item, refusal: outcome.refusal };
+      failures.keep(failure);
+      tellNotDecided(failure);
+    }
+  }
 
   async function act(contact: ContactRow, action: ContactAction) {
     if (isBusy) return;
-    setFailure(null);
-    try {
-      const outcome = await acting.mutateAsync({ contact, action });
-      if (outcome.ok) onNews({ text: outcome.text });
-      else setFailure({ id: contact.participantId, text: outcome.error });
-    } catch {
-      setFailure({
-        id: contact.participantId,
-        text: UNKNOWN_RESULT,
-      });
-    } finally {
-      acting.reset();
-      await contacts.refetch();
-    }
+    await tellResult(
+      {
+        ...nameAccessItem(view.workspace, contact.participantId),
+        itemName: nameAction(action, contact.displayName),
+      },
+      acting.mutateAsync({ contact, action }),
+    );
+    acting.reset();
+    await contacts.refetch();
   }
 
-  async function stopLink(invitationId: string) {
+  async function stopLink(link: InvitationRow) {
     if (isBusy) return;
-    setFailure(null);
-    try {
-      const outcome = toOutcome(
-        await stopping.mutateAsync(invitationId),
-        () => "The link is stopped.",
-      );
-      if (outcome.ok) onNews({ text: outcome.text });
-      else setFailure({ id: "links", text: outcome.error });
-    } catch {
-      setFailure({
-        id: "links",
-        text: UNKNOWN_RESULT,
-      });
-    } finally {
-      await links.refetch();
-    }
+    await tellResult(nameLinkItem(view, link), stopping.mutateAsync(link.id));
+    await links.refetch();
   }
+
+  const guestRead = ((): GuestRead => {
+    if (!mayManage) return { kind: "done" };
+    if (contacts.isError)
+      return { kind: "failed", onRetry: () => void contacts.refetch() };
+    return { kind: contacts.data === undefined ? "running" : "done" };
+  })();
 
   return {
     mayManage,
@@ -213,14 +263,26 @@ export function useGuests(
     contacts: mayManage
       ? (contacts.data?.contacts ?? NO_CONTACTS)
       : NO_CONTACTS,
-    links: mayManage ? links.data?.invitations : undefined,
+    links: mayManage
+      ? links.data?.invitations.filter(({ conversationId }) =>
+          mayManageGuestsOf(view, conversationId),
+        )
+      : undefined,
+    haveLinksFailed: links.isError,
+    guestRead,
     managed: managedConversationIds(view),
     readError:
       mayManage && (contacts.isError || links.isError)
         ? "Unable to load the guests. The list can be old."
         : "",
     isBusy,
-    failureOf: (id: string) => (failure?.id === id ? failure.text : null),
+    failureOf: (participantId: string) => {
+      const { itemId } = nameAccessItem(view.workspace, participantId);
+      const failure = failures.find(itemId);
+      return failure === undefined ? null : describeAccessFailure(failure);
+    },
+    linkFailures: failures.all.filter(isLinkItem),
+    forgetFailure: failures.forget,
     act,
     stopLink,
     dialog,

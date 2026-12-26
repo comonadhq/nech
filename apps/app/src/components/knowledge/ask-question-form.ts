@@ -10,12 +10,21 @@ import {
   findQuestionFormProblem,
   type QuestionDraft,
 } from "../../lib/new-question";
+import {
+  describeReaders,
+  findReaders,
+  hasPersonBehind,
+  type AskedParty,
+} from "../../lib/question-readers";
 import { EMPTY_TAG_LIST } from "../../lib/tag-list";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { useDecisionStores, useShownItem } from "../home/decision-store";
+import { useParticipantProfile } from "../people/use-profile";
+import { useReadersCheck } from "../people/use-readers-check";
 import { useIsOnPage } from "../use-is-on-page";
 import { useNewWork, type CreateWork } from "../work/use-new-work";
 import { submitKnowledgeQuestion } from "./knowledge-api";
+import { nameQuestion } from "./use-question-dialog";
 
 const createQuestion: CreateWork = async (send) => {
   const result = await submitKnowledgeQuestion(send);
@@ -27,6 +36,33 @@ const readAddress = (): string =>
     ? ""
     : `${window.location.pathname}${window.location.search}`;
 
+interface QuestionMember extends Omit<AskedParty, "ownerParticipantId"> {
+  readonly participantId: string;
+  readonly handle: string;
+}
+
+function useAskedReaders(
+  view: WorkspaceShellView,
+  recipient: ParticipantProfileDto | undefined,
+  chosen: QuestionMember | undefined,
+) {
+  const { profile, isLoading } = useParticipantProfile(
+    view.workspace.slug,
+    recipient === undefined && chosen !== undefined && hasPersonBehind(chosen)
+      ? chosen.participantId
+      : null,
+  );
+  const asked =
+    recipient ??
+    (chosen === undefined
+      ? undefined
+      : { ...chosen, ownerParticipantId: profile?.ownerParticipantId });
+  return {
+    isLoading,
+    readers: asked === undefined ? null : findReaders(view, asked),
+  };
+}
+
 interface Discarded {
   readonly text: string;
   readonly bringBack: () => boolean;
@@ -36,12 +72,14 @@ export function useQuestionForm({
   view,
   recipient,
   conversationId,
+  members,
   firstChatId,
   onSent,
 }: {
   readonly view: WorkspaceShellView;
   readonly recipient: ParticipantProfileDto | undefined;
   readonly conversationId: string | undefined;
+  readonly members: readonly QuestionMember[];
   readonly firstChatId: string;
   readonly onSent: (knowledgeRequestId: string) => void;
 }) {
@@ -60,7 +98,7 @@ export function useQuestionForm({
     }),
     [firstChatId, recipientId],
   );
-  const itemId = `question ${recipient?.participantId ?? conversationId ?? "anybody"}`;
+  const itemId = nameQuestion(recipient?.participantId ?? conversationId);
   const [href] = React.useState(readAddress);
   const tellNotSent = useShownItem({
     workspaceId: view.workspace.id,
@@ -80,6 +118,7 @@ export function useQuestionForm({
     empty,
     workspaceSlug: view.workspace.slug,
     create: createQuestion,
+    beforeSend: (isAgain) => checkReaders(isAgain),
     onSent: (id) => {
       if (isOnPage.current) onSent(id);
       else toast("Your question is sent.");
@@ -89,9 +128,27 @@ export function useQuestionForm({
       setDiscarded({ text: describeGoneQuestion(work.isUnknown), bringBack }),
   });
   const { draft } = work;
+  const { readers, isLoading } = useAskedReaders(
+    view,
+    recipient,
+    members.find(({ participantId }) => participantId === draft.participantId),
+  );
+  const checkReaders = useReadersCheck({
+    view,
+    participantId: draft.participantId,
+    named: readers,
+    thing: "your question",
+  });
 
   return {
     draft,
+    readersText:
+      readers === null
+        ? ""
+        : isLoading
+          ? "Nech checks who can read this."
+          : describeReaders(readers, isDirect ? "direct_chat" : "shared_chat"),
+    isReadingReaders: isLoading,
     isBusy: work.isBusy,
     isUnknown: work.isUnknown,
     refusal: problem ?? work.refusal,

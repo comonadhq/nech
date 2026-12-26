@@ -5,7 +5,9 @@ import type {
   ParticipantProfileDto,
   WorkspaceShellParticipantDto,
 } from "@nech/contracts";
+import { parseUpdateParticipantProfileCommand } from "@nech/domain";
 import { QueryClient } from "@tanstack/react-query";
+import { Effect } from "effect";
 import type * as React from "react";
 import {
   listReadChats,
@@ -20,7 +22,9 @@ import {
   askKeyOf,
   cleanProfileDraft,
   EMPTY_ASK,
-  findProfileProblem,
+  findProfileProblems,
+  hasTyped,
+  isSavedIn,
   loadNewerProfile,
   settleConflict,
   startProfileDraft,
@@ -35,7 +39,10 @@ import {
 } from "../src/components/people/stop-access";
 import { WorkspaceChromeProvider } from "../src/components/workspace-chrome";
 import { createItemMemory } from "../src/lib/item-memory";
-import { parseAskKnowledgeInput } from "../src/lib/m5-client-model";
+import {
+  buildProfilePatch,
+  parseAskKnowledgeInput,
+} from "../src/lib/m5-client-model";
 import type { DirectoryRow } from "../src/lib/people-directory-model";
 import { buildWorkQuery, NO_WORK_FILTERS } from "../src/lib/work-address";
 import type { WorkPageDto } from "../src/lib/work-words";
@@ -510,8 +517,12 @@ describe("what the pane shows", () => {
     const unseen = textOf(showPane(guest));
     expect(unseen).toContain("|The person who manages its channel sees more.|");
     expect(unseen).not.toContain("Try again");
-    const failed = textOf(showPane(guest, { onRetryGuests: () => undefined }));
-    expect(failed).toContain("|Nech could not read this guest.|Try again|");
+    const failed = textOf(
+      showPane(guest, {
+        guestRead: { kind: "failed", onRetry: () => undefined },
+      }),
+    );
+    expect(failed).toContain("|Nech could not read this guest. |Try again|");
     expect(failed).not.toContain("sees more");
   });
 
@@ -852,22 +863,84 @@ describe("the form of a profile", () => {
     ).toBe("already_saved");
   });
 
+  test("[control:people-stored-form] for random topics and texts, what the server stores from the patch counts as saved, and the old profile does not", () => {
+    let seed = 11;
+    const random = (limit: number) => {
+      seed = (seed * 48_271) % 2_147_483_647;
+      return seed % limit;
+    };
+    const pick = (from: readonly string[], most: number) =>
+      Array.from(
+        { length: random(most + 1) },
+        () => from[random(from.length)] ?? "",
+      );
+    const topics = ["offers", "rent", "customer-success", "law", "b2b"];
+    const words = [...topics, "Customer success", " LAW ", "Zürich", ""];
+    const letters = ["a", "B", " ", "\n", "\u200b", "\u202e", "\u00ad", "é"];
+    const listOf = () => [...new Set(pick(topics, 4))];
+    let saves = 0;
+    for (let run = 0; run < 600; run += 1) {
+      const old = profile({
+        description: pick(["a", "B"], 3).join("") || null,
+        knowledgeDomains: listOf().toSorted(),
+        capabilities: listOf().toSorted(),
+      });
+      const sent = cleanProfileDraft({
+        ...startProfileDraft("details", old),
+        edited: {
+          ...old,
+          handle: random(3) === 0 ? " Claude " : old.handle,
+          description: pick(letters, 6).join(""),
+          knowledgeDomains: listOf(),
+          capabilities: listOf(),
+        },
+        typed: {
+          knowledgeDomains: pick(words, 3).join(", "),
+          capabilities: pick(words, 3).join(", "),
+        },
+      });
+      const patch = buildProfilePatch(old, sent.edited);
+      expect(hasTyped(sent)).toBe(patch !== undefined);
+      if (patch === undefined) continue;
+      saves += 1;
+      const command = Effect.runSync(
+        parseUpdateParticipantProfileCommand(patch),
+      );
+      const stored = {
+        ...old,
+        handle: command.handle ?? old.handle,
+        description: command.setDescription
+          ? command.description
+          : old.description,
+        knowledgeDomains: command.knowledgeDomains ?? old.knowledgeDomains,
+        capabilities: command.capabilities ?? old.capabilities,
+        profileRevision: old.profileRevision + 1,
+      };
+      expect(isSavedIn(sent, stored)).toBe(true);
+      expect(settleConflict(sent, stored)).toBe("already_saved");
+      expect(isSavedIn(sent, { ...old, profileRevision: 4 })).toBe(false);
+    }
+    expect(saves).toBeGreaterThan(500);
+  });
+
   test("[control:people-profile-problem] the form names what is wrong before it sends anything", () => {
     const find = (over: Partial<ParticipantProfileDto>, form = draft.form) =>
-      findProfileProblem(
+      findProfileProblems(
         cleanProfileDraft({ ...draft, form, edited: profile(over) }),
         true,
       );
-    expect(find({ description: "I know the offers.  " })?.text).toBe(
+    expect(find({ description: "I know the offers.  " })[0]?.text).toBe(
       "You changed nothing.",
     );
-    expect(find({ handle: "Claude Two" })?.field).toBe("handle");
-    expect(find({ handle: " Claude-2 " })).toBeNull();
-    expect(find({ description: "a".repeat(500) })).toBeNull();
-    expect(find({ description: "a".repeat(501) })?.field).toBe("description");
-    expect(find({ displayName: " " }, "name")?.text).toBe("Write a name.");
-    expect(find({ displayName: "b".repeat(120) }, "name")).toBeNull();
-    expect(find({ displayName: "b".repeat(121) }, "name")?.field).toBe(
+    expect(find({ handle: "Claude Two" })[0]?.field).toBe("handle");
+    expect(find({ handle: " Claude-2 " })).toEqual([]);
+    expect(find({ description: "a".repeat(500) })).toEqual([]);
+    expect(find({ description: "a".repeat(501) })[0]?.field).toBe(
+      "description",
+    );
+    expect(find({ displayName: " " }, "name")[0]?.text).toBe("Write a name.");
+    expect(find({ displayName: "b".repeat(120) }, "name")).toEqual([]);
+    expect(find({ displayName: "b".repeat(121) }, "name")[0]?.field).toBe(
       "displayName",
     );
   });

@@ -151,6 +151,9 @@ export function LastMessage({
   );
 }
 
+const readAddress = (): string =>
+  `${window.location.pathname}${window.location.search}`;
+
 export function OpenInChat({
   workspaceSlug,
   participantId,
@@ -164,19 +167,34 @@ export function OpenInChat({
   const opening = useMutation({
     mutationFn: () => createDirectMessage({ workspaceSlug, participantId }),
   });
-  const open = () =>
-    opening.mutate(undefined, {
-      onSuccess: (chat) => {
-        if (chat.ok) router.push(`/w/${workspaceSlug}/dm/${chat.data}`);
-        else
-          onNews({
-            text: "Nech could not open the chat.",
-            action: { label: "Try again", onPress: open },
-          });
-      },
-    });
+  async function open() {
+    const pressedAt = readAddress();
+    const chat = await opening.mutateAsync();
+    if (!chat.ok) {
+      onNews({
+        text: "Nech could not open the chat.",
+        action: { label: "Try again", onPress: tryAgain },
+      });
+      return;
+    }
+    const goToChat = () => router.push(`/w/${workspaceSlug}/dm/${chat.data}`);
+    if (readAddress() === pressedAt) goToChat();
+    else
+      onNews({
+        text: "The chat is ready.",
+        action: { label: "Open chat", onPress: goToChat },
+      });
+  }
+  function tryAgain() {
+    onNews({ text: "Nech opens the chat." });
+    void open();
+  }
   return (
-    <CompactButton variant="ghost" disabled={opening.isPending} onClick={open}>
+    <CompactButton
+      variant="ghost"
+      disabled={opening.isPending}
+      onClick={() => void open()}
+    >
       <MessageSquare aria-hidden="true" className="h-3.5 w-3.5" />
       <span className="@max-[40rem]/page:sr-only">Open in chat</span>
     </CompactButton>

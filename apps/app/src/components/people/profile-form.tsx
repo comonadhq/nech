@@ -73,12 +73,10 @@ export function ProfileForm({
   readonly formId: string;
   readonly onSubmit: () => void;
 }): React.JSX.Element {
-  const { draft, view, isSelf, problem, change, takeSaved } = form;
+  const { draft, view, isSelf, problem: problemOf, change, takeSaved } = form;
   const { observed, edited, undecided } = draft;
   const isReadOnly = isLocked(draft);
   const name = observed.displayName;
-  const problemOf = (field: ProfileField) =>
-    problem?.field === field ? problem.text : null;
   const tagsOf = (field: TagName) => ({
     tags: edited[field],
     typed: draft.typed[field],
@@ -229,7 +227,7 @@ function useFocusInForm(formId: string, shown: string): void {
 
 export function ProfileFormFoot({
   formId,
-  form: { problem, ownerChange, save, loadNew, discard },
+  form: { nextStep, ownerChange, save, loadNew, discard },
   draft,
   isConfirming,
   onStopConfirming,
@@ -251,7 +249,7 @@ export function ProfileFormFoot({
         aria-live="polite"
         className="text-ink-secondary empty:sr-only"
       >
-        {describeProgress(draft) || (problem?.text ?? "")}
+        {describeProgress(draft) || nextStep}
       </p>
       <div className="flex flex-wrap gap-2">
         <CompactButton

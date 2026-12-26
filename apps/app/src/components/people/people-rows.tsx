@@ -13,40 +13,43 @@ import {
 import { Globe } from "lucide-react";
 import * as React from "react";
 import { flushSync } from "react-dom";
-import { nameInviter, type GuestRow } from "../../lib/guest-rows";
 import { needsPerson } from "../../lib/ai-trouble";
+import {
+  chooseFold,
+  followOpenRow,
+  isFoldOpen,
+  UNTOUCHED_FOLD,
+} from "../../lib/group-fold";
 import type { PeoplePlace } from "../../lib/people-address";
 import {
   ROWS_BEFORE_BUTTON,
   rowsBeforeButton,
 } from "../../lib/people-directory-model";
 import type { PeopleGroup, PeopleRow } from "../../lib/people-list";
-import { formatShortTime } from "../../lib/work-words";
 import {
   AiSign,
+  DecideSign,
+  describeGuestNote,
   describeTasks,
+  LastMessage,
   PeopleRowLink,
+  Quiet,
   Trouble,
   WorksOn,
 } from "./people-row-parts";
 
 export const PEOPLE_COLUMNS = [
-  { id: "about", label: "Ask about", width: "17rem", from: "compact" },
+  { id: "about", label: "Ask about", width: "14rem", from: "compact" },
   { id: "task", label: "Works on", width: "18rem", from: "wide" },
-  { id: "note", label: "", width: "10rem", from: "medium" },
+  { id: "note", label: "", width: "10rem", from: "medium", elseIn: "about" },
 ] as const satisfies readonly ListColumn[];
-
-const DAY = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  timeZone: "UTC",
-});
 
 export interface PeopleRowsProps {
   readonly groups: readonly PeopleGroup[];
   readonly viewerId: string;
   readonly nowMs: number;
   readonly activeId: string | null;
+  readonly viewKey: string;
   readonly showsEach: boolean;
   readonly openLinkCount: number;
   readonly hrefOf: (place: PeoplePlace) => string;
@@ -61,47 +64,6 @@ const placeOf = ({ itemId }: Pick<PeopleRow, "itemId">): PeoplePlace => ({
   participantId: itemId,
 });
 
-function LastMessage({
-  at,
-  nowMs,
-}: {
-  readonly at: string | null;
-  readonly nowMs: number;
-}): React.JSX.Element | null {
-  return at === null ? null : (
-    <time dateTime={at}>
-      {formatShortTime(Math.max(0, nowMs - Date.parse(at)))}
-    </time>
-  );
-}
-
-function describeGuestNote(guest: GuestRow): string {
-  const { state, endsAt } = guest;
-  const inviter = nameInviter(guest);
-  switch (state) {
-    case "waits":
-      return "waits for its manager";
-    case "blocked":
-      return "blocked";
-    case "ended":
-      return "no access any more";
-    case "in":
-      return endsAt !== null
-        ? `until ${DAY.format(new Date(endsAt))}`
-        : inviter === null
-          ? ""
-          : `invited by ${inviter}`;
-    default: {
-      const unhandled: never = state;
-      return unhandled;
-    }
-  }
-}
-
-const Quiet = ({ children }: { readonly children: React.ReactNode }) => (
-  <span className="truncate text-ink-muted">{children}</span>
-);
-
 function Row({
   row,
   viewerId,
@@ -114,6 +76,7 @@ function Row({
 }): React.JSX.Element {
   const place = placeOf(row);
   const open = (event: { readonly detail: number }) => onOpen(place, event);
+  const hasPane = activeId !== null;
   const common = {
     id: row.itemId,
     link: <PeopleRowLink href={hrefOf(place)} onOpen={open} />,
@@ -170,6 +133,9 @@ function Row({
             row.group === "no_person" ? (ai.personName ?? undefined) : undefined
           }
           age={<LastMessage at={ai.lastMessageAt} nowMs={nowMs} />}
+          noteUnderPane={
+            hasPane && trouble !== null && needsPerson(trouble) ? note : null
+          }
           narrowNote={
             about === "" && note === null ? undefined : (
               <>
@@ -217,13 +183,14 @@ function Row({
           }
           quietText={company ?? undefined}
           age={<LastMessage at={guest.lastMessageAt} nowMs={nowMs} />}
+          noteUnderPane={hasPane && guest.mayLetIn ? <DecideSign /> : null}
           narrowNote={
             <>
               <span className="min-w-0 flex-1 truncate">
                 {guest.place ?? note}
               </span>
               {guest.mayLetIn ? (
-                <StateMark state="need" className="h-3 w-3" />
+                <DecideSign />
               ) : guest.place === null ? null : (
                 <span className="shrink-0">{note}</span>
               )}
@@ -324,17 +291,22 @@ function StoppedGuests({
   group,
   ...page
 }: PeopleRowsProps & { readonly group: PeopleGroup }): React.JSX.Element {
-  const [isOpen, setIsOpen] = React.useState(false);
-  const hasOpenRow = group.rows.some(({ itemId }) => itemId === page.activeId);
+  const { viewKey, activeId, showsEach } = page;
+  const [last, setLast] = React.useState(UNTOUCHED_FOLD);
+  const openRow = group.rows.find(({ itemId }) => itemId === activeId);
+  const fold = followOpenRow(last, viewKey, openRow?.itemId ?? null);
+  if (fold !== last) setLast(fold);
   return (
     <ListGroup
       title="Guests with no access"
       fact={group.rows.length}
       fold={{
-        isOpen: isOpen || hasOpenRow || page.showsEach,
-        onOpenChange: setIsOpen,
+        isOpen: isFoldOpen(fold, viewKey, showsEach),
+        onOpenChange: (isOpen) => setLast(chooseFold(fold, viewKey, isOpen)),
         openWord: "Show",
         closeWord: "Hide",
+        keptRow:
+          openRow === undefined ? undefined : <Row {...page} row={openRow} />,
       }}
     >
       {group.rows.map((row) => (

@@ -23,6 +23,7 @@ export function TagField({
   typed,
   limit,
   problem,
+  isFilter = false,
   nameOf = (tag) => tag,
   onChange,
   onType,
@@ -35,6 +36,7 @@ export function TagField({
   readonly typed: string;
   readonly limit: number;
   readonly problem: string | null;
+  readonly isFilter?: boolean;
   readonly nameOf?: (tag: string) => string;
   readonly onChange: (tags: readonly string[]) => void;
   readonly onType: (text: string) => void;
@@ -72,7 +74,7 @@ export function TagField({
             aria-describedby={problemId}
             aria-invalid={problem !== null}
             placeholder={placeholder}
-            onBlur={endAfterPress}
+            {...(isFilter ? {} : { onBlur: endAfterPress })}
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing) return;
               if (!["Enter", ","].includes(event.key)) return;
@@ -107,6 +109,7 @@ export function TagListField({
   list,
   limit = 8,
   problem = null,
+  isFilter = false,
   onChange,
 }: {
   readonly label: string;
@@ -114,6 +117,7 @@ export function TagListField({
   readonly list: TagList;
   readonly limit?: number;
   readonly problem?: string | null;
+  readonly isFilter?: boolean;
   readonly onChange: (list: TagList) => void;
 }): React.JSX.Element {
   const [found, setFound] = React.useState<string | null>(null);
@@ -125,6 +129,7 @@ export function TagListField({
       tags={list.tags}
       typed={list.typed}
       limit={limit}
+      isFilter={isFilter}
       problem={list.typed.trim() === "" ? null : (found ?? problem)}
       onChange={(tags) => {
         setFound(null);

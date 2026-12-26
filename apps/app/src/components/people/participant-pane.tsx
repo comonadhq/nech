@@ -3,14 +3,19 @@
 import type { ParticipantProfileDto } from "@nech/contracts";
 import { StateMark } from "@nech/ui";
 import * as React from "react";
+import { findAskBlock } from "../../lib/question-readers";
 import { namePartyFor } from "../../lib/sender-person";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import { AskQuestion } from "../knowledge/ask-question-dialog";
+import { useQuestionDialog } from "../knowledge/use-question-dialog";
 import { DetailFailure, RefreshFailure } from "../list-page/detail-states";
 import { PaneFrame } from "../list-page/pane-frame";
 import { AiPaneContent, nameWorksThrough } from "./ai-pane-content";
 import { describeTrouble } from "./ai-pane-trouble";
 import { AskField } from "./ask-field";
-import type { ParticipantPaneProps } from "./pane-props";
+import { useTellSent } from "./ask-send";
+import { GuestUnread } from "./guest-parts";
+import type { GuestRead, ParticipantPaneProps } from "./pane-props";
 import { PersonPaneContent } from "./person-pane-content";
 import { FIRST_FIELD, ProfileForm, ProfileFormFoot } from "./profile-form";
 import {
@@ -24,9 +29,9 @@ import {
   ProfileSign,
   type PaneKind,
 } from "./profile-head";
-import { PartFailed } from "./profile-parts";
 import { useProfileForm } from "./profile-save";
 import { useParticipantProfile } from "./use-profile";
+import { useQuestionToKeep } from "./use-question-to-keep";
 
 const KIND_WORDS = {
   own_ai: "Your AI",
@@ -48,23 +53,7 @@ function findOwnerName(
   return inRow ?? findPersonName(view, profile);
 }
 
-function GuestNotShown({
-  onRetry,
-}: {
-  readonly onRetry: (() => void) | null;
-}): React.JSX.Element {
-  return (
-    <div className="mt-4">
-      {onRetry === null ? (
-        <p className="text-ink-secondary">
-          The person who manages its channel sees more.
-        </p>
-      ) : (
-        <PartFailed text="Nech could not read this guest." onRetry={onRetry} />
-      )}
-    </div>
-  );
-}
+const GUESTS_ARE_READ: GuestRead = { kind: "done" };
 
 const hasNoAccess = (
   { kind }: ParticipantProfileDto,
@@ -94,10 +83,10 @@ function useFocusOfForm(
 }
 
 export function ParticipantPane({
-  onRetryGuests = null,
+  guestRead = GUESTS_ARE_READ,
   ...props
 }: ParticipantPaneProps & {
-  readonly onRetryGuests?: (() => void) | null;
+  readonly guestRead?: GuestRead;
 }): React.JSX.Element {
   const { view, participantId, drafts, person, ai, nowMs, onNews } = props;
   const viewerId = view.viewer.participantId;
@@ -110,6 +99,12 @@ export function ParticipantPane({
   const form = useProfileForm(props);
   const formId = React.useId();
   const [isConfirming, setIsConfirming] = React.useState(false);
+  const [isAsking, setIsAsking] = useQuestionDialog(
+    view.workspace.id,
+    participantId,
+  );
+  const hasQuestion = useQuestionToKeep(view, participantId, drafts);
+  const tellSent = useTellSent(workspaceSlug, onNews);
   const { draft } = form;
   const contentRef = useFocusOfForm(
     draft !== null && read !== undefined,
@@ -159,9 +154,14 @@ export function ParticipantPane({
   const through = isAi ? nameWorksThrough(profile, ai) : null;
   const role = nameRole(profile);
   const { mayWrite } = rights;
-  const canAnswer =
-    (props.trouble === null || props.trouble.kind === "not_sent") &&
-    !hasNoAccess(profile, ai);
+  const blocked = findAskBlock({
+    name: displayName,
+    isActive: active,
+    mayWrite,
+    hasAccess:
+      (props.trouble === null || props.trouble.kind === "not_sent") &&
+      !hasNoAccess(profile, ai),
+  });
   const isToldAbove =
     rights.actsForIt &&
     describeTrouble(props.trouble, props.connections ?? []) !== null;
@@ -213,18 +213,18 @@ export function ParticipantPane({
             isConfirming={isConfirming}
             onStopConfirming={() => setIsConfirming(false)}
           />
-        ) : !mayWrite ? null : canAnswer ? (
+        ) : blocked === null || hasQuestion ? (
           <AskField
             view={view}
             profile={profile}
-            kind={rights.kind}
+            blocked={blocked}
             drafts={drafts}
             onNews={onNews}
+            onOptions={() => setIsAsking(true)}
+            onFocusLost={() => contentRef.current?.focus()}
           />
-        ) : isToldAbove ? null : (
-          <p className="text-ink-secondary">
-            It has no access now, so it cannot read a question.
-          </p>
+        ) : !mayWrite || isToldAbove ? null : (
+          <p className="text-ink-secondary">{blocked}</p>
         )
       }
     >
@@ -275,7 +275,10 @@ export function ParticipantPane({
             onChanged={props.onChanged}
           />
         ) : rights.kind === "guest" ? (
-          <GuestNotShown onRetry={onRetryGuests} />
+          <GuestUnread
+            read={guestRead}
+            onFocusLost={() => contentRef.current?.focus()}
+          />
         ) : (
           <PersonPaneContent
             view={view}
@@ -288,6 +291,15 @@ export function ParticipantPane({
           />
         )}
       </div>
+      {isAsking ? (
+        <AskQuestion
+          view={view}
+          recipient={profile}
+          blocked={blocked}
+          onClose={() => setIsAsking(false)}
+          onCreated={tellSent}
+        />
+      ) : null}
     </PaneFrame>
   );
 }

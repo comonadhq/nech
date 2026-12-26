@@ -1,8 +1,16 @@
-import { topicLabel, type ParticipantProfileDto } from "@nech/contracts";
+import {
+  removeHiddenCharacters,
+  topicLabel,
+  type ParticipantProfileDto,
+} from "@nech/contracts";
 import { handle as isHandle } from "../../lib/dto-guards";
 import { findLimitProblem } from "../../lib/item-actions";
-import { findFirst, type FieldProblem } from "../../lib/new-work";
-import { addTypedTags, type AddedTags } from "../../lib/tag-list";
+import { findAll, type FieldProblem } from "../../lib/new-work";
+import {
+  addTypedTags,
+  describeWrongWord,
+  type AddedTags,
+} from "../../lib/tag-list";
 import { resolveProfileSavePatch } from "../agents/agents-model";
 
 export type ProfileForm = "details" | "name";
@@ -17,6 +25,7 @@ const FIELDS = [
 ] as const satisfies readonly (keyof ParticipantProfileDto)[];
 export type ProfileField = (typeof FIELDS)[number];
 export type TagName = "capabilities" | "knowledgeDomains";
+export type ProfileProblem = FieldProblem<ProfileField | null>;
 
 export type SaveState =
   | { readonly kind: "typing" }
@@ -78,6 +87,20 @@ export const startProfileDraft = (
   save: { kind: "typing" },
 });
 
+const storeTags = (tags: readonly string[]): readonly string[] =>
+  [...new Set(tags)].toSorted();
+
+const toStoredProfile = (
+  profile: ParticipantProfileDto,
+): ParticipantProfileDto => ({
+  ...profile,
+  displayName: profile.displayName.trim(),
+  handle: profile.handle.trim().toLowerCase(),
+  description: removeHiddenCharacters(profile.description ?? "").trim() || null,
+  capabilities: storeTags(profile.capabilities),
+  knowledgeDomains: storeTags(profile.knowledgeDomains),
+});
+
 function isSame(
   one: string | null | readonly string[],
   other: string | null | readonly string[],
@@ -91,12 +114,39 @@ function isSame(
   );
 }
 
+function listDifferences(
+  one: ParticipantProfileDto,
+  other: ParticipantProfileDto,
+): ReadonlySet<ProfileField> {
+  const [stored, otherStored] = [toStoredProfile(one), toStoredProfile(other)];
+  return new Set(
+    FIELDS.filter((field) => !isSame(stored[field], otherStored[field])),
+  );
+}
+
+function pickFields(
+  base: ParticipantProfileDto,
+  pick: <Field extends ProfileField>(
+    field: Field,
+  ) => ParticipantProfileDto[Field],
+): ParticipantProfileDto {
+  return {
+    ...base,
+    displayName: pick("displayName"),
+    handle: pick("handle"),
+    description: pick("description"),
+    capabilities: pick("capabilities"),
+    knowledgeDomains: pick("knowledgeDomains"),
+    ownerParticipantId: pick("ownerParticipantId"),
+  };
+}
+
 export const hasTyped = ({
   observed,
   edited,
   typed,
 }: ProfileFormDraft): boolean =>
-  FIELDS.some((field) => !isSame(observed[field], edited[field])) ||
+  listDifferences(observed, edited).size > 0 ||
   `${typed.capabilities}${typed.knowledgeDomains}`.trim() !== "";
 
 export const hasUnsavedText = (draft: ProfileDraft): boolean =>
@@ -163,29 +213,20 @@ export function loadNewerProfile(
   newer: ParticipantProfileDto,
 ): ProfileFormDraft {
   const { observed, edited, undecided } = draft;
-  const isTyped = (field: ProfileField) =>
-    !isSame(edited[field], observed[field]);
-  const keep = <Field extends ProfileField>(
-    field: Field,
-  ): ParticipantProfileDto[Field] =>
-    isTyped(field) ? edited[field] : newer[field];
+  const typed = listDifferences(observed, edited);
+  const notSaved = listDifferences(edited, newer);
+  const changed = listDifferences(observed, newer);
   return {
     ...draft,
     observed: newer,
-    edited: {
-      ...newer,
-      displayName: keep("displayName"),
-      handle: keep("handle"),
-      description: keep("description"),
-      capabilities: keep("capabilities"),
-      knowledgeDomains: keep("knowledgeDomains"),
-      ownerParticipantId: keep("ownerParticipantId"),
-    },
+    edited: pickFields(newer, (field) =>
+      typed.has(field) ? edited[field] : newer[field],
+    ),
     undecided: FIELDS.filter(
       (field) =>
-        isTyped(field) &&
-        !isSame(edited[field], newer[field]) &&
-        (undecided.includes(field) || !isSame(observed[field], newer[field])),
+        typed.has(field) &&
+        notSaved.has(field) &&
+        (undecided.includes(field) || changed.has(field)),
     ),
     save: { kind: "typing" },
   };
@@ -214,26 +255,21 @@ export function settleConflict(
 }
 
 export function cleanProfileDraft(draft: ProfileFormDraft): ProfileFormDraft {
-  const { observed, edited } = draft;
-  const description = edited.description?.trim() ?? "";
+  const { observed } = draft;
   const topics = addProfileTags(draft, "knowledgeDomains");
   const skills = addProfileTags(draft, "capabilities");
+  const stored = toStoredProfile({
+    ...draft.edited,
+    capabilities: skills.tags,
+    knowledgeDomains: topics.tags,
+  });
+  const typed = listDifferences(observed, stored);
   return {
     ...draft,
     typed: { capabilities: skills.rest, knowledgeDomains: topics.rest },
-    edited: {
-      ...edited,
-      displayName: edited.displayName.trim(),
-      handle: edited.handle.trim().toLowerCase(),
-      description:
-        edited.description === observed.description
-          ? observed.description
-          : description === ""
-            ? null
-            : description,
-      capabilities: skills.tags,
-      knowledgeDomains: topics.tags,
-    },
+    edited: pickFields(stored, (field) =>
+      typed.has(field) ? stored[field] : observed[field],
+    ),
   };
 }
 
@@ -244,35 +280,63 @@ function findNameProblem(name: string): string | null {
     : findLimitProblem(name, MAX_NAME);
 }
 
-export function findProfileProblem(
+export function findTagProblems(
+  draft: ProfileFormDraft,
+  fields: readonly TagName[],
+): readonly ProfileProblem[] {
+  const names = { knowledgeDomains: "Topics", capabilities: "Skills" } as const;
+  return findAll(
+    fields.map(
+      (field) =>
+        [
+          field,
+          addProfileTags(draft, field).problem,
+          describeWrongWord(names[field]),
+        ] as const,
+    ),
+  );
+}
+
+export function findProfileProblems(
   draft: ProfileFormDraft,
   isSelf: boolean,
-): FieldProblem<ProfileField | null> | null {
+): readonly ProfileProblem[] {
   const { form, observed, edited } = draft;
-  if (!hasTyped(draft)) return { field: null, text: "You changed nothing." };
+  if (!hasTyped(draft)) return [{ field: null, text: "You changed nothing." }];
   if (form === "name")
-    return findFirst<ProfileField>([
-      ["displayName", findNameProblem(edited.displayName)],
+    return findAll([
+      [
+        "displayName",
+        findNameProblem(edited.displayName),
+        "Change the name first.",
+      ],
     ]);
-  const problem = findFirst<ProfileField>([
-    [
-      "handle",
-      isHandle(edited.handle)
-        ? null
-        : "Use 2 to 32 small letters or digits. A word such as all or here is not free.",
-    ],
-    [
-      "description",
-      findLimitProblem(edited.description ?? "", MAX_DESCRIPTION),
-    ],
-    ["knowledgeDomains", addProfileTags(draft, "knowledgeDomains").problem],
-    ["capabilities", addProfileTags(draft, "capabilities").problem],
-  ]);
-  if (problem !== null) return problem;
-  return resolveProfileSavePatch({ self: isSelf, observed, edited }) ===
-    undefined
-    ? { field: null, text: "Nech cannot save this. Look at each field again." }
-    : null;
+  const problems = [
+    ...findAll<ProfileField>([
+      [
+        "handle",
+        isHandle(edited.handle)
+          ? null
+          : "Use 2 to 32 small letters or digits. A word such as all or here is not free.",
+        "Change the name after the @ first.",
+      ],
+      [
+        "description",
+        findLimitProblem(edited.description ?? "", MAX_DESCRIPTION),
+        "Make the text shorter first.",
+      ],
+    ]),
+    ...findTagProblems(draft, ["knowledgeDomains", "capabilities"]),
+  ];
+  return problems.length === 0 &&
+    resolveProfileSavePatch({ self: isSelf, observed, edited }) === undefined
+    ? [
+        {
+          field: null,
+          text: "Nech cannot save this. Look at each field again.",
+        },
+      ]
+    : problems;
 }
 
 export function describeSavedValue(

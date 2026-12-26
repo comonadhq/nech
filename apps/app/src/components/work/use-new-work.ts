@@ -6,6 +6,8 @@ import type { ItemMemory } from "../../lib/item-memory";
 import { isAmbiguousSubmissionStatus } from "../../lib/m4-client-model";
 import { describeCreateRefusal, type NewWorkMessage } from "../../lib/new-work";
 import {
+  describeRefusedAgain,
+  canBeStoredAlready,
   startNewWork,
   type NewWorkState,
   type UnsentWork,
@@ -65,6 +67,7 @@ export function useNewWork<Draft>({
   empty,
   workspaceSlug,
   create,
+  beforeSend,
   repair,
   onSent,
   onNotSent,
@@ -75,6 +78,7 @@ export function useNewWork<Draft>({
   readonly empty: Draft;
   readonly workspaceSlug: string;
   readonly create: CreateWork;
+  readonly beforeSend?: (isAgain: boolean) => Promise<string | null>;
   readonly repair?: (raw: unknown, draft: Draft) => Promise<Draft | null>;
   readonly onSent: (itemId: string, title: string) => void;
   readonly onNotSent: (news: NotDecided) => void;
@@ -89,32 +93,45 @@ export function useNewWork<Draft>({
   } = useItemDraft(memory, draftId, start);
 
   async function send(unsent: UnsentWork) {
-    if (read().sending !== null) return;
-    write({ ...startNewWork(read().draft), sending: unsent });
+    const before = read();
+    if (before.sending !== null) return;
+    const isAgain = before.unresolved !== null;
+    write({ ...startNewWork(before.draft), sending: unsent });
+    const keepNotSent = (
+      refusal: string | null,
+      unresolved: UnsentWork | null,
+    ) => {
+      write({ ...startNewWork(read().draft), unresolved, refusal });
+      onNotSent({ itemName: unsent.title, refusal });
+    };
+    const reason = (await beforeSend?.(isAgain)) ?? null;
+    if (reason !== null) {
+      keepNotSent(reason, isAgain ? unsent : null);
+      return;
+    }
     const result = await sendWork(workspaceSlug, unsent, create);
     if (result.ok) {
       forget();
       onSent(result.itemId, unsent.title);
       return;
     }
-    const { draft } = read();
+    const status = result.status ?? 0;
+    const code = readApiErrorDto(result.raw)?.code ?? null;
     if (isAmbiguousSubmissionStatus(result.status)) {
-      write({ ...startNewWork(draft), unresolved: unsent });
-      onNotSent({ itemName: unsent.title, refusal: null });
+      keepNotSent(null, unsent);
       return;
     }
-    const repaired = (await repair?.(result.raw, draft)) ?? null;
+    if (canBeStoredAlready(isAgain, code)) {
+      keepNotSent(describeRefusedAgain(status), unsent);
+      return;
+    }
+    const repaired = (await repair?.(result.raw, read().draft)) ?? null;
     if (repaired !== null) {
       write(startNewWork(repaired));
       onNotSent({ itemName: unsent.title, refusal: "Look at the facts." });
       return;
     }
-    const refusal = describeCreateRefusal(
-      result.status ?? 0,
-      readApiErrorDto(result.raw)?.code ?? null,
-    );
-    write({ ...startNewWork(draft), refusal });
-    onNotSent({ itemName: unsent.title, refusal });
+    keepNotSent(describeCreateRefusal(status, code), null);
   }
 
   return {

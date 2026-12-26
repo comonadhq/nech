@@ -11,6 +11,7 @@ import {
   describeAddress,
   groupGuests,
   nameChatForViewer,
+  nameGuestRights,
   nameInviter,
 } from "../src/lib/guest-rows";
 import {
@@ -306,6 +307,89 @@ describe("the guests", () => {
     );
     expect(nameChatForViewer(admin, WAGES)).not.toContain("wages");
     expect(JSON.stringify(group(admin, [contact()]))).not.toContain("wages");
+  });
+
+  test("[control:people-guest-managed-only] a stored guest of a channel that the person does not manage shows no company, no right and no end", () => {
+    const [known] = groupPeopleDirectory({
+      participants: [
+        {
+          participantId: GUEST,
+          handle: "acme",
+          displayName: "Acme purchasing",
+          kind: "external_contact",
+          role: "contact",
+          primaryProvider: null,
+          directory: {
+            ownerParticipantId: null,
+            ownerDisplayName: null,
+            description: null,
+            capabilities: [],
+            knowledgeDomains: [],
+            providers: [],
+            lastMessageAt: null,
+            openRequestCount: 0,
+            guest: {
+              status: "active",
+              invitedByParticipantId: BOB,
+              invitedByDisplayName: "Bob Chen",
+              accessEndsAt: null,
+            },
+          },
+        },
+      ],
+      viewerParticipantId: ALICE,
+      nowMs: NOW,
+    }).flatMap(({ rows }) => rows);
+    const show = (view: WorkspaceShellView, conversationId: string | null) =>
+      groupGuests({
+        view,
+        contacts: [
+          contact({
+            conversationId,
+            domain: "acme.example",
+            hardExpiresAt: "2026-12-28T17:55:00.000Z",
+          }),
+        ],
+        directory: known === undefined ? [] : [known],
+        nowMs: NOW,
+      }).inside.map(({ contact: record, address, place, endsAt }) => ({
+        hasRecord: record !== null,
+        address,
+        place,
+        endsAt,
+      }));
+    const nothing = {
+      hasRecord: false,
+      address: null,
+      place: null,
+      endsAt: null,
+    };
+    expect(show(manager, OFFICE)).toEqual([nothing]);
+    expect(show(manager, null)).toEqual([nothing]);
+    expect(show(manager, WAGES)[0]?.address).toBe(
+      "says acme.example, not checked",
+    );
+    expect(show(admin, null)[0]?.hasRecord).toBe(true);
+  });
+
+  test("[control:people-guest-rights-name] each change of the role or of the managed channels has a different name, and the order of the channels has not", () => {
+    const [office, wages] = [
+      channel(OFFICE, "office", "owner"),
+      channel(WAGES, "wages", "owner"),
+    ];
+    const name = (over: Partial<WorkspaceShellView>) =>
+      nameGuestRights(shell(over));
+    expect(name({ channels: [office, wages] })).toBe(
+      name({ channels: [{ ...wages, unreadCount: 3 }, office] }),
+    );
+    const names = [
+      name({}),
+      name({ channels: [office] }),
+      name({ channels: [office, wages] }),
+      name({ channels: [{ ...office, archivedAt: "2026-12-25T09:00:00Z" }] }),
+      name({ viewer: admin.viewer, channels: [office] }),
+    ];
+    expect(new Set(names).size).toBe(names.length);
   });
 
   test("[control:people-guest-waits] a guest who waits stands first only for a person who can let it in", () => {

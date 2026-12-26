@@ -1,8 +1,13 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import { countActiveExternalAccess } from "../contacts/external-access";
-import { usePeopleDirectory } from "../agents/use-people-directory";
+import {
+  peopleDirectoryQuery,
+  usePeopleDirectory,
+} from "../agents/use-people-directory";
+import { useOptionalWorkspaceId } from "../providers";
 import { groupGuests } from "../../lib/guest-rows";
 import {
   NO_PEOPLE_FILTERS,
@@ -24,7 +29,13 @@ export function usePeopleList(
   onNews: (news: PeopleNews) => void,
 ) {
   const viewerParticipantId = view.viewer.participantId;
-  const directory = usePeopleDirectory(view.workspace.slug);
+  const { slug } = view.workspace;
+  const queryClient = useQueryClient();
+  const directoryKey = peopleDirectoryQuery(
+    slug,
+    useOptionalWorkspaceId() ?? slug,
+  ).queryKey;
+  const directory = usePeopleDirectory(slug);
   const guests = useGuests(view, onNews);
   const facts = usePeopleFacts(view);
   const { participants, loadedAtMs } = directory;
@@ -80,6 +91,8 @@ export function usePeopleList(
     filters.about,
   ]);
 
+  const refreshRest = () => Promise.all([guests.refresh(), facts.refresh()]);
+
   return {
     list: built,
     guests,
@@ -95,11 +108,12 @@ export function usePeopleList(
       .filter((text) => text !== "")
       .join(" "),
     refresh: async () => {
-      await Promise.all([
-        directory.refresh(),
-        guests.refresh(),
-        facts.refresh(),
-      ]);
+      await Promise.all([directory.refresh(), refreshRest()]);
+    },
+    readPeopleFirst: async () => {
+      void refreshRest();
+      await directory.refresh();
+      return queryClient.getQueryData(directoryKey);
     },
   };
 }
