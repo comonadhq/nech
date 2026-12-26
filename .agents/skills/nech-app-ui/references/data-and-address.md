@@ -51,6 +51,7 @@ Questions about one press at a time did not find the two worst faults of the cha
 - the title on a phone in `apps/app/src/components/chrome/mobile-shell-model.ts`
 - `apps/app/src/lib/return-url.ts` with its test
 - the lists of pages in `apps/app/e2e/b01-mobile.spec.ts` and `apps/app/e2e/theme-navigation.spec.ts`: no test tells you when you forget them
+- the way out on a phone: `wayOut` of `FramePageBar` gives the tabs, the menu button or "Back to Chats". `phone-tabs.spec.ts` has the list of the pages with each one
 - the document in `docs/product/workflows/`
 
 ## Text that a person writes
