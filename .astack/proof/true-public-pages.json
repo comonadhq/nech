@@ -64,6 +64,10 @@
       "obligation": "TRUE-PAGES-01"
     },
     {
+      "path": "apps/web/tests/changelog.test.ts",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
       "path": "apps/web/tests/index-files.test.ts",
       "obligation": "TRUE-PAGES-01"
     },
