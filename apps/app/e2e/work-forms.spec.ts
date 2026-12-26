@@ -14,6 +14,7 @@ import {
   openWork,
   pane,
   paneButton,
+  readLowButtons,
   row,
   rows,
   PERSON_OF_REQUEST as WHO,
@@ -311,6 +312,30 @@ test("[control:b06-e2e-readers-failed] a form that cannot read who is in the cha
   isBroken = false;
   await paneButton(page, "Try again").click();
   await expect(readers(page)).toContainText("in #general can read it.");
+});
+
+test.describe("on a phone", () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  });
+  test("[control:b06-e2e-touch] each button of the form is 40 px high, also after a failed read", async ({
+    page,
+    board,
+  }) => {
+    await board.alice.login(page);
+    await page.route(/\/(memories|artefacts)\?/u, (route) => route.abort());
+    await page.route("**/shell?members=1*", (route) => route.abort());
+    await openWork(page, board, `?in=${board.general}&new=handoff`);
+    await choosePerson(page, "Who continues", "Bob Member");
+    await more(page).click();
+    await expect(pane(page)).toContainText(
+      "Unable to read the facts and files.",
+    );
+    await expect(paneButton(page, "Try again")).toHaveCount(2);
+    expect(await readLowButtons(page)).toEqual([]);
+  });
 });
 
 async function saveFact(board: Board, title: string): Promise<string> {

@@ -43,3 +43,12 @@ export async function choosePerson(
 export const PERSON_OF_REQUEST = "Name of the person or AI";
 export const PERSON_OF_HANDOFF = "Who continues";
 export const DONE_AND_OPEN = "What is done, and what is still open";
+
+export const readLowButtons = (page: Page): Promise<readonly string[]> =>
+  pane(page)
+    .locator("button:visible, a[data-slot=button]:visible")
+    .evaluateAll((buttons) =>
+      buttons
+        .filter((button) => button.getBoundingClientRect().height < 39.5)
+        .map((button) => button.textContent ?? ""),
+    );

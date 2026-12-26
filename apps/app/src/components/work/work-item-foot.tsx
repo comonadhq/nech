@@ -1,6 +1,13 @@
 "use client";
 
-import { Alert, AlertDescription, Button, Label, Textarea } from "@nech/ui";
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  CompactButton,
+  Label,
+  Textarea,
+} from "@nech/ui";
 import * as React from "react";
 import {
   describeButtons,
@@ -339,13 +346,13 @@ export function WorkItemFoot({
               <Alert tone="warning">
                 <AlertDescription>
                   Unable to refresh.{" "}
-                  <Button
+                  <CompactButton
                     variant="secondary"
-                    size="sm"
+                    size="form"
                     onClick={() => void onChanged()}
                   >
                     Try again
-                  </Button>
+                  </CompactButton>
                 </AlertDescription>
               </Alert>
             )}

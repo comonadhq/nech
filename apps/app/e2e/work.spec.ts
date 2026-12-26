@@ -15,6 +15,7 @@ import {
   openWork,
   pane,
   paneButton,
+  readLowButtons,
   row,
   rows,
 } from "./support/work";
@@ -532,6 +533,7 @@ for (const theme of ["light", "dark"] as const)
       await row(page, "Van for Tuesday").getByTestId("work-row").click();
       await expect(paneButton(page, "Accept work")).toBeEnabled();
       await assertZeroAxeViolations(page, `open task ${theme} ${width}`);
+      if (width === 390) expect(await readLowButtons(page)).toEqual([]);
       if (process.env.WORK_SHOTS !== undefined)
         await page.screenshot({
           path: `${process.env.WORK_SHOTS}/open-${theme}-${width}.png`,

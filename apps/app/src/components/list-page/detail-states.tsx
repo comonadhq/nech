@@ -1,4 +1,4 @@
-import { Alert, AlertDescription, Button } from "@nech/ui";
+import { Alert, AlertDescription, CompactButton } from "@nech/ui";
 import type * as React from "react";
 
 export function DetailFailure({
@@ -12,9 +12,9 @@ export function DetailFailure({
     <Alert tone="danger">
       <AlertDescription>
         {reason}{" "}
-        <Button variant="secondary" size="sm" onClick={onRetry}>
+        <CompactButton variant="secondary" size="form" onClick={onRetry}>
           Try again
-        </Button>
+        </CompactButton>
       </AlertDescription>
     </Alert>
   );
@@ -37,9 +37,9 @@ export function RefreshFailure({
     <Alert tone="warning">
       <AlertDescription>
         Unable to refresh. Try again.{" "}
-        <Button variant="secondary" size="sm" onClick={onRetry}>
+        <CompactButton variant="secondary" size="form" onClick={onRetry}>
           Try again
-        </Button>
+        </CompactButton>
       </AlertDescription>
     </Alert>
   );

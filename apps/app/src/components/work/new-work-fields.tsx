@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Button,
   cn,
   Combobox,
   ComboboxContent,
@@ -9,6 +8,7 @@ import {
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
+  CompactButton,
   Field,
   FieldError,
   FieldLabel,
@@ -149,9 +149,14 @@ export function ReadFailure({
   return (
     <p className="flex flex-wrap items-center gap-2 text-sm text-ink">
       {text}
-      <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
+      <CompactButton
+        type="button"
+        variant="secondary"
+        size="form"
+        onClick={onRetry}
+      >
         Try again
-      </Button>
+      </CompactButton>
     </p>
   );
 }

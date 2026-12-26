@@ -3,6 +3,7 @@
 import type { GetHandoffResponseDto } from "@nech/contracts";
 import {
   Button,
+  CompactButton,
   Collapsible,
   CollapsiblePanel,
   CollapsibleTrigger,
@@ -75,15 +76,15 @@ function DownloadLink({
   readonly filename: string;
 }): React.JSX.Element {
   return (
-    <Button
+    <CompactButton
       variant="secondary"
-      size="sm"
+      size="form"
       aria-label={`Download ${filename}`}
       render={<a href={href} download={filename} />}
     >
       <Download aria-hidden="true" className="h-3.5 w-3.5" />
       Download
-    </Button>
+    </CompactButton>
   );
 }
 

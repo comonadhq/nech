@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Button,
   Combobox,
   ComboboxContent,
   ComboboxEmpty,
@@ -141,9 +140,9 @@ export function GoesWithIt({
                 <p className="mt-1 text-danger">{describeCheck(fact)}</p>
               )}
               {fact.check?.kind === "changed" ? (
-                <Button
+                <CompactButton
                   type="button"
-                  size="sm"
+                  size="form"
                   variant="secondary"
                   className="mt-1"
                   onClick={() => {
@@ -152,7 +151,7 @@ export function GoesWithIt({
                   }}
                 >
                   Use the new text
-                </Button>
+                </CompactButton>
               ) : null}
             </Thing>
           ))}
@@ -179,9 +178,9 @@ export function GoesWithIt({
         {findFactRule(facts)}
       </p>
       {facts.some(({ check }) => check?.kind === "unread") ? (
-        <Button
+        <CompactButton
           type="button"
-          size="sm"
+          size="form"
           variant="secondary"
           className="justify-self-start"
           onClick={async () => {
@@ -189,7 +188,7 @@ export function GoesWithIt({
           }}
         >
           Check again
-        </Button>
+        </CompactButton>
       ) : null}
       {toAdd.hasFailed ? (
         <ReadFailure
@@ -244,15 +243,15 @@ export function GoesWithIt({
         </ComboboxContent>
       </Combobox>
       {toAdd.readMore === null ? null : (
-        <Button
+        <CompactButton
           type="button"
-          size="sm"
+          size="form"
           variant="ghost"
           className="justify-self-start"
           onClick={toAdd.readMore}
         >
           Show older facts too
-        </Button>
+        </CompactButton>
       )}
     </section>
   );
