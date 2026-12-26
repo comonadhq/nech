@@ -7,6 +7,7 @@ import {
   PLACE_IS_STEADY_MS,
   signOut,
   test,
+  waitUntilReady,
   webOrigin,
   type Board,
 } from "./support/harness";
@@ -70,20 +71,21 @@ async function endSession(page: Page, board: Board): Promise<void> {
 }
 
 async function signInAgain(page: Page, board: Board): Promise<void> {
+  const signIn = page.getByRole("button", { name: "Sign in" });
+  await waitUntilReady(signIn);
   await page.getByLabel("Email").fill(board.bob.email);
   await page.getByLabel("Password").fill(board.bob.password);
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await signIn.click();
   await expect(page).toHaveURL((url) => url.pathname.startsWith("/w/"));
 }
 
 async function goBackTo(page: Page, address: string): Promise<void> {
-  for (let steps = 0; steps < 4 && page.url() !== address; steps += 1) {
-    const before = page.url();
+  for (let steps = 0; steps < 6 && page.url() !== address; steps += 1) {
+    const isLoaded = page.waitForEvent("load");
     await page.evaluate(() => {
       setTimeout(() => window.history.back(), 0);
     });
-    await expect(page).not.toHaveURL(before);
-    await page.waitForLoadState("load");
+    await isLoaded;
     await page.waitForTimeout(PLACE_IS_STEADY_MS);
   }
   await expect(page).toHaveURL(address);

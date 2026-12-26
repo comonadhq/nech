@@ -4,6 +4,7 @@ import {
   closeContext,
   field,
   test,
+  waitUntilReady,
   webOrigin,
   type Board,
 } from "./support/harness";
@@ -16,15 +17,6 @@ async function holdScripts(page: Page): Promise<() => void> {
   });
   return scripts.resolve;
 }
-
-const waitUntilReady = (control: Locator) =>
-  expect
-    .poll(() =>
-      control.evaluate((node) =>
-        Object.keys(node).some((key) => key.startsWith("__reactFiber")),
-      ),
-    )
-    .toBe(true);
 
 const addButtonOfPasswordManager = (beside: Locator) =>
   beside.evaluate((node) =>
