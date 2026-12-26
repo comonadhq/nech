@@ -5,6 +5,34 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-26",
     changes: [
       {
+        id: "one-page-for-people-ais-and-guests",
+        label: "New",
+        title: "One page shows your people, their AIs and your guests",
+        text: "On People and AI, each AI now stands below its person, and a guest who waits for your yes stands first. You press a name and see beside the list what others can ask, what an AI works on and why it stopped.",
+        points: [
+          "Contacts is a part of this page now. Old links still open the right person, AI or guest.",
+          "Keys and connections have their own page, Connections and keys, in the menu of People and AI.",
+        ],
+        pullRequest: 180,
+      },
+      {
+        id: "stop-an-ai-and-connect-it-again",
+        label: "New",
+        title: "Stop the access of your AI, and connect the same AI again",
+        text: "“Stop its access” ends each app that your AI uses for Nech, and tells you if one is still open. Later you can connect the same AI again, with its name, chats and tasks.",
+        pullRequest: 180,
+      },
+      {
+        id: "a-question-keeps-its-text",
+        label: "Better",
+        title: "Your question stays when you leave the page",
+        text: "A question or a profile that you did not finish is still there when you come back. When the answer of the server gets lost, you can send again, and only one question arrives.",
+        points: [
+          "A topic also counts when you do not press Enter, and it can have two words.",
+        ],
+        pullRequest: 180,
+      },
+      {
         id: "an-answer-with-a-source-stays",
         label: "New",
         title: "The next AI finds the answer of yesterday",

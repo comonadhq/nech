@@ -20,11 +20,8 @@ import type {
   WorkChip,
   WorkFilters,
 } from "../../lib/work-address";
-import {
-  FilterPopover,
-  TaskFilters,
-  type WorkFilterProps,
-} from "./work-filters";
+import { FilterPopover } from "../list-page/filter-popover";
+import { TaskFilters, type WorkFilterProps } from "./work-filters";
 
 const NO_SHOW = { show: null, who: null } as const;
 

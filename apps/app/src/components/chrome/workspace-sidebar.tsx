@@ -28,7 +28,6 @@ import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import {
   formatConversationSide,
   listConversationSides,
-  OVERSIGHT_SIDEBAR_DM_LIMIT,
   type OversightConversationSummary,
 } from "../../lib/oversight-model";
 import type { RealtimeConnectionStatus } from "../../lib/realtime-client";
@@ -497,25 +496,21 @@ export function WorkspaceSidebarContent({
                       </li>
                     );
                   })}
-                  {agentDms.length >= OVERSIGHT_SIDEBAR_DM_LIMIT ? (
-                    <li>
-                      <Button
-                        variant="sidebar"
-                        size="sm"
-                        render={
-                          <Link
-                            href={`/w/${encodedSlug}/communications`}
-                            onClick={handleLinkClick}
-                          />
-                        }
-                        className="px-2.5"
-                      >
-                        See all conversations
-                      </Button>
-                    </li>
-                  ) : null}
                 </ul>
               )}
+              <Button
+                variant="sidebar"
+                size="sm"
+                render={
+                  <Link
+                    href={`/w/${encodedSlug}/communications`}
+                    onClick={handleLinkClick}
+                  />
+                }
+                className="mt-1 px-2.5"
+              >
+                See all conversations
+              </Button>
             </CollapsiblePanel>
           </Collapsible>
         ) : null}

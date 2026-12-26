@@ -7,15 +7,19 @@ import type { NotDecided } from "../../lib/decision-news";
 import {
   buildRequestMessage,
   EMPTY_REQUEST,
-  findRequestProblem,
+  findRequestProblems,
+  MAX_CAPABILITIES,
   pickChat,
   REQUEST_ENDS,
 } from "../../lib/new-work";
+import { findReaders } from "../../lib/question-readers";
 import type { WorkFilters } from "../../lib/work-address";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import { TagListField } from "../chrome/tag-field";
 import type { DecisionStore } from "../home/decision-store";
+import { useReadersCheck } from "../people/use-readers-check";
 import { submitRequestCreate } from "../requests/requests-api";
-import { Check, Choice, MultiChoice } from "../workspace-chrome";
+import { Check, Choice } from "../workspace-chrome";
 import {
   ChatField,
   FormText,
@@ -50,7 +54,7 @@ export function NewRequest({
   readonly onClose: () => void;
   readonly onSent: (itemId: string, title: string) => void;
   readonly onNotSent: (news: NotDecided) => void;
-  readonly onDiscarded: (bringBack: () => void) => void;
+  readonly onDiscarded: (bringBack: () => boolean) => void;
 }): React.JSX.Element {
   const whoId = React.useId();
   const viewerId = view.viewer.participantId;
@@ -69,6 +73,7 @@ export function NewRequest({
     empty,
     workspaceSlug: view.workspace.slug,
     create: createRequest,
+    beforeSend: (isAgain) => checkReaders(isAgain),
     onSent,
     onNotSent,
     onDiscarded,
@@ -78,6 +83,18 @@ export function NewRequest({
   const person =
     directory.people?.find(({ id }) => id === work.draft.personId) ?? null;
   const draft = { ...work.draft, personId: person?.id ?? null };
+  const checkReaders = useReadersCheck({
+    view,
+    participantId: person?.id ?? "",
+    named:
+      person === null || draft.isForAnyone
+        ? null
+        : findReaders(view, {
+            ...person.party,
+            ownerParticipantId: person.party.directory?.ownerParticipantId,
+          }),
+    thing: "your request",
+  });
   const choices = useChatChoices(view, person, draft.isForAnyone);
   const chat = pickChat(choices.chats ?? [], draft.chatId);
   const readers = useReaders(view, chat, person, directory.people);
@@ -90,7 +107,7 @@ export function NewRequest({
       question="What do you need?"
       sendLabel="Send request"
       work={work}
-      findProblem={() => findRequestProblem(draft, chat)}
+      findProblems={() => findRequestProblems(draft, chat)}
       onSend={() => {
         if (chat !== null)
           work.send(buildRequestMessage(draft, chat), draft.title.trim());
@@ -138,11 +155,18 @@ export function NewRequest({
               </SegmentedControlItem>
             </SegmentedControl>
             {draft.isForAnyone ? (
-              <MultiChoice
+              <TagListField
+                name="capabilities"
                 label="What they must know, if anything"
-                limit={16}
-                values={draft.capabilities}
-                onChange={(capabilities) => change({ capabilities })}
+                limit={MAX_CAPABILITIES}
+                list={{
+                  tags: draft.capabilities,
+                  typed: draft.typedCapability,
+                }}
+                problem={problemOf("capabilities")}
+                onChange={({ tags, typed }) =>
+                  change({ capabilities: tags, typedCapability: typed })
+                }
               />
             ) : (
               <PersonField

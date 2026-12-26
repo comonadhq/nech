@@ -1,6 +1,6 @@
 "use client";
 
-import { Alert, Button } from "@nech/ui";
+import { Alert, CompactButton } from "@nech/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import { useOptionalQueryClient, useOptionalWorkspaceId } from "../providers";
@@ -115,35 +115,38 @@ function FindTopics({
         <p
           aria-live="polite"
           data-testid={`ai-topics-${known.status}`}
-          className="text-sm text-ink-secondary wrap-anywhere"
+          className="text-ink-secondary wrap-anywhere"
         >
           {describeQuestion(displayName, known.status)}
         </p>
       )}
       <div className="flex flex-wrap gap-2">
         {known === undefined ? (
-          <Button
+          <CompactButton
             type="button"
+            size="form"
             variant="secondary"
             onClick={() => void question.refetch().then(onButtonGone)}
           >
             Try again
-          </Button>
+          </CompactButton>
         ) : null}
         {readable !== null ? (
-          <Button
+          <CompactButton
             type="button"
+            size="form"
             variant={known?.status === "answered" ? "primary" : "secondary"}
             onClick={() => onOpen({ kind: "text", text: readable })}
           >
             {known?.status === "answered"
               ? "Read the answer"
               : "Read the earlier answer"}
-          </Button>
+          </CompactButton>
         ) : null}
         {known === undefined || known.status === "waiting" ? null : (
-          <Button
+          <CompactButton
             type="button"
+            size="form"
             variant={known.status === "answered" ? "ghost" : "secondary"}
             disabled={ask.isPending}
             onClick={() =>
@@ -153,16 +156,17 @@ function FindTopics({
             {known.status === "answered"
               ? "Ask again"
               : "Ask what it can help with"}
-          </Button>
+          </CompactButton>
         )}
         {known?.status === "answered" ? null : (
-          <Button
+          <CompactButton
             type="button"
+            size="form"
             variant="ghost"
             onClick={() => onOpen({ kind: "not_asked" })}
           >
             Write it myself
-          </Button>
+          </CompactButton>
         )}
       </div>
       {ask.isError ? <Alert tone="danger">{ask.error.message}</Alert> : null}
@@ -205,8 +209,9 @@ export function AiTopicsPanel({
             takeFocus
             onSaved={() => setOpened(null)}
           />
-          <Button
+          <CompactButton
             type="button"
+            size="form"
             variant="ghost"
             onClick={() => {
               forget();
@@ -214,16 +219,17 @@ export function AiTopicsPanel({
             }}
           >
             Close without saving
-          </Button>
+          </CompactButton>
         </>
       ) : hasSavedText(profile) ? (
-        <Button
+        <CompactButton
           type="button"
+          size="form"
           variant="secondary"
           onClick={() => open({ kind: "not_asked" })}
         >
           Change what others can ask
-        </Button>
+        </CompactButton>
       ) : (
         <FindTopics
           workspaceSlug={workspaceSlug}

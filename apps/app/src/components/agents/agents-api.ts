@@ -1,17 +1,11 @@
 import type {
   GetParticipantResponseDto,
   GetSelfProfileResponseDto,
-  ParticipantProfileDto,
 } from "@nech/contracts";
 import * as model from "../../lib/m5-client-model";
 import { readApiError, readApiErrorDto, readJsonSafe } from "../../lib/shared";
 import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import type { AgentProfilePatchPayload } from "./agents-model";
-
-export interface KnowledgeSourcesPage {
-  readonly rows: readonly ParticipantProfileDto[];
-  readonly nextCursor: string | null;
-}
 
 export type AgentWriteOutcome<T> =
   | { readonly ok: true; readonly data: T }
@@ -20,53 +14,6 @@ export type AgentWriteOutcome<T> =
       readonly status: number | null;
       readonly message: string;
     };
-
-export async function fetchKnowledgeSourcesPage(params: {
-  readonly workspaceSlug: string;
-  readonly kinds: readonly string[];
-  readonly domains: readonly string[];
-  readonly cursor?: string | undefined;
-  readonly signal?: AbortSignal | undefined;
-}): Promise<KnowledgeSourcesPage> {
-  const query = new URLSearchParams({
-    kinds: params.kinds.join(","),
-    domains: params.domains.join(","),
-    limit: "25",
-  });
-  if (params.cursor !== undefined && params.cursor !== "") {
-    query.set("cursor", params.cursor);
-  }
-  const path = `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/participants/knowledge-sources?${query.toString()}`;
-  let res: Response;
-  try {
-    res = await fetchWorkspaceApi(path, {
-      method: "GET",
-      cache: "no-store",
-      headers: { accept: "application/json" },
-      ...(params.signal !== undefined ? { signal: params.signal } : {}),
-    });
-  } catch (err: unknown) {
-    if (err instanceof DOMException && err.name === "AbortError") throw err;
-    throw new Error("Network error while loading workspace data.");
-  }
-  if (res.status === 401) {
-    window.location.assign("/login");
-    throw new Error("Session expired.");
-  }
-  const raw = await readJsonSafe(res);
-  if (!res.ok) {
-    throw new Error(
-      res.status === 404
-        ? "This item is no longer available."
-        : readApiError(raw, "Unable to load this view."),
-    );
-  }
-  const parsed = model.parseFindKnowledgeSourcesResponse(raw);
-  if (parsed === undefined) {
-    throw new Error("Invalid workspace response.");
-  }
-  return { rows: parsed.sources, nextCursor: parsed.nextCursor };
-}
 
 export async function fetchParticipantDetail(params: {
   readonly workspaceSlug: string;

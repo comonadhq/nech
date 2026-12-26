@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   isActiveGroup,
+  listPeopleShortcuts,
   workspaceNavigation,
 } from "../src/lib/navigation-model";
 import type { WorkspaceShellView } from "../src/lib/workspace-shell-model";
@@ -62,26 +63,23 @@ const EVERY_MEMBER = [
   "agents",
   "artefacts",
   "billing",
-  "connections",
   "governance",
   "knowledge",
   "memory",
   "work",
 ];
 
+const GUESTS = { name: "Guests", href: "/w/team/agents?show=guests" };
+const KEYS = { name: "Connections and keys", href: "/w/team/connections" };
+const AI_TO_AI = { name: "AI to AI", href: "/w/team/communications" };
+
 describe("workspace navigation", () => {
   test.each([
     ["member", false, false, false, []],
-    ["channel owner", false, true, false, ["contacts"]],
-    ["member with an owned agent", false, false, true, ["communications"]],
-    ["admin", true, false, false, ["activity", "contacts"]],
-    [
-      "admin with an owned agent",
-      true,
-      false,
-      true,
-      ["activity", "communications", "contacts"],
-    ],
+    ["channel owner", false, true, false, []],
+    ["member with an owned agent", false, false, true, []],
+    ["admin", true, false, false, ["activity"]],
+    ["admin with an owned agent", true, false, true, ["activity"]],
   ])(
     "[control:b01-navigation-complete] %s reaches each permitted page once",
     (_role, canManageWorkspace, ownsChannel, hasOwnedAgents, extra) => {
@@ -99,6 +97,34 @@ describe("workspace navigation", () => {
       );
     },
   );
+
+  test.each([
+    ["member", false, false, false, [KEYS]],
+    ["channel owner", false, true, false, [GUESTS, KEYS]],
+    ["member with an owned agent", false, false, true, [KEYS, AI_TO_AI]],
+    ["admin", true, false, false, [GUESTS, KEYS]],
+    ["admin with an AI", true, false, true, [GUESTS, KEYS, AI_TO_AI]],
+  ])(
+    "[control:b17-people-shortcuts] %s finds each page behind People and AI in the quick switcher",
+    (_role, canManageWorkspace, ownsChannel, hasOwnedAgents, pages) => {
+      expect(
+        listPeopleShortcuts({
+          view: viewFor({ canManageWorkspace, ownsChannel }),
+          hasOwnedAgents,
+        }),
+      ).toEqual(pages);
+    },
+  );
+
+  test("[control:b17-people-one-view] People and AI has one view with the name of the page", () => {
+    const people = workspaceNavigation({
+      view: viewFor({ canManageWorkspace: true, ownsChannel: true }),
+      hasOwnedAgents: true,
+    }).find(({ id: groupId }) => groupId === "people");
+    expect(people?.views).toEqual([
+      { name: "People and AI", href: "/w/team/agents" },
+    ]);
+  });
 
   test("[control:b01-navigation-groups] shows five destinations that open their first page", () => {
     const groups = workspaceNavigation({
@@ -124,7 +150,11 @@ describe("workspace navigation", () => {
         .map(({ name }) => name);
     expect(activeAt("/w/team")).toEqual(["Home"]);
     expect(activeAt("/w/team/work")).toEqual(["Work"]);
-    expect(activeAt("/w/team/communications/" + id)).toEqual(["People and AI"]);
+    for (const path of ["agents", "connections", "communications"]) {
+      expect(activeAt("/w/team/" + path)).toEqual(["People and AI"]);
+      expect(activeAt(`/w/team/${path}/${id}`)).toEqual(["People and AI"]);
+      expect(activeAt(`/w/team/${path}-of-old`)).toEqual([]);
+    }
     expect(activeAt("/w/team/channels/general")).toEqual([]);
   });
 });

@@ -47,7 +47,7 @@ Code, documents for developers and the API keep these words. The owner decided i
 | Answer `unknown`             | "I do not know"                                         |
 | Steer                        | "Reply"                                                 |
 | Adapter                      | "Email and Telegram"                                    |
-| Held wake                    | "Waiting messages"                                      |
+| Held wake                    | "Wake-ups that wait". Its messages are in the chat      |
 | Pull request                 | "Link". It keeps its name only in a chat about software |
 
 - A page gets these words with its new layout. So one page never has two words for one thing.

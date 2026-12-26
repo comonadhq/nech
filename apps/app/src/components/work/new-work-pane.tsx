@@ -1,8 +1,13 @@
 "use client";
 
-import { Button, useShortcut } from "@nech/ui";
+import { Alert, AlertDescription, Button, useShortcut } from "@nech/ui";
 import * as React from "react";
 import { hasOpenPopup } from "../../lib/focus-place";
+import {
+  describeNextStep,
+  keepTrueProblems,
+  type FieldProblem,
+} from "../../lib/new-work";
 import { DecisionNotice } from "../decision-notice";
 import { PaneFrame } from "../list-page/pane-frame";
 import { usePressCheck } from "../use-press-check";
@@ -28,7 +33,7 @@ export function NewWorkPane<Field extends string>({
   question,
   sendLabel,
   work,
-  findProblem,
+  findProblems,
   onSend,
   onClose,
   children,
@@ -39,12 +44,9 @@ export function NewWorkPane<Field extends string>({
   readonly sendLabel: string;
   readonly work: Pick<
     NewWork<unknown>,
-    "draft" | "isBusy" | "isUnknown" | "refusal" | "sendAgain" | "discard"
+    "isBusy" | "isUnknown" | "refusal" | "sendAgain" | "discard"
   >;
-  readonly findProblem: () => {
-    readonly field: Field;
-    readonly text: string;
-  } | null;
+  readonly findProblems: () => readonly FieldProblem<Field>[];
   readonly onSend: () => void;
   readonly onClose: () => void;
   readonly children: (
@@ -56,13 +58,10 @@ export function NewWorkPane<Field extends string>({
   const readinessId = React.useId();
   const formRef = React.useRef<HTMLFormElement>(null);
   const press = usePressCheck(true);
-  const [problem, setProblem] =
-    React.useState<ReturnType<typeof findProblem>>(null);
-  const [shownDraft, setShownDraft] = React.useState(work.draft);
-  if (shownDraft !== work.draft) {
-    setShownDraft(work.draft);
-    setProblem(null);
-  }
+  const [shown, setShown] = React.useState<readonly FieldProblem<Field>[]>([]);
+  const problems = keepTrueProblems(shown, findProblems);
+  if (problems.length < shown.length) setShown(problems);
+  const [problem] = problems;
   React.useEffect(() => {
     const fields = [
       ...(formRef.current?.querySelectorAll<HTMLInputElement>(FIELDS) ?? []),
@@ -73,10 +72,10 @@ export function NewWorkPane<Field extends string>({
   function submit(event: React.FormEvent) {
     event.preventDefault();
     if (work.isBusy || work.isUnknown) return;
-    const found = findProblem();
-    setProblem(found);
-    if (found === null) onSend();
-    else requestAnimationFrame(() => focusField(formRef.current, found.field));
+    const [first] = findProblems();
+    setShown(first === undefined ? [] : [first]);
+    if (first === undefined) onSend();
+    else requestAnimationFrame(() => focusField(formRef.current, first.field));
   }
 
   const hasNoPopup = () => !hasOpenPopup();
@@ -89,7 +88,7 @@ export function NewWorkPane<Field extends string>({
     ? "This is on its way."
     : work.isUnknown
       ? "Send again first."
-      : (press.hint ?? problem?.text ?? "");
+      : (press.hint ?? describeNextStep(problems));
   return (
     <PaneFrame
       kind={kind}
@@ -148,7 +147,13 @@ export function NewWorkPane<Field extends string>({
                 onSendAgain={(event) => {
                   if (press.isMeant(event)) work.sendAgain();
                 }}
-              />
+              >
+                {work.isUnknown && work.refusal !== null ? (
+                  <Alert tone="danger">
+                    <AlertDescription>{work.refusal}</AlertDescription>
+                  </Alert>
+                ) : null}
+              </DecisionNotice>
             </div>
           </div>
         </div>

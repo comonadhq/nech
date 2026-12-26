@@ -45,7 +45,6 @@ export {
   Check,
   Choice,
   ConfirmAction,
-  MultiChoice,
   TextField,
 } from "./chrome/workspace-controls";
 export {

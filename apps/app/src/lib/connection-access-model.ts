@@ -37,6 +37,15 @@ export function resolveConnectionAccess(
   };
 }
 
+export function hasOnlyEndedAccess(
+  connections: readonly Pick<ConnectionSummaryDto, "status">[],
+): boolean {
+  return (
+    connections.length > 0 &&
+    connections.every(({ status }) => status === "revoked")
+  );
+}
+
 export type RedriveAccess =
   | { readonly kind: "permitted" }
   | { readonly kind: "refused"; readonly explanation: string | null };

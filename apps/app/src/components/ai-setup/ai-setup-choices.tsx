@@ -220,8 +220,8 @@ export function AiSetupOwnClient({
     <section className="space-y-3" data-testid="ai-setup-own">
       <ChoiceHeading>Connect your own program</ChoiceHeading>
       <p className="text-sm text-ink-secondary">
-        Create a connection on the Connections page. You get a token there for
-        your program.
+        Create a connection on the page Connections and keys. You get a token
+        there for your program.
       </p>
       <div className="flex flex-wrap items-center gap-3">
         <Button
@@ -233,7 +233,7 @@ export function AiSetupOwnClient({
             />
           }
         >
-          Open Connections
+          Open Connections and keys
         </Button>
         <a
           href={docsUrl}

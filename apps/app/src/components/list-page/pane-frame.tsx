@@ -9,6 +9,7 @@ import {
 import { ChevronLeft, MessageSquare, X } from "lucide-react";
 import Link from "next/link";
 import type * as React from "react";
+import { closeWithOnePress } from "./late-clicks";
 
 export function PaneFrame({
   kind,
@@ -45,7 +46,10 @@ export function PaneFrame({
       facts={facts}
       foot={foot}
       back={
-        <CompactButton variant="ghost" onClick={onClose}>
+        <CompactButton
+          variant="ghost"
+          onClick={(event) => closeWithOnePress(event, onClose)}
+        >
           <ChevronLeft aria-hidden="true" className="h-4 w-4" />
           Back
         </CompactButton>
@@ -69,7 +73,7 @@ export function PaneFrame({
           variant="ghost"
           size="bar-icon"
           aria-label="Close"
-          onClick={onClose}
+          onClick={(event) => closeWithOnePress(event, onClose)}
         >
           <X aria-hidden="true" className="h-4 w-4" />
         </CompactButton>

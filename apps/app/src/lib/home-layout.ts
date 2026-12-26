@@ -1,18 +1,19 @@
 import type { ListColumn } from "@nech/ui";
+import { isPhoneWidth } from "./page-width";
 
-const ROW_EDGES = 32;
-const LEAD = 28;
-const AGE = 56;
-const WHO = 188;
-const ACTION = 96;
-const BAND_UNIT = 24;
+const USUAL_REM_PX = 16;
+const ROW_EDGES_REM = 2;
+const LEAD_REM = 1.75;
+const AGE_REM = 3.5;
+const WHO_REM = 11.75;
+const ACTION_REM = 6;
+const PANE_REM = 26.25;
+const WIDTH_FOR_WHO_REM = 56.25;
+const WIDTH_FOR_PANE_BESIDE_REM = 60;
+const SCROLLBAR_PX = 11;
+const BAND_UNIT_PX = 24;
 const MIN_BAND_UNITS = 4;
 const MAX_BAND_UNITS = 30;
-const WIDTH_FOR_WHO = 900;
-const WIDTH_FOR_PANE_BESIDE = 960;
-const WIDTH_ABOVE_PHONE = 512;
-const PANE = 420;
-const SCROLLBAR = 11;
 
 export type HomeColumnId = "who" | "band" | "action";
 
@@ -23,29 +24,31 @@ export interface HomeLayout {
   readonly isPhone: boolean;
 }
 
-function widthOfTitle(hasPane: boolean, hasWho: boolean): number {
-  if (hasPane) return 308;
-  return hasWho ? 352 : 296;
+function widthOfTitleRem(hasPane: boolean, hasWho: boolean): number {
+  if (hasPane) return 19.25;
+  return hasWho ? 22 : 18.5;
 }
 
-export function layoutHome(pageWidth: number, hasPane: boolean): HomeLayout {
-  const isUnderPane = hasPane && pageWidth < WIDTH_FOR_PANE_BESIDE;
+export function layoutHome(
+  pageWidth: number,
+  hasPane: boolean,
+  remPx: number = USUAL_REM_PX,
+): HomeLayout {
+  const isUnderPane = hasPane && pageWidth < WIDTH_FOR_PANE_BESIDE_REM * remPx;
   const listWidth = isUnderPane
     ? 0
-    : pageWidth - SCROLLBAR - (hasPane ? PANE : 0);
-  const hasWho = !hasPane && listWidth >= WIDTH_FOR_WHO;
-  const who = hasWho ? WHO : 0;
-  const action = hasPane ? 0 : ACTION;
+    : pageWidth - SCROLLBAR_PX - (hasPane ? PANE_REM * remPx : 0);
+  const hasWho = !hasPane && listWidth >= WIDTH_FOR_WHO_REM * remPx;
+  const who = hasWho ? WHO_REM * remPx : 0;
+  const action = hasPane ? 0 : ACTION_REM * remPx;
   const free =
     listWidth -
-    ROW_EDGES -
-    LEAD -
-    AGE -
+    (ROW_EDGES_REM + LEAD_REM + AGE_REM + widthOfTitleRem(hasPane, hasWho)) *
+      remPx -
     who -
-    action -
-    widthOfTitle(hasPane, hasWho);
-  const units = Math.min(MAX_BAND_UNITS, Math.floor(free / BAND_UNIT));
-  const bandWidth = units < MIN_BAND_UNITS ? 0 : units * BAND_UNIT;
+    action;
+  const units = Math.min(MAX_BAND_UNITS, Math.floor(free / BAND_UNIT_PX));
+  const bandWidth = units < MIN_BAND_UNITS ? 0 : units * BAND_UNIT_PX;
   const column = (id: HomeColumnId, label: string, width: number) => ({
     id,
     label,
@@ -61,6 +64,6 @@ export function layoutHome(pageWidth: number, hasPane: boolean): HomeLayout {
     ],
     bandWidth,
     hasWho,
-    isPhone: pageWidth < WIDTH_ABOVE_PHONE,
+    isPhone: isPhoneWidth({ px: pageWidth, remPx }),
   };
 }

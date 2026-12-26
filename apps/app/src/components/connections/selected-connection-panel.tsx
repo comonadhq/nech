@@ -10,6 +10,7 @@ import { Alert, AlertDescription } from "@nech/ui";
 import type * as React from "react";
 import {
   describeEndedAccess,
+  hasOnlyEndedAccess,
   resolveConnectionAccess,
   type ConnectionPerson,
 } from "../../lib/connection-access-model";
@@ -52,6 +53,11 @@ export function SelectedConnectionPanel({
   const endedAccess = admin.loadingCredentials
     ? null
     : describeEndedAccess(connection, admin.credentials, Date.now());
+  const isStopped = hasOnlyEndedAccess(
+    admin.connections.filter(
+      ({ participantId }) => participantId === connection.participantId,
+    ),
+  );
   const presetSlug =
     connection.participantKind === "agent" && connection.status === "active"
       ? isAgentPresetSlug(connection.provider)
@@ -92,7 +98,7 @@ export function SelectedConnectionPanel({
         />
       ) : null}
 
-      {connection.status === "active" &&
+      {(connection.status === "active" || (isStopped && canGiveAccess)) &&
       (connection.participantKind === "agent" ||
         (connection.participantKind === "service" &&
           viewer.role !== "member")) ? (
@@ -101,6 +107,7 @@ export function SelectedConnectionPanel({
           workspaceSlug={workspaceSlug}
           connection={connection}
           canAddConnection={canGiveAccess}
+          isStopped={isStopped}
           onCreated={async (id, originId) => {
             const refreshed = await admin.refreshConnections();
             if (

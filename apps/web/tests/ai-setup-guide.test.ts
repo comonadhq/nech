@@ -92,13 +92,13 @@ test("[control:b18-guides-no-form] an OAuth guide needs no form before Allow, an
       expect(steps, slug).not.toContain("agent in Nech");
       expect(steps, slug).not.toMatch(/registered|participant|approve/i);
       expect(project, slug).toContain("Allow page");
-      expect(project, slug).not.toContain("In Connections, choose");
+      expect(project, slug).not.toContain("In Connections and keys, choose");
     } else {
       expect(steps, slug).toContain(
         `Register your ${slug === "custom" ? "Self-made" : guide.displayName} agent in Nech`,
       );
       expect(steps, slug).toContain("/w/<workspace-slug>/connections");
-      expect(project, slug).toContain("In Connections, choose");
+      expect(project, slug).toContain("In Connections and keys, choose");
     }
   }
   expect(stepsText("custom")).not.toContain("press Allow");

@@ -23,6 +23,7 @@ import { createItemMemory } from "../lib/item-memory";
 import type { PendingSubmission } from "../lib/pending-send";
 import {
   AiTopicsDraftsProvider,
+  hasTypedAiTopics,
   useForgetAiTopicsDrafts,
   type AiTopicsDraft,
 } from "./ai-topics/ai-topics-draft";
@@ -31,6 +32,7 @@ import {
   DecisionStoresProvider,
   useDecisionStores,
 } from "./home/decision-store";
+import { useAskBeforeLoss } from "./use-ask-before-loss";
 
 interface PendingSendContextValue {
   readonly getPending: (workspaceId: string) => PendingSubmission | null;
@@ -176,6 +178,7 @@ export function Providers({
   const [aiTopicsDrafts] = React.useState(
     createItemMemory<AiTopicsDraft | null>,
   );
+  useAskBeforeLoss(() => hasTypedAiTopics(aiTopicsDrafts));
 
   const [pendingByWorkspace, setPendingByWorkspace] = React.useState<
     Readonly<Record<string, PendingSubmission>>

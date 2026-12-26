@@ -51,7 +51,7 @@ test("[control:owner-change-preview] the preview names the receivers and shows t
   expect(preview({ ...CODEX, kind: "service" }, CARA.participantId)).toBeNull();
   const toCara = {
     recipientName: "Cara",
-    text: "Nech sends this message for Alice Admin, who made you the owner of the AI Codex_1. You can read the Conversations of Codex_1, also the Messages from before this change. Each access of Codex_1 that you did not make ended. If Codex_1 stopped, open Connections and connect it again.",
+    text: "Nech sends this message for Alice Admin, who made you the owner of the AI Codex_1. You can read the Conversations of Codex_1, also the Messages from before this change. Each access of Codex_1 that you did not make ended. If Codex_1 stopped, connect it again in People and AI.",
   };
   const effect =
     "The change ends each access of Codex_1 that Cara did not make: sign-ins, tokens, signing secrets and webhook addresses. It also ends all event subscriptions of Codex_1. If Codex_1 stops, Cara must connect it again.";

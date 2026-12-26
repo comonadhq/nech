@@ -1,9 +1,9 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import * as React from "react";
 import {
   describeNotDecided,
+  HAS_NEWER_TEXT,
   isNewsOfPage,
   type NotDecidedItem,
 } from "../../lib/decision-news";
@@ -19,7 +19,11 @@ interface NewsAction {
 type News =
   | { readonly kind: "none" }
   | { readonly kind: "done"; readonly text: string }
-  | { readonly kind: "discarded"; readonly bringBack: () => void }
+  | {
+      readonly kind: "discarded";
+      readonly text: string;
+      readonly bringBack: () => boolean;
+    }
   | { readonly kind: "not_decided"; readonly item: NotDecidedItem };
 const NO_NEWS: News = { kind: "none" };
 
@@ -42,7 +46,6 @@ export function useWorkNews({
   readonly openKey: string | null;
   readonly onOpen: (place: WorkPlace) => void;
 }) {
-  const router = useRouter();
   const [news, setNews] = React.useState(NO_NEWS);
   const isOnPage = useIsOnPage();
   const latestOpenKey = React.useRef(openKey);
@@ -61,8 +64,9 @@ export function useWorkNews({
     [stores, workspaceId],
   );
   React.useEffect(() => {
-    if (openKey !== null) stores.forgetNotDecided(openKey);
-  }, [stores, openKey]);
+    if (openKey !== null)
+      stores.forgetNotDecided({ workspaceId, itemId: openKey });
+  }, [stores, workspaceId, openKey]);
 
   function describe(): {
     readonly text: string;
@@ -75,12 +79,13 @@ export function useWorkNews({
         return { text: news.text, action: null };
       case "discarded":
         return {
-          text: "Your text is gone.",
+          text: news.text,
           action: {
             label: "Bring it back",
             onPress: () => {
-              setNews(NO_NEWS);
-              news.bringBack();
+              setNews(
+                news.bringBack() ? NO_NEWS : { ...news, text: HAS_NEWER_TEXT },
+              );
             },
           },
         };
@@ -93,7 +98,7 @@ export function useWorkNews({
               setNews(NO_NEWS);
               if (isNewsOfPage(news.item, workPath))
                 onOpen(readPlace(news.item.href));
-              else router.push(news.item.href);
+              else stores.openItem(news.item);
             },
           },
         };
@@ -110,7 +115,7 @@ export function useWorkNews({
       isOnPage.current && latestOpenKey.current === key,
     clear: () => setNews(NO_NEWS),
     showDone: (text: string) => setNews({ kind: "done", text }),
-    showDiscarded: (bringBack: () => void) =>
-      setNews({ kind: "discarded", bringBack }),
+    showDiscarded: (bringBack: () => boolean) =>
+      setNews({ kind: "discarded", text: "Your text is gone.", bringBack }),
   };
 }

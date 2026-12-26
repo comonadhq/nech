@@ -51,9 +51,9 @@ test("[control:b21-e2e-held-wakes] release removes a held mention even after a l
     },
     { times: 1 },
   );
-  await click("Refresh held wakes");
+  await click("Load again");
   const loadMore = page.getByRole("button", {
-    name: "Load more held wakes",
+    name: "Show more wake-ups",
     exact: true,
   });
   await expect(loadMore).toBeEnabled();
@@ -67,8 +67,8 @@ test("[control:b21-e2e-held-wakes] release removes a held mention even after a l
     },
     { times: 1 },
   );
-  await click("Refresh held wakes");
-  await expect(page.getByText("Could not load held wakes.")).toBeVisible();
+  await click("Load again");
+  await expect(page.getByText("Could not load the wake-ups.")).toBeVisible();
   await expect(loadMore).toBeDisabled();
   await page.route(
     "**/deliveries/held/release",
@@ -97,7 +97,7 @@ test("[control:b21-e2e-held-wakes] release removes a held mention even after a l
     },
     { times: 1 },
   );
-  await click("Refresh held wakes");
+  await click("Load again");
   await captured.promise;
   await click("Release");
   await scan(page, "confirm release");
@@ -107,7 +107,7 @@ test("[control:b21-e2e-held-wakes] release removes a held mention even after a l
   await scan(page, "released");
   resume.resolve();
   await finished.promise;
-  await expect(page.getByText("No held wakes.")).toBeVisible();
+  await expect(page.getByText("No wake-up waits.")).toBeVisible();
   await expect(row).toHaveCount(0);
   await scan(page, "late response");
 });
