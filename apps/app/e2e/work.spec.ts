@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import {
   assertZeroAxeViolations,
@@ -300,6 +301,59 @@ test("[control:b06-e2e-lost-answer] after a lost answer the text stays, and a se
   const [stored] =
     await board.sql`select count(*)::int as n from public.request_responses where request_id = ${text}`;
   expect(stored?.n).toBe(1);
+});
+
+test("[control:b06-e2e-many] with 1,000 tasks and an open one, 100 changes move no row, and one press shows them", async ({
+  page,
+  board,
+}) => {
+  test.setTimeout(120_000);
+  const ids = Array.from({ length: 1_000 }, () => randomUUID());
+  await board.sql`
+    insert into public.requests (id, workspace_id, conversation_id, requester_participant_id, assignee_participant_id,
+      title, body, requires_review, status, correlation_id, expires_at, transition_count, create_idempotency_key,
+      create_payload_hash, created_at, updated_at, claimable, required_capabilities)
+    select id, ${board.id}, ${board.general}, ${board.bob.id}, ${board.alice.id}, 'Task ' || n, 'Do it', true, 'requested',
+      gen_random_uuid(), now() + interval '3 days', 1, 'many-' || n, repeat('0', 64), now() - n * interval '1 minute',
+      now() - n * interval '1 minute', false, '{}'
+    from unnest(${ids}::uuid[]) with ordinality as made(id, n)`;
+  let reads = 0;
+  page.on("request", (request) => {
+    if (/\/work\?/u.test(request.url()) && request.url().includes("/api/"))
+      reads += 1;
+  });
+  await board.alice.login(page);
+  await openWork(page, board);
+  await expect(
+    page.getByRole("heading", { name: "Needs you 1000" }),
+  ).toBeVisible();
+  await expect(rows(page, "Needs you")).toHaveCount(50);
+  const open = row(page, "Task 30");
+  await open.getByTestId("work-row").click();
+  await expect(paneButton(page, "Accept work")).toBeEnabled();
+  const before = await open.boundingBox();
+  const readsBefore = reads;
+  for (let first = 0; first < 100; first += 20)
+    await Promise.all(
+      ids
+        .slice(first, first + 20)
+        .filter((_, place) => first + place !== 29)
+        .map((requestId) => board.bob.write("requests/cancel", { requestId })),
+    );
+  await expect(notice(page)).toHaveText("99 tasks changed.", {
+    timeout: 30_000,
+  });
+  expect(await open.boundingBox()).toEqual(before);
+  await expect(rows(page, "Needs you")).toHaveCount(50);
+  expect(reads - readsBefore).toBeLessThanOrEqual(8);
+  await page.getByRole("button", { name: "Show", exact: true }).click();
+  await expect(notice(page)).toHaveText("");
+  await expect(rows(page, "Needs you").first()).toHaveText(
+    "Task 30, needs you",
+  );
+  await expect(
+    page.getByRole("heading", { name: "Needs you 901" }),
+  ).toBeVisible();
 });
 
 test("[control:b06-e2e-news-elsewhere] when the answer is lost after the person left the page, the news leads back to the task", async ({

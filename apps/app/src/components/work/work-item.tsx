@@ -134,6 +134,7 @@ export function WorkItemPane({
       </PaneFrame>
     );
 
+  const isClosed = item.group === "finished" || item.group === "closed";
   const starter = formatWorkParty(item.starter, viewerId);
   const leaseEndsAt = item.request?.leaseExpiresAt ?? null;
   const isMyClaim =
@@ -225,9 +226,9 @@ export function WorkItemPane({
       facts={
         <>
           {item.holder === null ? (
-            <span>Nobody has it yet</span>
+            <span>{isClosed ? "Nobody took it" : "Nobody has it yet"}</span>
           ) : item.holder.participantId === viewerId ? (
-            <span>You have it</span>
+            <span>{isClosed ? "You had it" : "You have it"}</span>
           ) : (
             <PaneParty party={item.holder} viewerParticipantId={viewerId} />
           )}

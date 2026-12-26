@@ -299,9 +299,8 @@ test.describe("B16 open-pool claims, knowledge_ref feed fallback, and 14-scope C
     if (!expired) throw new Error("Missing expiry task");
     await admin`update public.requests set claim_lease_expires_at=created_at+interval '1 microsecond',expires_at=created_at+interval '2 microseconds' where id=${expired}::uuid`;
     await press(button("Keep it"));
-    await expect(pane(page)).toContainText(
-      "The time is over, so nobody can go on with this.",
-    );
+    await expect(pane(page)).toContainText("Nobody finished it in time");
+    await expect(pane(page)).toContainText("You had it");
     await openTask("Unclaimed Pool Job");
     await press(button("Take"));
     await expect(button("Send result")).toBeEnabled();
