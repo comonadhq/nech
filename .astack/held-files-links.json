@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/held-files.md"],
+  "tests": [
+    "apps/api/tests/guest-limits.test.ts",
+    "apps/api/tests/held-file-doors.test.ts",
+    "apps/app/e2e/held-files.spec.ts",
+    "apps/app/tests/held-files.test.tsx",
+    "packages/db/tests/held-files.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "HELD-FILES-01",
+      "controls": [
+        "held-files-open",
+        "held-file-doors",
+        "held-files-record",
+        "held-files-record-open",
+        "held-pane-one-read",
+        "held-files-addresses",
+        "held-files-parse",
+        "held-files-e2e-outside",
+        "held-files-e2e-large",
+        "held-files-e2e-axe",
+        "held-files-e2e-inspect",
+        "held-files-e2e-quick",
+        "held-files-e2e-link-back"
+      ]
+    },
+    {
+      "criterion": "HELD-FILES-02",
+      "controls": [
+        "held-files-end",
+        "held-files-end-answer",
+        "held-files-routes"
+      ]
+    },
+    {
+      "criterion": "HELD-FILES-03",
+      "controls": ["held-files-sources", "held-files-words"]
+    },
+    {
+      "criterion": "HELD-FILES-04",
+      "controls": ["held-pane-look", "held-files-e2e-wait"]
+    },
+    {
+      "criterion": "HELD-FILES-05",
+      "controls": ["guest-limit-no-number", "guest-limit-join"]
+    }
+  ],
+  "exemptions": []
+}
