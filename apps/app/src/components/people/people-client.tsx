@@ -71,9 +71,11 @@ export function PeopleClient({
   const mayUseKeys = useMayUseKeys();
   useRowKeys(focus.listRef, openKey, mayUseKeys);
   useShortcut("escape", address.goToList, { when: () => openKey !== null });
-  const startEdit = useStartProfileEdit(view, (profile) =>
-    drafts.write(profile.participantId, startProfileDraft("details", profile)),
-  );
+  const startEdit = useStartProfileEdit(view, (profile) => {
+    const { participantId } = profile;
+    if (drafts.read(participantId) === undefined)
+      drafts.write(participantId, startProfileDraft("details", profile));
+  });
 
   function open(
     next: PeoplePlace,
@@ -141,6 +143,8 @@ export function PeopleClient({
         <LinksPane
           {...common}
           links={guests.links}
+          hasReadFailed={guests.readError !== ""}
+          onRetry={() => void guests.refresh()}
           managed={guests.managed}
           isBusy={guests.isBusy}
           error={guests.failureOf("links")}

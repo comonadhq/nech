@@ -19,7 +19,11 @@ import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 
 export type ContactWriteOutcome<T> =
   | { readonly ok: true; readonly data: T }
-  | { readonly ok: false; readonly error: string };
+  | {
+      readonly ok: false;
+      readonly error: string;
+      readonly isUnknown?: true;
+    };
 
 async function readChecked<T>(
   url: string,
@@ -71,7 +75,7 @@ async function writeChecked<T>(
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
   } catch {
-    return { ok: false, error: "Network error. Try again." };
+    return { ok: false, error: "Network error. Try again.", isUnknown: true };
   }
   if (response.status === 401) {
     window.location.assign("/login");
@@ -79,11 +83,15 @@ async function writeChecked<T>(
   }
   const raw = await readJsonSafe(response);
   if (!response.ok) {
-    return { ok: false, error: readApiError(raw, fallback) };
+    return {
+      ok: false,
+      error: readApiError(raw, fallback),
+      ...(response.status >= 500 ? { isUnknown: true } : {}),
+    };
   }
   const parsed = parse(raw);
   if (parsed === null || parsed === undefined) {
-    return { ok: false, error: fallback };
+    return { ok: false, error: fallback, isUnknown: true };
   }
   return { ok: true, data: parsed };
 }

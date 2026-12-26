@@ -53,6 +53,8 @@ export interface GuestPaneProps extends PeoplePaneProps {
 
 export interface LinksPaneProps extends PeoplePaneProps {
   readonly links: readonly InvitationRow[] | undefined;
+  readonly hasReadFailed: boolean;
+  readonly onRetry: () => void;
   readonly managed: ReadonlySet<string>;
   readonly isBusy: boolean;
   readonly error: string | null;

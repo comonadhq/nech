@@ -17,7 +17,6 @@ import {
   type GetMemoryResponseDto,
   type GetRequestStatusResponseDto,
   type ListContactsResponseDto,
-  type ListInvitationsResponseDto,
   type MemoryWriteResponseDto,
   type WaitingItemDto,
   type OpenWorkItemResponseDto,
@@ -73,10 +72,11 @@ import {
 } from "../src/lib/guest-session-model";
 import { useConnectionsAdmin } from "../src/components/connections/use-connections-admin";
 import { useDeliveriesAdmin } from "../src/components/connections/use-deliveries-admin";
-import { ContactsClient } from "../src/components/contacts-client";
-import { useContactsData } from "../src/components/contacts/use-contacts-data";
 import { CreateWorkspaceForm } from "../src/components/create-workspace-form";
-import { GovernanceClient } from "../src/components/governance-client";
+import {
+  GovernanceClient,
+  GovernancePage,
+} from "../src/components/governance-client";
 import {
   evaluateGovernanceEditGuard,
   isGovernanceScope,
@@ -100,6 +100,8 @@ import { OnboardingView } from "../src/components/onboarding-view";
 import { WorkspaceInvitesDialog } from "../src/components/dialogs/workspace-invites-dialog";
 import { MemoryEditor } from "../src/components/memory/memory-editor";
 import { createAppQueryClient } from "../src/components/providers";
+import { GuestPane } from "../src/components/people/guest-pane";
+import { useGuests } from "../src/components/people/use-guests";
 import { ThreadDrawer } from "../src/components/thread-drawer";
 import {
   ConfirmAction,
@@ -115,6 +117,7 @@ import {
 } from "../src/lib/approvals-model";
 import { NOTHING_SHOWN, READY_AFTER_MS } from "../src/lib/decision-guard";
 import type { NotDecided } from "../src/lib/decision-news";
+import { groupGuests } from "../src/lib/guest-rows";
 import { createItemMemory } from "../src/lib/item-memory";
 import type { ConnectPageManifest } from "../src/lib/contacts-model";
 import { layoutHome } from "../src/lib/home-layout";
@@ -700,7 +703,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     expect(invalidHtml).toContain("Authorization blocked");
   });
 
-  test("[control:b06-governance-approvals-model] enforces governance edit and conflict locks and renders Governance, Contacts, Approvals, Adapters, and Activity", () => {
+  test("[control:b06-governance-approvals-model] enforces governance edit and conflict locks and renders Governance with the limits for guests, Approvals, Adapters, and Activity", () => {
     expect(
       evaluateGovernanceEditGuard({
         state: { kind: "viewing", serverVersion: 1 },
@@ -771,17 +774,24 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     expect(govHtml).toContain("Edit policy");
     expect(govHtml).not.toContain("Load request");
 
-    const contactsHtml = renderWithProviders(
-      React.createElement(ContactsClient, {
-        view: SAMPLE_SHELL_VIEW,
-        initialContacts: { contacts: [] },
-        initialInvitations: { invitations: [] },
-        initialLimits: null,
-      }),
-      { chrome: SAMPLE_CHROME },
+    const memberChrome: WorkspaceChromeValue = {
+      ...SAMPLE_CHROME,
+      viewer: { ...SAMPLE_CHROME.viewer, canManageWorkspace: false },
+    };
+    const [adminLimits, memberLimits] = [SAMPLE_CHROME, memberChrome].map(
+      (chrome) =>
+        renderWithProviders(
+          React.createElement(GovernancePage, {
+            workspaceSlug: "team",
+            initialGuestLimits: null,
+            children: "the rules",
+          }),
+          { chrome },
+        ),
     );
-    expect(contactsHtml).toContain("Contacts");
-    expect(contactsHtml).toContain("Connect limits");
+    expect(adminLimits).toContain("Guests and invite links");
+    expect(memberLimits).toContain("the rules");
+    expect(memberLimits).not.toContain("Guests and invite links");
 
     const standaloneCardHtml = renderToStaticMarkup(
       React.createElement(
@@ -1043,7 +1053,6 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       "member-connections-client.tsx",
       "held-wakes-panel.tsx",
       "oauth-consent-client.tsx",
-      "contacts-client.tsx",
       "governance-client.tsx",
       "adapters-client.tsx",
       "activity-client.tsx",
@@ -2367,7 +2376,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     });
   });
 
-  test("regression: mounted useConnectionsAdmin, useContactsData, and ActivityClient load fresh server initialData on same-tick remount and avoid stale prop rollback", async () => {
+  test("regression: mounted useConnectionsAdmin and ActivityClient load fresh server initialData on same-tick remount and avoid stale prop rollback", async () => {
     await withMountedDom(async (dom) => {
       const client = createAppQueryClient();
       const connB: ConnectionSummaryDto = {
@@ -2448,131 +2457,6 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       expect(visit2.container.textContent).toContain("Refetched Client Bot");
       await visit2.unmount();
 
-      const contactA: ListContactsResponseDto["contacts"][number] = {
-        id: "66666666-6666-4666-8666-666666666601",
-        participantId: "66666666-6666-4666-8666-666666666611",
-        displayName: "Alpha Contact",
-        handle: "alpha",
-        status: "active",
-        domain: null,
-        domainStatus: "unverified",
-        conversationId: CONV_ID,
-        historyMode: "none",
-        pinnedThreadRootId: null,
-        hardExpiresAt: null,
-        scopes: ["messages:read"],
-        createdAt: "2026-12-20T00:00:00.000Z",
-      };
-      const contactB: ListContactsResponseDto["contacts"][number] = {
-        ...contactA,
-        id: "66666666-6666-4666-8666-666666666602",
-        participantId: "66666666-6666-4666-8666-666666666612",
-        displayName: "Beta Contact",
-        handle: "beta",
-      };
-      const emptyInvites: ListInvitationsResponseDto = { invitations: [] };
-      const latestContactsRef: {
-        current: ReturnType<typeof useContactsData> | null;
-      } = { current: null };
-      function ContactsProbe({
-        contacts,
-      }: {
-        readonly contacts: ListContactsResponseDto;
-      }) {
-        const state = useContactsData(
-          SAMPLE_SHELL_VIEW,
-          contacts,
-          emptyInvites,
-          null,
-        );
-        latestContactsRef.current = state;
-        return React.createElement(
-          "div",
-          null,
-          state.contacts.contacts.map((c) => c.displayName).join(","),
-          state.dialog,
-        );
-      }
-
-      const contacts1 = await dom.mount(
-        wrapProviders(
-          React.createElement(ContactsProbe, {
-            contacts: { contacts: [contactA] },
-          }),
-          { queryClient: client, chrome: SAMPLE_CHROME },
-        ),
-      );
-      expect(contacts1.container.textContent).toContain("Alpha Contact");
-      await contacts1.unmount();
-
-      const contactsRotateClient = new QueryClient();
-      dom.setFetch(async (input) => {
-        const url = typeof input === "string" ? input : input.toString();
-        if (url.includes("/rotate-credential")) {
-          return new Response(
-            JSON.stringify({
-              credential: {
-                token: "nech_rotated_contact_secret_xyz",
-                expiresAt: null,
-              },
-            }),
-            { status: 200, headers: { "content-type": "application/json" } },
-          );
-        }
-        if (url.includes("/connect-limits")) {
-          return new Response(
-            JSON.stringify({
-              contacts: 2,
-              pendingInvitations: 0,
-              maxContacts: 25,
-              maxPendingInvitations: 50,
-              ceilingContacts: 100,
-              ceilingPendingInvitations: 100,
-            }),
-            { status: 200, headers: { "content-type": "application/json" } },
-          );
-        }
-        return new Response(
-          JSON.stringify({ contacts: [contactA, contactB] }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        );
-      });
-
-      const contacts2 = await dom.mount(
-        wrapProviders(
-          React.createElement(ContactsProbe, {
-            contacts: { contacts: [contactA, contactB] },
-          }),
-          { queryClient: client, chrome: SAMPLE_CHROME },
-        ),
-      );
-      expect(contacts2.container.textContent).toContain(
-        "Alpha Contact,Beta Contact",
-      );
-      await contacts2.unmount();
-
-      const contactsRotateMounted = await dom.mount(
-        wrapProviders(
-          React.createElement(ContactsProbe, {
-            contacts: { contacts: [contactA, contactB] },
-          }),
-          { queryClient: contactsRotateClient, chrome: SAMPLE_CHROME },
-        ),
-      );
-      await React.act(async () => {
-        await latestContactsRef.current?.act(contactA, "rotate");
-      });
-      await flushDom();
-      expect(latestContactsRef.current?.error).toBeNull();
-      const cacheAfterRotate = JSON.stringify(
-        contactsRotateClient
-          .getMutationCache()
-          .getAll()
-          .map((entry) => entry.state),
-      );
-      expect(cacheAfterRotate).not.toContain("nech_rotated_contact_secret_xyz");
-      await contactsRotateMounted.unmount();
-
       const exportA: ListWorkspaceExportsResponseDto["exports"][number] = {
         exportId: "77777777-7777-4777-8777-777777777701",
         requestedByParticipantId: PART_ID,
@@ -2622,6 +2506,129 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       );
       expect(act2.container.textContent).toContain("queued");
       await act2.unmount();
+    });
+  });
+
+  test("regression: the new key of a guest shows one time in the copy dialog, and neither the MutationCache nor the QueryCache of useGuests keeps it", async () => {
+    await withMountedDom(async (dom) => {
+      const guest: ListContactsResponseDto["contacts"][number] = {
+        id: "66666666-6666-4666-8666-666666666601",
+        participantId: "66666666-6666-4666-8666-666666666611",
+        displayName: "Harbour orders",
+        handle: "harbour",
+        status: "active",
+        domain: null,
+        domainStatus: "unverified",
+        conversationId: CONV_ID,
+        historyMode: "none",
+        pinnedThreadRootId: null,
+        hardExpiresAt: null,
+        scopes: ["messages:read"],
+        createdAt: "2026-12-20T00:00:00.000Z",
+      };
+      const newKey = "nech_rotated_contact_secret_xyz";
+      const writes: string[] = [];
+      dom.setFetch(async (input, init) => {
+        const url = String(input);
+        if (init?.method === "POST") {
+          writes.push(`${url} ${String(init.body)}`);
+          return Response.json({
+            credential: { token: newKey, expiresAt: null },
+          });
+        }
+        return url.endsWith("/contacts")
+          ? Response.json({ contacts: [guest] })
+          : Response.json({ invitations: [] });
+      });
+
+      const news: string[] = [];
+      function GuestPage() {
+        const guests = useGuests(SAMPLE_SHELL_VIEW, ({ text }) =>
+          news.push(text),
+        );
+        const [row] = groupGuests({
+          view: SAMPLE_SHELL_VIEW,
+          contacts: guests.contacts,
+          directory: [],
+          nowMs: 0,
+        }).inside;
+        return React.createElement(
+          React.Fragment,
+          null,
+          row === undefined
+            ? null
+            : React.createElement(GuestPane, {
+                view: SAMPLE_SHELL_VIEW,
+                guest: row,
+                headingRef: null,
+                nowMs: 0,
+                hrefOf: () => "?open",
+                onOpen: () => {},
+                onClose: () => {},
+                onNews: () => {},
+                onChanged: async () => {},
+                isBusy: guests.isBusy,
+                error: guests.failureOf(guest.participantId),
+                onAct: guests.act,
+              }),
+          guests.dialog,
+        );
+      }
+
+      const client = new QueryClient();
+      const mutations = attachMutationCacheAudit(client);
+      const queries: string[] = [];
+      const stopQueries = client
+        .getQueryCache()
+        .subscribe(({ query }) => queries.push(JSON.stringify(query.state)));
+      const page = await dom.mount(
+        wrapProviders(React.createElement(GuestPage), {
+          queryClient: client,
+          chrome: SAMPLE_CHROME,
+        }),
+      );
+      await flushDom();
+      const press = async (role: string, name: string) => {
+        const target = walkNodes(page.container).find(
+          (node) =>
+            (node.getAttribute("role") ?? node.tagName) === role &&
+            (node.getAttribute("aria-label") ?? node.textContent) === name,
+        );
+        if (target === undefined) throw new Error(`there is no ${name}`);
+        await clickNode(target);
+        await flushDom();
+      };
+      const shownKeys = () =>
+        walkNodes(page.container)
+          .filter(
+            (node) =>
+              node.getAttribute("data-testid") === "copy-once-secret-value",
+          )
+          .map((node) => node.textContent);
+
+      await press("BUTTON", "More actions");
+      await press("menuitem", "Make a new key");
+      expect(writes).toEqual([]);
+      await React.act(
+        () =>
+          new Promise<void>((done) => setTimeout(done, READY_AFTER_MS + 50)),
+      );
+      await press("BUTTON", "Make a new key");
+      expect(writes).toEqual([
+        `/api/workspaces/team/contacts/rotate-credential {"contactId":"${guest.id}"}`,
+      ]);
+      expect(shownKeys()).toEqual([newKey]);
+      expect(news).toEqual(["Harbour orders has a new key."]);
+
+      await press("BUTTON", "Done");
+      expect(shownKeys()).toEqual([]);
+      expect(page.container.textContent).not.toContain(newKey);
+      await page.unmount();
+      mutations.expectCleanAndTransitioned([newKey]);
+      expect(queries.join()).toContain("Harbour orders");
+      expect(queries.join()).not.toContain(newKey);
+      mutations.unsubscribe();
+      stopQueries();
     });
   });
 
@@ -3901,84 +3908,6 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         window.clearTimeout = origClearTimeout;
         window.setInterval = origSetInterval;
         window.clearInterval = origClearInterval;
-      }
-    });
-  });
-
-  test("regression: ContactsClient schedules an automatic count update at the next contact expiry deadline", async () => {
-    await withMountedDom(async (dom) => {
-      const baseNow = Date.now();
-      let fakeNow = baseNow;
-      const origDateNow = Date.now;
-      Date.now = () => fakeNow;
-      const timers = new Map<
-        number,
-        { readonly fn: () => void; readonly ms: number }
-      >();
-      let nextTimerId = 1;
-      const origSetTimeout = window.setTimeout;
-      const origClearTimeout = window.clearTimeout;
-      Reflect.set(window, "setTimeout", (fn: TimerHandler, ms?: number) => {
-        const id = nextTimerId++;
-        if (typeof fn === "function") {
-          timers.set(id, { fn: () => fn(), ms: ms ?? 0 });
-        }
-        return id;
-      });
-      Reflect.set(window, "clearTimeout", (id?: number) => {
-        if (id !== undefined) timers.delete(id);
-      });
-      dom.setFetch(async () =>
-        Response.json({ contacts: [], invitations: [] }),
-      );
-
-      const expiringSoon = new Date(baseNow + 5_000).toISOString();
-      try {
-        const mounted = await dom.mount(
-          wrapProviders(
-            React.createElement(ContactsClient, {
-              view: SAMPLE_SHELL_VIEW,
-              initialContacts: {
-                contacts: [
-                  {
-                    id: "66666666-6666-4666-8666-666666666699",
-                    participantId: "66666666-6666-4666-8666-666666666698",
-                    displayName: "Expiring Guest",
-                    handle: "expiring-guest",
-                    status: "active",
-                    domain: null,
-                    domainStatus: "unverified",
-                    conversationId: CONV_ID,
-                    historyMode: "thread_only",
-                    pinnedThreadRootId: "66666666-6666-4666-8666-666666666697",
-                    hardExpiresAt: expiringSoon,
-                    scopes: ["messages:read"],
-                    createdAt: new Date(baseNow - 60_000).toISOString(),
-                  },
-                ],
-              },
-              initialInvitations: { invitations: [] },
-              initialLimits: null,
-            }),
-            { chrome: SAMPLE_CHROME },
-          ),
-        );
-        expect(mounted.container.textContent).toContain("1 guest");
-        const entry = Array.from(timers.values()).find(
-          (item) => item.ms >= 5_000 && item.ms <= 6_000,
-        );
-        expect(entry).toBeDefined();
-
-        fakeNow = baseNow + 5_050;
-        await React.act(async () => {
-          entry?.fn();
-        });
-        expect(mounted.container.textContent).not.toContain("1 guest");
-        await mounted.unmount();
-      } finally {
-        Date.now = origDateNow;
-        window.setTimeout = origSetTimeout;
-        window.clearTimeout = origClearTimeout;
       }
     });
   });

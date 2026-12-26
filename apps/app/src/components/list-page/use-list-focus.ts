@@ -2,8 +2,11 @@
 
 import * as React from "react";
 import { READY_AFTER_MS } from "../../lib/decision-guard";
-
-const LATE_CLICK_REACH_PX = 24;
+import {
+  endWithNextKey,
+  ignoreLateClicks,
+  type PressPlace,
+} from "./late-clicks";
 
 export interface ListFocus {
   readonly listRef: React.RefObject<HTMLDivElement | null>;
@@ -13,16 +16,6 @@ export interface ListFocus {
   readonly readNextRow: () => void;
   readonly readOpenRowAgain: () => void;
   readonly openWithOnePress: () => void;
-}
-
-type PressPlace = Pick<MouseEvent, "clientX" | "clientY">;
-
-function isSamePlace(one: PressPlace | null, other: PressPlace): boolean {
-  return (
-    one !== null &&
-    Math.hypot(one.clientX - other.clientX, one.clientY - other.clientY) <=
-      LATE_CLICK_REACH_PX
-  );
 }
 
 function isOnScreen(element: Element | null): boolean {
@@ -51,33 +44,6 @@ function watchOtherRows(
       row !== null && row !== pressed && findRowAt(list, pressedAt) === pressed
     );
   };
-}
-
-function ignoreLateClicks(
-  pressedAt: PressPlace | null,
-  isMeant: (place: PressPlace) => boolean = () => false,
-): () => void {
-  const ignore = (event: MouseEvent) => {
-    if (!isSamePlace(pressedAt, event) || isMeant(event)) {
-      if (event.type === "mousedown") stop();
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-  };
-  const stop = () => {
-    clearTimeout(timer);
-    window.removeEventListener("mousedown", ignore, true);
-    window.removeEventListener("click", ignore, true);
-  };
-  const timer = setTimeout(stop, READY_AFTER_MS);
-  window.addEventListener("mousedown", ignore, true);
-  window.addEventListener("click", ignore, true);
-  return stop;
-}
-
-function endWithNextKey(stop: () => void): void {
-  window.addEventListener("keydown", stop, { capture: true, once: true });
 }
 
 function focusThroughLateClicks(

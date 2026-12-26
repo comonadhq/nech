@@ -25,19 +25,21 @@ import {
   parseContacts,
   type ContactRow,
 } from "../src/lib/contacts-model";
-import { ContactsTabPanel } from "../src/components/contacts/contacts-tab-panel";
 import {
   buildShareInput,
   createShareForm,
 } from "../src/components/contacts/share-model";
+import { GuestPane } from "../src/components/people/guest-pane";
+import { listGuestActions } from "../src/components/people/guest-words";
+import { groupGuests, type GuestRow } from "../src/lib/guest-rows";
 import { expect, test, spyOn } from "bun:test";
 import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import {
   planRefresh,
   createRefreshConsumer,
 } from "../src/lib/realtime-refresh";
 import { sanitizeReturnUrl } from "../src/lib/return-url";
+import { renderPage } from "./render-page";
 
 function findGuestsHref(view: shell.WorkspaceShellView) {
   return listPeopleShortcuts({ view, hasOwnedAgents: false }).find(
@@ -241,6 +243,37 @@ test("[control:b18-contacts-gating] workspace navigation and actions require pos
   });
 });
 
+const NOW = Date.parse("2026-12-26T09:00:00.000Z");
+const groupOf = (
+  view: shell.WorkspaceShellView,
+  row: ContactRow,
+  nowMs: number,
+) => groupGuests({ view, contacts: [row], directory: [], nowMs });
+
+function guestOf(view: shell.WorkspaceShellView, row: ContactRow): GuestRow {
+  const { waiting, inside, stopped } = groupOf(view, row, NOW);
+  const [guest] = [...waiting, ...inside, ...stopped];
+  if (guest === undefined) throw new Error("the guest has no row");
+  return guest;
+}
+
+test("a guest leaves the group Guests at the moment when its access ends", () => {
+  const end = "2026-12-26T09:00:05.000Z";
+  const row: ContactRow = { ...contact, status: "active", hardExpiresAt: end };
+  const names = (nowMs: number) => {
+    const { inside, stopped } = groupOf(member, row, nowMs);
+    return {
+      inside: inside.map(({ name }) => name),
+      stopped: stopped.map(({ name, state }) => `${name}, ${state}`),
+    };
+  };
+  expect(names(Date.parse(end) - 1)).toEqual({ inside: ["Bot"], stopped: [] });
+  expect(names(Date.parse(end))).toEqual({
+    inside: [],
+    stopped: ["Bot, ended"],
+  });
+});
+
 test("[control:guest-token-page] the page offers a new token as the API permits it, and else says who can replace the token", () => {
   const owner: shell.WorkspaceShellView = {
     ...member,
@@ -255,7 +288,7 @@ test("[control:guest-token-page] the page offers a new token as the API permits 
   const active: ContactRow = { ...contact, status: "active" };
   const refused: ContactRow = { ...active, canReplaceCredential: false };
   const sentence =
-    "This guest is also in a Channel that you do not manage. A person who manages each Channel of the guest can replace the token.";
+    "This guest is also in a channel that you do not manage. Only a person who manages each of its channels can make a new key.";
   for (const [view, row, actions, showsSentence] of [
     [owner, refused, ["revoke", "verifyDomain"], true],
     [admin, refused, ["block", "revoke", "verifyDomain"], true],
@@ -269,22 +302,29 @@ test("[control:guest-token-page] the page offers a new token as the API permits 
     ],
     [owner, active, ["revoke", "rotate", "verifyDomain"], false],
   ] as const) {
-    expect([...contactActionsFor(view, row)].sort()).toEqual([...actions]);
-    const html = renderToStaticMarkup(
-      createElement(ContactsTabPanel, {
-        workspaceName: "Acme",
-        current: view,
-        contacts: { contacts: [row] },
-        busy: false,
-        channelName: () => "#research",
+    const guest = guestOf(view, row);
+    expect([...listGuestActions(view, guest)].sort()).toEqual([...actions]);
+    const html = renderPage(
+      createElement(GuestPane, {
+        view,
+        guest,
+        headingRef: null,
+        nowMs: NOW,
+        hrefOf: () => "?open",
+        onOpen: () => {},
+        onClose: () => {},
+        onNews: () => {},
+        onChanged: async () => {},
+        isBusy: false,
+        error: null,
         onAct: async () => {},
       }),
     );
     expect(html.includes(sentence)).toBe(showsSentence);
-    expect(html.includes("Rotate credential")).toBe(
-      actions.some((action) => action === "rotate"),
+    expect(html.includes('aria-label="More actions"')).toBe(
+      actions.some((action) => action === "rotate" || action === "block"),
     );
-    expect(html.includes("Revoke")).toBe(row.status !== "revoked");
+    expect(html.includes("Stop its access")).toBe(row.status !== "revoked");
   }
 });
 

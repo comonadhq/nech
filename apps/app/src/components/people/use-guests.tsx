@@ -18,6 +18,7 @@ import {
   rotateWorkspaceContactCredential,
   submitContactTransition,
   verifyWorkspaceContactDomain,
+  type ContactWriteOutcome,
 } from "../contacts/contacts-api";
 import { useCopyOnce } from "../copy-once-dialog";
 import { useOptionalWorkspaceId } from "../providers";
@@ -29,6 +30,20 @@ type Outcome =
   | { readonly ok: false; readonly error: string };
 
 const NO_CONTACTS: readonly ContactRow[] = [];
+
+const UNKNOWN_RESULT =
+  "The result is unknown. Look here again before you try it a second time.";
+
+function toOutcome<Answer>(
+  result: ContactWriteOutcome<Answer>,
+  describe: (answer: Answer) => string,
+): Outcome {
+  if (result.ok) return { ok: true, text: describe(result.data) };
+  return {
+    ok: false,
+    error: result.isUnknown === true ? UNKNOWN_RESULT : result.error,
+  };
+}
 
 const DONE_WORDS = {
   approve: (name: string) => `${name} is in now.`,
@@ -72,40 +87,35 @@ export function useGuests(
     switch (action) {
       case "approve":
       case "block":
-      case "unblock": {
-        const result = await submitContactTransition(slug, action, id);
-        return result.ok
-          ? { ok: true, text: DONE_WORDS[action](displayName) }
-          : result;
-      }
-      case "revoke": {
-        const result = await deleteWorkspaceContact(slug, id);
-        return result.ok
-          ? { ok: true, text: DONE_WORDS.revoke(displayName) }
-          : result;
-      }
-      case "verifyDomain": {
-        const result = await verifyWorkspaceContactDomain(slug, id);
-        if (!result.ok) return result;
-        return {
-          ok: true,
-          text:
-            result.data.domainStatus === "verified"
+      case "unblock":
+        return toOutcome(await submitContactTransition(slug, action, id), () =>
+          DONE_WORDS[action](displayName),
+        );
+      case "revoke":
+        return toOutcome(await deleteWorkspaceContact(slug, id), () =>
+          DONE_WORDS.revoke(displayName),
+        );
+      case "verifyDomain":
+        return toOutcome(
+          await verifyWorkspaceContactDomain(slug, id),
+          ({ domainStatus }) =>
+            domainStatus === "verified"
               ? `The address of ${displayName} is checked.`
               : `Nech did not find the sign of ${displayName} at this address.`,
-        };
-      }
-      case "rotate": {
-        const result = await rotateWorkspaceContactCredential(slug, id);
-        if (!result.ok) return result;
-        enqueue({
-          title: `Copy the new key for ${displayName}`,
-          description:
-            "Nech shows this key one time. The old key does not work any more.",
-          value: result.data.credential.token,
-        });
-        return { ok: true, text: `${displayName} has a new key.` };
-      }
+        );
+      case "rotate":
+        return toOutcome(
+          await rotateWorkspaceContactCredential(slug, id),
+          ({ credential }) => {
+            enqueue({
+              title: `Copy the new key for ${displayName}`,
+              description:
+                "Nech shows this key one time. The old key does not work any more.",
+              value: credential.token,
+            });
+            return `${displayName} has a new key.`;
+          },
+        );
       default: {
         const unhandled: never = action;
         return unhandled;
@@ -144,7 +154,7 @@ export function useGuests(
     } catch {
       setFailure({
         id: contact.participantId,
-        text: "The result is unknown. Look at the guest before you try again.",
+        text: UNKNOWN_RESULT,
       });
     } finally {
       acting.reset();
@@ -156,13 +166,16 @@ export function useGuests(
     if (isBusy) return;
     setFailure(null);
     try {
-      const outcome = await stopping.mutateAsync(invitationId);
-      if (outcome.ok) onNews({ text: "The link is stopped." });
+      const outcome = toOutcome(
+        await stopping.mutateAsync(invitationId),
+        () => "The link is stopped.",
+      );
+      if (outcome.ok) onNews({ text: outcome.text });
       else setFailure({ id: "links", text: outcome.error });
     } catch {
       setFailure({
         id: "links",
-        text: "The result is unknown. Look at the link before you try again.",
+        text: UNKNOWN_RESULT,
       });
     } finally {
       await links.refetch();

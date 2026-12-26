@@ -54,7 +54,7 @@ export function usePeopleFacts(view: WorkspaceShellView) {
   useWorkspaceEvent(["agents"], () => void connections.refetch());
 
   const { participantId, role } = view.viewer;
-  const known = connections.isError ? NO_CONNECTIONS : connections.data;
+  const known = connections.data;
   const trouble = React.useMemo(
     () =>
       findAiTrouble({

@@ -19,13 +19,10 @@ import {
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AgentsClient } from "../src/components/agents-client";
 import { submitProfilePatch } from "../src/components/agents/agents-api";
 import {
   canAdminEditProfile,
   canMessageOrAskProfile,
-  formatAgentOwnerLabel,
-  isSourcesQueryEnabled,
   resolveProfileSavePatch,
 } from "../src/components/agents/agents-model";
 import {
@@ -76,10 +73,13 @@ import {
   parseMemoryScopeParam,
   shouldSyncStandaloneMemoryUrl,
 } from "../src/components/memory/memory-model";
+import { ParticipantPane } from "../src/components/people/participant-pane";
+import type { ProfileDraft } from "../src/components/people/profile-draft";
 import {
   WorkspaceChromeProvider,
   type WorkspaceChromeValue,
 } from "../src/components/workspace-chrome";
+import { createItemMemory } from "../src/lib/item-memory";
 import { isAmbiguousSubmissionStatus } from "../src/lib/m4-client-model";
 import type {
   WebConversationMessage,
@@ -809,17 +809,7 @@ describe("B05 Memory, Knowledge, Agents, and Conversation Panels", () => {
     expect(askHtml).toContain("Ask question");
   });
 
-  test("[control:b05-agents-model] gates knowledge-sources directory queries, admin edits, 409 conflicts, and SSR stale error hiding", async () => {
-    const sources = { tab: "sources", kinds: ["agent"], domains: ["ops"] };
-    expect(isSourcesQueryEnabled({ ...sources, tab: "sources" })).toBe(true);
-    expect(isSourcesQueryEnabled({ ...sources, tab: "people" })).toBe(false);
-    expect(
-      isSourcesQueryEnabled({ ...sources, tab: "sources", kinds: [] }),
-    ).toBe(false);
-    expect(
-      isSourcesQueryEnabled({ ...sources, tab: "sources", domains: [] }),
-    ).toBe(false);
-
+  test("[control:b05-agents-model] gates admin edits and 409 conflicts, names an AI with no person, and keeps the old profile with a notice after a failed refresh", async () => {
     expect(canAdminEditProfile(true, "agent")).toBe(true);
     expect(canAdminEditProfile(true, "service")).toBe(true);
     expect(canAdminEditProfile(true, "human")).toBe(false);
@@ -841,14 +831,6 @@ describe("B05 Memory, Knowledge, Agents, and Conversation Panels", () => {
         VIEWER_ID,
       ),
     ).toBe(false);
-
-    expect(formatAgentOwnerLabel(null, PARTICIPANTS)).toBe("Unassigned");
-    expect(formatAgentOwnerLabel(VIEWER_ID, PARTICIPANTS)).toBe(
-      "Alice Owner (@alice)",
-    );
-    expect(formatAgentOwnerLabel(KNOWLEDGE_ID, PARTICIPANTS)).toBe(
-      KNOWLEDGE_ID,
-    );
 
     const adminPatch = resolveProfileSavePatch({
       self: false,
@@ -881,44 +863,51 @@ describe("B05 Memory, Knowledge, Agents, and Conversation Panels", () => {
       globalThis.fetch = prevFetch;
     }
 
-    const erroredClient = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    });
-    const staleParticipant: GetParticipantResponseDto = {
+    const client = new QueryClient();
+    const readProfile: GetParticipantResponseDto = {
       participant: makeParticipantProfile({
-        displayName: "STALE_AGENT_SHOULD_HIDE",
+        ownerParticipantId: null,
+        description: "Knows the invoices of October.",
       }),
     };
-    erroredClient.setQueryData(
-      ["agent-detail", "team", AGENT_ID],
-      staleParticipant,
-    );
-    const aQuery = erroredClient
+    client.setQueryData(["agent-detail", "team", AGENT_ID], readProfile);
+    const showPane = () =>
+      renderWithProviders(
+        React.createElement(ParticipantPane, {
+          view: CHROME_VIEW,
+          participantId: AGENT_ID,
+          headingRef: null,
+          nowMs: Date.parse("2026-12-19T10:00:00.000Z"),
+          hrefOf: () => "?open",
+          onOpen: () => undefined,
+          onClose: () => undefined,
+          onNews: () => undefined,
+          onChanged: async () => undefined,
+          drafts: createItemMemory<ProfileDraft>(),
+          person: null,
+          ai: null,
+          trouble: null,
+          tasks: null,
+          connections: [],
+        }),
+        { queryClient: client },
+      );
+    const notice = "Unable to refresh. Try again.";
+    const freshHtml = showPane();
+    expect(freshHtml).toContain(">Scout Bot (No person recorded)</h2>");
+    expect(freshHtml).toContain("Knows the invoices of October.");
+    expect(freshHtml).not.toContain(notice);
+    client
       .getQueryCache()
-      .find({ queryKey: ["agent-detail", "team", AGENT_ID] });
-    aQuery?.setState({
-      status: "error",
-      error: new Error("Profile refetch failed"),
-      fetchStatus: "idle",
-    });
-
-    const agentsHtml = renderWithProviders(
-      React.createElement(AgentsClient, {
-        view: CHROME_VIEW,
-        aiSetupLinks: {
-          guideUrl: "https://nech.ai/start",
-          mcpUrl: "https://api.nech.ai/mcp",
-          docsUrl: "https://nech.ai/docs/api",
-        },
-      }),
-      {
-        searchParams: { participantId: AGENT_ID },
-        queryClient: erroredClient,
-      },
-    );
-    expect(agentsHtml).toContain("People and AI");
-    expect(agentsHtml).toContain("Profile refetch failed");
-    expect(agentsHtml).not.toContain("STALE_AGENT_SHOULD_HIDE");
+      .find({ queryKey: ["agent-detail", "team", AGENT_ID] })
+      ?.setState({
+        status: "error",
+        error: new Error("Profile refetch failed"),
+        fetchStatus: "idle",
+      });
+    const failedHtml = showPane();
+    expect(failedHtml).toContain("Knows the invoices of October.");
+    expect(failedHtml).toContain(notice);
   });
 
   test("[control:b05-conversations-model] enforces 1-to-1 DM, group DM external-contact, channel role, and instruction publish bounds", () => {
@@ -1038,11 +1027,16 @@ describe("B05 Memory, Knowledge, Agents, and Conversation Panels", () => {
   });
 
   test("[control:b05-module-size] every refactored B05 top-level and domain module stays at or below 400 lines", () => {
-    const folders = ["memory", "knowledge", "agents", "conversations"] as const;
+    const folders = [
+      "memory",
+      "knowledge",
+      "agents",
+      "people",
+      "conversations",
+    ] as const;
     const files: string[] = [
       join(APP_COMPONENTS_DIR, "memory-client.tsx"),
       join(APP_COMPONENTS_DIR, "knowledge-client.tsx"),
-      join(APP_COMPONENTS_DIR, "agents-client.tsx"),
       join(APP_COMPONENTS_DIR, "conversation-panels.tsx"),
     ];
     for (const folder of folders) {

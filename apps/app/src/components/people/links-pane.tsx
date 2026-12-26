@@ -14,6 +14,7 @@ import * as React from "react";
 import { nameChatForViewer } from "../../lib/guest-rows";
 import { capitalize } from "../../lib/work-words";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import { DetailFailure } from "../list-page/detail-states";
 import { PaneFrame } from "../list-page/pane-frame";
 import { useFocusAfterAct } from "./guest-focus";
 import { GuestQuestion } from "./guest-question";
@@ -164,6 +165,8 @@ export function LinksPane({
   isBusy,
   error,
   onStop,
+  hasReadFailed,
+  onRetry,
 }: LinksPaneProps): React.JSX.Element {
   const [askedId, ask] = React.useState<string | null>(null);
   const groups = links === undefined ? null : groupLinks(links, nowMs);
@@ -196,7 +199,16 @@ export function LinksPane({
           </Alert>
         )}
         {groups === null ? (
-          <p className="mt-4 text-ink-secondary">Loading the links</p>
+          <div className="mt-4">
+            {hasReadFailed ? (
+              <DetailFailure
+                reason="Nech could not read the links."
+                onRetry={onRetry}
+              />
+            ) : (
+              <p className="text-ink-secondary">Loading the links</p>
+            )}
+          </div>
         ) : (
           <LinkParts
             groups={groups}

@@ -18,7 +18,7 @@ export function AiByItselfPanel({
       <CompactButton
         type="button"
         size="form"
-        variant="ghost"
+        variant="secondary"
         aria-expanded={isOpen}
         onClick={() => setIsOpen(!isOpen)}
       >

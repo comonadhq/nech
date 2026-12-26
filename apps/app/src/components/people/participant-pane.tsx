@@ -118,7 +118,8 @@ export function ParticipantPane(
   const isAi = rights.kind === "own_ai" || rights.kind === "other_ai";
   const ownerDisplayName = isAi ? findOwnerName(profile, view, ai) : null;
   const through = isAi ? nameWorksThrough(profile, ai) : null;
-  const mayWrite = rights.mayWrite;
+  const { mayWrite } = rights;
+  const canAnswer = props.trouble?.kind !== "access_ended";
 
   return (
     <PaneFrame
@@ -166,7 +167,7 @@ export function ParticipantPane(
             isConfirming={isConfirming}
             onStopConfirming={() => setIsConfirming(false)}
           />
-        ) : mayWrite ? (
+        ) : mayWrite && canAnswer ? (
           <AskField
             view={view}
             profile={profile}

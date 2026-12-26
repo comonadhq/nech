@@ -291,7 +291,7 @@ function PersonRows({
 
 const HEADS = {
   waiting: { title: "Waits for you", mark: <StateMark state="need" /> },
-  no_person: { title: "AIs with no active person", mark: undefined },
+  no_person: { title: "No active person", mark: undefined },
   guests: {
     title: "Guests",
     mark: <Globe aria-hidden="true" className="h-4 w-4 text-ink-muted" />,
