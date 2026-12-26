@@ -45,10 +45,15 @@ test("[control:sign-out-lost] when the sign-out does not arrive, the page says s
   await state(page).getByRole("button", { name: "Stay here" }).click();
   await expect(state(page)).toHaveCount(0);
   await expect(composerOf(page)).toHaveValue(text);
+  const isRead = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/conversations/read") && response.ok(),
+  );
   await board.bob.message("The hall is open.");
   await expect(
     page.getByTestId("message-item").getByText("The hall is open."),
   ).toBeVisible();
+  await isRead;
 
   await page.unroute(LOGOUT);
   await page.route(LOGOUT, (route) =>
