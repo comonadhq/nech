@@ -40,7 +40,7 @@ export const UPLOAD_LIMITS: UploadLimits = {
 
 export const APP_UPLOAD_LIMITS: UploadLimits = {
   ...UPLOAD_LIMITS,
-  filesInOneDay: 200,
+  filesInOneDay: 1_000,
   bytesInOneDay: 300 * MIB,
 };
 

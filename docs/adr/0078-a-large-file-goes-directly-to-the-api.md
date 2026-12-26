@@ -98,7 +98,8 @@ No token of a person reaches the browser.
 - The two doors are `POST /v1/artefacts/uploads` and `POST /v1/artefacts/uploads/close`. They are for people only.
 - The bytes must have the exact size of the start. The name and the type come from the start too, and the page of a link shows nothing for this secret.
 - The API of the last release does not find an address of the app. So no old machine takes a file without its size and its key, and the app starts again.
-- A sign-out closes the uploads of its own page. A different open tab learns this with its next call. A file that ends there before stands in the chat with no message, as a small file does.
+- A sign-out closes the uploads of its own page. This limit stays: a different open tab learns the sign-out with its next call. An upload that ends there before leaves a file without a message, as a small file does today. The person finds it in the Library.
+- The task `sweep-retention` of the worker deletes each address 25 hours after its end, with its title, its file name and its description. An address with a stored file stays as long as the file.
 
 ### D5. An address of the app is no link
 
@@ -108,7 +109,8 @@ No token of a person reaches the browser.
 - The stored file has the key of the choice. So a lost answer never stores a file two times, also when the address is gone.
 - A new start with the same key ends the old address and makes a new one. It waits for a file that Nech stores at this moment, and then it names this file.
 - Only a member of the chat learns that a file with this key is there.
-- One person sends 300 MiB in one day at most. An open upload keeps its part of it, and a closed or ended one gives it back. A person has 10 open uploads and 200 starts in one day.
+- One person sends 300 MiB in one day at most. An open upload keeps its part of it, and a closed or ended one gives it back. A person has 10 open uploads.
+- A person starts 1,000 times in one day at most, and a new start of the same file counts too. So each file above 4 MB of a full day can start 10 times, for example in a train.
 - The bytes of a guest count together with the links of this guest.
 
 ### D6. Small files and photos stay on their way
