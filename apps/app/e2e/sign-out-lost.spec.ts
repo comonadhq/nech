@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import {
   assertZeroAxeViolations,
+  PLACE_IS_STEADY_MS,
   signOut,
   test,
   webOrigin,
@@ -97,4 +98,27 @@ test("[control:sign-out-lost-onboarding] the list of workspaces says the same", 
   await page.unroute(LOGOUT);
   await alert.getByRole("button", { name: "Try again" }).click();
   await page.waitForURL((url) => url.pathname === "/login");
+});
+
+test("[control:sign-out-one-load] after a sign-out the chat sends no read position, so the sign-in form opens one time", async ({
+  page,
+  board,
+}) => {
+  await board.alice.login(page);
+  await page.route("**/conversations/read", (route) => route.abort());
+  await board.bob.message("The hall is open.");
+  await expect(
+    page.getByTestId("message-item").getByText("The hall is open."),
+  ).toBeVisible();
+  await page.waitForTimeout(PLACE_IS_STEADY_MS);
+  const calls: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (/\/(login|logout|read)$/u.test(pathname))
+      calls.push(pathname.split("/").at(-1) ?? "");
+  });
+  await signOut(page);
+  await expect(page.getByLabel("Password")).toBeVisible();
+  await page.waitForTimeout(PLACE_IS_STEADY_MS);
+  expect(calls.slice(calls.indexOf("logout"))).toEqual(["logout", "login"]);
 });

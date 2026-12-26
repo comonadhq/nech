@@ -7,7 +7,12 @@ import {
   test,
   webOrigin,
 } from "./support/harness";
-import { choosePageAction, peopleRowLink, peopleRows } from "./support/people";
+import {
+  choosePageAction,
+  peopleRowLink,
+  peopleRows,
+  waitForProfileForm,
+} from "./support/people";
 import { notice, pane, paneButton } from "./support/work";
 
 const PAGES = [
@@ -128,6 +133,7 @@ test("[control:b01-newer-choice-wins] a slow profile save does not replace a new
   });
   await board.alice.login(page, "agents");
   await choosePageAction(page, "Edit my profile");
+  await waitForProfileForm(page);
   await page.getByLabel("What can others ask you about?").fill("Reviewer");
   await paneButton(page, "Save").click();
   await peopleRowLink(page, "Bob Member").click();

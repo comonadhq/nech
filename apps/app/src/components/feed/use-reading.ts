@@ -23,6 +23,7 @@ import {
   type SaveOutcome,
 } from "../../lib/position-saver";
 import { readApiError, readJsonSafe } from "../../lib/shared";
+import { tabPerson } from "../../lib/tab-person";
 import { parseMarkConversationReadResponse } from "../../lib/workspace-shell-model";
 import type { MessageView } from "./use-message-scroll";
 
@@ -228,6 +229,8 @@ export function useReading({
 
   const sendPosition = async (sequence: bigint): Promise<SaveOutcome> => {
     if (conversationId === null) return { kind: "saved" };
+    if (tabPerson.isLeaving())
+      return { kind: "failed", reason: "You signed out.", isPermanent: true };
     const outcome = await savePosition(
       { workspaceId, workspaceSlug, conversationId },
       sequence.toString(),

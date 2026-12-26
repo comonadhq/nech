@@ -47,6 +47,7 @@ import {
   type WorkspaceShellView,
 } from "../lib/workspace-shell-model";
 import { DESKTOP_MEDIA_QUERY } from "./chrome/mobile-shell-model";
+import { usePageRefresh } from "./chrome/page-refresh";
 import { ChannelAuditPanel } from "./channel-audit-panel";
 import {
   ChannelInstructionsPanel,
@@ -145,6 +146,7 @@ export function WorkspaceShellClient({
   apiOrigin,
 }: WorkspaceShellClientProps): React.JSX.Element {
   const router = useRouter();
+  const refreshPage = usePageRefresh();
   const store = useKnownStore(
     initialView.workspace.id,
     initialView.viewer.participantId,
@@ -475,9 +477,9 @@ export function WorkspaceShellClient({
     });
     setHistoryRefreshTick((tick) => tick + 1);
     if (!isStaleChannelRoute) {
-      router.refresh();
+      refreshPage();
     }
-  }, [queryClient, workspaceId, isStaleChannelRoute, router]);
+  }, [queryClient, workspaceId, isStaleChannelRoute, refreshPage]);
 
   useWorkspaceEvent(
     ["thread", "revisions", "artefacts"],
@@ -649,7 +651,7 @@ export function WorkspaceShellClient({
               `/w/${encodeURIComponent(workspaceSlug)}/channels/${encodeURIComponent(nextSlug)}`,
             );
           } else {
-            router.refresh();
+            refreshPage();
           }
         }}
         onChannelArchived={() => {
