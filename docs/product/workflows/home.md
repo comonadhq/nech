@@ -132,6 +132,7 @@ Trigger: the person selects a row with the kind "Answer" or "Message". The row s
 Result: the person decides about a text of their AI in the same place as each other item.
 Edge: when the text does not fit, the send button waits until the person saw its end and who reads it. "Show the rest" goes there. This also counts for a changed text. "Do not send" does not wait.
 Edge: a changed text stays while the person looks at a different row or page, and it is the same text on the Knowledge page. A reload or a sign-out clears it.
+Edge: when the question ends before the press arrives, nothing goes out. "Open" in the notice shows the changed text to copy.
 Edge: when the guests who can read the chat change, the buttons wait until the person selects "These readers are right". For a changed text, this is also true when the change came while the pane was closed.
 Edge: with an unknown result, the row says so. The second press sends the same decision with the same key.
 Edge: "Open in chat" is only there when the person is in the chat.

@@ -8,6 +8,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { createElement } from "react";
 import { createDecisionStore } from "../src/components/home/decision-store";
 import { HeldTextDetail } from "../src/components/home/held-text-detail";
+import { MissingRow } from "../src/components/home/home-pane";
 import { WorkspaceChromeProvider } from "../src/components/workspace-chrome";
 import {
   buildReportsQuery,
@@ -263,6 +264,30 @@ describe("held texts on Home", () => {
         "chat",
       ),
     ).toBeUndefined();
+  });
+
+  test("[control:held-pane-left-text] a text that no longer waits still shows what the person wrote, to copy", () => {
+    const show = (left: HeldDraft["result"]) =>
+      renderPage(
+        createElement(MissingRow, {
+          left,
+          isSearching: false,
+          hasMore: false,
+          isLoadingMore: false,
+          loadMore: () => Promise.resolve(),
+          onLookInAll: null,
+          headingRef: null,
+          onClose: () => {},
+        }),
+      );
+    const words = "This answer did not wait any more.";
+    const html = show({ words, text: "On 7 February." });
+    expect(html).toContain(words);
+    expect(html).toContain("Your text, to copy");
+    expect(html).toContain("On 7 February.");
+    expect(html).not.toContain("Perhaps somebody decided it");
+    expect(show({ words, text: null })).not.toContain("to copy");
+    expect(show(null)).toContain("Perhaps somebody decided it");
   });
 
   test("[control:held-pane-absent] a text that the list does not have is on its way, over, or behind older ones, and the pane says which", () => {

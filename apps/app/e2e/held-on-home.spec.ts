@@ -250,6 +250,35 @@ test("[control:held-home-lost-elsewhere] a decision that got lost goes again fro
   await expect(notice).toHaveCount(0);
 });
 
+test("[control:held-home-left-text] when the question ends before the press arrives, the person still finds the own text", async ({
+  page,
+  board,
+}) => {
+  const claude = await claudeOfAlice(board);
+  await board.alice.login(page);
+  const dana = await guestAi(board, "Dana Reed");
+  const id = await holdAnswer(board, [dana, claude], CHAIRS, "On 6 February.");
+  await openHome(page, board);
+  await homeRowLink(page, CHAIRS).click();
+  await button(page, "Change it").click();
+  await ownText(page).fill("On 7 February.");
+  const isReleased = Promise.withResolvers<void>();
+  await page.route(DECIDE, async (route) => {
+    if (route.request().method() === "POST") await isReleased.promise;
+    await route.fallback();
+  });
+  await press(button(page, "Send answer"));
+  await button(page, "Close").click();
+  await dana.write("knowledge/requests/cancel", { knowledgeRequestId: id });
+  isReleased.resolve();
+  await expect(homeNotice(page)).toContainText("so your press sent nothing");
+  await expect(homeRow(page, CHAIRS)).toHaveCount(0);
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(page.getByLabel("Your text, to copy")).toHaveValue(
+    "On 7 February.",
+  );
+});
+
 test("[control:held-home-rest] Send works only after the end of a long text was on the screen", async ({
   page,
   board,
