@@ -558,15 +558,19 @@ describe("trouble and access", () => {
   });
 
   const both = [connection(30), connection(31, { provider: "codex" })];
+  const ended = both.map((one) => ({ ...one, status: "revoked" }));
 
   test("[control:people-stop-access] each connection ends one time, one after the other", async () => {
-    const calls = answerWith(() => Response.json({}));
-    expect(await stopConnections("northwind", both)).toEqual({
+    const calls = answerWith(({ method }) =>
+      Response.json(method === "GET" ? { connections: ended } : {}),
+    );
+    expect(await stopConnections("northwind", CLAUDE, both)).toEqual({
       kind: "stopped",
     });
     expect(calls.map(({ method, path }) => `${method} ${path}`)).toEqual([
       `DELETE /connections/${id(30)}`,
       `DELETE /connections/${id(31)}`,
+      "GET /connections",
     ]);
   });
 
@@ -580,7 +584,7 @@ describe("trouble and access", () => {
           ? new Response("{}", { status: 500 })
           : Response.json({}),
     );
-    const outcome = await stopConnections("northwind", both);
+    const outcome = await stopConnections("northwind", CLAUDE, both);
     if (outcome.kind === "stopped") throw new Error("nothing is open");
     expect(outcome.connections.map(({ provider }) => provider)).toEqual([
       "codex",
@@ -591,13 +595,14 @@ describe("trouble and access", () => {
   });
 
   test("[control:people-stop-access] a lost answer is no failure when the access ended, and it stays unknown when Nech cannot look", async () => {
-    const ended = both.map((one) => ({ ...one, status: "revoked" }));
     answerWith(({ method }) =>
       method === "GET" ? Response.json({ connections: ended }) : "no answer",
     );
-    expect((await stopConnections("northwind", both)).kind).toBe("stopped");
+    expect((await stopConnections("northwind", CLAUDE, both)).kind).toBe(
+      "stopped",
+    );
     answerWith(() => "no answer");
-    const outcome = await stopConnections("northwind", both);
+    const outcome = await stopConnections("northwind", CLAUDE, both);
     if (outcome.kind === "stopped") throw new Error("nobody can know this");
     expect(describeOutcome("Claude", outcome)).toBe(
       "Nech does not know if the access through Claude and Codex ended. Check your connection and try again.",

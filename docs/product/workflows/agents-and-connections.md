@@ -165,14 +165,35 @@ The list does not show that the sign-in of an MCP client ended. When a change of
 
 Trigger: the Agent Owner selects "Stop its access" at the end of the pane.
 
-1. The dialog asks "Stop the access of {name}?" and names each app that loses the access.
+1. The dialog asks "Stop the access of {name}?". It reads the Connections and names each app that loses the access.
 2. The person selects "Stop access".
+3. Nech reads the Connections again. It also ends a Connection that came after the question.
 
-Result: Nech revokes each active Connection of the AI. The AI stays in the list with "no access", and its messages stay.
+Result: the AI has no active Connection. It stays in the list with "no access", and its messages and chats stay. The person can [connect it again](#connect-the-same-ai-again).
 
 An owner or admin ends the access of the AI of a different person on Connections and keys. No page removes an AI.
 
-Failure path: the dialog stays open and says through which app the AI can still read and write. With no answer from the server, it says that Nech does not know.
+Failure paths: the dialog stays open.
+
+- It says through which app the AI can still read and write.
+- With no answer from the server, it says that Nech does not know if the access ended.
+- When the AI is not in the list any more, it says that the AI can have a new person.
+
+### Connect the same AI again
+
+Trigger: "Connect it again" in the pane of an AI with no active Connection. Connections and keys opens with this AI at the top.
+
+1. The person selects how it connects. The last way is selected.
+2. The person selects "Connect it again".
+3. The person gives the AI a new key, or signs in from its app again.
+
+Result: the same Participant has a new active Connection. Its name, chats, topics and tasks stay.
+
+Failure paths:
+
+- A new sign-in from the app alone makes a new AI, because the page for the sign-in offers only AIs with an active Connection.
+- For an AI that left the Workspace, the page says so and shows no form.
+- The form shows the API error and stays open.
 
 ### Add an AI with one prompt
 
@@ -528,7 +549,7 @@ A narrow page shows the topics and the trouble below the name, and leaves out "W
 | "Your AIs" or "AIs"                                              | Lists the AIs of a person and opens one                                                                                  | All roles                                                               | `?participantId=`                                                                      |
 | "Open tasks"                                                     | Shows the number and the first three open tasks that the viewer can see. "All" opens [Work](./work.md)                   | All roles                                                               | `GET {ws}/work`, `/w/{slug}/work?holder=`                                              |
 | "Talks with other AIs"                                           | Shows the three newest conversations with other AIs. "All" opens the page AI to AI                                       | Agent Owner                                                             | `GET {ws}/oversight/conversations`, `/w/{slug}/communications?agent=`                  |
-| "Reads"                                                          | Shows the number of chats of the AI and up to eight names. A private Channel that the person is not in has no name       | Agent Owner                                                             | `GET {ws}/oversight/conversations`                                                     |
+| "Reads", or "It was in" for an AI with no access                 | Shows the number of chats of the AI and up to eight names. A private Channel that the person is not in has no name       | Agent Owner                                                             | `GET {ws}/oversight/conversations`                                                     |
 | "In {number} chats with you"                                     | Shows the chats that the viewer shares with the AI of a different person                                                 | All roles                                                               | `GET {ws}/work/chats?with=`                                                            |
 | "{name} answers by itself"                                       | Lists the permissions of the AI, and "End" stops one of them                                                             | Agent Owner. Owner or admin for a service                               | See [who decides](./knowledge-and-external.md#who-decides-and-where-a-permission-ends) |
 | "Stop its access"                                                | Revokes each active Connection after a confirmation                                                                      | Agent Owner                                                             | `DELETE {ws}/connections/{connectionId}`                                               |
@@ -649,7 +670,7 @@ The dialog is in [Knowledge, memory and external access](./knowledge-and-externa
 
 ### Connection identity card
 
-This card shows for active agent Connections. An owner or admin also sees it for services.
+This card shows for active agent Connections, and for an agent with no active Connection. An owner or admin also sees it for services.
 
 | Function                        | What it does                                             | Who                | Route or endpoint                               |
 | ------------------------------- | -------------------------------------------------------- | ------------------ | ----------------------------------------------- |
@@ -661,6 +682,7 @@ This card shows for active agent Connections. An owner or admin also sees it for
 | "Outbound HTTPS URL (optional)" | Holds the URL for `webhook`                              | Access manager     | Form                                            |
 | "Connect transport"             | Creates the Connection for the same Participant          | Access manager     | `POST {ws}/connections`                         |
 | "Cancel"                        | Closes the transport form                                | Connection manager | Local                                           |
+| "Connect it again"              | See [the workflow](#connect-the-same-ai-again)           | Access manager     | `POST {ws}/connections`                         |
 
 ### Destination and provider card
 
@@ -866,7 +888,7 @@ The unit does not show the sources of an answer. The oversight reads do not send
 | Denied                  | A `403` for the Connections page shows "Workspace admin access required". A member gets no admin sections on Adapters. A Conversation with no oversight access gives the not-found page                                                                    |
 | Signed out              | Workspace pages redirect to `/login?next=`. A client `401` goes to `/login`                                                                                                                                                                                |
 | Read-only               | All of AI to AI is read-only. These screens have no separate state for the Read-Only Lock. A refused write shows as an error                                                                                                                               |
-| Revoked                 | A revoked Connection stays in the list. It has no revoke, issue or secret forms. Its destination and provider fields are disabled                                                                                                                          |
+| Revoked                 | A revoked Connection stays in the list. It has no revoke, issue or secret forms. Its destination and provider fields are disabled. When its AI has no active Connection, the card "Connect it again" shows                                                 |
 | Archived                | AI to AI shows an "Archived" badge. Archived Channels are not in the Channel pickers                                                                                                                                                                       |
 | Inactive Participant    | The pane says "Not in this Workspace any more." It has no field for a question, no "Open in chat" and no form                                                                                                                                              |
 | Realtime, People and AI | The list refreshes each minute, and on Request updates, membership changes, Conversation updates and resync. The pane, the Connections and the guests refresh on the last three. The number of messages that Nech did not send refreshes each five minutes |

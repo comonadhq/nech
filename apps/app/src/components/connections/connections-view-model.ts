@@ -1,4 +1,5 @@
 import type {
+  AgentPresetTransport,
   ConnectionSummaryDto,
   CredentialSummaryDto,
   DeliverySummaryDto,
@@ -81,6 +82,27 @@ export function findAgentConnections(
     first,
     onlyActiveId: others.length > 0 ? undefined : active?.connectionId,
   };
+}
+
+export function pickOpenedConnection(
+  connections: readonly ConnectionSummaryDto[],
+  agent: string | null,
+): ConnectionSummaryDto | undefined {
+  const ofAgent = findAgentConnections(connections, agent);
+  return (
+    connections.find(
+      ({ participantId, status }) =>
+        participantId === ofAgent?.agentId && status === "active",
+    ) ?? ofAgent?.first
+  );
+}
+
+export function suggestTransport(
+  transport: AgentPresetTransport,
+  isStopped: boolean,
+): AgentPresetTransport {
+  if (isStopped) return transport;
+  return transport === "rest" ? "mcp" : "rest";
 }
 
 export function credentialStatusLabel(

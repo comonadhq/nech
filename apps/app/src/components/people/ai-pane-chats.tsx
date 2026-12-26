@@ -116,10 +116,12 @@ function TalkSign({
 export function OwnAiChats({
   view,
   participantId,
+  isStopped,
   nowMs,
 }: {
   readonly view: WorkspaceShellView;
   readonly participantId: string;
+  readonly isStopped: boolean;
   readonly nowMs: number;
 }): React.JSX.Element | null {
   const slug = view.workspace.slug;
@@ -133,9 +135,10 @@ export function OwnAiChats({
       ownerDisplayName: undefined,
     };
   const nameOf = (member: Member) => formatWorkParty(partyOf(member), viewerId);
+  const title = isStopped ? "It was in" : "Reads";
   if (data === undefined)
     return isError ? (
-      <PaneSection title="Reads">
+      <PaneSection title={title}>
         <PartFailed
           text="Nech could not read its chats."
           onRetry={() => void refetch()}
@@ -186,7 +189,7 @@ export function OwnAiChats({
         </PaneSection>
       )}
       <PaneSection
-        title="Reads"
+        title={title}
         fact={
           chats.length === 0 ? undefined : countChats(chats.length, hasMore)
         }
@@ -197,7 +200,9 @@ export function OwnAiChats({
         }
       >
         {chats.length === 0 ? (
-          <p className="text-ink-secondary">It is in no chat yet.</p>
+          <p className="text-ink-secondary">
+            {isStopped ? "It was in no chat." : "It is in no chat yet."}
+          </p>
         ) : (
           <Chips chips={chips.slice(0, MAX_CHIPS)} />
         )}

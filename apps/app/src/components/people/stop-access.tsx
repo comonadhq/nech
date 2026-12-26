@@ -31,9 +31,11 @@ type StoppedConnection = Pick<
 export type StopOutcome =
   | { readonly kind: "stopped" }
   | {
-      readonly kind: "still_open" | "unknown";
+      readonly kind: "still_open" | "new_person" | "unknown" | "not_checked";
       readonly connections: readonly StoppedConnection[];
     };
+
+type NotStopped = Exclude<StopOutcome, { readonly kind: "stopped" }>;
 
 export function nameApps(connections: readonly StoppedConnection[]): string {
   const names = connections.map(({ provider }) => {
@@ -45,45 +47,130 @@ export function nameApps(connections: readonly StoppedConnection[]): string {
   return new Intl.ListFormat("en-GB").format(new Set(names));
 }
 
-export async function stopConnections(
+const includes = (
+  connections: readonly StoppedConnection[],
+  { connectionId }: StoppedConnection,
+): boolean => connections.some((known) => known.connectionId === connectionId);
+
+function judgeAccess({
+  participantId,
+  asked,
+  refused,
+  newest,
+}: {
+  readonly participantId: string;
+  readonly asked: readonly StoppedConnection[];
+  readonly refused: readonly StoppedConnection[];
+  readonly newest: readonly ConnectionSummaryDto[] | null;
+}): StopOutcome {
+  if (newest === null)
+    return refused.length === 0
+      ? { kind: "not_checked", connections: asked }
+      : { kind: "unknown", connections: refused };
+  const own = newest.filter((known) => known.participantId === participantId);
+  const open = own.filter(({ status }) => status === "active");
+  if (open.length > 0) return { kind: "still_open", connections: open };
+  const missing = refused.filter((connection) => !includes(own, connection));
+  return missing.length === 0
+    ? { kind: "stopped" }
+    : { kind: "new_person", connections: missing };
+}
+
+const readNewest = (workspaceSlug: string, signal?: AbortSignal) =>
+  fetchAdminConnections(workspaceSlug, signal).catch(() => null);
+
+async function endEach(
   workspaceSlug: string,
   connections: readonly StoppedConnection[],
-): Promise<StopOutcome> {
-  const failed: StoppedConnection[] = [];
+): Promise<readonly StoppedConnection[]> {
+  const refused: StoppedConnection[] = [];
   for (const connection of connections) {
     const { ok } = await revokeAdminConnection(
       workspaceSlug,
       connection.connectionId,
     );
-    if (!ok) failed.push(connection);
+    if (!ok) refused.push(connection);
   }
-  if (failed.length === 0) return { kind: "stopped" };
-  const newest = await fetchAdminConnections(workspaceSlug).catch(() => null);
-  if (newest === null) return { kind: "unknown", connections: failed };
-  const open = failed.filter(({ connectionId }) =>
-    newest.some(
-      (known) =>
-        known.connectionId === connectionId && known.status === "active",
-    ),
-  );
-  return open.length === 0
-    ? { kind: "stopped" }
-    : { kind: "still_open", connections: open };
+  return refused;
+}
+
+export async function stopConnections(
+  workspaceSlug: string,
+  participantId: string,
+  asked: readonly StoppedConnection[],
+): Promise<StopOutcome> {
+  const refused = await endEach(workspaceSlug, asked);
+  const outcome = judgeAccess({
+    participantId,
+    asked,
+    refused,
+    newest: await readNewest(workspaceSlug),
+  });
+  const others =
+    outcome.kind === "still_open"
+      ? outcome.connections.filter((open) => !includes(asked, open))
+      : [];
+  if (others.length === 0) return outcome;
+  const refusedOthers = await endEach(workspaceSlug, others);
+  return judgeAccess({
+    participantId,
+    asked: [...asked, ...others],
+    refused: [...refused, ...refusedOthers],
+    newest: await readNewest(workspaceSlug),
+  });
 }
 
 export function describeOutcome(
   name: string,
-  outcome: Exclude<StopOutcome, { readonly kind: "stopped" }>,
+  { kind, connections }: NotStopped,
 ): string {
-  const apps = nameApps(outcome.connections);
-  return outcome.kind === "still_open"
-    ? `Nech did not stop all of it. ${name} can still read and write here through ${apps}.`
-    : `Nech does not know if the access through ${apps} ended. Check your connection and try again.`;
+  const apps = nameApps(connections);
+  switch (kind) {
+    case "still_open":
+      return `Nech did not stop all of it. ${name} can still read and write here through ${apps}.`;
+    case "new_person":
+      return `Nech does not know if the access through ${apps} ended. ${name} can have a new person now. Then only that person or an admin can stop it.`;
+    case "unknown":
+      return `Nech does not know if the access through ${apps} ended. Check your connection and try again.`;
+    case "not_checked":
+      return `Nech ended the access through ${apps}. It does not know if ${name} has access through a different app. Check your connection and try again.`;
+    default: {
+      const unhandled: never = kind;
+      return unhandled;
+    }
+  }
+}
+
+export function describeStop(
+  name: string,
+  connections: readonly StoppedConnection[],
+): string {
+  return `${name} cannot read or write here any more. This ends its access through ${nameApps(connections)}. Its messages stay. You can connect the same AI again here later. A new sign-in from its app alone does not bring it back.`;
 }
 
 interface Question {
   readonly connections: readonly StoppedConnection[];
   readonly failure: string | null;
+}
+
+export async function findQuestion(
+  workspaceSlug: string,
+  ai: { readonly participantId: string; readonly name: string },
+  known: readonly StoppedConnection[],
+  signal?: AbortSignal,
+): Promise<Question | null> {
+  const found = judgeAccess({
+    participantId: ai.participantId,
+    asked: known,
+    refused: known,
+    newest: await readNewest(workspaceSlug, signal),
+  });
+  if (found.kind === "stopped") return null;
+  return {
+    connections: found.connections,
+    failure:
+      found.kind === "new_person" ? describeOutcome(ai.name, found) : null,
+  };
 }
 
 function StopButton({
@@ -107,6 +194,7 @@ function StopButton({
 
 export function StopAccess({
   name,
+  participantId,
   workspaceSlug,
   connections,
   onStopped,
@@ -114,6 +202,7 @@ export function StopAccess({
   onChanged,
 }: {
   readonly name: string;
+  readonly participantId: string;
   readonly workspaceSlug: string;
   readonly connections: readonly ConnectionSummaryDto[];
   readonly onStopped: () => void;
@@ -122,7 +211,9 @@ export function StopAccess({
 }): React.JSX.Element {
   const active = connections.filter(({ status }) => status === "active");
   const [question, ask] = React.useState<Question | null>(null);
+  const [isReading, setIsReading] = React.useState(false);
   const [isBusy, setIsBusy] = React.useState(false);
+  const reading = React.useRef<AbortController | null>(null);
   const hasStopped = React.useRef(false);
   const hasAccess = active.length > 0;
   React.useEffect(() => {
@@ -131,15 +222,47 @@ export function StopAccess({
     if (document.activeElement === document.body) onFocusLost();
   }, [hasAccess, onFocusLost]);
 
+  React.useEffect(() => () => reading.current?.abort(), []);
+
+  function finish() {
+    hasStopped.current = true;
+    ask(null);
+    onStopped();
+  }
+
+  async function open() {
+    const turn = new AbortController();
+    reading.current = turn;
+    ask({ connections: active, failure: null });
+    setIsReading(true);
+    const found = await findQuestion(
+      workspaceSlug,
+      { participantId, name },
+      active,
+      turn.signal,
+    );
+    if (turn.signal.aborted) return;
+    setIsReading(false);
+    if (found === null) finish();
+    else ask(found);
+    await onChanged();
+  }
+
+  function close() {
+    reading.current?.abort();
+    ask(null);
+  }
+
   async function stop(asked: Question) {
     if (isBusy) return;
     setIsBusy(true);
-    const outcome = await stopConnections(workspaceSlug, asked.connections);
-    if (outcome.kind === "stopped") {
-      hasStopped.current = true;
-      ask(null);
-      onStopped();
-    } else
+    const outcome = await stopConnections(
+      workspaceSlug,
+      participantId,
+      asked.connections,
+    );
+    if (outcome.kind === "stopped") finish();
+    else
       ask({
         connections: outcome.connections,
         failure: describeOutcome(name, outcome),
@@ -155,7 +278,7 @@ export function StopAccess({
           <CompactButton
             variant="danger-line"
             size="form"
-            onClick={() => ask({ connections: active, failure: null })}
+            onClick={() => void open()}
           >
             Stop its access
           </CompactButton>
@@ -164,7 +287,7 @@ export function StopAccess({
       <AlertDialog
         open={question !== null}
         onOpenChange={(isOpen) => {
-          if (!isOpen && !isBusy) ask(null);
+          if (!isOpen && !isBusy) close();
         }}
       >
         <AlertDialogBackdrop />
@@ -175,7 +298,7 @@ export function StopAccess({
           <AlertDialogDescription>
             {question === null
               ? null
-              : `${name} cannot read or write here any more. This ends its access through ${nameApps(question.connections)}. Its messages stay.`}
+              : describeStop(name, question.connections)}
           </AlertDialogDescription>
           {question === null || question.failure === null ? null : (
             <Alert tone="danger" className="mt-4">
@@ -185,7 +308,8 @@ export function StopAccess({
           <div className="mt-5 flex flex-wrap justify-end gap-2">
             <AlertDialogClose disabled={isBusy}>Go back</AlertDialogClose>
             <StopButton
-              isBusy={isBusy}
+              key={isReading ? "reading" : "ready"}
+              isBusy={isBusy || isReading}
               onPress={() => {
                 if (question !== null) void stop(question);
               }}

@@ -3,6 +3,7 @@ import { Alert, AlertDescription, CompactButton } from "@nech/ui";
 import Link from "next/link";
 import type * as React from "react";
 import type { AiTrouble } from "../../lib/ai-trouble";
+import { hasOnlyEndedAccess } from "../../lib/connection-access-model";
 
 export interface TroubleWords {
   readonly text: string;
@@ -16,10 +17,7 @@ export function describeTrouble(
   trouble: AiTrouble | null,
   connections: readonly ConnectionSummaryDto[],
 ): TroubleWords | null {
-  const isStopped =
-    connections.length > 0 &&
-    connections.every(({ status }) => status === "revoked");
-  if (isStopped)
+  if (hasOnlyEndedAccess(connections))
     return {
       text: "It has no access now.",
       step: CONNECT_AGAIN,

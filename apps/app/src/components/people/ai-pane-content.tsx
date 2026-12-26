@@ -6,6 +6,7 @@ import {
   type ParticipantProfileDto,
 } from "@nech/contracts";
 import type * as React from "react";
+import { hasOnlyEndedAccess } from "../../lib/connection-access-model";
 import type { DirectoryRow } from "../../lib/people-directory-model";
 import { AnswerPermissions } from "../agents/answer-permissions";
 import { AiByItselfPanel } from "../ai-setup/ai-by-itself-panel";
@@ -90,10 +91,16 @@ function OwnAi({
         known={tasks}
         nowMs={nowMs}
       />
-      <OwnAiChats view={view} participantId={participantId} nowMs={nowMs} />
+      <OwnAiChats
+        view={view}
+        participantId={participantId}
+        isStopped={hasOnlyEndedAccess(connections)}
+        nowMs={nowMs}
+      />
       <Permissions view={view} profile={profile} />
       <StopAccess
         name={displayName}
+        participantId={participantId}
         workspaceSlug={workspaceSlug}
         connections={connections}
         onStopped={onStopped}
