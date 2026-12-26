@@ -38,6 +38,7 @@ import {
 import { WorkspaceChromeShell } from "./chrome/mobile-shell-bar";
 import { fetchOversightSidebarData } from "./chrome/workspace-data-hooks";
 import { NeedsYouProvider } from "./home/needs-you";
+import { PageRefreshProvider, usePageRefresh } from "./chrome/page-refresh";
 import { useSignOutQuestion } from "./chrome/sign-out-question";
 import { useSession } from "./chrome/use-session";
 import { WorkspaceIdentityProvider } from "./providers";
@@ -158,9 +159,11 @@ export function WorkspaceChrome({
       </WorkspaceChromeProvider>
     );
   return (
-    <LiveWorkspace workspaceSlug={workspaceSlug} initial={initial}>
-      {children}
-    </LiveWorkspace>
+    <PageRefreshProvider>
+      <LiveWorkspace workspaceSlug={workspaceSlug} initial={initial}>
+        {children}
+      </LiveWorkspace>
+    </PageRefreshProvider>
   );
 }
 
@@ -169,7 +172,7 @@ function LiveWorkspace({
   initial,
   children,
 }: ChromeProps & { readonly initial: Ready }) {
-  const router = useRouter();
+  const refreshPage = usePageRefresh();
   const queryClient = useQueryClient();
   const workspaceId = initial.sidebar.workspace.id;
   const [listeners] = React.useState(() => new Set<RefreshConsumer>());
@@ -291,7 +294,7 @@ function LiveWorkspace({
                 queryKey: ["oversight", workspaceId, "list"],
               });
             }
-            if (plan.has("router")) router.refresh();
+            if (plan.has("router")) refreshPage();
             for (const consumer of listeners) consumer.flush();
           }, 250);
       },
@@ -327,7 +330,7 @@ function LiveWorkspace({
     workspaceId,
     workspaceSlug,
     queryClient,
-    router,
+    refreshPage,
     refreshSidebar,
     listeners,
     streamTurn,
