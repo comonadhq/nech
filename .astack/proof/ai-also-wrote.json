@@ -200,6 +200,38 @@
       "obligation": "ALSO-WROTE-01"
     },
     {
+      "path": "packages/db/tests/pending-messages-fixture.ts",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways-wrong.test.ts",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways.test.ts",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways/place.ts",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways/rows.ts",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways/scene.ts",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways/steps.ts",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways/walk.ts",
+      "obligation": "ALSO-WROTE-01"
+    },
+    {
       "path": "packages/db/tests/rls-pool.test.ts",
       "obligation": "ALSO-WROTE-04"
     },
