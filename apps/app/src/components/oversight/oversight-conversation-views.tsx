@@ -20,6 +20,7 @@ import {
 } from "@nech/ui";
 import { ArrowLeft, RefreshCw } from "lucide-react";
 import Link from "next/link";
+import { useParams } from "next/navigation";
 import * as React from "react";
 import { readKnowledgeRef, type LiveWork } from "../../lib/ai-questions-model";
 import {
@@ -39,30 +40,27 @@ type OversightConversation =
 type OversightInstructions =
   OversightGetConversationResponseDto["instructions"];
 
-export function OversightAccessLostView({
-  encodedSlug,
-}: {
-  readonly encodedSlug: string;
-}): React.JSX.Element {
+export function OversightAccessLostView(): React.JSX.Element {
+  const { workspaceSlug } = useParams<{ workspaceSlug: string }>();
   return (
     <ShellMain className="min-h-screen bg-canvas">
       <ShellHeader>
         <div className="flex items-center gap-2">
-          <h1 className="text-lg font-semibold text-ink">Access ended</h1>
+          <h1 className="text-lg font-semibold text-ink">No access</h1>
         </div>
       </ShellHeader>
       <div className="p-6">
         <Alert tone="warning" data-testid="oversight-access-lost">
-          <AlertTitle>Conversation no longer accessible</AlertTitle>
+          <AlertTitle>You cannot read this conversation</AlertTitle>
           <AlertDescription>
-            You can no longer read this conversation. Your AI left it, was
-            removed, or belongs to another person now.
+            Your AI left it or was removed, or it belongs to another person now.
+            If you followed a link, the conversation can also be gone.
           </AlertDescription>
           <div className="mt-4">
             <Button
               variant="secondary"
               size="sm"
-              render={<Link href={`/w/${encodedSlug}/communications`} />}
+              render={<Link href={`/w/${workspaceSlug}/communications`} />}
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Back to AI to AI</span>
