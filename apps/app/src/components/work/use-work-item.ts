@@ -16,7 +16,8 @@ import {
 } from "../../lib/work-content";
 import { parseOpenWorkItemResponse } from "../../lib/work-doors";
 import { AccessLostError, readWorkspace } from "../list-page/read-workspace";
-import { useRefreshAt } from "../list-page/use-slow-refresh";
+import { useIsTabVisible } from "../list-page/use-is-tab-visible";
+import { useQueryRefresh } from "../list-page/use-query-refresh";
 import { useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceEvent } from "../workspace-chrome";
 
@@ -57,8 +58,10 @@ export function useWorkItem(
   nameOf: NameOf,
 ) {
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
-  const { data, error, refetch, dataUpdatedAt } = useQuery({
+  const isTabVisible = useIsTabVisible();
+  const { data, error, dataUpdatedAt, errorUpdatedAt } = useQuery({
     queryKey: ["work-item", workspaceScope, kind, itemId],
+    enabled: isTabVisible,
     retry: false,
     gcTime: 0,
     queryFn: ({ signal }) =>
@@ -72,23 +75,23 @@ export function useWorkItem(
         ? LOOK_AT_FILE_EACH_MS
         : false,
   });
-  const refresh = React.useCallback(async () => {
-    await refetch();
-  }, [refetch]);
-  useWorkspaceEvent(["requests", "handoffs"], () => void refresh());
   const hasAccess = !(error instanceof AccessLostError);
   const opened = hasAccess ? data?.opened : undefined;
+  const observedAtMs = opened === undefined ? 0 : Date.parse(opened.observedAt);
   const ends = [
     opened?.item.request?.expiresAt,
     opened?.item.request?.leaseExpiresAt,
   ]
     .flatMap((at) => (at === null || at === undefined ? [] : [Date.parse(at)]))
-    .filter((atMs) => atMs > dataUpdatedAt);
-  useRefreshAt(
-    ends.length === 0 ? null : Math.min(...ends),
+    .filter((atMs) => atMs > observedAtMs);
+  const { refresh, refreshSoon } = useQueryRefresh({
+    queryKey: ["work-item", workspaceScope, kind, itemId],
     dataUpdatedAt,
-    React.useCallback(() => void refresh(), [refresh]),
-  );
+    errorUpdatedAt,
+    nextEndMs: ends.length === 0 ? null : Math.min(...ends),
+    clockOffsetMs: observedAtMs - dataUpdatedAt,
+  });
+  useWorkspaceEvent(["requests", "handoffs"], refreshSoon);
   const content: WorkContent | undefined = React.useMemo(() => {
     if (data === undefined || !hasAccess) return undefined;
     return data.detail.kind === "request"

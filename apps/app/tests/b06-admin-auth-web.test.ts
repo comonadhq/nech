@@ -1748,6 +1748,70 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     });
   }, 20_000);
 
+  test("[control:b06-item-reads] an open task reads again at its end with the clock of the server, and an event never stops a read", async () => {
+    await withMountedDom(async (dom) => {
+      const CLOCK_IS_AHEAD_MS = 240_000;
+      const serverNowMs = () => Date.now() - CLOCK_IS_AHEAD_MS;
+      const endMs = serverNowMs() + 4_000;
+      const waiting = makeWaitingRequest(
+        "00000000-0000-4000-8000-0000000000b8",
+      );
+      const { request } = waiting;
+      const expiresAt = new Date(endMs).toISOString();
+      const readsAtMs: number[] = [];
+      let aborted = 0;
+      let readMs = 0;
+      dom.setFetch(async (input, init) => {
+        if (!String(input).includes("/work/request/"))
+          return answerTask(waiting, input);
+        readsAtMs.push(serverNowMs());
+        const answer: unknown = await answerTask(
+          { ...waiting, request: { ...request, expiresAt } },
+          input,
+        ).json();
+        await new Promise<void>((done) => setTimeout(done, readMs));
+        if (init?.signal?.aborted === true) aborted += 1;
+        return Response.json({
+          ...(answer instanceof Object ? answer : {}),
+          observedAt: new Date(serverNowMs()).toISOString(),
+        });
+      });
+      const listeners: (typeof SAMPLE_CHROME & {
+        status: "ready";
+      })["listeners"] = new Set();
+      const page = await dom.mount(
+        wrapProviders(renderTask(waiting.item, createDecisionStore()), {
+          chrome: { ...SAMPLE_CHROME, listeners },
+        }),
+      );
+      const wait = (ms: number) =>
+        React.act(() => new Promise<void>((done) => setTimeout(done, ms)));
+      await wait(3_400);
+      expect(readsAtMs).toHaveLength(1);
+      await wait(1_000);
+      expect(readsAtMs).toHaveLength(2);
+      expect(readsAtMs[1]).toBeGreaterThanOrEqual(endMs);
+
+      readMs = 300;
+      await wait(3_000);
+      for (let turn = 0; turn < 8; turn += 1) {
+        for (const consumer of listeners) {
+          consumer.onEvent({
+            type: "request.updated",
+            workspaceId: CONV_ID,
+            conversationId: CONV_ID,
+            requestId: request.id,
+          });
+          consumer.flush();
+        }
+        await wait(100);
+      }
+      expect(aborted).toBe(0);
+      expect(readsAtMs).toHaveLength(3);
+      await page.unmount();
+    });
+  }, 20_000);
+
   test("[control:b05-answered-task] a task that no longer needs the person says so while its row stays in Needs you", () => {
     const { item } = makeWaitingRequest(CONV_ID);
     const { conversation, from } = item;
@@ -8447,6 +8511,7 @@ class FakeDomDocument extends FakeDomNode {
   readonly body: FakeDomNode;
   defaultView: Record<string, unknown> | null = null;
   activeElement: FakeDomNode | null = null;
+  visibilityState = "visible";
   constructor() {
     super(9, "#document", null);
     this.ownerDocument = this;

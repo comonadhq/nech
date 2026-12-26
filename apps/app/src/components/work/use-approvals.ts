@@ -5,7 +5,6 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import * as React from "react";
 import {
   findNextApprovalEndMs,
   groupApprovals,
@@ -14,14 +13,13 @@ import {
 import { useKnownReports } from "../home/use-agent-reports";
 import { AccessLostError } from "../list-page/read-workspace";
 import { useIsTabVisible } from "../list-page/use-is-tab-visible";
-import { useRefreshAt, useSlowRefresh } from "../list-page/use-slow-refresh";
+import { useQueryRefresh } from "../list-page/use-query-refresh";
 import { useOptionalWorkspaceId } from "../providers";
 import { useNow } from "../use-now";
 import { useWorkspaceChrome, useWorkspaceEvent } from "../workspace-chrome";
 import { readAllApprovals } from "./read-approvals";
 
 const REFRESH_INTERVAL_MS = 5 * 60_000;
-const SHORTEST_GAP_MS = 3_000;
 
 export function useApprovals(
   workspaceSlug: string,
@@ -47,27 +45,6 @@ export function useApprovals(
     retry: false,
     refetchInterval: REFRESH_INTERVAL_MS,
   });
-  const refresh = React.useCallback(
-    () =>
-      queryClient.invalidateQueries({
-        queryKey: ["approvals", workspaceScope],
-      }),
-    [queryClient, workspaceScope],
-  );
-  const refreshSoon = useSlowRefresh({
-    endedAtMs: Math.max(query.dataUpdatedAt, query.errorUpdatedAt),
-    isReading: React.useCallback(
-      () =>
-        queryClient.isFetching({ queryKey: ["approvals", workspaceScope] }) > 0,
-      [queryClient, workspaceScope],
-    ),
-    gapMs: React.useCallback(
-      (isOwnChange: boolean) => (isOwnChange ? 0 : SHORTEST_GAP_MS),
-      [],
-    ),
-    refresh: React.useCallback(() => void refresh(), [refresh]),
-  });
-  useWorkspaceEvent(["approvals", "shell"], () => refreshSoon(false));
   const isLost = isRemoved || query.error instanceof AccessLostError;
   const answered = isLost ? undefined : query.data;
   const groups =
@@ -78,11 +55,15 @@ export function useApprovals(
           nowMs,
           isWaitingForViewer: (id) => find(id).item !== undefined,
         });
-  useRefreshAt(
-    groups === undefined ? null : findNextApprovalEndMs(groups, nowMs),
-    query.dataUpdatedAt,
-    refreshSoon,
-  );
+  const { refresh, refreshSoon } = useQueryRefresh({
+    queryKey: ["approvals", workspaceScope],
+    dataUpdatedAt: query.dataUpdatedAt,
+    errorUpdatedAt: query.errorUpdatedAt,
+    nextEndMs:
+      groups === undefined ? null : findNextApprovalEndMs(groups, nowMs),
+    clockOffsetMs,
+  });
+  useWorkspaceEvent(["approvals", "shell"], refreshSoon);
   return {
     approvals: answered?.approvals,
     hasMore: answered?.hasMore === true,
