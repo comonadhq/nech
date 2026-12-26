@@ -38,15 +38,19 @@ export async function walk(
     steps.push(told);
     const before = scene.rows;
     scene.rows = await readRows(tx, place.workspaceId);
-    const law = findBreaches({
-      before,
-      now: scene.rows,
-      ai: place.claude.id,
-      owner: place.alice.id,
-      directChats: new Set([place.directChat]),
-      approvedTexts: scene.approvedTexts,
-      refusedTexts: scene.refusedTexts,
-    });
+    const ais = [place.claude.id, place.codex.id];
+    const law = ais.flatMap((ai) =>
+      findBreaches({
+        before,
+        now: scene.rows,
+        ai,
+        ais: new Set(ais),
+        owner: place.alice.id,
+        directChats: new Set([place.directChat]),
+        approvedTexts: scene.approvedTexts,
+        refusedTexts: scene.refusedTexts,
+      }),
+    );
     if (law.length > 0)
       return { breach: { seed, steps, law }, written: countWritten(scene) };
   }

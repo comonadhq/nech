@@ -82,7 +82,7 @@ The old web app refuses unknown rows. The list therefore gives Messages only whe
 - A retry with the same key stores nothing, also after the decision. It returns the Message that went out, or says that the person changed or refused the text.
 - A text ends after 7 days. The sweep for questions removes it from the table.
 - The text also ends when the AI gets a different person, as in `ADR 0062 D2`.
-- A refused text cannot go into this chat for 7 days, whoever the new Message names. One changed character makes a new text.
+- A refused text of an AI cannot go into this chat for 7 days, whoever the new Message names. One changed character makes a new text. The refusal counts for the same AI, and from `ADR 0072 D5` on for each AI of the same person.
 - The files of a Message wait with it. If a file is gone, the Message cannot go out. After `Do not send`, the AI can send the same words with a new file.
 - A Message below a deleted first Message cannot go out. A Mention of somebody who left goes away.
 

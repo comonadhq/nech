@@ -149,4 +149,123 @@ begin
 end;
 $$;
 
+create or replace function private.refuse_message_in_place_of_answer()
+returns trigger
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_message public.messages%rowtype;
+  v_mentioned uuid[];
+  v_scope text;
+  v_question record;
+  v_outsider record;
+begin
+  if tg_table_name = 'message_mentions' then
+    select * into v_message
+      from public.messages m
+     where m.workspace_id = new.workspace_id
+       and m.id = new.message_id;
+    v_mentioned := array[(pg_catalog.to_jsonb(new) ->> 'mentioned_participant_id')::uuid];
+    v_scope := 'mention';
+  else
+    v_message := new;
+    v_scope := case when tg_op = 'UPDATE' then 'edit' else 'new' end;
+  end if;
+
+  if v_message.kind <> 'message' or v_message.deleted_at is not null or not exists (
+    select 1 from public.participants p
+     where p.workspace_id = v_message.workspace_id
+       and p.id = v_message.sender_participant_id
+       and p.kind in ('agent', 'service')
+  ) or (coalesce(v_message.revision_count, 0) = 0 and exists (
+    select 1 from private.pending_answers pa
+     where pa.workspace_id = v_message.workspace_id
+       and pa.message_id = v_message.id
+       and pa.status in ('sent', 'changed')
+  )) or private.is_share_notice(
+    v_message.conversation_id, v_message.sender_participant_id, v_message.idempotency_key) then
+    return new;
+  end if;
+
+  if v_scope = 'edit' then
+    v_mentioned := array(
+      select mm.mentioned_participant_id
+        from public.message_mentions mm
+       where mm.workspace_id = v_message.workspace_id
+         and mm.message_id = v_message.id
+      union
+      select pg_catalog.split_part(removed.pair, '/', 2)::uuid
+        from pg_catalog.unnest(pg_catalog.string_to_array(
+          pg_catalog.current_setting('nech.removed_mentions', true), ',')) as removed(pair)
+       where pg_catalog.split_part(removed.pair, '/', 1) = v_message.id::text
+    );
+  end if;
+  v_mentioned := coalesce(v_mentioned, '{}'::uuid[]);
+
+  for v_question in
+    select kr.id,
+        case when kr.waiting_for_person_since is not null then 'waiting' else 'open' end as state
+      from public.knowledge_requests kr
+      join public.conversations c
+        on c.workspace_id = kr.workspace_id
+       and c.id = kr.conversation_id
+     where kr.workspace_id = v_message.workspace_id
+       and kr.conversation_id = v_message.conversation_id
+       and kr.recipient_participant_id = v_message.sender_participant_id
+       and kr.status = 'open'
+       and kr.expires_at > pg_catalog.clock_timestamp()
+       and (
+         c.kind = 'dm'
+         or kr.requester_participant_id = any(v_mentioned)
+         or exists (
+           select 1 from public.messages place
+            where place.workspace_id = v_message.workspace_id
+              and place.id in (v_message.thread_root_message_id, v_message.causation_id)
+              and place.knowledge_request_id = kr.id
+         )
+       )
+     order by kr.created_at desc
+  loop
+    if exists (select 1 from private.unpermitted_answer_audience(v_question.id)) then
+      raise exception 'answer_waits_for_person:%:%', v_question.id, v_question.state using errcode = 'NB403';
+    end if;
+  end loop;
+
+  if exists (
+    select 1 from private.pending_answers pa
+     where pa.workspace_id = v_message.workspace_id
+       and pa.conversation_id = v_message.conversation_id
+       and private.participant_side(v_message.sender_participant_id, pa.agent_participant_id) = 'mine'
+       and pa.status = 'refused'
+       and pa.decided_at > pg_catalog.clock_timestamp() - interval '7 days'
+       and pa.answer_hash = private.hash_message_text(v_message.blocks)
+  ) then
+    raise exception 'message_was_refused' using errcode = 'NB403';
+  end if;
+
+  for v_outsider in
+    select o.participant_id, o.message_id, o.reason
+      from private.find_outsiders_of_message(
+        v_message.id, v_message.conversation_id, v_message.sender_participant_id, v_message.sequence,
+        v_message.thread_root_message_id, v_message.causation_id, v_message.broadcast_to_channel,
+        v_mentioned, v_scope) o
+  loop
+    if exists (
+      select 1 from private.unpermitted_message_audience(
+        v_message.sender_participant_id, v_message.conversation_id,
+        case when v_scope = 'edit' then coalesce(v_message.thread_root_message_id, v_message.id)
+          else v_message.thread_root_message_id end,
+        v_outsider.participant_id)
+    ) then
+      raise exception 'message_waits_for_person:%:%:%', v_outsider.participant_id, v_outsider.reason,
+        coalesce(v_outsider.message_id::text, '') using errcode = 'NB403';
+    end if;
+  end loop;
+  return new;
+end;
+$$;
+
 reset lock_timeout;

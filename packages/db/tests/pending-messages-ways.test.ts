@@ -207,6 +207,30 @@ test("[control:pending-message-next-other-ai] a question of a second AI after th
     );
   }));
 
+test("[control:pending-message-refused-other-ai] a text that the person refused does not come back through their second AI", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat, guest } = await office(f);
+    const bob = await person();
+    const claude = await ai(alice);
+    const codex = await ai(alice);
+    const gemini = await ai(bob);
+    const room = await chat(alice, bob, claude, codex, gemini);
+    const dana = await guest(room);
+    expect(await fateOf(say(f, claude, room, { mentions: [dana.id] }))).toBe(
+      "waits",
+    );
+    expect(
+      await decide(f, alice, await onlyWaiting(f, alice), {
+        decision: "refuse",
+      }),
+    ).toBe("refused");
+    expect(await fateOf(say(f, codex, room))).toBe("Forbidden");
+    expect(await fateOf(say(f, gemini, room))).toBe("sent");
+    expect(await fateOf(say(f, codex, room, { text: "Build green" }))).toBe(
+      "sent",
+    );
+  }));
+
 test("[control:pending-message-refused-words] a refused text gets the same clear words in an edit and in a link", () =>
   fixture(async (f) => {
     const { alice, person, ai, chat, guest } = await office(f);
