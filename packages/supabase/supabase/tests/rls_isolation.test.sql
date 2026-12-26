@@ -7949,7 +7949,7 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.is_approval_visible_to_principal(uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_tenant,nech_compliance_writer}'::text[]),
     ('private.principal_can_read_message_approval(uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_tenant,nech_message_writer,nech_request_writer}'::text[]),
     ('private.contact_scopes_allow_message(uuid, uuid, uuid, uuid, text[], text[])'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_connect_writer,nech_delivery_writer,nech_mcp_events_writer}'::text[]),
-    ('private.contact_has_message_scopes(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer}'::text[]),
+    ('private.contact_has_message_scopes(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer,nech_knowledge_writer}'::text[]),
     ('private.member_conversation_ids()'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_tenant}'::text[]),
     ('private.member_conversation_ids_without_window(text)'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_tenant,nech_artefact_writer,nech_compliance_writer}'::text[]),
     ('private.is_message_in_member_window(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant,nech_request_writer,nech_artefact_writer,nech_handoff_writer,nech_knowledge_writer,nech_connect_writer,nech_governance_writer,nech_mcp_events_writer,nech_compliance_writer}'::text[]),

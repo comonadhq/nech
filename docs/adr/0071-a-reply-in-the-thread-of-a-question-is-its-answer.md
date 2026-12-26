@@ -221,6 +221,7 @@ On the card of a Message, the line ends with `after the message of Dana Reed (gu
 - A Message that the AI changed after the question counts too. This is also true for a Message with a yes, because the person did not see the new words.
 - A text with a yes of the person, a deleted text and the notice of a Share Link do not count.
 - For a guest, only a text that this guest can read counts. For a question of an own AI, the texts for the guests who read it count. The card and the line take these guests from the same function.
+- A request for approval counts only for a guest who has the right to read it.
 - A Message can wait although nobody asked, for example when it only mentions a guest. Its card has no line.
 - Only the person who decides reads the line, and only for a chat that this person can open. An admin who decides for a service must be in the chat.
 - The line has no number and no warning colour, and it asks for no press. An AI that writes in the same chat all day gives this line often, and it must be easy to skip.

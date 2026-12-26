@@ -102,6 +102,7 @@ as $$
                      else root.sequence > reads.history_floor_sequence
                    end
               )
+              and private.contact_has_message_scopes(m.workspace_id, m.conversation_id, reader.id, m.id)
               and private.is_message_in_member_window(m.workspace_id, m.conversation_id, reader.id, m.id)
             ))
             and not (m.idempotency_key like 'share-notice:%'
@@ -156,5 +157,6 @@ revoke create on schema private from nech_knowledge_writer;
 revoke all on function private.find_text_after_question(uuid[])
   from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime;
 grant execute on function private.find_text_after_question(uuid[]) to nech_tenant;
+grant execute on function private.contact_has_message_scopes(uuid, uuid, uuid, uuid) to nech_knowledge_writer;
 
 reset lock_timeout;

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   parseIdempotencyKey,
   type ConversationId,
@@ -8,6 +8,8 @@ import {
 import {
   deleteMessageInTx,
   findTextsAfterQuestionInTx,
+  requestApprovalInTx,
+  withApprovalTransaction,
   withRlsTransaction,
 } from "@nech/db";
 import { fixture, must, type Fixture } from "./b17-schema-counts.test";
@@ -165,6 +167,48 @@ test("[control:also-wrote-guest] for a guest, only a text that this guest can re
     await f.admin`update private.pending_answers set created_at = now() - interval '8 days', expires_at = now() - interval '1 second' where id = ${item.id}`;
     expect(await lineFor(f, alice, item.id)).toBeUndefined();
   }));
+
+test.each([
+  { rights: "no right to read it", canRead: false },
+  { rights: "the right to read it", canRead: true },
+])(
+  "[control:also-wrote-approval] a request for approval counts for a guest with $rights: $canRead",
+  ({ canRead }) =>
+    fixture(async (f) => {
+      const { alice, person, ai, chat, guest } = await office(f);
+      const claude = await ai(alice);
+      const room = await chat(alice, await person(), claude);
+      const dana = await guest(room, false, {
+        scopes: [
+          "messages:read",
+          "messages:send",
+          ...(canRead ? ["approvals:read" as const] : []),
+        ],
+      });
+      await idOf(say(f, dana, room, { text: "When do they come?" }));
+      must(await say(f, claude, room, { text: "On Monday." }));
+      const [item] = await waitingMessages(f, alice);
+      if (item === undefined) throw new Error("expected a waiting message");
+      const requested = must(
+        await withApprovalTransaction(f.db, claude.principal, (tx) =>
+          requestApprovalInTx(tx, {
+            conversationId: room,
+            action: "order",
+            parametersSha256: createHash("sha256").update("{}").digest("hex"),
+            parameters: {},
+            requiredApproverParticipantId: alice.id,
+            reason: "The hall opens in week 6.",
+            consequences: "The shop sends 40 chairs.",
+            idempotencyKey: randomUUID(),
+            expiresInSeconds: null,
+          }),
+        ),
+      );
+      const line = await lineFor(f, alice, item.id);
+      if (canRead) expect(String(line?.text)).toBe(requested.messageId);
+      else expect(line).toBeUndefined();
+    }),
+);
 
 test("[control:also-wrote-pinned] for a guest of one thread, a change of its first message counts", () =>
   fixture(async (f) => {
