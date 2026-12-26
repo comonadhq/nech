@@ -48,6 +48,10 @@
       "obligation": "REPLY-COUNTS-01"
     },
     {
+      "path": "apps/app/e2e/pending-answers.spec.ts",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
       "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/knowledge/[knowledgeRequestId]/route.ts",
       "obligation": "REPLY-COUNTS-01"
     },
