@@ -6,11 +6,12 @@ import type {
 import { findTextProblem } from "../src/lib/item-actions";
 import {
   buildWorkActionBody,
-  describeDirectEnd,
+  describeNeeds,
   describePassOn,
-  describeWhyFits,
+  describeReview,
   describeWhyNot,
   findFirstField,
+  lacksKnowledge,
   listWorkActions,
   toWorkAction,
 } from "../src/lib/work-actions";
@@ -172,10 +173,37 @@ describe("the actions of an open task", () => {
   });
 
   test("[control:b06-item-why] a free task says why it fits, and an action that is off says what a person can change", () => {
-    expect(describeWhyFits(opened(allow("claim")))).toBe(
-      "This fits you. You wrote that you know contracts and money.",
+    const missing = opened(
+      [{ action: "claim", refusal: "missing_capabilities" }],
+      {},
+      ["contracts"],
     );
-    expect(describeWhyFits(opened([]))).toBeNull();
+    const needs = "This needs somebody who knows contracts and money.";
+    expect(
+      [
+        opened(allow("claim")),
+        missing,
+        opened(allow("cancel"), { starter: person("me") }),
+        opened([], { holder: person("claude"), status: "accepted" }),
+        opened([], { holder: person("me"), status: "accepted" }),
+        opened([], { group: "closed", status: "cancelled" }),
+      ].map((task) => describeNeeds(task, "me")),
+    ).toEqual([
+      "This fits you. You wrote that you know contracts and money.",
+      null,
+      needs,
+      needs,
+      null,
+      null,
+    ]);
+    expect([
+      lacksKnowledge(missing),
+      lacksKnowledge(opened([], {}, ["contracts"])),
+      lacksKnowledge({
+        ...missing,
+        item: { ...missing.item, group: "closed" },
+      }),
+    ]).toEqual([true, false, false]);
     const refused = (refusal: Answer["refusal"]) =>
       describeWhyNot(
         opened([{ action: "claim", refusal }], {}, ["contracts"]),
@@ -335,13 +363,29 @@ test.each([
   },
 );
 
-test("[control:b06-direct-end] a person knows before the send that nobody checks the result", () => {
-  const mine = opened([{ action: "respond", refusal: null }]);
-  expect(describeDirectEnd({ ...mine, requiresReview: false })).toBe(
+test("[control:b06-direct-end] each reader of an open request knows who checks its result", () => {
+  const read = (
+    requiresReview: boolean,
+    over: Partial<OpenWorkItemResponseDto["item"]> = {},
+  ) =>
+    describeReview({ ...opened([], over), requiresReview }, "me", "Priya Shah");
+  const mine = { holder: person("me"), status: "accepted" } as const;
+  expect([
+    read(false, mine),
+    read(true, mine),
+    read(false),
+    read(true),
+    read(true, { starter: person("me") }),
+  ]).toEqual([
     "Your result closes the request, because nobody checks it first.",
-  );
-  expect(describeDirectEnd(mine)).toBeNull();
-  expect(
-    describeDirectEnd({ ...opened([]), requiresReview: false }),
-  ).toBeNull();
+    "Priya Shah checks your result before the request is finished.",
+    "The result closes the request, because nobody checks it first.",
+    "Priya Shah checks the result before the request is finished.",
+    "You check the result before the request is finished.",
+  ]);
+  expect([
+    read(true, { status: "submitted" }),
+    read(true, { status: "completed", group: "finished" }),
+    read(false, { kind: "handoff", request: null }),
+  ]).toEqual([null, null, null]);
 });

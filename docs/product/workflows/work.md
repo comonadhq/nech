@@ -97,6 +97,7 @@ Rules of the lease:
 - An expired lease puts the Request back to `requested`, and it is free for everyone.
 - "fits you" shows only when the Request names what somebody must know and the profile has all of it. The open item says why.
 - When something is missing in the profile, the item names it and has the link **Open your profile**.
+- Each other reader sees what somebody must know, and who checks the result before the Request is finished.
 
 ### Pass work on
 

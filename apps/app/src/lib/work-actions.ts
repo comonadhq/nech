@@ -1,6 +1,6 @@
 import type { OpenWorkItemResponseDto } from "@nech/contracts";
 import { buildItemActionBody, type ItemAction } from "./item-actions";
-import type { WorkActionId, WorkRowDto } from "./work-words";
+import { capitalize, type WorkActionId, type WorkRowDto } from "./work-words";
 
 export interface WorkAction extends ItemAction {
   readonly action: WorkActionId;
@@ -222,29 +222,51 @@ const joinWords = (words: readonly string[]) =>
     ? words.join()
     : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
 
-export function describeWhyFits({
-  actions,
-  item,
-}: Pick<OpenWorkItemResponseDto, "actions" | "item">): string | null {
+const isOver = ({ group }: Pick<WorkRowDto, "group">): boolean =>
+  group === "finished" || group === "closed";
+
+const canDo = (
+  { actions }: Pick<OpenWorkItemResponseDto, "actions">,
+  wanted: WorkActionId,
+): boolean =>
+  actions.some(({ action, refusal }) => action === wanted && refusal === null);
+
+export function describeNeeds(
+  opened: OpenWorkItemResponseDto,
+  viewerId: string,
+): string | null {
+  const { item } = opened;
   const needs = item.request?.requiredCapabilities ?? [];
-  const canTake = actions.some(
-    ({ action, refusal }) => action === "claim" && refusal === null,
-  );
-  return canTake && needs.length > 0
-    ? `This fits you. You wrote that you know ${joinWords(needs)}.`
-    : null;
+  const isWithViewer = item.holder?.participantId === viewerId;
+  if (needs.length === 0 || isOver(item) || isWithViewer) return null;
+  if (canDo(opened, "claim"))
+    return `This fits you. You wrote that you know ${joinWords(needs)}.`;
+  return lacksKnowledge(opened)
+    ? null
+    : `This needs somebody who knows ${joinWords(needs)}.`;
 }
 
-export function describeDirectEnd({
+export const lacksKnowledge = ({
   actions,
-  requiresReview,
-}: Pick<OpenWorkItemResponseDto, "actions" | "requiresReview">): string | null {
-  const canRespond = actions.some(
-    ({ action, refusal }) => action === "respond" && refusal === null,
-  );
-  return canRespond && !requiresReview
-    ? "Your result closes the request, because nobody checks it first."
-    : null;
+  item,
+}: Pick<OpenWorkItemResponseDto, "actions" | "item">): boolean =>
+  !isOver(item) &&
+  actions.some(({ refusal }) => refusal === "missing_capabilities");
+
+export function describeReview(
+  { item, requiresReview }: OpenWorkItemResponseDto,
+  viewerId: string,
+  starterName: string,
+): string | null {
+  if (item.kind !== "request" || isOver(item) || item.status === "submitted")
+    return null;
+  const result =
+    item.holder?.participantId === viewerId ? "your result" : "the result";
+  if (!requiresReview)
+    return `${capitalize(result)} closes the request, because nobody checks it first.`;
+  return item.starter.participantId === viewerId
+    ? "You check the result before the request is finished."
+    : `${starterName} checks ${result} before the request is finished.`;
 }
 
 export function describeWhyNot(
@@ -252,7 +274,7 @@ export function describeWhyNot(
   goneName: string,
 ): string | null {
   const refusals = new Set(actions.map(({ refusal }) => refusal));
-  if (item.group === "finished" || item.group === "closed") return null;
+  if (isOver(item)) return null;
   if (refusals.has("read_only"))
     return "This Workspace is read-only now, so most actions are off.";
   if (refusals.has("archived"))

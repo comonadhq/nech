@@ -17,10 +17,11 @@ import { showHiddenCharacters } from "../../lib/approval-text";
 import type { NotDecided } from "../../lib/decision-news";
 import { isDeadlineOver } from "../../lib/item-content";
 import {
-  describeDirectEnd,
+  describeNeeds,
   describePassOn,
-  describeWhyFits,
+  describeReview,
   describeWhyNot,
+  lacksKnowledge,
   listWorkActions,
 } from "../../lib/work-actions";
 import type { OpenTask, WorkNames } from "../../lib/work-address";
@@ -152,8 +153,8 @@ export function WorkItemPane({
           leaseLeftMs > 0
             ? `You have it for ${formatShortTime(leaseLeftMs)} more. Then it is free for everyone.`
             : null,
-          describeWhyFits(opened),
-          describeDirectEnd(opened),
+          describeNeeds(opened, viewerId),
+          describeReview(opened, viewerId, starter),
           content !== undefined &&
           isDeadlineOver(content, nowMs) &&
           actions.some(({ renewsDeadline }) => renewsDeadline)
@@ -284,7 +285,7 @@ export function WorkItemPane({
             {line}
           </p>
         ))}
-        {opened !== undefined && opened.missingCapabilities.length > 0 ? (
+        {opened !== undefined && lacksKnowledge(opened) ? (
           <Link
             href={`/w/${workspaceSlug}/agents?participantId=${viewerId}`}
             className="mt-1 inline-block text-accent underline"
