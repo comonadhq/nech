@@ -16,6 +16,7 @@ import { expect, type ConsoleMessage, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
 import { stackSetting } from "../../../tooling/stack-settings";
+import { moreTab, openMenu } from "./support/phone";
 
 const API_ORIGIN = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
 const WEB_ORIGIN = process.env.NECH_WEB_ORIGIN ?? "http://localhost:3700";
@@ -501,6 +502,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
     await expect(
       page.getByRole("heading", { name: "No accessible channels" }),
     ).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open Chats" })).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Send message" }),
     ).toBeDisabled();
@@ -2018,6 +2020,9 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         { times: 1 },
       );
 
+      await expect(alicePage.getByLabel("Edit message")).toHaveValue(
+        `Launch plan concurrent ${rootToken} v1`,
+      );
       await alicePage
         .getByLabel("Edit message")
         .fill(`Stale draft overwrite ${editedToken}`);
@@ -2025,7 +2030,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(
         alicePage.getByText("Received an invalid edit response."),
       ).toBeVisible();
-      expect(capturedStaleExpectedRev).toBe(0);
+      expect(capturedStaleExpectedRev).toBe(1);
 
       await alicePage.getByRole("button", { name: "Cancel" }).click();
       const refreshedRootCardAlice = alicePage
@@ -4043,8 +4048,10 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(ownerPage).toHaveURL(`${WEB_ORIGIN}/w/${makeTestSlug}`);
 
       await ownerPage.setViewportSize({ width: 390, height: 844 });
-      await ownerPage.getByRole("button", { name: "Open navigation" }).click();
-      const drawer = ownerPage.getByTestId("mobile-nav-drawer");
+      const more = moreTab(ownerPage);
+      await expect(more).toHaveAccessibleName(/^More pages, \S/u);
+      await expect(more).toHaveText(/^\S{1,2}More pages, /u);
+      const drawer = await openMenu(ownerPage);
       await expect(drawer.getByTestId("workspace-menu-trigger")).toBeVisible();
       await assertZeroSevereAxeViolations(
         ownerPage,

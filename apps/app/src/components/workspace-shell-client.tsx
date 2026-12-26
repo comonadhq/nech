@@ -6,6 +6,7 @@ import {
   AlertDescription,
   AlertTitle,
   Button,
+  CompactButton,
   createFileInputController,
   Label,
   Resizable,
@@ -19,11 +20,13 @@ import {
 } from "@nech/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCcw, Send } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { parseAsString, useQueryStates } from "nuqs";
 import * as React from "react";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../lib/active-workspace";
 import { isEmptyDraft } from "../lib/chat-memory";
+import { formatDirectMessageLabel } from "../lib/chats-model";
 import type { OpenChat } from "../lib/conversation-head";
 import { firstPlaceOf } from "../lib/first-place";
 import { isInFeed } from "../lib/read-position";
@@ -58,6 +61,7 @@ import { useChatMemory, useOutbox } from "./chat-memory-provider";
 import { FirstPlaceScript } from "./feed/first-place-script";
 import { UnreadNoticeBar } from "./feed/unread-notice-bar";
 import { useReading } from "./feed/use-reading";
+import { useKnownStore } from "./home/decision-store";
 import { ChatFileDrop } from "./shell/chat-file-drop";
 import { ConversationComposerFooter } from "./shell/conversation-composer-footer";
 import { ConversationHeader } from "./shell/conversation-header";
@@ -68,11 +72,7 @@ import {
 } from "./shell/conversation-tabs";
 import { ThreadDrawer } from "./thread-drawer";
 import { useAddressEntry, type AddressPatch } from "./use-address-entry";
-import {
-  formatDirectMessageLabel,
-  useWorkspaceChrome,
-  useWorkspaceEvent,
-} from "./workspace-chrome";
+import { useWorkspaceChrome, useWorkspaceEvent } from "./workspace-chrome";
 
 export type WorkspaceShellRouteKind = "channel" | "dm" | "empty";
 
@@ -145,6 +145,10 @@ export function WorkspaceShellClient({
   apiOrigin,
 }: WorkspaceShellClientProps): React.JSX.Element {
   const router = useRouter();
+  const store = useKnownStore(
+    initialView.workspace.id,
+    initialView.viewer.participantId,
+  );
   const queryClient = useQueryClient();
   const workspaceSlug = initialView.workspace.slug;
   const workspaceId = initialView.workspace.id;
@@ -787,6 +791,7 @@ export function WorkspaceShellClient({
                 instructions={activeConversation.instructions}
                 canPublish={view.viewer.canManageWorkspace}
                 isArchived={activeIsArchived}
+                memory={store?.instructions}
                 onPublished={refreshShell}
               />
             </TabsPanel>
@@ -812,9 +817,16 @@ export function WorkspaceShellClient({
                 No accessible channels
               </h2>
               <p className="mt-1 text-sm text-ink-muted">
-                Create a channel or join a public channel from the sidebar to
-                view and post messages.
+                Create a channel or join a public channel to view and post
+                messages.
               </p>
+              <CompactButton
+                variant="secondary"
+                className="mt-4"
+                render={<Link href={`/w/${view.workspace.slug}/chats`} />}
+              >
+                Open Chats
+              </CompactButton>
             </div>
           </ScrollArea>
 

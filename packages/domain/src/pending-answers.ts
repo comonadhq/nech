@@ -6,6 +6,7 @@ import {
 import {
   ArtefactRefBlockSchema,
   IsoUtcTimestampSchema,
+  SenderHarnessSchema,
   UuidStringSchema,
 } from "./messaging";
 import { ConversationKindSchema } from "./workspaces";
@@ -36,6 +37,20 @@ const AnswerPartySchema = Schema.Struct({
 const AnswerReaderSchema = Schema.Struct({
   ...AnswerPartySchema.fields,
   side: Schema.Literals(PARTICIPANT_SIDES),
+});
+
+const CountSchema = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+
+const NamedPeopleSchema = Schema.Struct({
+  people: Schema.Array(AnswerReaderSchema),
+  moreCount: CountSchema,
+});
+
+const GoesOutSchema = Schema.Struct({
+  senderHarness: Schema.NullOr(SenderHarnessSchema),
+  mentions: NamedPeopleSchema,
+  mentionsAfterChange: NamedPeopleSchema,
+  isAlsoInChannel: Schema.Boolean,
 });
 
 const AnswerChatSchema = Schema.Struct({
@@ -80,6 +95,7 @@ export const PendingAnswerSchema = Schema.Struct({
   asOfAt: IsoUtcTimestampSchema,
   sources: Schema.Array(PendingAnswerSourceSchema),
   readers: Schema.Array(AnswerReaderSchema),
+  moreReaderCount: Schema.optionalKey(CountSchema),
   mayPermitWorkspace: Schema.Boolean,
   blockedBy: Schema.NullOr(Schema.Literals(ANSWER_BLOCKERS)),
   seenKey: Schema.String,
@@ -108,6 +124,8 @@ export const PendingMessageSchema = Schema.Struct({
   expiresAt: IsoUtcTimestampSchema,
   newerTextAt: Schema.NullOr(IsoUtcTimestampSchema),
   readers: Schema.Array(AnswerReaderSchema),
+  moreReaderCount: Schema.optionalKey(CountSchema),
+  goesOut: Schema.optionalKey(GoesOutSchema),
   mayPermitWorkspace: Schema.Boolean,
   blockedBy: Schema.NullOr(
     Schema.Literals([...ANSWER_BLOCKERS, "file_gone", "thread_gone"]),
@@ -118,6 +136,7 @@ export const PendingMessageSchema = Schema.Struct({
 
 export const ListPendingAnswersInputSchema = Schema.Struct({
   includeMessages: Schema.optionalKey(Schema.Boolean),
+  includeWhatGoesOut: Schema.optionalKey(Schema.Boolean),
   limit: Schema.optionalKey(
     Schema.Int.check(
       Schema.isGreaterThanOrEqualTo(1),

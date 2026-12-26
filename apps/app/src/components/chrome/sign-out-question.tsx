@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Alert,
   AlertDialog,
   AlertDialogBackdrop,
   AlertDialogClose,
@@ -11,6 +12,7 @@ import {
 } from "@nech/ui";
 import * as React from "react";
 import { useHasTypedAiTopics } from "../ai-topics/ai-topics-draft";
+import { NOT_SIGNED_OUT, type SignOutOutcome } from "../auth/auth-api";
 import { useChatMemory } from "../chat-memory-provider";
 import { useDecisionStores } from "../home/decision-store";
 import { describeLostTexts, type LostText } from "../home/texts-to-lose";
@@ -35,40 +37,76 @@ export function lossWords(unsentCount: number): string {
   }
 }
 
+type Step = "closed" | "asks" | "leaves" | Exclude<SignOutOutcome, "out">;
+
+const readTitle = (step: Exclude<Step, "closed">): string =>
+  step === "asks"
+    ? "Sign out and lose unsent work?"
+    : step === "leaves"
+      ? "Signing out"
+      : NOT_SIGNED_OUT[step].title;
+
 function SignOutQuestion({
-  isOpen,
+  step,
   lost,
   onStay,
   onSignOut,
 }: {
-  readonly isOpen: boolean;
+  readonly step: Step;
   readonly lost: readonly string[];
   readonly onStay: () => void;
   readonly onSignOut: () => void;
 }): React.JSX.Element {
+  const againRef = React.useRef<HTMLButtonElement>(null);
+  const hasFailed = step === "refused" || step === "unknown";
+  React.useEffect(() => {
+    if (hasFailed) againRef.current?.focus();
+  }, [hasFailed]);
   return (
     <AlertDialog
-      open={isOpen}
+      open={step !== "closed"}
       onOpenChange={(open) => {
-        if (!open) onStay();
+        if (!open && step !== "leaves") onStay();
       }}
     >
       <AlertDialogBackdrop />
-      <AlertDialogContent data-testid="sign-out-question">
-        <AlertDialogTitle>Sign out and lose unsent work?</AlertDialogTitle>
-        <AlertDialogDescription>{lost.join(" ")}</AlertDialogDescription>
-        <div className="mt-4 flex flex-wrap justify-end gap-2">
-          <AlertDialogClose>Stay here</AlertDialogClose>
-          <Button type="button" variant="danger" onClick={onSignOut}>
-            Sign out
-          </Button>
-        </div>
-      </AlertDialogContent>
+      {step === "closed" ? null : (
+        <AlertDialogContent
+          data-testid={step === "asks" ? "sign-out-question" : "sign-out-state"}
+        >
+          <AlertDialogTitle>{readTitle(step)}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {step === "asks"
+              ? lost.join(" ")
+              : step === "leaves"
+                ? "This can take some seconds."
+                : "Your texts stay here until you are signed out."}
+          </AlertDialogDescription>
+          {hasFailed ? (
+            <Alert tone="danger" className="mt-3">
+              {NOT_SIGNED_OUT[step].text}
+            </Alert>
+          ) : null}
+          {step === "leaves" ? null : (
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
+              <AlertDialogClose>Stay here</AlertDialogClose>
+              <Button
+                ref={againRef}
+                type="button"
+                variant="danger"
+                onClick={onSignOut}
+              >
+                {hasFailed ? "Try again" : "Sign out"}
+              </Button>
+            </div>
+          )}
+        </AlertDialogContent>
+      )}
     </AlertDialog>
   );
 }
 
-export function useSignOutQuestion(signOut: () => Promise<void>): {
+export function useSignOutQuestion(signOut: () => Promise<SignOutOutcome>): {
   readonly ask: () => Promise<void>;
   readonly question: React.JSX.Element;
 } {
@@ -85,19 +123,30 @@ export function useSignOutQuestion(signOut: () => Promise<void>): {
       ...(texts.length > 0 ? [describeLostTexts(texts)] : []),
     ];
   };
-  const [isAsking, setIsAsking] = React.useState(false);
-  const leave = (): Promise<void> =>
-    Promise.race([memory.takeAllFilesBack(), endOfWait()]).finally(signOut);
+  const [step, setStep] = React.useState<Step>("closed");
+
+  async function leave(): Promise<void> {
+    setStep("leaves");
+    await Promise.race([
+      Promise.allSettled([memory.takeAllFilesBack()]),
+      endOfWait(),
+    ]);
+    const outcome = await signOut();
+    if (outcome === "out") return;
+    memory.stayAfterAll();
+    setStep(outcome);
+  }
+
   return {
     ask: async () => {
-      if (listLost().length > 0) setIsAsking(true);
+      if (listLost().length > 0) setStep("asks");
       else await leave();
     },
     question: (
       <SignOutQuestion
-        isOpen={isAsking}
+        step={step}
         lost={listLost()}
-        onStay={() => setIsAsking(false)}
+        onStay={() => setStep("closed")}
         onSignOut={() => void leave()}
       />
     ),

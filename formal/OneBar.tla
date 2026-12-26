@@ -1,73 +1,106 @@
 ---- MODULE OneBar ----
 EXTENDS Naturals
 
-CONSTANTS ScreenHeight, BarHeight
+CONSTANTS ScreenHeight, BarHeight, TabsHeight
 
-PagesWithTheirOwnBar == {"home", "work", "people", "chat"}
-OtherPages == {"knowledge", "connections"}
+PagesWithTabs == {"home", "chats", "work", "people"}
+PagesWithTheirOwnBar == PagesWithTabs \cup {"chat"}
+OtherPages == {"knowledge", "connections", "talk"}
+ChatPages == {"chat", "talk"}
+Widths == {"phone", "wide phone", "desktop"}
 Pages == PagesWithTheirOwnBar \cup OtherPages
 PagesWithAPane == {"home", "work", "people"}
 
-VARIABLES page, isPhone, isSidebarHidden, isItemOpen, frameBar, pageBar,
-          button, shellTop
+VARIABLES page, width, isLow, isSidebarHidden, isItemOpen, frameBar,
+          pageBar, tabs, button, shellTop, shellBottom
 
-vars == <<page, isPhone, isSidebarHidden, isItemOpen, frameBar, pageBar,
-          button, shellTop>>
+vars == <<page, width, isLow, isSidebarHidden, isItemOpen, frameBar,
+          pageBar, tabs, button, shellTop, shellBottom>>
 
-Draw(newPage, onPhone, hidden, hasItem) ==
+Covers(newWidth, hasItem) == hasItem /\ newWidth = "phone"
+
+HasTabs(newPage, newWidth, low, hasItem) ==
+  /\ newPage \in PagesWithTabs
+  /\ newWidth # "desktop"
+  /\ ~low
+  /\ ~Covers(newWidth, hasItem)
+
+Draw(newPage, newWidth, low, hidden, hasItem) ==
   /\ page' = newPage
-  /\ isPhone' = onPhone
+  /\ width' = newWidth
+  /\ isLow' = low
   /\ isSidebarHidden' = hidden
   /\ isItemOpen' = hasItem
-  /\ frameBar' = (onPhone /\ newPage \notin PagesWithTheirOwnBar)
+  /\ frameBar' = (newWidth # "desktop" /\ newPage \notin PagesWithTheirOwnBar)
   /\ pageBar' = (newPage \in PagesWithTheirOwnBar)
-  /\ button' = IF ~onPhone THEN "none" ELSE IF hasItem THEN "back" ELSE "menu"
-  /\ shellTop' = IF onPhone
+  /\ tabs' = HasTabs(newPage, newWidth, low, hasItem)
+  /\ button' = IF newWidth = "desktop" THEN "none"
+               ELSE IF newPage \in ChatPages THEN "chats"
+               ELSE IF Covers(newWidth, hasItem) THEN "back"
+               ELSE IF newPage \in PagesWithTabs /\ ~low THEN "none"
+               ELSE "menu"
+  /\ shellTop' = IF newWidth # "desktop"
                  THEN IF newPage \in PagesWithTheirOwnBar THEN 0 ELSE BarHeight
                  ELSE IF hidden THEN BarHeight ELSE 0
+  /\ shellBottom' = IF HasTabs(newPage, newWidth, low, hasItem)
+                    THEN TabsHeight ELSE 0
 
 Init ==
   /\ page = "home"
-  /\ isPhone = TRUE
+  /\ width = "phone"
+  /\ isLow = FALSE
   /\ isSidebarHidden = FALSE
   /\ isItemOpen = FALSE
   /\ frameBar = FALSE
   /\ pageBar = TRUE
-  /\ button = "menu"
+  /\ tabs = TRUE
+  /\ button = "none"
   /\ shellTop = 0
+  /\ shellBottom = TabsHeight
 
-OpenPage == \E next \in Pages : Draw(next, isPhone, isSidebarHidden, FALSE)
+OpenPage ==
+  \E next \in Pages : Draw(next, width, isLow, isSidebarHidden, FALSE)
 
 ChangeTheWidth ==
-  \E onPhone \in BOOLEAN : Draw(page, onPhone, isSidebarHidden, isItemOpen)
+  \E next \in Widths : Draw(page, next, isLow, isSidebarHidden, isItemOpen)
+
+ChangeTheHeight ==
+  Draw(page, width, ~isLow, isSidebarHidden, isItemOpen)
 
 HideOrShowTheSidebar ==
-  /\ ~isPhone
-  /\ Draw(page, isPhone, ~isSidebarHidden, isItemOpen)
+  /\ width = "desktop"
+  /\ Draw(page, width, isLow, ~isSidebarHidden, isItemOpen)
 
 OpenOrCloseAnItem ==
   /\ page \in PagesWithAPane
-  /\ Draw(page, isPhone, isSidebarHidden, ~isItemOpen)
+  /\ Draw(page, width, isLow, isSidebarHidden, ~isItemOpen)
 
 Next == OpenPage \/ ChangeTheWidth \/ HideOrShowTheSidebar \/ OpenOrCloseAnItem
+          \/ ChangeTheHeight
 
 Spec == Init /\ [][Next]_vars
 
 TypeOK ==
   /\ page \in Pages
-  /\ {isPhone, isSidebarHidden, isItemOpen, frameBar, pageBar} \subseteq BOOLEAN
-  /\ button \in {"none", "menu", "back"}
+  /\ width \in Widths
+  /\ {isLow, isSidebarHidden, isItemOpen, frameBar, pageBar, tabs}
+       \subseteq BOOLEAN
+  /\ button \in {"none", "menu", "back", "chats"}
   /\ shellTop \in {0, BarHeight}
+  /\ shellBottom \in {0, TabsHeight}
 
-APhoneHasOneBar == isPhone => (frameBar # pageBar)
+APhoneHasOneBar == width # "desktop" => (frameBar # pageBar)
 
 APhoneAlwaysHasAWayOut ==
-  isPhone => button = (IF isItemOpen THEN "back" ELSE "menu")
+  width # "desktop" => (tabs # (button # "none"))
 
 BarsAboveThePage ==
   (IF frameBar THEN BarHeight ELSE 0)
-    + (IF ~isPhone /\ isSidebarHidden THEN BarHeight ELSE 0)
+    + (IF width = "desktop" /\ isSidebarHidden THEN BarHeight ELSE 0)
+
+TabsBelowThePage == IF tabs THEN TabsHeight ELSE 0
 
 ThePageEndsAtTheLowerEdge ==
-  BarsAboveThePage + (ScreenHeight - shellTop) = ScreenHeight
+  BarsAboveThePage + (ScreenHeight - shellTop - shellBottom) + TabsBelowThePage
+    = ScreenHeight
 ====

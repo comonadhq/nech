@@ -4,6 +4,7 @@ import {
   writeWorkspaceData,
 } from "../../../../../../lib/api-client";
 import * as model from "../../../../../../lib/m5-client-model";
+import { readWithNewFields } from "../../../../../../lib/read-with-fact";
 import {
   jsonError,
   readJsonBody,
@@ -16,21 +17,26 @@ interface RouteParams {
   readonly params: Promise<{ readonly workspaceSlug: string }>;
 }
 
+const FLAGS = ["includeMessages", "includeWhatGoesOut"];
+
 export async function GET(request: NextRequest, context: RouteParams) {
   const { workspaceSlug } = await context.params;
   const ctx = await resolveWorkspaceRouteContext(workspaceSlug, request.signal);
   if (!ctx.ok) return ctx.response;
+  const query = new URLSearchParams(
+    FLAGS.filter(
+      (flag) => request.nextUrl.searchParams.get(flag) === "true",
+    ).map((flag) => [flag, "true"]),
+  );
   return relayApiResult(
-    await readWorkspaceData(
-      ctx,
-      request.signal,
-      "/v1/knowledge/pending-answers",
-      new URLSearchParams(
-        request.nextUrl.searchParams.get("includeMessages") === "true"
-          ? { includeMessages: "true" }
-          : {},
+    await readWithNewFields(["includeWhatGoesOut"], query, (form) =>
+      readWorkspaceData(
+        ctx,
+        request.signal,
+        "/v1/knowledge/pending-answers",
+        form,
+        model.parseListPendingAnswersResponse,
       ),
-      model.parseListPendingAnswersResponse,
     ),
   );
 }

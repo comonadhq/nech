@@ -80,7 +80,7 @@ A newer text takes the place of a waiting reply, so that the person does not app
 
 A question can have an answer already, and then somebody outside joins. "You are welcome" waits as a Message then, and does not become the answer.
 
-The text goes out as the answer. So its Mentions and `broadcastToChannel` have no effect: the answer mentions the asker and stays in the Thread.
+The text goes out as the answer. So its Mentions, its label and `broadcastToChannel` have no effect: the answer mentions the asker and stays in the Thread.
 
 The refusal stays in these cases:
 

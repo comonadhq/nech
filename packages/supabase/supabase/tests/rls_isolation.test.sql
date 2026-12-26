@@ -1,6 +1,6 @@
 begin;
 
-select plan(1273);
+select plan(1274);
 
 select is(
   (
@@ -7964,6 +7964,7 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.versions_of_held_text(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_artefact_writer}'::text[]),
     ('private.record_held_files_audit(uuid, uuid, text, uuid, jsonb)'::regprocedure, 'nech_audit_writer', true, '{nech_audit_writer,nech_artefact_writer}'::text[]),
     ('private.files_of_held_text(uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer}'::text[]),
+    ('private.read_held_message_extras(uuid[])'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
     ('private.list_held_files_in_tx(uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
     ('private.resolve_held_file_in_tx(uuid, uuid, integer, boolean)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
     ('private.is_message_visible_to_principal(uuid, uuid, uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant,nech_auth_helper,nech_request_writer,nech_artefact_writer,nech_handoff_writer,nech_knowledge_writer,nech_governance_writer}'::text[]),

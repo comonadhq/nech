@@ -19,7 +19,9 @@ export function usePageNameFocus(
   React.useEffect(() => {
     if (isCovered || lastPathRef.current === pathname) return;
     lastPathRef.current = pathname;
-    if (isPhone && isFocusLost())
+    const isInTabs =
+      document.activeElement?.closest("[data-slot=shell-tabs]") != null;
+    if (isPhone && (isInTabs || isFocusLost()))
       frameRef.current
         ?.querySelector<HTMLElement>("[data-slot=page-bar] h1")
         ?.focus({ preventScroll: true });

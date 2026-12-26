@@ -77,6 +77,8 @@ An open Thread stands in the address as `thread`, and an open picture as `pictur
 - One press on back closes one layer. A picture above a Thread closes first.
 - A button that closes a layer goes back to the chat without this layer, also over more than one step. A link can open a Thread above an open Thread, and then both steps go away. When no such step stands below, the button changes the address of the present step.
 - The button never goes back to a step from before a new load of the page. The browser then loads the page again, and a text that is not sent is lost. Such a step stands below when a person puts the link of a Thread into the address bar. Back then shows the same chat one time more.
+- "Back to Chats" on a phone is no layer. It goes to the newest step of Chats below, over steps of chats only, and never to a step from before a new load. When no such step stands below, Chats takes the place of the chat in the present step. So the gesture leads to the page before, and nobody goes round in a circle between a chat and Chats.
+- A browser with no list of its steps knows only the step of a chat that the person opened from Chats. The app writes a mark into this step. In each other case, Chats takes the place of the chat.
 - After a button closed a layer, the address has no such layer. The next press on a Thread or a picture opens it.
 - A reload, a return from the page of the file and a sign-in show the same layer again. A picture of a Message that the first view does not have closes at a reload, because it must not open by itself later.
 - A new name of the Channel keeps the open layer in the address.

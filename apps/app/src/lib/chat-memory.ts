@@ -50,6 +50,7 @@ export interface ChatMemoryEffects {
     signal: AbortSignal,
     tellMessageGoesOut: () => void,
   ) => Promise<SendOutcome>;
+  readonly keepFilesAfterAll: (files: readonly ChosenFile[]) => void;
   readonly dropFiles: (
     scope: ChatScope,
     files: readonly ChosenFile[],
@@ -87,6 +88,7 @@ export interface ChatMemory {
   readonly hasUnsentWork: () => boolean;
   readonly countUnsent: () => number;
   readonly takeAllFilesBack: () => Promise<void>;
+  readonly stayAfterAll: () => void;
   readonly showSentUpTo: (scope: ChatScope, sequence: string) => void;
   readonly forgetSent: (scope: ChatScope) => void;
   readonly openChat: (scope: ChatScope) => () => void;
@@ -148,6 +150,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
   let outboxes: ReadonlyMap<string, Outbox> = new Map();
   const openChats = new Set<string>();
   const told = new Map<string, ChatScope>();
+  const heldBack = new Map<string, ChatScope>();
   const sending = new Map<string, Sending>();
   const scopes = new Map<string, ChatScope>();
   const refused = new Set<string>();
@@ -205,6 +208,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     }
     sending.clear();
     isSigningOut = false;
+    heldBack.clear();
     scopes.clear();
     refused.clear();
     dropping.clear();
@@ -212,6 +216,22 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     drafts = new Map();
     outboxes = new Map();
     announce();
+  }
+
+  function tellUnlessOpen(scope: ChatScope): void {
+    if (openChats.has(keyOf(scope))) return;
+    told.set(keyOf(scope), scope);
+    effects.tellFailedElsewhere(scope);
+  }
+
+  function stopForSignOut(scope: ChatScope, key: string): void {
+    heldBack.set(keyOf(scope), scope);
+    apply(scope, {
+      kind: "fail",
+      key,
+      reason: "It waited, because you selected Sign out.",
+      mayHaveArrived: false,
+    });
   }
 
   function moveRefusedIntoToast(scope: ChatScope): void {
@@ -260,7 +280,8 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
           effects.refreshFeed(scope);
           break;
         case "stopped":
-          apply(scope, { kind: "stop", key });
+          if (isSigningOut) stopForSignOut(scope, key);
+          else apply(scope, { kind: "stop", key });
           break;
         case "failed":
           if (outcome.isRefused === true) refused.add(key);
@@ -272,10 +293,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
             isFileGone: outcome.isFileGone,
           });
           moveRefusedIntoToast(scope);
-          if (!openChats.has(keyOf(scope)) && outcome.isRefused !== true) {
-            told.set(keyOf(scope), scope);
-            effects.tellFailedElsewhere(scope);
-          }
+          if (outcome.isRefused !== true) tellUnlessOpen(scope);
           break;
         case "signed-out":
           clear();
@@ -364,6 +382,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
             const running = sending.get(key);
             if (running?.isMessageOut === false) running.control.abort();
             await running?.ended;
+            if (!isSigningOut) return;
             const entry = entryOf(scope, key);
             if (entry === undefined || entry.status.kind === "sent") return;
             await letFilesGo(scope, entry);
@@ -371,6 +390,21 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
         ),
       );
       await Promise.all(dropping);
+    },
+    stayAfterAll: () => {
+      isSigningOut = false;
+      for (const scope of scopes.values()) {
+        for (const { submission, status } of getOutbox(scope))
+          if (status.kind !== "sent")
+            effects.keepFilesAfterAll(submission.files ?? []);
+        const next = getOutbox(scope).find(
+          ({ status }) => status.kind === "waiting",
+        );
+        if (next !== undefined)
+          stopForSignOut(scope, next.submission.idempotencyKey);
+      }
+      for (const scope of heldBack.values()) tellUnlessOpen(scope);
+      heldBack.clear();
     },
     showSentUpTo,
     forgetSent: (scope) => {

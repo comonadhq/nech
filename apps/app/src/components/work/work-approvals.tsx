@@ -184,6 +184,7 @@ export function ApprovalsPage({
       bar={
         <FramePageBar
           title="Work"
+          wayOut="tabs"
           titleRef={focus.summaryRef}
           facts={
             needsViewer === 0 && !isMine

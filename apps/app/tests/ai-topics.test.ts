@@ -7,6 +7,7 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
 import {
+  fetchQuestionsSince,
   fetchTopicsQuestion,
   saveAiTopics,
 } from "../src/components/ai-topics/ai-topics-api";
@@ -418,6 +419,70 @@ describe("what others can ask an AI", () => {
       earlierAnswer: "I know the mail.\nTopics: mail",
     });
   });
+
+  test.each([
+    {
+      name: "24 newer questions hide no question of the setup",
+      pages: [
+        ["setup 9", ...Array.from({ length: 24 }, () => "other 8")],
+        ["setup 7", "other 6"],
+      ],
+      found: 2,
+      reads: 2,
+    },
+    {
+      name: "with two questions of the setup, Nech reads no further page",
+      pages: [["setup 9", "setup 8"], ["setup 7"]],
+      found: 2,
+      reads: 1,
+    },
+    {
+      name: "a page that is older than the approval is the last one",
+      pages: [["setup 9", "other 4"], ["setup 3"]],
+      found: 1,
+      reads: 1,
+    },
+    {
+      name: "a question from before the approval does not count",
+      pages: [["other 9"], ["setup 4"]],
+      found: 0,
+      reads: 2,
+    },
+    {
+      name: "after 8 pages, Nech stops",
+      pages: Array.from({ length: 12 }, () => ["other 9"]),
+      found: 0,
+      reads: 8,
+    },
+  ])(
+    "[control:ai-topics-since-pages] $name",
+    async ({ pages, found, reads }) => {
+      const paths: string[] = [];
+      answerWith((path) => {
+        paths.push(path);
+        const page = Number(/cursor=page-(\d+)/u.exec(path)?.[1] ?? 0);
+        return Response.json({
+          requests: (pages[page] ?? []).map((row, index) => {
+            const [kind, hour] = row.split(" ");
+            return question({
+              id: `55555555-5555-4555-8555-${String(page * 100 + index).padStart(12, "0")}`,
+              createdAt: `2026-12-25T0${hour}:00:00.000Z`,
+              ...(kind === "setup" ? {} : { question: "Is the mail there?" }),
+            });
+          }),
+          hasMore: page + 1 < pages.length,
+          nextCursor: page + 1 < pages.length ? `page-${page + 1}` : null,
+        });
+      });
+      const questions = await fetchQuestionsSince({
+        workspaceSlug: "team",
+        participantId: AI_ID,
+        since: "2026-12-25T05:00:00.000Z",
+        signal: new AbortController().signal,
+      });
+      expect([questions.length, paths.length]).toEqual([found, reads]);
+    },
+  );
 
   test("[control:ai-topics-question-pages] a question behind 25 newer ones is found", async () => {
     const paths: string[] = [];

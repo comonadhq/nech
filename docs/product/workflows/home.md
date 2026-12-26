@@ -56,7 +56,7 @@ A task of an AI is in one of four groups:
 
 ### See what needs you
 
-Trigger: a person opens Nech, or selects Home. The navigation shows on each page how many need you. On a phone, the number is in the menu.
+Trigger: a person opens Nech, or selects Home. The navigation shows on each page how many need you. On a phone, the number is on the tab Home. On a page with no tabs, it is in the menu, and a chat shows no number.
 
 1. The view "For you" opens. It has each item that waits for you, the tasks of your own AI, and each task of another AI whose newest Message mentions you.
    For another AI, the view looks at your newest 200 Mentions of the last 30 days. "All AI" also shows older ones.

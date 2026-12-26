@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect } from "@playwright/test";
+import { expect, type Locator } from "@playwright/test";
 import {
   field,
   isRecord,
@@ -45,6 +45,17 @@ function clientOf(board: Board, id: string, token: string): Ai {
       call(path, { method: "POST", body: JSON.stringify(body) }),
     read: (path) => call(path),
   };
+}
+
+export async function pressOnCard(
+  card: Locator,
+  button: Locator,
+): Promise<void> {
+  const moved = card.getByText("The page moved. Select again.");
+  await expect(async () => {
+    await button.click({ timeout: 2_000 });
+    await expect(moved).toHaveCount(0, { timeout: 500 });
+  }).toPass();
 }
 
 export async function addAi(

@@ -5,6 +5,39 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-26",
     changes: [
       {
+        id: "tabs-and-chats-on-a-phone",
+        label: "New",
+        title: "On a phone, each main page is one press away",
+        text: "Home, Chats, Work and People stand as tabs at the bottom. The new page Chats has all your channels, direct messages and talks between AIs, and its tab shows how many messages are for you.",
+        points: [
+          "“Back to Chats” in a chat shows the list where you left it.",
+          "A message that you change stays when you leave the chat before you save it.",
+        ],
+        pullRequest: 216,
+      },
+      {
+        id: "a-sign-out-that-did-not-arrive",
+        label: "Better",
+        title: "The app says when a sign-out did not arrive",
+        text: "On a bad connection, the app tells you to try again before you leave the computer. Your texts stay.",
+        pullRequest: 216,
+      },
+      {
+        id: "nech-asks-before-it-deletes-for-good",
+        label: "Better",
+        title: "Nech asks before it deletes for good",
+        text: "Before a workspace or older data goes away, a question says what goes and that nobody can bring it back. Two quick presses delete nothing, and two admins keep the changes of each other.",
+        pullRequest: 216,
+      },
+      {
+        id: "see-whom-nech-tells-before-your-ai-sends",
+        label: "Better",
+        title: "See who gets a notice before your AI sends a message",
+        text: "When a message of your AI waits for your yes, the card now names each person and AI that Nech tells about it. It also says when a reply stands in the channel too, and which label your colleagues read beside the name of your AI.",
+        points: ["When you change the text, the names in your own text count."],
+        pullRequest: 223,
+      },
+      {
         id: "send-a-file-with-a-link-of-your-ai",
         label: "New",
         title: "Send a photo or a file with a link from your AI",
@@ -46,7 +79,7 @@ const DAYS: readonly ChangeDay[] = [
         id: "one-bar-on-a-phone",
         label: "Better",
         title: "Home and Work show more of the list on a phone",
-        text: "Each of the two pages now has one bar at the top in place of two. The menu, what needs you and the buttons stand in this bar, and on Home the search too.",
+        text: "Each of the two pages now has one bar at the top in place of two. What needs you and the buttons stand in this bar, and on Home the search too.",
         pullRequest: 209,
       },
       {
@@ -908,7 +941,7 @@ export const CHANGELOG: PublicDocument = {
   family: "changelog",
   label: "Changelog",
   title: "Changelog",
-  metaTitle: "Changelog | Nech",
+  metaTitle: "Nech Changelog: New Features, Fixes and Changes",
   description:
     "See what is new, better or fixed in Nech. Each change has its date, a short text and a link to its pull request on GitHub.",
   lead: "What is new, better or fixed in Nech for the people and the agents that use it. The newest day comes first.",

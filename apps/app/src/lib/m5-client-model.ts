@@ -938,6 +938,11 @@ const answerReader = exact<PendingAnswer["asker"]>({
   ...answerParty,
   side: oneOf("mine", "member", "outside"),
 });
+type GoesOut = NonNullable<PendingMessage["goesOut"]>;
+const namedPeople = exact<GoesOut["mentions"]>({
+  people: array(answerReader),
+  moreCount: nonNegative,
+});
 const answerChat = exact<PendingAnswer["chat"]>({
   conversationId: id,
   kind: oneOf("public_channel", "private_channel", "dm", "group_dm"),
@@ -989,6 +994,7 @@ export const parseListPendingAnswersResponse = parser(
             answerFileSource(value),
         ),
         readers: array(answerReader),
+        moreReaderCount: optional(nonNegative),
         mayPermitWorkspace: bool,
         blockedBy: nullable(oneOf("chat_archived", "agent_left", "asker_left")),
         seenKey: string,
@@ -1017,6 +1023,15 @@ export const parseListPendingAnswersResponse = parser(
           expiresAt: timestamp,
           newerTextAt: nullable(timestamp),
           readers: array(answerReader),
+          moreReaderCount: optional(nonNegative),
+          goesOut: optional(
+            exact<GoesOut>({
+              senderHarness: nullable(string),
+              mentions: namedPeople,
+              mentionsAfterChange: namedPeople,
+              isAlsoInChannel: bool,
+            }),
+          ),
           mayPermitWorkspace: bool,
           blockedBy: nullable(
             oneOf(

@@ -1,3 +1,5 @@
+import { keepStepBelow } from "./step-below";
+
 export const ROUTER_TREE_OF_A_STEP = "__PRIVATE_NEXTJS_INTERNALS_TREE";
 
 const PAGE_WITH_LAYERS =
@@ -44,7 +46,11 @@ export function watchSteps(): (address: string, move: RouterMove) => void {
   for (const kind of ["pushState", "replaceState"] as const) {
     const write = history[kind].bind(history);
     history[kind] = (step, unused, address) => {
-      write(step, unused, address);
+      write(
+        kind === "replaceState" ? keepStepBelow(step, history.state) : step,
+        unused,
+        address,
+      );
       page.write(location.pathname);
     };
   }
