@@ -6,7 +6,7 @@ Use this procedure for automated `main` releases through `.github/workflows/depl
 
 ## Steps
 
-1. Merge verified pull requests into `main` after `.github/workflows/check.yml` passes (`static`, `test`, `rls`, `web-e2e`, `secret-scan`, `check`). The job `web-e2e` has four parts that run at the same time: `app-1`, `app-2`, `website-1` and `website-2`. `check` needs all four. The `Protect main` ruleset enforces the `check` status and blocks force pushes.
+1. Merge verified pull requests into `main` after `.github/workflows/check.yml` passes (`static`, `test`, `rls`, `web-e2e`, `secret-scan`, `check`). The job `web-e2e` has five parts that run at the same time: `app-1`, `app-2`, `app-3`, `website-1` and `website-2`. `check` needs all five. The `Protect main` ruleset enforces the `check` status and blocks force pushes.
    - The owner gave agents a standing permission to merge on 2026-12-24. The key is `merge.authority` in `.astack/profile.json`. The merge guard still refuses a PR with a check that is not green or an open review thread.
    - A merge with `--admin` always needs the words of the owner.
    - To stop this permission, set `merge.authority` to `turn` in a new PR. Until that PR is on `main`, the permission stays active.
