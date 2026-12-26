@@ -136,7 +136,7 @@ function HandoffForm({
       question="Who continues this work?"
       sendLabel="Pass it on"
       work={work}
-      findProblem={() => findHandoffProblem(draft, chat)}
+      findProblem={() => findHandoffProblem(draft, chat, choices.sharedIds)}
       onSend={() => {
         if (chat !== null)
           work.send(buildHandoffMessage(draft, chat), draft.title.trim());
@@ -226,6 +226,7 @@ function HandoffForm({
                 <GoesWithIt
                   workspaceSlug={workspaceSlug}
                   chatId={chat === null || chat.kind === "new" ? null : chat.id}
+                  sharedChatIds={choices.sharedIds}
                   facts={draft.facts}
                   files={draft.files}
                   isReadOnly={isReadOnly}

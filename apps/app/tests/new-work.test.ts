@@ -298,7 +298,10 @@ describe("work that goes on to somebody", () => {
   ] as const)(
     "[control:b06-pass-on-problem] each part that is missing or wrong is named (%#)",
     (unfinished, field, text) => {
-      expect(findHandoffProblem(unfinished, channel)).toEqual({ field, text });
+      expect(findHandoffProblem(unfinished, channel, undefined)).toEqual({
+        field,
+        text,
+      });
     },
   );
 
@@ -370,27 +373,55 @@ describe("work that goes on to somebody", () => {
       personId: "bob",
       summary: "Flights are done.",
     };
-    expect(findHandoffProblem(short, channel)).toBeNull();
+    expect(findHandoffProblem(short, channel, undefined)).toBeNull();
     expect(buildHandoffMessage(short, channel).payload).toMatchObject({
       objective: "Trip",
       expectedResult: "Say when it is finished, and what the result is.",
     });
   });
 
+  test("[control:b06-pass-on-file] a file from a chat that the person is not in stops the send", () => {
+    const file = {
+      id: "f1",
+      name: "Costs.pdf",
+      versionId: "v1",
+      conversationId: "finance",
+    };
+    const find = (shared: readonly string[] | undefined) =>
+      findHandoffProblem(
+        { ...draft, facts: [], files: [file] },
+        channel,
+        shared === undefined ? undefined : new Set(shared),
+      );
+    expect(find(["c1"])).toEqual({
+      field: "facts",
+      text: "A file cannot go to this person or AI. Remove it.",
+    });
+    expect([find(["c1", "finance"]), find(undefined)]).toEqual([null, null]);
+  });
+
   test("[control:b06-pass-on-ready] complete work has no problem", () => {
-    expect(findHandoffProblem({ ...draft, facts: [fact] }, channel)).toBeNull();
+    expect(
+      findHandoffProblem({ ...draft, facts: [fact] }, channel, undefined),
+    ).toBeNull();
   });
 });
 
 test("[control:b06-new-refusal] a refusal says what the person can do", () => {
-  expect(describeCreateRefusal(402)).toBe(
+  expect(describeCreateRefusal(402, null)).toBe(
     "The Workspace is read-only now, or its plan has reached a limit.",
   );
   for (const status of [400, 403, 404, 409])
-    expect(describeCreateRefusal(status)).toBe(
+    expect(describeCreateRefusal(status, null)).toBe(
       "This person or AI cannot get it in this chat now. Choose a different chat.",
     );
-  expect(describeCreateRefusal(429)).toBe(
+  expect(describeCreateRefusal(404, "ARTEFACT_UNAVAILABLE")).toBe(
+    "A file that goes with it is not there any more. Remove it.",
+  );
+  expect(describeCreateRefusal(404, "MEMORY_UNAVAILABLE")).toBe(
+    "This person or AI cannot get one of the facts. Remove the facts, or choose somebody else.",
+  );
+  expect(describeCreateRefusal(429, null)).toBe(
     "The server refused this. Try again in a minute.",
   );
 });

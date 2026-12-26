@@ -8,6 +8,7 @@ import {
   type ChatChoice,
   type Reader,
 } from "../../lib/new-work";
+import type { SharedChatIds } from "../../lib/new-handoff";
 import { namePartyFor } from "../../lib/sender-person";
 import { parseListWorkChatsResponse } from "../../lib/work-doors";
 import {
@@ -116,8 +117,17 @@ export function useChatChoices(
           (chat) => formatConversationName(chat, view),
           person.party.displayName,
         );
+  const conversations = person === null ? undefined : data?.conversations;
+  const sharedIds: SharedChatIds = React.useMemo(
+    () =>
+      conversations === undefined
+        ? undefined
+        : new Set(conversations.map(({ conversationId }) => conversationId)),
+    [conversations],
+  );
   return {
     chats,
+    sharedIds,
     hasFailed: isError && !isForAnyone,
     refresh: () => void refetch(),
   };

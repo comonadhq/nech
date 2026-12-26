@@ -227,9 +227,17 @@ export function findFactRule(facts: readonly PickedFact[]): string | null {
   return kinds.includes("unread") ? "Nech could not check a fact." : null;
 }
 
+export type SharedChatIds = ReadonlySet<string> | undefined;
+
+export const canGetFile = (
+  { conversationId }: PickedFile,
+  sharedChatIds: SharedChatIds,
+): boolean => sharedChatIds === undefined || sharedChatIds.has(conversationId);
+
 export function findHandoffProblem(
   draft: NewHandoffDraft,
   chat: ChatChoice | null,
+  sharedChatIds: SharedChatIds,
 ): FieldProblem<HandoffField> | null {
   return findFirst<HandoffField>([
     [
@@ -256,6 +264,12 @@ export function findHandoffProblem(
       ),
     ],
     ["facts", findFactRule(draft.facts)],
+    [
+      "facts",
+      draft.files.every((file) => canGetFile(file, sharedChatIds))
+        ? null
+        : "A file cannot go to this person or AI. Remove it.",
+    ],
     ["decisions", findLinesRule(draft.decisions)],
     ["constraints", findLinesRule(draft.constraints)],
   ]);

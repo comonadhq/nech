@@ -200,7 +200,14 @@ export function findRequestProblem(
   ]);
 }
 
-export function describeCreateRefusal(status: number): string {
+export function describeCreateRefusal(
+  status: number,
+  code: string | null,
+): string {
+  if (code === "ARTEFACT_UNAVAILABLE")
+    return "A file that goes with it is not there any more. Remove it.";
+  if (code === "MEMORY_UNAVAILABLE")
+    return "This person or AI cannot get one of the facts. Remove the facts, or choose somebody else.";
   switch (status) {
     case 402:
       return "The Workspace is read-only now, or its plan has reached a limit.";

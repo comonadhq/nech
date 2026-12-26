@@ -151,7 +151,9 @@ export async function repairFacts(
   raw: unknown,
   draft: NewHandoffDraft,
 ): Promise<NewHandoffDraft | null> {
-  return readApiErrorDto(raw)?.code === "MEMORY_VERSION_CONFLICT"
-    ? { ...draft, facts: await checkFacts(workspaceSlug, draft.facts) }
-    : null;
+  const code = readApiErrorDto(raw)?.code;
+  if (code !== "MEMORY_VERSION_CONFLICT" && code !== "MEMORY_UNAVAILABLE")
+    return null;
+  const facts = await checkFacts(workspaceSlug, draft.facts);
+  return facts.some(({ check }) => check !== null) ? { ...draft, facts } : null;
 }

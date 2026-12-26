@@ -10,6 +10,7 @@ import {
   type NewWorkState,
   type UnsentWork,
 } from "../../lib/new-work-state";
+import { readApiErrorDto } from "../../lib/shared";
 import { createDirectMessage } from "../knowledge/knowledge-api";
 import { useItemDraft } from "../use-item-draft";
 
@@ -105,10 +106,13 @@ export function useNewWork<Draft>({
     const repaired = (await repair?.(result.raw, draft)) ?? null;
     if (repaired !== null) {
       write(startNewWork(repaired));
-      onNotSent({ itemName: unsent.title, refusal: "A fact changed." });
+      onNotSent({ itemName: unsent.title, refusal: "Look at the facts." });
       return;
     }
-    const refusal = describeCreateRefusal(result.status ?? 0);
+    const refusal = describeCreateRefusal(
+      result.status ?? 0,
+      readApiErrorDto(result.raw)?.code ?? null,
+    );
     write({ ...startNewWork(draft), refusal });
     onNotSent({ itemName: unsent.title, refusal });
   }

@@ -497,6 +497,7 @@ test("[control:b06-e2e-pass-on-fact] a fact that changed before the send is show
   board,
 }) => {
   const memoryId = await saveFact(board, "The fair starts on 12 February");
+  const closed = await saveFact(board, "The hall is closed on Sunday");
   await board.alice.login(page);
   await openWork(page, board, `?in=${board.general}`);
   await page.getByRole("button", { name: "More", exact: true }).click();
@@ -532,6 +533,18 @@ test("[control:b06-e2e-pass-on-fact] a fact that changed before the send is show
   );
   expect(await readHandoffs(board)).toEqual([]);
   await paneButton(page, "Use the new text").click();
+  await page.getByRole("combobox", { name: "Add a fact or a file" }).click();
+  await page.getByRole("option", { name: /The hall is closed/u }).click();
+  await board.alice.write("memories/archive", {
+    memoryId: closed,
+    expectedVersion: 1,
+  });
+  await press(paneButton(page, "Pass it on"));
+  await expect(pane(page)).toContainText(
+    "This fact is not there any more. Remove it.",
+  );
+  expect(await readHandoffs(board)).toEqual([]);
+  await paneButton(page, "Remove The hall is closed on Sunday").click();
   await press(paneButton(page, "Pass it on"));
   await expect(notice(page)).toHaveText("Passed on. Trip");
   expect(await readHandoffs(board)).toMatchObject([

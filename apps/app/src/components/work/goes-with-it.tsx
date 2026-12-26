@@ -14,9 +14,11 @@ import { Bookmark, FileText, X } from "lucide-react";
 import * as React from "react";
 import { showHiddenCharacters } from "../../lib/approval-text";
 import {
+  canGetFile,
   findFactRule,
   type PickedFact,
   type PickedFile,
+  type SharedChatIds,
 } from "../../lib/new-handoff";
 import { ReadFailure } from "./new-work-fields";
 import { checkFacts, useThingsToAdd } from "./use-things-to-add";
@@ -83,6 +85,7 @@ function Thing({
 export function GoesWithIt({
   workspaceSlug,
   chatId,
+  sharedChatIds,
   facts,
   files,
   isReadOnly,
@@ -90,6 +93,7 @@ export function GoesWithIt({
 }: Things & {
   readonly workspaceSlug: string;
   readonly chatId: string | null;
+  readonly sharedChatIds: SharedChatIds;
   readonly isReadOnly: boolean;
   readonly onChange: (next: Partial<Things>) => void;
 }): React.JSX.Element {
@@ -99,7 +103,12 @@ export function GoesWithIt({
   const picked = new Set([...facts, ...files].map(({ id }) => id));
   const isNew = ({ id }: { readonly id: string }) => !picked.has(id);
   const newFacts = facts.length >= MAX_FACTS ? [] : toAdd.facts.filter(isNew);
-  const newFiles = files.length >= MAX_FILES ? [] : toAdd.files.filter(isNew);
+  const newFiles =
+    files.length >= MAX_FILES
+      ? []
+      : toAdd.files.filter(
+          (file) => isNew(file) && canGetFile(file, sharedChatIds),
+        );
 
   function add(id: string | null) {
     setQuery("");
@@ -156,7 +165,13 @@ export function GoesWithIt({
               onRemove={() =>
                 onChange({ files: files.filter(({ id }) => id !== file.id) })
               }
-            />
+            >
+              {canGetFile(file, sharedChatIds) ? null : (
+                <p className="mt-1 text-danger">
+                  This person or AI is not in the chat of this file. Remove it.
+                </p>
+              )}
+            </Thing>
           ))}
         </ul>
       )}
