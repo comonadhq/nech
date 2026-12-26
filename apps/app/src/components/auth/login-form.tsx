@@ -42,6 +42,18 @@ export function LoginForm({
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
+  const formRef = React.useRef<HTMLFormElement>(null);
+  React.useLayoutEffect(() => {
+    if (formRef.current === null) return;
+    const typedEarly = new FormData(formRef.current);
+    for (const [name, keep] of [
+      ["email", setEmail],
+      ["password", setPassword],
+    ] as const) {
+      const text = typedEarly.get(name);
+      if (typeof text === "string" && text !== "") keep(text);
+    }
+  }, []);
 
   const googleMutation = useMutation(
     {
@@ -194,6 +206,7 @@ export function LoginForm({
 
               <TabsPanel value="signin">
                 <form
+                  ref={formRef}
                   method="post"
                   onSubmit={handleSubmit}
                   className="space-y-4"
@@ -242,6 +255,7 @@ export function LoginForm({
 
               <TabsPanel value="signup">
                 <form
+                  ref={formRef}
                   method="post"
                   onSubmit={handleSubmit}
                   className="space-y-4"
