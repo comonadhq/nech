@@ -14,6 +14,7 @@ import {
   doButtonsShow,
   mayDecide,
 } from "../../lib/decision-guard";
+import { showStoredText } from "../../lib/approval-text";
 import type { NotDecided } from "../../lib/decision-news";
 import { describeRefusal, findTextProblem } from "../../lib/item-actions";
 import type { ItemDraft, UnsentAction } from "../../lib/item-draft";
@@ -190,6 +191,7 @@ export function WorkItemFoot({
   )
     return null;
 
+  const itemName = showStoredText(item.title);
   async function send(unsent: UnsentAction) {
     if (read().sending !== null || !isReady) return;
     write({ ...EMPTY_DRAFT, sending: unsent });
@@ -200,14 +202,14 @@ export function WorkItemFoot({
       write(EMPTY_DRAFT);
       forget();
       onChoose("usual");
-      onDone(`${unsent.action.done}. ${item.title}`);
+      onDone(`${unsent.action.done}. ${itemName}`);
     } else if (isAmbiguousSubmissionStatus(result.status)) {
       write({ ...EMPTY_DRAFT, unresolved: unsent });
-      onNotDecided({ itemName: item.title, refusal: null });
+      onNotDecided({ itemName, refusal: null });
     } else {
       const reason = describeRefusal(result.status);
       write({ ...EMPTY_DRAFT, refused: { action: unsent.action, reason } });
-      onNotDecided({ itemName: item.title, refusal: reason });
+      onNotDecided({ itemName, refusal: reason });
     }
     await onChanged();
   }

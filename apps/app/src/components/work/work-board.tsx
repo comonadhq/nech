@@ -2,6 +2,7 @@
 
 import { Board, BoardCard, CompactButton } from "@nech/ui";
 import type * as React from "react";
+import { showStoredText } from "../../lib/approval-text";
 import { describeWorkRow } from "../../lib/work-row";
 import type { WorkGroupId } from "../../lib/work-words";
 import {
@@ -39,7 +40,7 @@ function WorkCard({
   return (
     <BoardCard
       id={row.itemId}
-      title={row.title}
+      title={showStoredText(row.title)}
       link={<WorkRowLink href={href} onOpen={onOpen} />}
       state={view.state}
       description={view.description}

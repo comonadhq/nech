@@ -120,6 +120,18 @@ describe("the list of approvals", () => {
   });
 });
 
+test("[control:b06-stored-text] a title that an admin removed, or that has a hidden character, shows as text that a person can read", () => {
+  const nameTask = (title: string) =>
+    nameWaitingItem({ kind: "request", title, about: null });
+  expect(
+    ["[redacted]", "Van\u202E for Tuesday", "Say [redacted]"].map(nameTask),
+  ).toEqual([
+    "Removed by an admin",
+    "Van[U+202E] for Tuesday",
+    "Say [redacted]",
+  ]);
+});
+
 const HIDDEN = "send\u202E.invoice";
 test.each([
   ["Acme gets the invoice by mail.", "Acme gets the invoice by mail."],

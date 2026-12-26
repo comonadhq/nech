@@ -116,6 +116,28 @@ for (const query of ["", "?view=board", "?view=approvals"])
     ).toBe(true);
   });
 
+test("[control:b06-e2e-titles] the list, the board and the open task show a removed title in words, and a hidden character as its number", async ({
+  page,
+  board,
+}) => {
+  const { van } = await seedWork(board);
+  await askFor(board, "bob", "Lamp\u202E above bench four");
+  await board.sql`update public.requests set title = '[redacted]', body = '[redacted]' where id = ${van}`;
+  await board.alice.login(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const query of ["", "?view=board"]) {
+    await openWork(page, board, query);
+    await expect(row(page, "Removed by an admin")).toHaveCount(1);
+    await expect(row(page, "Lamp[U+202E] above bench four")).toHaveCount(1);
+  }
+  await row(page, "Removed by an admin").getByTestId("work-row").click();
+  await expect(pane(page).getByRole("heading", { level: 2 })).toHaveText(
+    "Removed by an admin",
+  );
+  await expect(paneButton(page, "Accept work")).toBeEnabled();
+  await expect(pane(page)).not.toContainText("[redacted]");
+});
+
 test("[control:b06-e2e-empty] a new person sees one sentence about the page, and no list", async ({
   page,
   board,

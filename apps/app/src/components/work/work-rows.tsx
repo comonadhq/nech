@@ -10,6 +10,7 @@ import {
   type ListColumn,
 } from "@nech/ui";
 import type * as React from "react";
+import { showStoredText } from "../../lib/approval-text";
 import { describeWorkRow, type WorkRowReader } from "../../lib/work-row";
 import {
   WORK_STATE_WORDS,
@@ -53,7 +54,7 @@ function WorkListRow({
   return (
     <ListRow
       id={row.itemId}
-      title={row.title}
+      title={showStoredText(row.title)}
       link={<WorkRowLink href={href} onOpen={onOpen} />}
       state={view.state}
       description={view.description}

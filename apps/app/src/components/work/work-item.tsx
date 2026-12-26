@@ -13,7 +13,7 @@ import {
 import { ChevronDown, MoreHorizontal } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
-import { showHiddenCharacters } from "../../lib/approval-text";
+import { showStoredText } from "../../lib/approval-text";
 import type { NotDecided } from "../../lib/decision-news";
 import { isDeadlineOver } from "../../lib/item-content";
 import {
@@ -177,7 +177,7 @@ export function WorkItemPane({
       kind={WORK_KIND_WORDS[item.kind]}
       state={WORK_STATE_WORDS[item.group]}
       mark={WORK_MARKS[item.group]}
-      title={showHiddenCharacters(item.title)}
+      title={showStoredText(item.title)}
       headingRef={headingRef}
       chatHref={
         origin === null

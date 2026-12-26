@@ -2,7 +2,7 @@
 
 import { PaneSection } from "@nech/ui";
 import type * as React from "react";
-import { showHiddenCharacters } from "../../lib/approval-text";
+import { showStoredText } from "../../lib/approval-text";
 import type { ItemSection } from "../../lib/item-content";
 import { formatUtcDateTime } from "../../lib/shared";
 import type { WorkStep } from "../../lib/work-content";
@@ -38,7 +38,7 @@ export function Sections({
         <PaneSection key={section.label} title={section.label}>
           {section.kind === "text" ? (
             <p className="whitespace-pre-wrap [overflow-wrap:anywhere] [unicode-bidi:plaintext]">
-              {showHiddenCharacters(section.text)}
+              {showStoredText(section.text)}
             </p>
           ) : (
             <PlainParameters parameters={section.data} isOpen />
@@ -79,7 +79,7 @@ export function History({
               {text}
               {note === null ? null : (
                 <span className="block whitespace-pre-wrap text-ink-secondary [unicode-bidi:plaintext]">
-                  {showHiddenCharacters(note)}
+                  {showStoredText(note)}
                 </span>
               )}
             </span>

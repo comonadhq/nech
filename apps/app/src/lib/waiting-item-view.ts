@@ -1,9 +1,5 @@
 import type { WaitingItemDto } from "@nech/contracts";
-import {
-  nameApproval,
-  REMOVED_TEXT,
-  showHiddenCharacters,
-} from "./approval-text";
+import { nameApproval, REMOVED_TEXT, showStoredText } from "./approval-text";
 import { formatShortExpiry } from "./item-words";
 import { WORK_KIND_WORDS } from "./work-words";
 
@@ -147,7 +143,7 @@ export function nameWaitingItem({
 }: Pick<WaitingItemDto, "kind" | "title" | "about">): string {
   return kind === "approval"
     ? nameApproval({ action: title, consequences: about })
-    : showHiddenCharacters(title);
+    : showStoredText(title);
 }
 
 export function describeItem(
