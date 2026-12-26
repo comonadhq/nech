@@ -287,6 +287,7 @@ export function InviteAcceptView({
                   <Input
                     id="invite-display-name"
                     name="displayName"
+                    autoComplete="name"
                     maxLength={120}
                     placeholder="Workspace Member"
                     value={displayName}

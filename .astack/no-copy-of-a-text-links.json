@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/no-copy-of-a-text.md"],
+  "tests": [
+    "apps/app/e2e/no-copy-of-a-text.spec.ts",
+    "apps/app/tests/no-copy-of-a-text.test.ts",
+    "packages/ui/tests/no-copy-of-a-text.test.tsx"
+  ],
+  "links": [
+    {
+      "criterion": "NO-COPY-01",
+      "controls": ["no-copy-fields", "no-copy-exceptions", "no-copy-wall"]
+    },
+    {
+      "criterion": "NO-COPY-02",
+      "controls": ["no-copy-back", "no-copy-guest"]
+    },
+    {
+      "criterion": "NO-COPY-03",
+      "controls": ["no-copy-early", "no-copy-script", "no-copy-while-loading"]
+    }
+  ],
+  "exemptions": []
+}

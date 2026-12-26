@@ -15,6 +15,7 @@ import {
 } from "@ui-sdk/react/combobox";
 import type * as React from "react";
 import { cn } from "../lib/cn";
+import { useOnlyTypedText } from "../lib/use-only-typed-text";
 
 export { UiCombobox as Combobox, UiComboboxItemText as ComboboxItemText };
 
@@ -27,11 +28,14 @@ export interface ComboboxInputProps extends Omit<
 }
 
 export function ComboboxInput({
+  ref,
   className,
   ...props
 }: ComboboxInputProps): React.JSX.Element | null {
   return (
     <UiComboboxInput
+      ref={useOnlyTypedText(ref)}
+      autoComplete="off"
       className={cn(
         "h-9 w-full rounded-md border border-edge bg-surface px-3 text-sm text-ink placeholder:text-ink-muted focus-visible:border-accent disabled:opacity-60",
         className,
