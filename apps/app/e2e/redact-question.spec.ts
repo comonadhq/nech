@@ -90,7 +90,7 @@ for (const [width, way] of [
       "Remove the text of this request for good?",
     );
     await expect(question(page)).toContainText(
-      "each answer and each note go away in all messages of this request. Nobody can bring them back.",
+      "each answer with its data and each note go away in all messages of this request. Nobody can bring them back.",
     );
     await expect(question(page)).toContainText(
       "Reason: Personal data. Nech records it with your name.",
