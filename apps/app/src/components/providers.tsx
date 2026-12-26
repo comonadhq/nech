@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  cn,
   ColorSchemeProvider,
   OverlayHost,
   TOAST_REGION_CLASS,
@@ -220,7 +221,10 @@ export function Providers({
             </ChatMemoryProvider>
             <OverlayHost
               toast={{
-                className: TOAST_REGION_CLASS,
+                className: cn(
+                  TOAST_REGION_CLASS,
+                  "bottom-[calc(1rem+var(--shell-bottom))]",
+                ),
                 children: (toast) => (
                   <Toast>
                     <div className="min-w-0 flex-1">

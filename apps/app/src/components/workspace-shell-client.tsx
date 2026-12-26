@@ -6,6 +6,7 @@ import {
   AlertDescription,
   AlertTitle,
   Button,
+  CompactButton,
   createFileInputController,
   Label,
   Resizable,
@@ -19,6 +20,7 @@ import {
 } from "@nech/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCcw, Send } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { parseAsString, useQueryStates } from "nuqs";
 import * as React from "react";
@@ -809,9 +811,16 @@ export function WorkspaceShellClient({
                 No accessible channels
               </h2>
               <p className="mt-1 text-sm text-ink-muted">
-                Create a channel or join a public channel from the sidebar to
-                view and post messages.
+                Create a channel or join a public channel to view and post
+                messages.
               </p>
+              <CompactButton
+                variant="secondary"
+                className="mt-4"
+                render={<Link href={`/w/${view.workspace.slug}/chats`} />}
+              >
+                Open Chats
+              </CompactButton>
             </div>
           </ScrollArea>
 

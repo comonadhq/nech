@@ -18,8 +18,10 @@ import {
   phoneNavigation,
   workspaceNavigation,
 } from "../../lib/navigation-model";
+import { isChatPath } from "../../lib/step-of-chats";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { QuickSwitcher } from "../quick-switcher";
+import { BackToChats } from "./back-to-chats";
 import { FrameNavigationProvider } from "./frame-page-bar";
 import { MobileNavDrawer } from "./mobile-nav-drawer";
 import {
@@ -32,6 +34,8 @@ import {
   SIDEBAR_MODE_STORAGE_KEY,
 } from "./mobile-shell-model";
 import { DesktopSidebarRestoreBar, SidebarRail } from "./sidebar-rail";
+import { PhoneTabs } from "./phone-tabs";
+import { useChatSteps, type ChatSteps } from "./use-chat-steps";
 import { usePageNameFocus } from "./use-page-name-focus";
 import { WorkspacePageTabs } from "./workspace-page-tabs";
 import { WorkspaceSidebar } from "./workspace-sidebar";
@@ -40,6 +44,7 @@ export interface MobileShellBarProps {
   readonly workspaceName: string;
   readonly title: string;
   readonly drawerOpen: boolean;
+  readonly backToChats?: ChatSteps | undefined;
   readonly onOpenDrawer: () => void;
   readonly onOpenQuickSwitch: () => void;
 }
@@ -48,6 +53,7 @@ export function MobileShellBar({
   workspaceName,
   title,
   drawerOpen,
+  backToChats,
   onOpenDrawer,
   onOpenQuickSwitch,
 }: MobileShellBarProps): React.JSX.Element {
@@ -56,18 +62,22 @@ export function MobileShellBar({
       data-testid="mobile-shell-bar"
       className="sticky top-0 z-30 flex h-12 items-center justify-between gap-2 border-b border-sidebar-border bg-sidebar px-3 text-sidebar-ink group-has-[[data-slot=frame-page-bar]]/frame:hidden md:hidden"
     >
-      <Button
-        type="button"
-        variant="sidebar"
-        size="icon"
-        aria-label="Open navigation"
-        aria-expanded={drawerOpen}
-        data-testid="mobile-nav-trigger"
-        onClick={onOpenDrawer}
-        className="w-9 shrink-0 justify-center text-sidebar-ink"
-      >
-        <Menu className="h-5 w-5" aria-hidden="true" />
-      </Button>
+      {backToChats === undefined ? (
+        <Button
+          type="button"
+          variant="sidebar"
+          size="icon"
+          aria-label="Open navigation"
+          aria-expanded={drawerOpen}
+          data-testid="mobile-nav-trigger"
+          onClick={onOpenDrawer}
+          className="w-9 shrink-0 justify-center text-sidebar-ink"
+        >
+          <Menu className="h-5 w-5" aria-hidden="true" />
+        </Button>
+      ) : (
+        <BackToChats steps={backToChats} />
+      )}
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold text-sidebar-ink">
           {title}
@@ -176,9 +186,11 @@ export function WorkspaceChromeShell({
   }, [pathname]);
 
   const frameRef = usePageNameFocus(pathname, navState);
+  const chatSteps = useChatSteps(pathname, workspaceSlug);
 
   const showAgentDms = hasOwnedAgents || agentDms.length > 0;
   const navigationInput = { view, hasOwnedAgents: showAgentDms };
+  const phoneGroups = phoneNavigation(navigationInput);
   const mobileTitle = resolveMobileHeaderTitle(pathname, view, agentDms);
   const desktopRenderMode = resolveDesktopSidebarRenderMode(navState);
   const frameSidebarMode =
@@ -188,8 +200,9 @@ export function WorkspaceChromeShell({
       isOpen: navState.drawerOpen,
       open: () => dispatchNav({ type: "drawer_set", open: true }),
       openQuickSwitch: () => dispatchNav({ type: "quick_set", open: true }),
+      chatSteps,
     }),
-    [navState.drawerOpen],
+    [chatSteps, navState.drawerOpen],
   );
 
   return (
@@ -230,7 +243,7 @@ export function WorkspaceChromeShell({
         open={navState.drawerOpen}
         onOpenChange={(open) => dispatchNav({ type: "drawer_set", open })}
         view={view}
-        groups={phoneNavigation(navigationInput)}
+        groups={phoneGroups}
         realtimeStatus={realtimeStatus}
         signingOut={signingOut}
         onOpenQuickSwitch={frameNavigation.openQuickSwitch}
@@ -271,6 +284,11 @@ export function WorkspaceChromeShell({
           workspaceName={view.workspace.name}
           title={mobileTitle}
           drawerOpen={navState.drawerOpen}
+          backToChats={
+            pathname !== null && isChatPath(pathname, workspaceSlug)
+              ? chatSteps
+              : undefined
+          }
           onOpenDrawer={frameNavigation.open}
           onOpenQuickSwitch={frameNavigation.openQuickSwitch}
         />
@@ -295,6 +313,12 @@ export function WorkspaceChromeShell({
         <FrameNavigationProvider value={frameNavigation}>
           {children}
         </FrameNavigationProvider>
+        <PhoneTabs
+          view={view}
+          groups={phoneGroups}
+          isMenuOpen={navState.drawerOpen}
+          onOpenMenu={frameNavigation.open}
+        />
       </div>
     </ShellFrame>
   );

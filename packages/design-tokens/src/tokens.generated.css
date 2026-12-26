@@ -69,6 +69,7 @@
   --nech-size-notice: 2rem;
   --nech-size-pane-foot: 3rem;
   --nech-size-pane: 26.25rem;
+  --nech-size-tabs: 3.25rem;
   --nech-shadow-card: 0 1px 2px rgba(29, 19, 17, 0.08);
   --nech-shadow-dialog: 0 16px 48px rgba(29, 19, 17, 0.24);
 }

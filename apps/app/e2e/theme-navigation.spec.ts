@@ -11,6 +11,9 @@ import { choosePageAction, peopleRowLink, peopleRows } from "./support/people";
 import { notice, pane, paneButton } from "./support/work";
 
 const PAGES = [
+  "",
+  "chats",
+  "work",
   "channels/general",
   "approvals",
   "requests",

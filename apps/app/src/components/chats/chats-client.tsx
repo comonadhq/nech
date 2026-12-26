@@ -23,16 +23,14 @@ import {
   listChannelRows,
   listDirectRows,
   listTalkRows,
+  selectTalks,
 } from "../../lib/chats-model";
 import type { AiSetupLinks } from "../../lib/env";
-import {
-  OVERSIGHT_SIDEBAR_DM_LIMIT,
-  selectSidebarAgentDms,
-} from "../../lib/oversight-model";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { AiSetupDialog } from "../ai-setup/ai-setup-dialog";
-import { FramePageBar } from "../chrome/frame-page-bar";
+import { FramePageBar, useFrameNavigation } from "../chrome/frame-page-bar";
 import { useJoinChannel } from "../chrome/use-join-channel";
+import { useFocusOfLeavingControl } from "../list-page/use-list-focus";
 import { useMayUseKeys } from "../list-page/use-may-use-keys";
 import { useRowKeys } from "../list-page/use-row-keys";
 import { useWorkspaceChrome } from "../workspace-chrome";
@@ -41,6 +39,7 @@ import {
   OpenNewDirectMessageDialog,
 } from "../workspace-dialogs";
 import { ChatGroup, EmptyGroup, JoinGroup } from "./chats-rows";
+import { useChatsPlace } from "./use-chats-place";
 
 type OpenDialog = "channel" | "direct" | "ai";
 
@@ -66,27 +65,34 @@ export function ChatsClient({
   const plusRef = React.useRef<HTMLButtonElement>(null);
   const openerRef = React.useRef<HTMLElement | null>(null);
   const listRef = React.useRef<HTMLDivElement>(null);
+  const titleRef = React.useRef<HTMLHeadingElement>(null);
+  useFocusOfLeavingControl({
+    listRef,
+    headingRef: titleRef,
+    summaryRef: titleRef,
+  });
   const join = useJoinChannel(view);
   useRowKeys(listRef, null, useMayUseKeys());
 
+  const steps = useFrameNavigation()?.chatSteps ?? null;
+  const [order, setOrder] = React.useState(
+    () => steps?.readPlace()?.order ?? [],
+  );
   const latest = {
     channels: listChannelRows(view),
     direct: listDirectRows(view),
     talks: listTalkRows(
       view,
-      selectSidebarAgentDms(
-        oversight?.conversations ?? [],
-        OVERSIGHT_SIDEBAR_DM_LIMIT,
-      ),
+      selectTalks(order, oversight?.conversations ?? []),
     ),
   };
-  const [order, setOrder] = React.useState<readonly string[]>([]);
   const grown = growOrder(order, [
     ...latest.channels,
     ...latest.direct,
     ...latest.talks,
   ]);
   if (grown !== order) setOrder(grown);
+  useChatsPlace(listRef, grown, steps);
   const channels = keepOrder(grown, latest.channels);
   const direct = keepOrder(grown, latest.direct);
   const talks = keepOrder(grown, latest.talks);
@@ -123,6 +129,8 @@ export function ChatsClient({
         bar={
           <FramePageBar
             title="Chats"
+            titleRef={titleRef}
+            wayOut="tabs"
             hasSearch
             facts={
               forYou === 0 ? null : <PageFact value={forYou} label="for you" />

@@ -11,6 +11,7 @@ import {
   keepOrder,
   listChannelRows,
   listDirectRows,
+  selectTalks,
   type ChatRow,
 } from "../src/lib/chats-model";
 
@@ -204,6 +205,37 @@ describe("the order of Chats", () => {
       ids(keepOrder(order, [row("new", 1), row("c"), row("a"), row("b")])),
     ).toEqual(["a", "b", "c", "new"]);
     expect(ids(keepOrder(order, [row("c"), row("a")]))).toEqual(["a", "c"]);
+  });
+
+  test("a message in a talk that is not in the list takes no other talk away", () => {
+    const talk = (place: number, minute: number) => ({
+      conversationId: `talk-${place}`,
+      accessScope: "agent_owner" as const,
+      kind: "dm" as const,
+      name: null,
+      slug: null,
+      purpose: null,
+      archivedAt: null,
+      createdAt: "2026-12-26T08:00:00.000Z",
+      updatedAt: "2026-12-26T08:00:00.000Z",
+      lastMessageAt: new Date(Date.UTC(2026, 11, 26, 9, minute)).toISOString(),
+      latestMessagePreview: null,
+      lastSequence: "1",
+      ownedAgentParticipantIds: [],
+      workspaceId: "w",
+      members: [],
+    });
+    const before = Array.from({ length: 16 }, (_, n) => talk(n, 40 - n));
+    const first = selectTalks([], before).map(
+      ({ conversationId }) => conversationId,
+    );
+    expect(first).toEqual(Array.from({ length: 15 }, (_, n) => `talk-${n}`));
+    const after = [...before.slice(0, 15), talk(15, 59)];
+    expect(
+      selectTalks(first, after)
+        .map(({ conversationId }) => conversationId)
+        .toSorted(),
+    ).toEqual([...first, "talk-15"].toSorted());
   });
 
   test("[control:chats-order] each step of new, gone and moved chats keeps the places of the known rows", () => {

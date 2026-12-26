@@ -56,6 +56,7 @@ test("[control:chats-page] all chats stand on one page, and each row opens its c
   ).toBeVisible();
   await expect(chatBar(page)).toContainText("3 for you");
   expect(await sumOfBadges(page)).toBe(3);
+  await expect(page.locator("main").getByTestId("chat-others")).toHaveText("1");
 
   for (const [name, path] of [
     ["office", "channels/office"],
@@ -136,6 +137,14 @@ test("[control:chats-join] a person joins a channel on Chats, and a refusal stay
     "The channel is full.",
   );
   await expect(page).toHaveURL(`${webOrigin}/w/${board.slug}/chats`);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const sidebar = page.getByRole("complementary", {
+    name: "Workspace navigation",
+  });
+  await expect(sidebar).not.toContainText("The channel is full.");
+  await sidebar.getByRole("button", { name: "Join", exact: true }).click();
+  await expect(sidebar).toContainText("The channel is full.");
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.unroute(JOIN);
   await join.click();
   await page.waitForURL(`${webOrigin}/w/${board.slug}/channels/workshop`);
@@ -181,6 +190,13 @@ test("[control:chats-new-person] each empty group says what will stand there, an
     await page.keyboard.press("Escape");
     await expect(plus).toBeFocused();
   }
+
+  await main
+    .getByRole("button", { name: "New direct message", exact: true })
+    .focus();
+  await openDirect(board.alice.api, board.bob.id);
+  await expect(chatRows(page)).toHaveText(["Alice Owner"]);
+  await expect(main.getByRole("heading", { level: 1 })).toBeFocused();
 
   await addAi(board, "Codex", board.bob.id);
   await page.reload();

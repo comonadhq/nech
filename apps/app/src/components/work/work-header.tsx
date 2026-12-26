@@ -106,6 +106,7 @@ export function WorkBar({
   return (
     <FramePageBar
       title="Work"
+      wayOut="tabs"
       titleRef={titleRef}
       facts={facts
         .filter(([show, value]) => value > 0 || filters.show === show)

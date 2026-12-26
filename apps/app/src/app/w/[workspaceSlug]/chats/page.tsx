@@ -24,7 +24,7 @@ export default async function ChatsPage({
   switch (outcome.kind) {
     case "ok":
       return (
-        <main className="h-[calc(100dvh-var(--shell-top))]">
+        <main className="h-[calc(100dvh-var(--shell-top)-var(--shell-bottom))]">
           <ChatsClient
             view={outcome.view}
             aiSetupLinks={resolveAiSetupLinks()}

@@ -529,7 +529,8 @@ describe("B01 mobile shell model and chrome", () => {
         children: React.createElement("main", null, "Channel body"),
       }),
     );
-    expect(chromeHtml).toContain('data-testid="mobile-nav-trigger"');
+    expect(chromeHtml).toContain('aria-label="Back to Chats"');
+    expect(chromeHtml).not.toContain('data-testid="mobile-nav-trigger"');
     expect(chromeHtml).toContain('data-testid="sidebar-minimize-button"');
     expect(chromeHtml).toContain('data-testid="sidebar-section-channels"');
     expect(chromeHtml).toContain('data-testid="sidebar-section-dms"');

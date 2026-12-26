@@ -1,6 +1,8 @@
 import type { WorkspaceShellDirectMessageDto } from "@nech/contracts";
 import {
   formatOversightConversationLabel,
+  listOwnTalks,
+  OVERSIGHT_SIDEBAR_DM_LIMIT,
   type OversightConversationSummary,
 } from "./oversight-model";
 import type { WorkspaceShellView } from "./workspace-shell-model";
@@ -108,6 +110,17 @@ export function listTalkRows(
     forYou: 0,
     others: 0,
   }));
+}
+
+export function selectTalks(
+  order: readonly string[],
+  conversations: readonly OversightConversationSummary[],
+): readonly OversightConversationSummary[] {
+  const known = new Set(order);
+  return listOwnTalks(conversations).filter(
+    ({ conversationId }, place) =>
+      place < OVERSIGHT_SIDEBAR_DM_LIMIT || known.has(conversationId),
+  );
 }
 
 export function countForYou(view: ChatsView): ChatNumbers {
