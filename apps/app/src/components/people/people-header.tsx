@@ -19,7 +19,10 @@ import {
 import { MoreHorizontal, Plus, Search, UserPlus } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
-import type { PeopleFilters } from "../../lib/people-address";
+import {
+  NO_PEOPLE_FILTERS,
+  type PeopleFilters,
+} from "../../lib/people-address";
 import { FramePageBar } from "../chrome/frame-page-bar";
 import { FilterPopover } from "../list-page/filter-popover";
 import { Choice } from "../workspace-chrome";
@@ -114,7 +117,7 @@ function MoreMenu({
       />
       <MenuContent>
         {isPhone && onInvite !== null ? (
-          <MenuItem onSelect={onInvite}>Invite somebody</MenuItem>
+          <MenuItem onSelect={onInvite}>Invite</MenuItem>
         ) : null}
         <MenuItem onSelect={onEditProfile}>Edit my profile</MenuItem>
         {mayManageGuests ? (
@@ -142,11 +145,13 @@ function AboutField({
   about,
   isPhone = false,
   takesFocus = false,
+  onFocus,
   onChange,
 }: {
   readonly about: string;
   readonly isPhone?: boolean;
   readonly takesFocus?: boolean;
+  readonly onFocus?: () => void;
   readonly onChange: (next: Partial<PeopleFilters>) => void;
 }): React.JSX.Element {
   const field = React.useRef<HTMLInputElement>(null);
@@ -161,6 +166,7 @@ function AboutField({
         aria-label="Who knows about"
         placeholder="Who knows about ..."
         value={about}
+        onFocus={onFocus}
         onChange={({ currentTarget }) =>
           onChange({ about: currentTarget.value })
         }
@@ -185,9 +191,11 @@ export function PeopleBar(props: PeopleHeaderProps): React.JSX.Element {
                 label={numbers.needYou === 1 ? "needs you" : "need you"}
                 isActive={filters.only === "needs_you"}
                 onPress={() =>
-                  onChange({
-                    only: filters.only === "needs_you" ? null : "needs_you",
-                  })
+                  onChange(
+                    filters.only === "needs_you"
+                      ? { only: null }
+                      : { ...NO_PEOPLE_FILTERS, only: "needs_you" },
+                  )
                 }
               />
             ) : null}
@@ -291,6 +299,7 @@ export function PeopleFilterLine(props: PeopleHeaderProps): React.JSX.Element {
                 isPhone
                 about={filters.about}
                 takesFocus={isSearching}
+                onFocus={() => setIsSearching(true)}
                 onChange={onChange}
               />
             ) : (

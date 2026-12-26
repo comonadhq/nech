@@ -259,6 +259,22 @@ describe("People and AI directory", () => {
     expect(names(false, "E")).toEqual(["A", "B", "C", "D", "E"]);
   });
 
+  test("[control:people-needed-row] a row that needs its person never stands behind the button", () => {
+    const rows = ["A", "B", "C", "D", "E", "F"].map((itemId) => ({ itemId }));
+    const shown = rowsBeforeButton(rows, {
+      showAll: false,
+      selectedId: null,
+      isNeeded: ({ itemId }) => itemId === "F",
+    });
+    expect(shown.map(({ itemId }) => itemId)).toEqual([
+      "A",
+      "B",
+      "C",
+      "D",
+      "F",
+    ]);
+  });
+
   test("formats the last contact in the largest full unit", () => {
     expect(formatLastContact(minutesAgo(0), NOW)).toBe(
       "less than a minute ago",

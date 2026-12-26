@@ -5,7 +5,11 @@ import {
   needsManagerOfEachChannel,
   type ContactRow,
 } from "../../lib/contacts-model";
-import { describeAddress, type GuestRow } from "../../lib/guest-rows";
+import {
+  describeAddress,
+  nameInviter,
+  type GuestRow,
+} from "../../lib/guest-rows";
 import { formatLastContact } from "../../lib/people-directory-model";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { describeReading, describeRights, writeUtcTime } from "./guest-words";
@@ -17,7 +21,8 @@ export function GuestFacts({
   readonly guest: GuestRow;
   readonly nowMs: number;
 }): React.JSX.Element {
-  const { address, invitedByName, lastMessageAt } = guest;
+  const { address, lastMessageAt } = guest;
+  const inviter = nameInviter(guest);
   return (
     <>
       {address === null ? null : (
@@ -26,10 +31,8 @@ export function GuestFacts({
           <span className="[overflow-wrap:anywhere]">{address}</span>
         </span>
       )}
-      {invitedByName === null ? null : (
-        <span className="[overflow-wrap:anywhere]">
-          invited by {invitedByName}
-        </span>
+      {inviter === null ? null : (
+        <span className="[overflow-wrap:anywhere]">invited by {inviter}</span>
       )}
       {lastMessageAt === null ? null : (
         <time dateTime={lastMessageAt} title={writeUtcTime(lastMessageAt)}>
@@ -73,7 +76,7 @@ export function GuestAccess({
   return (
     <PaneSection title="Access">
       <FactList>
-        <Fact name={isOver ? "Invited to" : "Let in to"}>
+        <Fact name={guest.state === "in" ? "Let in to" : "Invited to"}>
           {guest.place ?? "not recorded"}
         </Fact>
         {isOver ? null : (

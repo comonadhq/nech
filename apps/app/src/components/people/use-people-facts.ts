@@ -71,15 +71,23 @@ export function usePeopleFacts(view: WorkspaceShellView) {
   );
   return {
     isSettled: connections.isFetched && failed.isFetched,
-    readError:
+    readError: [
       connections.isError || failed.isError
         ? "Unable to read which of your AIs have access."
         : "",
+      work.error === "" ? "" : "Unable to read what the AIs work on.",
+    ]
+      .filter((text) => text !== "")
+      .join(" "),
     connections: known,
     trouble,
     tasks,
     refresh: async () => {
-      await Promise.all([connections.refetch(), failed.refetch()]);
+      await Promise.all([
+        connections.refetch(),
+        failed.refetch(),
+        work.refresh(),
+      ]);
     },
   };
 }

@@ -1,5 +1,6 @@
 import { Alert, CompactButton } from "@nech/ui";
 import type * as React from "react";
+import type { PeopleFilters } from "../../lib/people-address";
 
 const LOADING_ROWS = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -41,10 +42,10 @@ export function PeopleFailed({
 }
 
 export function NobodyMatches({
-  about,
+  filters: { about, show, only },
   onClearFilters,
 }: {
-  readonly about: string;
+  readonly filters: PeopleFilters;
   readonly onClearFilters: () => void;
 }): React.JSX.Element {
   return (
@@ -53,7 +54,7 @@ export function NobodyMatches({
       className="mx-auto grid max-w-md justify-items-center gap-4 px-4 pt-24 text-center text-sm text-ink-secondary"
     >
       <p>
-        {about.trim() === ""
+        {about.trim() === "" || show !== null || only !== null
           ? "Nobody matches these filters."
           : `Nobody here says that they know about "${about.trim()}".`}
       </p>

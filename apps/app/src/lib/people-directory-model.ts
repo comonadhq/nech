@@ -230,13 +230,24 @@ export function groupPeopleDirectory({
 
 export function rowsBeforeButton<Row extends { readonly itemId: string }>(
   rows: readonly Row[],
-  options: { readonly showAll: boolean; readonly selectedId: string | null },
+  {
+    showAll,
+    selectedId,
+    isNeeded = () => false,
+  }: {
+    readonly showAll: boolean;
+    readonly selectedId: string | null;
+    readonly isNeeded?: (row: Row) => boolean;
+  },
 ): readonly Row[] {
-  const first = rows.slice(0, ROWS_BEFORE_BUTTON);
-  const selectedIsHidden =
-    rows.some(({ itemId }) => itemId === options.selectedId) &&
-    !first.some(({ itemId }) => itemId === options.selectedId);
-  return options.showAll || selectedIsHidden ? rows : first;
+  return showAll
+    ? rows
+    : rows.filter(
+        (row, place) =>
+          place < ROWS_BEFORE_BUTTON ||
+          row.itemId === selectedId ||
+          isNeeded(row),
+      );
 }
 
 const RELATIVE_UNITS = [

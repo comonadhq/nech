@@ -95,6 +95,16 @@ export function PeopleClient({
     setNews(null);
     address.openPlace(next);
   }
+  function goOnTo(next: PeoplePlace) {
+    focus.readNextRow();
+    focus.keepOnNextMove();
+    setNews(null);
+    address.openPlace(next);
+  }
+  function clearFilters() {
+    address.clearFilters();
+    focus.summaryRef.current?.focus();
+  }
   const openParticipant = (participantId: string) =>
     open({ kind: "participant", participantId });
 
@@ -137,7 +147,7 @@ export function PeopleClient({
       headingRef: focus.headingRef,
       nowMs,
       hrefOf: address.hrefOf,
-      onOpen: (next: PeoplePlace) => open(next, { detail: 1 }),
+      onOpen: goOnTo,
       onClose: address.goToList,
       onNews: setNews,
       onChanged: refresh,
@@ -148,6 +158,7 @@ export function PeopleClient({
           {...common}
           links={guests.links}
           hasReadFailed={guests.readError !== ""}
+          onInvite={header.onInvite}
           onRetry={() => void guests.refresh()}
           managed={guests.managed}
           isBusy={guests.isBusy}
@@ -229,10 +240,7 @@ export function PeopleClient({
               <PeopleFailed text={error} onRetry={() => void refresh()} />
             )
           ) : held.groups.length === 0 ? (
-            <NobodyMatches
-              about={filters.about}
-              onClearFilters={address.clearFilters}
-            />
+            <NobodyMatches filters={filters} onClearFilters={clearFilters} />
           ) : (
             <PeopleRows
               groups={held.groups}

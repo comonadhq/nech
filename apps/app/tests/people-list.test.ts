@@ -53,6 +53,7 @@ const guest = (
   mayLetIn: state === "waits",
   address: null,
   isAddressKnown: false,
+  isInvitedByViewer: false,
   place: null,
   endsAt: null,
   invitedByName: null,
@@ -81,7 +82,12 @@ const PARTICIPANTS = [
 const GUESTS = {
   waiting: [guest("Harbour", "waits")],
   inside: [
-    guest("Acme", "in", { place: "#acme-order", lastMessageAt: minutesAgo(2) }),
+    guest("Acme", "in", {
+      place: "#acme-order",
+      lastMessageAt: minutesAgo(2),
+      invitedByName: "Alice",
+      isInvitedByViewer: true,
+    }),
   ],
   stopped: [guest("Old", "ended")],
 };
@@ -157,6 +163,10 @@ describe("the list of People and AI", () => {
     expect(outline({ about: "prices" })).toEqual([["person", "Bob"]]);
     expect(outline({ about: "Orders" })).toEqual([["person", "Bob", "Codex"]]);
     expect(outline({ about: "#acme" })).toEqual([["guests", "Acme"]]);
+    expect(outline({ about: "alice" })).toEqual([
+      ["person", "Alice", "Claude"],
+      ["guests", "Acme"],
+    ]);
     expect(outline({ about: "nobody knows this" })).toEqual([]);
   });
 

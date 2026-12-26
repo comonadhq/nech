@@ -63,6 +63,15 @@ function managesHomeChannel(
     managedConversationIds(view).has(contact.conversationId)
   );
 }
+function isInArchivedChannel(
+  { channels }: WorkspaceShellView,
+  { conversationId }: ContactRow,
+): boolean {
+  return channels.some(
+    (channel) =>
+      channel.conversationId === conversationId && channel.archivedAt !== null,
+  );
+}
 export function needsManagerOfEachChannel(
   view: WorkspaceShellView,
   contact: ContactRow,
@@ -81,7 +90,11 @@ export function contactActionsFor(
   if (contact.status === "revoked") return actions;
   const manages = managesHomeChannel(view, contact);
   if (manages) {
-    if (contact.status === "pending_approval") actions.add("approve");
+    if (
+      contact.status === "pending_approval" &&
+      !isInArchivedChannel(view, contact)
+    )
+      actions.add("approve");
     if (contact.canReplaceCredential !== false) actions.add("rotate");
   }
   if (manages || view.viewer.canManageWorkspace) {

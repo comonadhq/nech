@@ -7,7 +7,6 @@ import {
   managedConversationIds,
   type ContactAction,
   type ContactRow,
-  type InvitationRow,
 } from "../../lib/contacts-model";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import {
@@ -30,6 +29,7 @@ type Outcome =
   | { readonly ok: false; readonly error: string };
 
 const NO_CONTACTS: readonly ContactRow[] = [];
+const REFRESH_INTERVAL_MS = 60_000;
 
 const UNKNOWN_RESULT =
   "The result is unknown. Look here again before you try it a second time.";
@@ -64,12 +64,14 @@ export function useGuests(
     queryKey: ["workspace-contacts", scope],
     enabled: mayManage,
     retry: false,
+    refetchInterval: REFRESH_INTERVAL_MS,
     queryFn: ({ signal }) => fetchWorkspaceContacts(slug, signal),
   });
   const links = useQuery({
     queryKey: ["workspace-invitations", scope],
     enabled: mayManage,
     retry: false,
+    refetchInterval: REFRESH_INTERVAL_MS,
     queryFn: ({ signal }) => fetchWorkspaceInvitations(slug, signal),
   });
   useWorkspaceEvent(["contacts"], () => {
@@ -182,15 +184,16 @@ export function useGuests(
     }
   }
 
-  const known: readonly InvitationRow[] | undefined = links.data?.invitations;
   return {
     mayManage,
     isSettled: !mayManage || contacts.isFetched,
-    contacts: contacts.data?.contacts ?? NO_CONTACTS,
-    links: known,
+    contacts: mayManage
+      ? (contacts.data?.contacts ?? NO_CONTACTS)
+      : NO_CONTACTS,
+    links: mayManage ? links.data?.invitations : undefined,
     managed: managedConversationIds(view),
     readError:
-      contacts.isError || links.isError
+      mayManage && (contacts.isError || links.isError)
         ? "Unable to load the guests. The list can be old."
         : "",
     isBusy,

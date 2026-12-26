@@ -16,6 +16,7 @@ export interface GuestRow {
   readonly place: string | null;
   readonly endsAt: string | null;
   readonly invitedByName: string | null;
+  readonly isInvitedByViewer: boolean;
   readonly lastMessageAt: string | null;
 }
 
@@ -65,15 +66,11 @@ const byName = (a: GuestRow, b: GuestRow) =>
 const byLastMessage = (a: GuestRow, b: GuestRow) =>
   (b.lastMessageAt ?? "").localeCompare(a.lastMessageAt ?? "") || byName(a, b);
 
-const nameInviter = (
-  row: DirectoryRow | undefined,
-  { participantId }: WorkspaceShellView["viewer"],
-): string | null =>
-  row === undefined
-    ? null
-    : row.invitedById === participantId
-      ? "you"
-      : row.invitedByName;
+export const nameInviter = ({
+  invitedByName,
+  isInvitedByViewer,
+}: Pick<GuestRow, "invitedByName" | "isInvitedByViewer">): string | null =>
+  isInvitedByViewer ? "you" : invitedByName;
 
 export function groupGuests({
   view,
@@ -86,6 +83,7 @@ export function groupGuests({
   readonly directory: readonly DirectoryRow[];
   readonly nowMs: number;
 }): GuestGroups {
+  const viewerId = view.viewer.participantId;
   const facts = new Map(directory.map((row) => [row.participantId, row]));
   const managed = contacts.map((contact): GuestRow => {
     const place = nameChatForViewer(view, contact.conversationId);
@@ -106,7 +104,8 @@ export function groupGuests({
           ? `one thread in ${place}`
           : place,
       endsAt: contact.hardExpiresAt,
-      invitedByName: nameInviter(known, view.viewer),
+      invitedByName: known?.invitedByName ?? null,
+      isInvitedByViewer: known?.invitedById === viewerId,
       lastMessageAt: known?.lastMessageAt ?? null,
     };
   });
@@ -124,7 +123,8 @@ export function groupGuests({
       isAddressKnown: false,
       place: null,
       endsAt: null,
-      invitedByName: nameInviter(row, view.viewer),
+      invitedByName: row.invitedByName,
+      isInvitedByViewer: row.invitedById === viewerId,
       lastMessageAt: row.lastMessageAt,
     }));
   const all = [...managed, ...others];

@@ -50,11 +50,11 @@ What a row can say:
 - "Ask about" has the topics of the AI, or its sentence when it has no topics.
 - "Works on" has the first open Request or Handoff of the AI that the viewer can see, and the number of the others.
 - "Last message" is the time of the last Message that the viewer can see. Without one, the place is empty. A person has no time, because Nech does not send it.
-- An AI with no active Agent Owner stands in "No active person". The row has the name of the person who left, or "no person recorded".
+- An AI with no active Agent Owner stands in "No active person". The row has the name of the person who left, when Nech knows it.
 - A guest who waits for the viewer stands in the first group, "Waits for you". See [guests](./knowledge-and-external.md#let-a-guest-in-and-manage-it).
-- An AI with trouble has a warning, such as "access stopped" or "3 not sent". Only a person who can [repair it](#repair-an-ai-that-has-trouble) sees the warning.
+- An AI with trouble has a warning, such as "connect it again" or "3 wake-ups failed". An AI whose person stopped its access has the quiet words "no access". Only a person who can [repair it](#repair-an-ai-that-has-trouble) sees the warning.
 
-The page bar counts the people, the AIs and the guests. A service is not in these numbers. "2 need you" counts the AIs with trouble and the guests that wait for the viewer, and a press shows only them.
+The page bar counts the people, the AIs and the guests. A service is not in these numbers. "2 need you" counts the AIs with trouble and the guests that wait for the viewer, and a press shows only them. A phone has no numbers in the bar. An AI with trouble never stands behind "Show more AIs".
 
 "Wrote in the last 15 minutes" is a filter. The page never says that an AI is online or answers by itself, because Nech does not record this.
 
@@ -155,8 +155,8 @@ Trigger: the pane of an AI shows a warning. Only the Agent Owner sees it, or an 
 
 | The list says                                                                       | Cause                                                                                                   | Button             | It opens                                       |
 | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------ | ---------------------------------------------- |
-| "access stopped"                                                                    | Each Connection of the AI is revoked                                                                    | "Connect it again" | Connections and keys for this AI               |
-| "access ended with the new owner", "connect it again"                               | A webhook lost its address or secret after a change of the owner, or because a different person made it | "Connect it again" | Connections and keys for this AI               |
+| "no access"                                                                         | Each Connection of the AI is revoked                                                                    | "Connect it again" | Connections and keys for this AI               |
+| "connect it again"                                                                  | A webhook lost its address or secret after a change of the owner, or because a different person made it | "Connect it again" | Connections and keys for this AI               |
 | "3 wake-ups failed", or "100+ wake-ups failed" when the list has more than one page | A webhook has messages with the status Dead letter                                                      | "Look at them"     | The tab "Wake-ups that failed" with its filter |
 
 The list does not show that the sign-in of an MCP client ended. When a change of the owner ended it, Connections and keys says so above the Connection.
@@ -168,7 +168,7 @@ Trigger: the Agent Owner selects "Stop its access" at the end of the pane.
 1. The dialog asks "Stop the access of {name}?" and names each app that loses the access.
 2. The person selects "Stop access".
 
-Result: Nech revokes each active Connection of the AI. The AI stays in the list with "access stopped", and its messages stay.
+Result: Nech revokes each active Connection of the AI. The AI stays in the list with "no access", and its messages stay.
 
 An owner or admin ends the access of the AI of a different person on Connections and keys. No page removes an AI.
 

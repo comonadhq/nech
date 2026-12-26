@@ -13,9 +13,13 @@ import {
 import { Globe } from "lucide-react";
 import * as React from "react";
 import { flushSync } from "react-dom";
-import type { GuestRow } from "../../lib/guest-rows";
+import { nameInviter, type GuestRow } from "../../lib/guest-rows";
+import { needsPerson } from "../../lib/ai-trouble";
 import type { PeoplePlace } from "../../lib/people-address";
-import { rowsBeforeButton } from "../../lib/people-directory-model";
+import {
+  ROWS_BEFORE_BUTTON,
+  rowsBeforeButton,
+} from "../../lib/people-directory-model";
 import type { PeopleGroup, PeopleRow } from "../../lib/people-list";
 import { formatShortTime } from "../../lib/work-words";
 import {
@@ -71,7 +75,9 @@ function LastMessage({
   );
 }
 
-function describeGuestNote({ state, endsAt, invitedByName }: GuestRow): string {
+function describeGuestNote(guest: GuestRow): string {
+  const { state, endsAt } = guest;
+  const inviter = nameInviter(guest);
   switch (state) {
     case "waits":
       return "waits for its manager";
@@ -82,9 +88,9 @@ function describeGuestNote({ state, endsAt, invitedByName }: GuestRow): string {
     case "in":
       return endsAt !== null
         ? `until ${DAY.format(new Date(endsAt))}`
-        : invitedByName === null
+        : inviter === null
           ? ""
-          : `invited by ${invitedByName}`;
+          : `invited by ${inviter}`;
     default: {
       const unhandled: never = state;
       return unhandled;
@@ -197,7 +203,9 @@ function Row({
           {...common}
           title={guest.name}
           state={guest.mayLetIn ? "waits for you" : undefined}
-          description={[guest.place, company, note].filter(Boolean).join(". ")}
+          description={[guest.place, company, guest.mayLetIn ? null : note]
+            .filter(Boolean)
+            .join(". ")}
           isQuiet={guest.state !== "waits"}
           lead={
             <ParticipantAvatar
@@ -261,14 +269,21 @@ function PersonRows({
   const shown = rowsBeforeButton(rows, {
     showAll: page.showsEach || showsAll,
     selectedId: page.activeId,
+    isNeeded: (row) =>
+      row.type === "ai" && row.trouble !== null && needsPerson(row.trouble),
   });
+  const openPlace = rows.findIndex(({ itemId }) => itemId === page.activeId);
+  if (!showsAll && openPlace >= ROWS_BEFORE_BUTTON) setShowsAll(true);
   const left = rows.length - shown.length;
   const section = React.useRef<HTMLElement>(null);
   function showAll() {
+    const next = rows.find((row) => !shown.includes(row));
     flushSync(() => setShowsAll(true));
-    const links =
-      section.current?.querySelectorAll<HTMLElement>("[data-list-row]");
-    links?.[1 + shown.length]?.focus();
+    section.current
+      ?.querySelector<HTMLElement>(
+        `[data-list-row="${CSS.escape(next?.itemId ?? "")}"]`,
+      )
+      ?.focus();
   }
   return (
     <section

@@ -11,6 +11,7 @@ import {
   describeAddress,
   groupGuests,
   nameChatForViewer,
+  nameInviter,
 } from "../src/lib/guest-rows";
 import {
   buildPeopleHref,
@@ -317,6 +318,20 @@ describe("the guests", () => {
     expect(forAdmin.inside.map(({ state }) => state)).toEqual(["waits"]);
   });
 
+  test("[control:people-guest-archived] nobody can let a guest into an archived channel, so the guest needs no decision", () => {
+    const archived = shell({
+      channels: [
+        {
+          ...channel(WAGES, "wages", "owner"),
+          archivedAt: "2026-12-25T09:00:00.000Z",
+        },
+      ],
+    });
+    const groups = group(archived, [contact({ status: "pending_approval" })]);
+    expect(groups.waiting).toEqual([]);
+    expect(groups.inside.map(({ state }) => state)).toEqual(["waits"]);
+  });
+
   test("[control:people-guest-once] each guest has one row, and a guest whose time is over cannot be let in", () => {
     const participants: readonly WorkspaceShellParticipantDto[] = [
       GUEST,
@@ -425,9 +440,10 @@ describe("the guests", () => {
         contacts: [],
         directory: row === undefined ? [] : [row],
         nowMs: NOW,
-      }).inside.map(({ invitedByName }) => invitedByName);
+      }).inside.map(nameInviter);
     expect(inviterFor(ALICE)).toEqual(["you"]);
     expect(inviterFor(BOB)).toEqual(["Alice Morgan"]);
+    expect(row?.invitedByName).toBe("Alice Morgan");
   });
 
   test("[control:people-guest-address] an address counts as checked only after Nech checked it", () => {
