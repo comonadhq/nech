@@ -284,6 +284,7 @@ describe("PR CI workflow security and pin invariants", () => {
       ".astack/archive/chat-field.json",
       ".astack/archive/chat-head.json",
       ".astack/archive/work-page.json",
+      ".astack/archive/file-receiver.json",
       ".astack/archive/one-page-refresh.json",
       ".astack/archive/picture-process-limits.json",
       ".astack/archive/true-public-pages.json",

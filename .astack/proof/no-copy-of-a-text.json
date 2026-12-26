@@ -1,14 +1,14 @@
 {
   "version": 1,
   "change": "no-copy-of-a-text",
-  "base": "06946448ce90e9d3091acdd8ef4c647082735fa9",
+  "base": "54d657eaeeaa207b3c6cdae5533f6fc77f48c3b6",
   "scope": [
     {
       "path": ".agents/skills/nech-app-ui/references/parts-and-tokens.md",
       "obligation": "NO-COPY-01"
     },
     {
-      "path": ".astack/archive/one-page-refresh.json",
+      "path": ".astack/archive/file-receiver.json",
       "obligation": "NO-COPY-01"
     },
     {
@@ -16,11 +16,11 @@
       "obligation": "NO-COPY-01"
     },
     {
-      "path": ".astack/proof/no-copy-of-a-text.json",
+      "path": ".astack/proof/file-receiver.json",
       "obligation": "NO-COPY-01"
     },
     {
-      "path": ".astack/proof/one-page-refresh.json",
+      "path": ".astack/proof/no-copy-of-a-text.json",
       "obligation": "NO-COPY-01"
     },
     {
