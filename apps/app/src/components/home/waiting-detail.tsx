@@ -76,10 +76,12 @@ function QuestionToAnswer({
   const response = data?.response;
   React.useEffect(() => {
     const draft = memory.read(item.itemId);
-    if (draft?.isUnknown !== true || status === undefined || status === "open")
-      return;
-    if (didAnswerArrive(draft, response)) memory.forget(item.itemId);
-    else
+    if (
+      draft?.isUnknown === true &&
+      status !== undefined &&
+      status !== "open" &&
+      !didAnswerArrive(draft, response)
+    )
       memory.write(item.itemId, { ...draft, pending: null, isUnknown: false });
   }, [status, response, memory, item.itemId]);
   const hasAccess = !(error instanceof AccessLostError);

@@ -103,7 +103,7 @@ export function KnowledgeAnswerForm({
   readonly onSaved: () => void;
   readonly onNotSaved?: (refusal: string | null) => void;
 }): React.JSX.Element | null {
-  const { draft, read, write } = useItemDraft(
+  const { draft, read, write, forget } = useItemDraft(
     memory,
     knowledgeRequestId,
     EMPTY_DRAFT,
@@ -122,6 +122,11 @@ export function KnowledgeAnswerForm({
     if (wasSending.current && !draft.isSending) tellGuard("answered");
     wasSending.current = draft.isSending;
   }, [draft.isSending, tellGuard]);
+  const hasArrived = isClosed && didAnswerArrive(draft, response);
+  const mayForget = hasArrived && !draft.isSending;
+  React.useEffect(() => {
+    if (mayForget) forget();
+  }, [mayForget, forget]);
   const press = usePressCheck(!isClosed);
   const readinessId = React.useId();
 
@@ -190,9 +195,8 @@ export function KnowledgeAnswerForm({
   );
   const unsentDetails = listUnsentDetails(draft);
   if (
-    isClosed &&
-    ((draft.answer.trim() === "" && unsentDetails.length === 0) ||
-      didAnswerArrive(draft, response))
+    hasArrived ||
+    (isClosed && draft.answer.trim() === "" && unsentDetails.length === 0)
   )
     return null;
   return (

@@ -84,6 +84,7 @@ import {
 } from "../src/components/governance/governance-view-model";
 import { HomeRows } from "../src/components/home/home-rows";
 import { findLeftText } from "../src/components/home/left-text";
+import { listTextsToLose } from "../src/components/home/texts-to-lose";
 import { WaitingDetail } from "../src/components/home/waiting-detail";
 import { KnowledgeDetailCard } from "../src/components/knowledge/knowledge-detail-card";
 import {
@@ -2298,6 +2299,59 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       await later.unmount();
     });
   }, 20_000);
+
+  test.each([
+    { reply: "The blue one", lost: [] },
+    { reply: "I send it soon.", lost: ["an answer"] },
+  ])(
+    '[control:unsent-answer-arrived] when the reply in the thread is "$reply", a sign-out asks about $lost',
+    async ({ reply, lost }) => {
+      await withMountedDom(async (dom) => {
+        const answers = createItemMemory<KnowledgeDraft>();
+        let show: (detail: GetKnowledgeRequestResponseDto) => void = () => {};
+        function Page() {
+          const [detail, setDetail] = React.useState(
+            makeQuestion(PART_ID, "open"),
+          );
+          show = setDetail;
+          return React.createElement(KnowledgeDetailCard, {
+            answers,
+            workspaceSlug: "team",
+            chats: { channels: [] },
+            viewerParticipantId: PART_ID,
+            detail,
+            detailError: "",
+            cancelBusy: false,
+            cancelError: "",
+            onSaved: () => {},
+            onCancel: async () => {},
+          });
+        }
+        const page = await dom.mount(
+          wrapProviders(React.createElement(Page), { chrome: SAMPLE_CHROME }),
+        );
+        await flushDom();
+        await setInputValue(
+          walkNodes(page.container).find(
+            (node) => node.attrs.get("data-slot") === "textarea",
+          ),
+          "The blue one",
+        );
+        const store = { ...createDecisionStore(), questions: answers };
+        expect(listTextsToLose(store)).toEqual(["an answer"]);
+        await React.act(() =>
+          show({
+            ...makeQuestion(PART_ID, "responded"),
+            response: makeResponse(reply),
+          }),
+        );
+        await flushDom();
+        expect(listTextsToLose(store)).toEqual(lost);
+        await page.unmount();
+      });
+    },
+    20_000,
+  );
 
   test.each([
     { answer: "I send it soon.", isKept: true },
