@@ -28,6 +28,10 @@
       "obligation": "PHONE-SIZE-01"
     },
     {
+      "path": "apps/app/e2e/needs-you.spec.ts",
+      "obligation": "PHONE-SIZE-01"
+    },
+    {
       "path": "apps/app/src/components/governance/guest-limits-card.tsx",
       "obligation": "LATE-READ-01"
     },
