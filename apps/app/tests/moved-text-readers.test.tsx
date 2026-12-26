@@ -77,7 +77,7 @@ async function openWithTextForDana() {
             pending={{ kind: "answer", item }}
             isWaiting
             workspace={{ slug: "northwind", name: "Northwind Studio" }}
-            isInChat={false}
+            isChatOfPerson={() => false}
             memory={memory}
             onDecided={() => {}}
             onStale={() => {}}

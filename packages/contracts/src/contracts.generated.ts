@@ -333,6 +333,7 @@ export interface DecideApprovalResponseDto {
 }
 
 export interface ListPendingAnswersInputDto {
+  readonly includeAlsoWrote?: boolean;
   readonly includeMessages?: boolean;
   readonly includeWhatGoesOut?: boolean;
   readonly limit?: number;
@@ -348,6 +349,23 @@ export interface ListPendingAnswersResponseDto {
       readonly participantId: string;
       readonly primaryProvider: string | null;
     };
+    readonly alsoWrote?: {
+      readonly agent: {
+        readonly displayName: string;
+        readonly kind: "human" | "agent" | "service" | "external_contact";
+        readonly ownerDisplayName: string | null;
+        readonly participantId: string;
+        readonly primaryProvider: string | null;
+      };
+      readonly chat: {
+        readonly channelName: string | null;
+        readonly channelSlug: string | null;
+        readonly conversationId: string;
+        readonly kind: "public_channel" | "private_channel" | "dm" | "group_dm";
+      };
+      readonly messageId: string;
+      readonly threadRootMessageId: string | null;
+    } | null;
     readonly answer: string;
     readonly asOfAt: string;
     readonly askedAt: string;
@@ -411,6 +429,23 @@ export interface ListPendingAnswersResponseDto {
       readonly participantId: string;
       readonly primaryProvider: string | null;
     };
+    readonly alsoWrote?: {
+      readonly agent: {
+        readonly displayName: string;
+        readonly kind: "human" | "agent" | "service" | "external_contact";
+        readonly ownerDisplayName: string | null;
+        readonly participantId: string;
+        readonly primaryProvider: string | null;
+      };
+      readonly chat: {
+        readonly channelName: string | null;
+        readonly channelSlug: string | null;
+        readonly conversationId: string;
+        readonly kind: "public_channel" | "private_channel" | "dm" | "group_dm";
+      };
+      readonly messageId: string;
+      readonly threadRootMessageId: string | null;
+    } | null;
     readonly answer: string;
     readonly asker: {
       readonly displayName: string;

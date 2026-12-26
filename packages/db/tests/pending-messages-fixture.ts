@@ -43,8 +43,8 @@ export async function office(f: Fixture) {
   const lookup = createPgCredentialLookupStore(f.db);
   const alice: Somebody = { id: f.owner, principal: f.human };
 
-  async function person() {
-    const id = must(parseParticipantId(randomUUID()));
+  async function person(givenId: string = randomUUID()) {
+    const id = must(parseParticipantId(givenId));
     const user = randomUUID();
     await f.admin`insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values (${id}, ${f.ws}, 'human', 'member', ${user}, 'Bob')`;
     const principal = must(
@@ -58,8 +58,8 @@ export async function office(f: Fixture) {
     return { id, principal } satisfies Somebody;
   }
 
-  async function ai(owner: Somebody) {
-    const id = must(parseParticipantId(randomUUID()));
+  async function ai(owner: Somebody, givenId: string = randomUUID()) {
+    const id = must(parseParticipantId(givenId));
     const connection = randomUUID();
     const token = generateParticipantToken();
     await f.admin`insert into public.participants (id, workspace_id, kind, role, display_name, owner_participant_id) values (${id}, ${f.ws}, 'agent', 'member', 'Claude', ${owner.id})`;

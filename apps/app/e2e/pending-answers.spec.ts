@@ -83,7 +83,7 @@ test("[control:pending-answer-journey] a guest reads an answer only after the pe
   const readiness = item.getByTestId("answer-readiness");
   await readiness.focus();
   await expect(readiness).toBeFocused();
-  await item.getByRole("button", { name: "Change it" }).click();
+  await pressOnCard(item, item.getByRole("button", { name: "Change it" }));
   const field = item.getByLabel("Your text in place of the text of Claude");
   await expect(field).toHaveValue("On 6\u200B February.");
   await expect(item).toContainText("On 6[U+200B] February.");
@@ -159,7 +159,8 @@ test("[control:pending-answer-permit] one check lets the AI answer by itself, an
     exact: true,
   });
   await expect(always).not.toBeChecked();
-  await always.click();
+  await pressOnCard(item, always);
+  await expect(always).toBeChecked();
   await pressOnCard(item, item.getByRole("button", { name: "Send answer" }));
   await expect(item.getByRole("status")).toHaveText(/^You sent the answer to /);
 
@@ -229,7 +230,10 @@ test("[control:pending-message-journey] a guest reads the reply of an AI only af
   await expect(waiting).toContainText("Claude wrote again here");
   expect(await readsText("February")).toBe(false);
 
-  await waiting.getByRole("button", { name: "Change it" }).click();
+  await pressOnCard(
+    waiting,
+    waiting.getByRole("button", { name: "Change it" }),
+  );
   await waiting
     .getByLabel("Your text in place of the text of Claude")
     .fill("On 7 February.");
@@ -278,7 +282,10 @@ test("[control:goes-out-journey] the card shows the notice, the place and the la
   ])
     await expect(waiting).toContainText(words);
   await assertZeroAxeViolations(page, "a card with all that goes out");
-  await waiting.getByRole("button", { name: "Change it" }).click();
+  await pressOnCard(
+    waiting,
+    waiting.getByRole("button", { name: "Change it" }),
+  );
   await waiting
     .getByLabel("Your text in place of the text of Claude")
     .fill("On 7 February. @alice opens the door.");
@@ -308,6 +315,44 @@ test("[control:goes-out-journey] the card shows the notice, the place and the la
   expect(told.map(({ id }) => id).sort()).toEqual(
     [board.alice.id, board.bob.id].sort(),
   );
+});
+
+test("[control:also-wrote-journey] a line on the card opens the message that the AI wrote after the question", async ({
+  page,
+  board,
+}) => {
+  const { claude, gemini } = await shop(board);
+  await board.alice.login(page, "knowledge");
+  await askAndAnswer(
+    board,
+    gemini,
+    claude,
+    "When do the 40 chairs arrive?",
+    "On 6 February.",
+  );
+  const waiting = page.getByTestId("pending-answer");
+  await expect(waiting).toContainText("On 6 February.");
+  await expect(waiting).not.toContainText("also wrote");
+  let listReads = 0;
+  page.on("request", (request) => {
+    if (request.url().includes("/knowledge/pending-answers")) listReads += 1;
+  });
+  await expect(async () => {
+    const before = listReads;
+    await page.waitForTimeout(2_000);
+    expect(listReads).toBe(before);
+  }).toPass({ timeout: 20_000 });
+  await say(claude, board.general, "The hall is free in week 6.");
+  await expect(waiting).toContainText(
+    "Claude also wrote in #General after this question.",
+    { timeout: 20_000 },
+  );
+  await assertZeroAxeViolations(page, "a card with a later text of the AI");
+  await waiting.getByRole("link", { name: "wrote in #General" }).click();
+  await expect(page).toHaveURL(/\/channels\/general\?thread=.+&message=.+/);
+  await expect(
+    page.getByRole("dialog").or(page.getByRole("complementary")).last(),
+  ).toContainText("The hall is free in week 6.");
 });
 
 test("[control:message-files-e2e-held] a message of an AI with only a file waits with the name of the file, and the person sends it", async ({

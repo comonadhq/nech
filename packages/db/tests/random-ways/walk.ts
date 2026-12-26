@@ -15,7 +15,13 @@ import {
   type Look,
 } from "./law";
 import { readRows, readWhatGuestsSee, type Rows } from "./rows";
-import { randomFrom, type Place, type Scene } from "./scene";
+import {
+  idsFrom,
+  randomFrom,
+  withoutGuards,
+  type Place,
+  type Scene,
+} from "./scene";
 import { STEPS, startScene } from "./steps";
 
 export interface Breach {
@@ -30,6 +36,7 @@ export interface Reports {
 }
 
 export interface Walked {
+  readonly steps: readonly string[];
   readonly breach: Breach | null;
   readonly written: number;
   readonly reports: Reports;
@@ -59,6 +66,7 @@ export async function walk(
     tx,
     place,
     random: randomFrom(seed),
+    newId: idsFrom(seed, place),
     approvedTexts: new Map(),
     refusedTexts: new Map(),
     replacedTexts: new Map(),
@@ -93,6 +101,7 @@ export async function walk(
     const { files, messages } = scene.rows;
     const byClaude = messages.filter(({ by }) => by === place.claude.id);
     return {
+      steps,
       breach,
       reports,
       keptBy,
@@ -112,6 +121,7 @@ export async function walk(
     const told = await take?.(scene);
     if (told === undefined || told === null) continue;
     steps.push(told);
+    await takeChanceAway(scene);
     const before = scene.rows;
     scene.rows = await readRows(tx, place.workspaceId);
     keptBy.push(...findOnlyUses(before, scene));
@@ -183,6 +193,14 @@ export async function walk(
   ];
   return end(wrong.length > 0 ? { seed, steps, law: wrong } : null);
 }
+
+const takeChanceAway = (scene: Scene) =>
+  withoutGuards(scene, async (sp) => {
+    const { workspaceId } = scene.place;
+    await sp`update private.pending_answers set created_at = clock_timestamp()
+      where workspace_id = ${workspaceId} and created_at = now()`;
+    await sp`delete from private.policy_buckets where workspace_id = ${workspaceId}`;
+  });
 
 const findOnlyUses = (before: Rows, { rows }: Scene) =>
   deletedNow(before, rows).flatMap(({ by, files }) =>
