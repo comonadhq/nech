@@ -24,7 +24,8 @@ test(
           const { alice, person, ai, chat, guest } = await office(f);
           const bob = await person();
           const claude = await ai(alice);
-          const room = await chat(alice, bob, claude);
+          const codex = await ai(alice);
+          const room = await chat(alice, bob, claude, codex);
           const dana = await guest(room);
           const eli = await guest(await chat(alice));
           const directChat = randomUUID();
@@ -40,6 +41,7 @@ test(
             alice,
             bob,
             claude,
+            codex,
             dana,
             eli,
           };

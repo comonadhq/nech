@@ -241,7 +241,7 @@ test("[control:b05-older-api] after a rollback of only the API, Home still gets 
       async () => {
         const response = await listReports(
           request(
-            "reports?audience=mine&includeWaiting=true&includeSteps=true",
+            "reports?audience=mine&includeWaiting=true&includeHeld=true&includeSteps=true",
           ),
           ctx,
         );
@@ -253,7 +253,7 @@ test("[control:b05-older-api] after a rollback of only the API, Home still gets 
 
   expect(
     await read((query) =>
-      query.has("includeSteps")
+      query.has("includeHeld")
         ? refuse(400, "INVALID_INPUT")
         : Response.json(tasks),
     ),
@@ -261,10 +261,23 @@ test("[control:b05-older-api] after a rollback of only the API, Home still gets 
     status: 200,
     body: tasks,
     queries: [
+      "audience=mine&includeWaiting=true&includeHeld=true&includeSteps=true",
       "audience=mine&includeWaiting=true&includeSteps=true",
-      "audience=mine&includeWaiting=true",
     ],
   });
+  expect(
+    (
+      await read((query) =>
+        query.has("includeSteps")
+          ? refuse(400, "INVALID_INPUT")
+          : Response.json(tasks),
+      )
+    ).queries,
+  ).toEqual([
+    "audience=mine&includeWaiting=true&includeHeld=true&includeSteps=true",
+    "audience=mine&includeWaiting=true&includeSteps=true",
+    "audience=mine&includeWaiting=true",
+  ]);
   for (const [status, code] of [
     [403, "FORBIDDEN"],
     [503, "STORAGE_UNAVAILABLE"],
@@ -272,7 +285,9 @@ test("[control:b05-older-api] after a rollback of only the API, Home still gets 
     const { queries, status: got } = await read(() => refuse(status, code));
     expect(got).toBe(status);
     expect(new Set(queries)).toEqual(
-      new Set(["audience=mine&includeWaiting=true&includeSteps=true"]),
+      new Set([
+        "audience=mine&includeWaiting=true&includeHeld=true&includeSteps=true",
+      ]),
     );
   }
 });

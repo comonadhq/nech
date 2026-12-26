@@ -24,5 +24,5 @@ export function describeNotDecided(
   if (refusal !== null) return `Not done yet. ${refusal} (${itemName})`;
   return isOver
     ? `This no longer waits for you. Open it to see the result. (${itemName})`
-    : `The result is unknown. Open it, and send again. (${itemName})`;
+    : `The result is unknown. Open it, and try again. (${itemName})`;
 }

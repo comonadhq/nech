@@ -44,7 +44,9 @@ export function NeedsYouProvider({
       [queryClient, workspaceScope],
     ),
   });
-  useWorkspaceEvent(["shell", "approvals"], () => refreshSoon(false));
+  useWorkspaceEvent(["shell", "approvals", "knowledge"], () =>
+    refreshSoon(false),
+  );
   React.useEffect(
     () =>
       queryClient.getMutationCache().subscribe((event) => {

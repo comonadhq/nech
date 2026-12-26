@@ -1,0 +1,522 @@
+{
+  "version": 1,
+  "change": "held-texts-on-home",
+  "base": "5ae701708758b6758d6086ed90ed025b29b72fe2",
+  "scope": [
+    {
+      "path": ".astack/archive/early-text.json",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": ".astack/held-texts-on-home-links.json",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": ".astack/proof/early-text.json",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": ".astack/proof/held-texts-on-home.json",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/e2e/held-on-home.spec.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/e2e/needs-you.spec.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/e2e/work-forms.spec.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/e2e/work.spec.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/reports/route.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/src/components/home/decision-store.tsx",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/src/components/home/held-text-detail.tsx",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/src/components/home/home-client.tsx",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/src/components/home/home-header.tsx",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/src/components/home/home-pane.tsx",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/src/components/home/home-rows.tsx",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/src/components/home/needs-you.tsx",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge-client.tsx",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answer-card.tsx",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answer-facts.tsx",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answer-foot.tsx",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answers.tsx",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-item.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/use-held-decision.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/use-pending-answers.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/src/components/list-page/conversation-name.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/src/components/work/work-row-parts.tsx",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/src/lib/agent-reports-model.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/src/lib/decision-news.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/src/lib/held-draft.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/src/lib/m5-client-model.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/src/lib/waiting-item-view.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/tests/agent-reports-model.test.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/tests/b05-knowledge-memory-agents-web.test.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/tests/b21-bff-routes.test.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/tests/held-on-home.test.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/app/tests/pending-answers.test.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "docs/adr/0065-a-message-that-answers-a-guest-waits-for-the-person-of-the-ai.md",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "docs/adr/0072-held-texts-stand-in-needs-you.md",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "docs/plans/ask-and-know/B02.md",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "docs/plans/ask-and-know/B08.md",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "docs/plans/ask-and-know/index.md",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "docs/product/workflows/home.md",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "formal/HeldText.cfg",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "formal/HeldText.tla",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/application/src/messaging.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/db/src/waiting-items.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/db/tests/b05-waiting-items.test.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/db/tests/b20-migration-resume.test.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/db/tests/held-texts.test.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/db/tests/pending-messages-ways.test.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways.test.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways/law.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways/scene.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways/steps.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways/walk.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/domain/src/agent-reports.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/domain/src/waiting-items.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/domain/tests/agent-reports.test.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/domain/tests/held-texts.test.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/domain/tests/waiting-items.test.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/runtime/src/contracts.ts",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270117000200_held_texts.sql",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zfa_held_texts.sql",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "HELD-LIST-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "HELD-LIST-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/ask-and-know/B08.md",
+    "aggregate": {
+      "path": "packages/domain/src/pending-answers.ts",
+      "symbol": "PendingAnswer"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Conversation",
+      "Message",
+      "Thread",
+      "Agent Owner",
+      "External Contact",
+      "Knowledge Request",
+      "Pending Answer",
+      "Answer Permission"
+    ],
+    "invariants": [
+      {
+        "name": "Each held text is an entry on Home",
+        "modelRef": "EachHeldTextIsAnEntry"
+      },
+      {
+        "name": "No text answers a guest before a yes",
+        "modelRef": "NoTextPastTheYes"
+      },
+      {
+        "name": "A refused text stays refused for each AI of the person",
+        "modelRef": "ARefusedTextStaysRefused"
+      },
+      {
+        "name": "Only a text that waits gets a yes",
+        "modelRef": "OnlyAWaitingTextGetsAYes"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/held-texts-on-home-links.json",
+      "criteria": [
+        "HELD-LIST-01",
+        "HELD-OLD-TAB-01",
+        "HELD-OTHER-AI-01",
+        "HELD-REFUSED-01",
+        "HELD-DECIDE-01",
+        "HELD-PAGE-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0072-held-texts-stand-in-needs-you.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0072-held-texts-stand-in-needs-you.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0072-held-texts-stand-in-needs-you.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0072-held-texts-stand-in-needs-you.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0072-held-texts-stand-in-needs-you.md",
+        "decision": "D5"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Which texts of an AI wait for a person, and where the full text comes from.",
+    "callersKnow": [
+      "The read of Home gives held texts only when the caller asks for them.",
+      "An entry names the AI, the asker and the chat, and has no word of the text."
+    ],
+    "deletionTest": "Without the module, Home must join the held answers and the held Messages, and must know the rule who decides.",
+    "alternatives": [
+      {
+        "name": "A new kind in the list of waiting items",
+        "rejectedBecause": "Each part of Home and Work then needs a side and a status that a held text does not have."
+      },
+      {
+        "name": "The two lists of the Knowledge page",
+        "rejectedBecause": "They compute readers, sources and keys, and Home reads its list often."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/waiting-items.ts",
+          "symbol": "listHeldTextsInTx"
+        },
+        "modelAction": "ReadHome"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/pending-answers.ts",
+          "symbol": "decidePendingAnswerInTx"
+        },
+        "modelAction": "Yes"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "appendOrHoldMessageInTx"
+        },
+        "modelAction": "Say"
+      }
+    ],
+    "omitted": [
+      "The other reasons to hold a Message. The model of the held Messages and the random test cover them.",
+      "The pages. The browser tests cover them.",
+      "A permission that lets the AI answer alone. The model of the held Messages covers it."
+    ]
+  },
+  "model": {
+    "module": "formal/HeldText.tla",
+    "config": "formal/HeldText.cfg",
+    "dependencies": [],
+    "bounds": ["Two AIs of one person, one guest and two texts."],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "EachHeldTextIsAnEntry",
+      "NoTextPastTheYes",
+      "ARefusedTextStaysRefused",
+      "OnlyAWaitingTextGetsAYes"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/HeldText.tla",
+      "action": "Ask",
+      "original": "guestSpokeLast' = guestSpokeLast",
+      "replacement": "guestSpokeLast' = FALSE",
+      "defect": "N01: A question of a second AI that ends the hold",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoTextPastTheYes"
+      }
+    },
+    {
+      "file": "formal/HeldText.tla",
+      "action": "Say",
+      "original": "\\A other \\in Ais : <<other, text>> \\notin refused",
+      "replacement": "<<ai, text>> \\notin refused",
+      "defect": "N02: A refused text that a second AI can send",
+      "expect": {
+        "kind": "invariant",
+        "name": "ARefusedTextStaysRefused"
+      }
+    },
+    {
+      "file": "formal/HeldText.tla",
+      "action": "ReadHome",
+      "original": "entries' = waiting",
+      "replacement": "entries' = IF waiting = {} THEN {} ELSE {CHOOSE held \\in waiting : TRUE}",
+      "defect": "N03: A list that shows only one held text",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachHeldTextIsAnEntry"
+      }
+    },
+    {
+      "file": "formal/HeldText.tla",
+      "action": "Yes",
+      "original": "held \\in waiting\n  /\\ Out",
+      "replacement": "TRUE\n  /\\ Out",
+      "defect": "N04: A yes from an old page for a text that no longer waits",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyAWaitingTextGetsAYes"
+      }
+    }
+  ],
+  "limits": [
+    "The model proves the order of the decision, and not the rights of the database.",
+    "Home reads at most 500 held texts, and the pane opens the 50 oldest answers and Messages."
+  ]
+}

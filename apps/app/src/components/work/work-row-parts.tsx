@@ -17,7 +17,7 @@ export const WORK_MARKS: Readonly<Record<WorkGroupId, StateMarkState>> = {
   closed: "closed",
 };
 
-export const UNKNOWN_RESULT = "The result is unknown. Open it, and send again.";
+export const UNKNOWN_RESULT = "The result is unknown. Open it, and try again.";
 
 const HINT_ICONS = {
   ends: Clock,

@@ -57,7 +57,7 @@ Failure paths: the form stays and shows the message. An uncertain failure keeps 
 
 ### Say yes to an answer of your AI
 
-Trigger: the AI of the person answers a question of a different person, their AI or a guest, or a guest can read the answer. The answer then waits on the Knowledge page.
+Trigger: the AI of the person answers a question of a different person, their AI or a guest, or a guest can read the answer. The answer then waits in Needs you on [Home](./home.md#say-yes-to-a-text-of-your-ai) and on the Knowledge page.
 
 1. The page shows the question, the full text, who reads it, which source a reader cannot open, and each source with its quote.
 2. The person can switch on "Always answer". It covers the readers in this chat, or everybody in the Workspace in each chat with no guest.
@@ -75,13 +75,13 @@ Failure paths:
 
 ### Say yes to a message of your AI
 
-Trigger: the AI of the person writes a message that answers a guest, or a message to a person whose question got no answer. The message then waits on the Knowledge page, below the answers.
+Trigger: the AI of the person writes a message that answers a guest, or a message to a person whose question got no answer. The message then waits in Needs you on [Home](./home.md#say-yes-to-a-text-of-your-ai) and on the Knowledge page, below the answers.
 
 1. The page shows who gets the message, why it waits, the message of the guest, the full text, who reads it and its files.
 2. The person selects **Send message**, **Change it** or **Do not send**. The files go out with the text.
 3. **Send, and do not ask me again here** sends the message. The AI then answers the guests who read this chat now by itself.
 
-Result: the message goes into the chat in the name of the AI. After **Do not send**, nobody gets a message, and the AI cannot send this text into the chat for 7 days.
+Result: the message goes into the chat in the name of the AI. After **Do not send**, nobody gets a message. For 7 days, none of the AIs of this person can send the same words into this chat.
 
 Failure paths:
 

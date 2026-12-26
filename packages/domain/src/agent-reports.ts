@@ -23,9 +23,11 @@ import {
   UuidStringSchema,
 } from "./messaging";
 import {
+  HELD_TEXT_FORMS,
   WAITING_KINDS,
   WAITING_PARTY_KINDS,
   WAITING_SIDES,
+  type HeldText,
   type WaitingItem,
   type WaitingParty,
 } from "./waiting-items";
@@ -131,6 +133,7 @@ export interface AgentReportQuery {
   readonly _tag: "AgentReportQuery";
   readonly audience: AgentReportAudience;
   readonly includeWaiting: boolean;
+  readonly includeHeld: boolean;
   readonly includeSteps: boolean;
   readonly aiParticipantId?: ParticipantId | undefined;
   readonly conversationId?: ConversationId | undefined;
@@ -146,6 +149,8 @@ export interface AgentReportPage {
   readonly reports: readonly AgentReport[];
   readonly includesWaiting: boolean;
   readonly waiting: readonly WaitingItem[];
+  readonly includesHeld: boolean;
+  readonly held: readonly HeldText[];
   readonly counts: AgentReportCounts;
   readonly ais: readonly AgentReportAi[];
   readonly conversations: readonly AgentReportConversation[];
@@ -362,6 +367,7 @@ type HomeRow = RowPosition &
   (
     | { readonly kind: "task"; readonly report: AgentReport }
     | { readonly kind: "item"; readonly item: WaitingItem }
+    | { readonly kind: "held"; readonly text: HeldText }
   );
 
 function toTaskRow(report: AgentReport): HomeRow {
@@ -372,6 +378,17 @@ function toTaskRow(report: AgentReport): HomeRow {
 function toItemRow(item: WaitingItem): HomeRow {
   const { newestAt, itemId } = item;
   return { kind: "item", item, group: "needs_you", newestAt, rowId: itemId };
+}
+
+function toHeldRow(text: HeldText): HomeRow {
+  const { newestAt, heldTextId } = text;
+  return {
+    kind: "held",
+    text,
+    group: "needs_you",
+    newestAt,
+    rowId: heldTextId,
+  };
 }
 
 function compareRows(a: RowPosition, b: RowPosition): number {
@@ -418,6 +435,17 @@ function itemMatchesFilters(
   );
 }
 
+function heldMatchesFilters(text: HeldText, query: AgentReportQuery): boolean {
+  return (
+    query.stage === undefined &&
+    (query.aiParticipantId === undefined ||
+      text.ai.participantId === query.aiParticipantId ||
+      text.asker.participantId === query.aiParticipantId) &&
+    (query.conversationId === undefined ||
+      text.conversation.conversationId === query.conversationId)
+  );
+}
+
 function toAi(party: WaitingParty): readonly AgentReportAi[] {
   const { kind } = party;
   return kind === "human" ? [] : [{ ...party, kind }];
@@ -428,17 +456,22 @@ export function pageAgentReports(
   query: AgentReportQuery,
   viewer: ReportViewer,
   items: readonly WaitingItem[],
+  held: readonly HeldText[] = [],
 ): AgentReportPage {
   const { observedAt } = viewer;
   const offered = reports.filter((report) =>
     isForAudience(report, query.audience, viewer),
   );
   const offeredItems = query.includeWaiting ? items : [];
+  const offeredTexts = query.includeHeld ? held : [];
   const matching = [
     ...offered.filter((report) => matchesFilters(report, query)).map(toTaskRow),
     ...offeredItems
       .filter((item) => itemMatchesFilters(item, query))
       .map(toItemRow),
+    ...offeredTexts
+      .filter((text) => heldMatchesFilters(text, query))
+      .map(toHeldRow),
   ].sort(compareRows);
   const { cursor } = query;
   const rest =
@@ -452,12 +485,15 @@ export function pageAgentReports(
   const ais = [
     ...offered.map(({ ai }) => ai),
     ...offeredItems.flatMap(({ from }) => toAi(from)),
+    ...offeredTexts.flatMap(({ ai, asker }) => [ai, ...toAi(asker)]),
   ];
   return {
     observedAt,
     reports: page.flatMap((row) => (row.kind === "task" ? [row.report] : [])),
     includesWaiting: query.includeWaiting,
     waiting: page.flatMap((row) => (row.kind === "item" ? [row.item] : [])),
+    includesHeld: query.includeHeld,
+    held: page.flatMap((row) => (row.kind === "held" ? [row.text] : [])),
     counts: {
       needs_you: count("needs_you"),
       in_progress: count("in_progress"),
@@ -469,10 +505,9 @@ export function pageAgentReports(
     ),
     conversations: [
       ...new Map(
-        [...offered, ...offeredItems].map(({ conversation }) => [
-          conversation.conversationId,
-          conversation,
-        ]),
+        [...offered, ...offeredItems, ...offeredTexts].map(
+          ({ conversation }) => [conversation.conversationId, conversation],
+        ),
       ).values(),
     ].sort((a, b) => (a.channelName ?? "").localeCompare(b.channelName ?? "")),
     nextCursor:
@@ -565,9 +600,22 @@ export const WaitingItemSchema = Schema.Struct({
   isAnswerCut: Schema.Boolean,
 });
 
+export const HeldTextSchema = Schema.Struct({
+  heldTextId: UuidStringSchema,
+  form: Schema.Literals(HELD_TEXT_FORMS),
+  ai: ParticipantRefSchema,
+  asker: WaitingPartySchema,
+  conversation: ReportConversationSchema,
+  title: Schema.NullOr(Schema.String),
+  originMessageId: Schema.NullOr(UuidStringSchema),
+  newestAt: IsoUtcTimestampSchema,
+  closesAt: IsoUtcTimestampSchema,
+});
+
 export const ListAgentReportsInputSchema = Schema.Struct({
   audience: Schema.optionalKey(Schema.Literals(AGENT_REPORT_AUDIENCES)),
   includeWaiting: Schema.optionalKey(Schema.Boolean),
+  includeHeld: Schema.optionalKey(Schema.Boolean),
   includeSteps: Schema.optionalKey(Schema.Boolean),
   aiParticipantId: Schema.optionalKey(UuidStringSchema),
   conversationId: Schema.optionalKey(UuidStringSchema),
@@ -589,6 +637,7 @@ export const ListAgentReportsResponseSchema = Schema.Struct({
   observedAt: IsoUtcTimestampSchema,
   reports: Schema.Array(AgentReportSchema),
   waiting: Schema.optionalKey(Schema.Array(WaitingItemSchema)),
+  held: Schema.optionalKey(Schema.Array(HeldTextSchema)),
   isReadOnly: Schema.optionalKey(Schema.Boolean),
   counts: Schema.Struct({
     needs_you: CountSchema,
@@ -691,6 +740,7 @@ export function parseAgentReportQuery(
       _tag: "AgentReportQuery",
       audience: input.audience ?? "mine",
       includeWaiting: input.includeWaiting === true,
+      includeHeld: input.includeHeld === true,
       includeSteps: input.includeSteps === true,
       aiParticipantId,
       conversationId,
@@ -704,6 +754,8 @@ export function parseAgentReportQuery(
 export function toListAgentReportsWireRecord({
   includesWaiting,
   waiting,
+  includesHeld,
+  held,
   isReadOnly,
   ...page
 }: AgentReportListing): ListAgentReportsResponse {
@@ -740,6 +792,15 @@ export function toListAgentReportsWireRecord({
             closesAt: item.closesAt?.toISOString() ?? null,
           })),
           isReadOnly,
+        }
+      : {}),
+    ...(includesHeld
+      ? {
+          held: held.map((text) => ({
+            ...text,
+            newestAt: text.newestAt.toISOString(),
+            closesAt: text.closesAt.toISOString(),
+          })),
         }
       : {}),
     nextCursor:

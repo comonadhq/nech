@@ -787,7 +787,7 @@ describe("waiting item facts", () => {
               },
             }),
             principal,
-            { audience: "mine", includeWaiting },
+            { audience: "mine", includeWaiting, includeHeld: false },
           ),
         ),
       );

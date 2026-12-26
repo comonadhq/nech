@@ -239,6 +239,7 @@ export {
   type ListMessageRevisionsInputDto,
   type ListMessageRevisionsResponseDto,
   type AgentReportDto,
+  type HeldTextDto,
   type WaitingItemDto,
   type ListAgentReportsInputDto,
   type ListAgentReportsResponseDto,

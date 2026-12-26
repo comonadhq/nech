@@ -2076,11 +2076,44 @@ export interface WaitingItemDto {
   readonly title: string;
 }
 
+export interface HeldTextDto {
+  readonly ai: {
+    readonly displayName: string;
+    readonly kind: "agent" | "service" | "external_contact";
+    readonly ownerDisplayName: string | null;
+    readonly ownerParticipantId: string | null;
+    readonly participantId: string;
+    readonly primaryProvider: string | null;
+  };
+  readonly asker: {
+    readonly displayName: string;
+    readonly kind: "human" | "agent" | "service" | "external_contact";
+    readonly ownerDisplayName: string | null;
+    readonly ownerParticipantId: string | null;
+    readonly participantId: string;
+    readonly primaryProvider: string | null;
+  };
+  readonly closesAt: string;
+  readonly conversation: {
+    readonly archived: boolean;
+    readonly channelName: string | null;
+    readonly channelSlug: string | null;
+    readonly conversationId: string;
+    readonly kind: "public_channel" | "private_channel" | "dm" | "group_dm";
+  };
+  readonly form: "answer" | "message";
+  readonly heldTextId: string;
+  readonly newestAt: string;
+  readonly originMessageId: string | null;
+  readonly title: string | null;
+}
+
 export interface ListAgentReportsInputDto {
   readonly aiParticipantId?: string;
   readonly audience?: "mine" | "all";
   readonly conversationId?: string;
   readonly cursor?: string;
+  readonly includeHeld?: boolean;
   readonly includeSteps?: boolean;
   readonly includeWaiting?: boolean;
   readonly limit?: number;
@@ -2110,6 +2143,37 @@ export interface ListAgentReportsResponseDto {
     readonly quiet: number;
   };
   readonly hasOlderReports: boolean;
+  readonly held?: readonly ({
+    readonly ai: {
+      readonly displayName: string;
+      readonly kind: "agent" | "service" | "external_contact";
+      readonly ownerDisplayName: string | null;
+      readonly ownerParticipantId: string | null;
+      readonly participantId: string;
+      readonly primaryProvider: string | null;
+    };
+    readonly asker: {
+      readonly displayName: string;
+      readonly kind: "human" | "agent" | "service" | "external_contact";
+      readonly ownerDisplayName: string | null;
+      readonly ownerParticipantId: string | null;
+      readonly participantId: string;
+      readonly primaryProvider: string | null;
+    };
+    readonly closesAt: string;
+    readonly conversation: {
+      readonly archived: boolean;
+      readonly channelName: string | null;
+      readonly channelSlug: string | null;
+      readonly conversationId: string;
+      readonly kind: "public_channel" | "private_channel" | "dm" | "group_dm";
+    };
+    readonly form: "answer" | "message";
+    readonly heldTextId: string;
+    readonly newestAt: string;
+    readonly originMessageId: string | null;
+    readonly title: string | null;
+  })[];
   readonly isReadOnly?: boolean;
   readonly nextCursor: string | null;
   readonly observedAt: string;

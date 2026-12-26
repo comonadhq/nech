@@ -1106,7 +1106,7 @@ export function createAppRouter() {
           access: "human",
           rest: { method: "GET", path: "/v1/reports", status: 200 },
           description:
-            "List the tasks that AI Participants report in the Conversations of the signed-in person, one row for each Thread, with the count of each group. With includeWaiting, also list the Approvals, Requests, Handoffs and Knowledge Requests that wait for this person. With includeSteps, each task also has its steps with their times",
+            "List the tasks that AI Participants report in the Conversations of the signed-in person, one row for each Thread, with the count of each group. With includeWaiting, also list the Approvals, Requests, Handoffs and Knowledge Requests that wait for this person. With includeHeld, also list the answers and messages of the own AIs that Nech holds until this person says yes, without their text. With includeSteps, each task also has its steps with their times",
           contract: {
             inputJsonSchema: listAgentReportsContract.inputJsonSchema,
             outputJsonSchema: listAgentReportsContract.outputJsonSchema,

@@ -58,6 +58,7 @@ Depends on. None.
 Blocks.
 - B01 Hold the answer to a question of an outsider until a yes or an Answer Permission. Lane. c. Brief. B01.md.
 - B02 Hold a normal reply to a guest, and a Message after a question that ended with no answer. Lane. c. Depends on. B01. Brief. B02.md.
+- B08 Show each held text in Needs you on Home. Lane. d. Depends on. B02. Brief. B08.md.
 
 ### M2 A question and its answer belong together
 
@@ -75,7 +76,7 @@ State. later
 Demo. A person reads on Home which questions their AIs answered, and opens the source of one.
 Depends on. M2.
 Blocks.
-- B05 Ship the question card, the read of answered questions, and the Pending Answer in Needs you. Lane. d. Brief. stub.
+- B05 Ship the question card and the read of answered questions. Lane. d. Brief. stub.
 
 ### M4 An answer with a source stays as a fact
 

@@ -3356,6 +3356,9 @@ export function encodeListAgentReports(
       (item) =>
         isValidDate(item.newestAt) &&
         (item.closesAt === null || isValidDate(item.closesAt)),
+    ) ||
+    !page.held.every(
+      (text) => isValidDate(text.newestAt) && isValidDate(text.closesAt),
     )
   ) {
     return Effect.fail(
@@ -5802,6 +5805,10 @@ export function renderContractsGeneratedSource(): string {
         listAgentReportsContract.outputJsonSchema,
         "waiting",
       ),
+    ),
+    renderNamedInterface(
+      "HeldTextDto",
+      extractArrayItemSchema(listAgentReportsContract.outputJsonSchema, "held"),
     ),
     renderNamedInterface(
       "ListAgentReportsInputDto",

@@ -689,7 +689,7 @@ describe("a text of the page", () => {
     late.end(503);
     await settle();
     expect(shown.mock.calls[0]?.[0]).toBe(
-      "The result is unknown. Open it, and send again. (Your profile)",
+      "The result is unknown. Open it, and try again. (Your profile)",
     );
     await app.show({ participantId: ALICE });
     expect(app.get("description").value).toBe("I know the rent.");

@@ -19,10 +19,16 @@ interface Step {
 }
 
 const nameOf = ({ place }: Scene, id: string | null) =>
-  (["Alice", "Bob", "Claude", "Dana", "Eli"] as const).find(
+  (["Alice", "Bob", "Claude", "Codex", "Dana", "Eli"] as const).find(
     (_, index) =>
-      [place.alice, place.bob, place.claude, place.dana, place.eli][index]
-        ?.id === id,
+      [
+        place.alice,
+        place.bob,
+        place.claude,
+        place.codex,
+        place.dana,
+        place.eli,
+      ][index]?.id === id,
   ) ?? "members";
 
 const numberOf = ({ rows }: Scene, id: string | null) =>
@@ -40,9 +46,14 @@ const pickPresent = ({ rows, place, random }: Scene, people: Somebody[]) =>
   ) ?? place.dana;
 
 const personOf = ({ place }: Scene, id: string | undefined) =>
-  [place.alice, place.bob, place.claude, place.dana, place.eli].find(
-    (person) => person.id === id,
-  );
+  [
+    place.alice,
+    place.bob,
+    place.claude,
+    place.codex,
+    place.dana,
+    place.eli,
+  ].find((person) => person.id === id);
 
 function newCall(scene: Scene, by: Somebody): Call {
   const { place, random, rows } = scene;
@@ -85,8 +96,8 @@ const tell = (scene: Scene, call: Call) =>
 
 async function ask(scene: Scene) {
   const { place, random } = scene;
-  const { alice, bob, claude, dana, eli } = place;
-  const asker = pickPresent(scene, [dana, dana, eli, bob, bob, alice]);
+  const { alice, bob, claude, codex, dana, eli } = place;
+  const asker = pickPresent(scene, [dana, dana, eli, bob, bob, alice, codex]);
   const isDirect = asker === bob && random.chance(0.4);
   const result = await as(
     scene,
@@ -97,6 +108,18 @@ async function ask(scene: Scene) {
         'Plan the visit', '{}'::text[], true, true, 'none', 3600, ${randomUUID()})`,
   );
   return `${nameOf(scene, asker.id)} asks Claude${isDirect ? " in the direct chat" : ""}: ${outcomeOf(result)}`;
+}
+
+async function askAsSecondAi(scene: Scene) {
+  const { alice, codex, room } = scene.place;
+  const result = await as(
+    scene,
+    codex,
+    (sp) => sp<Outcome[]>`
+      select outcome from private.ask_knowledge_in_tx(${room}::uuid, ${alice.id}::uuid, 'Is it done?', 'Go on',
+        '{}'::text[], true, true, 'none', 3600, ${randomUUID()})`,
+  );
+  return `Codex asks Alice: ${outcomeOf(result)}`;
 }
 
 async function askManyTimes(scene: Scene) {
@@ -143,7 +166,8 @@ async function answer(scene: Scene) {
 }
 
 async function writeAsAi(scene: Scene) {
-  const call = newCall(scene, scene.place.claude);
+  const { claude, codex } = scene.place;
+  const call = newCall(scene, scene.random.chance(0.8) ? claude : codex);
   const key = `${scene.random.chance(0.05) ? "share-notice:" : ""}${randomUUID()}`;
   scene.calls.push({ key, call });
   return `${tell(scene, call)}: ${await send(scene, key, call)}`;
@@ -388,4 +412,5 @@ export const STEPS: readonly Step[] = [
   { weight: 1, take: removeData },
   { weight: 0.4, take: waitEightDays },
   { weight: 0.3, take: askManyTimes },
+  { weight: 1, take: askAsSecondAi },
 ];

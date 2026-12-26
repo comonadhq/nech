@@ -19,7 +19,6 @@ import {
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { DecisionStoresProvider } from "../src/components/home/decision-store";
 import { submitProfilePatch } from "../src/components/agents/agents-api";
 import {
   canAdminEditProfile,
@@ -37,6 +36,7 @@ import {
   deriveConversationPermissions,
   filterAddableParticipants,
 } from "../src/components/conversations/conversation-panels-model";
+import { DecisionStoresProvider } from "../src/components/home/decision-store";
 import {
   AskQuestion,
   KnowledgePanel,
@@ -417,7 +417,11 @@ function renderWithProviders(
     React.createElement(
       WorkspaceChromeProvider,
       { value: CHROME_VALUE },
-      React.createElement(QueryClientProvider, { client }, element),
+      React.createElement(
+        QueryClientProvider,
+        { client },
+        React.createElement(DecisionStoresProvider, null, element),
+      ),
     ),
   );
   if (options.withNuqs === false) {
@@ -800,15 +804,11 @@ describe("B05 Memory, Knowledge, Agents, and Conversation Panels", () => {
     expect(sourceEditorHtml).toContain("Add source");
 
     const askHtml = renderWithProviders(
-      React.createElement(
-        DecisionStoresProvider,
-        null,
-        React.createElement(AskQuestion, {
-          view: CHROME_VIEW,
-          onCreated: () => undefined,
-          onClose: () => undefined,
-        }),
-      ),
+      React.createElement(AskQuestion, {
+        view: CHROME_VIEW,
+        onCreated: () => undefined,
+        onClose: () => undefined,
+      }),
       { withNuqs: false },
     );
     expect(askHtml).toContain("Ask question");
