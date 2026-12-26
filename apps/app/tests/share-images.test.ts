@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import type { Metadata } from "next";
+import { RequestCookiesAdapter } from "next/dist/server/web/spec-extension/adapters/request-cookies";
+import { RequestCookies } from "next/dist/server/web/spec-extension/cookies";
 import * as nextHeaders from "next/headers";
 import { NextRequest } from "next/server";
 import { resolveSharePreview } from "../../../tests/resolved-metadata";
@@ -178,6 +180,9 @@ describe("[control:share-images-robot] a preview robot that accepts any type", (
     "opens a %s connect link with one read and redeems nothing",
     async (_state, status, body, shown) => {
       const headersSpy = spyOn(nextHeaders, "headers");
+      const cookiesSpy = spyOn(nextHeaders, "cookies").mockResolvedValue(
+        RequestCookiesAdapter.seal(new RequestCookies(new Headers())),
+      );
       try {
         const { response, calls, page } = await visitAsRobot(
           `/connect/${CONNECT_TOKEN}`,
@@ -194,6 +199,7 @@ describe("[control:share-images-robot] a preview robot that accepts any type", (
         expect(calls).toEqual([`GET /v1/connect/${CONNECT_TOKEN}/manifest`]);
       } finally {
         headersSpy.mockRestore();
+        cookiesSpy.mockRestore();
       }
     },
   );
