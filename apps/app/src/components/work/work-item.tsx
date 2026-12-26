@@ -21,7 +21,6 @@ import {
   describePassOn,
   describeWhyFits,
   describeWhyNot,
-  findFirstField,
   listWorkActions,
 } from "../../lib/work-actions";
 import type { OpenTask, WorkNames } from "../../lib/work-address";
@@ -31,7 +30,6 @@ import {
   formatShortTime,
   WORK_KIND_WORDS,
   WORK_STATE_WORDS,
-  type WorkActionId,
   type WorkRowDto,
 } from "../../lib/work-words";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
@@ -46,7 +44,7 @@ import { useStateForKey } from "../list-page/use-state-for-key";
 import { HandoffPackage } from "./handoff-package";
 import { useWorkItem } from "./use-work-item";
 import { History, Sections } from "./work-item-content";
-import { WorkItemFoot } from "./work-item-foot";
+import { WorkItemFoot, type ChosenAction } from "./work-item-foot";
 import { WORK_MARKS } from "./work-row-parts";
 
 export function WorkItemPane({
@@ -100,14 +98,7 @@ export function WorkItemPane({
     opened === undefined || content === undefined
       ? []
       : listWorkActions(opened, content.leaseToken);
-  const [wanted, choose] = useStateForKey<WorkActionId | null | "usual">(
-    open.itemId,
-    "usual",
-  );
-  const chosen =
-    wanted === null || actions.some(({ action }) => action === wanted)
-      ? (actions.find(({ action }) => action === wanted)?.action ?? null)
-      : findFirstField(actions);
+  const [chosen, choose] = useStateForKey<ChosenAction>(open.itemId, "usual");
   const menu = actions.filter(({ place }) => place === "menu");
   const isRequest = open.kind === "request";
   const passOnLabel =

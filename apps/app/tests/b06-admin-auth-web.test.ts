@@ -1444,7 +1444,11 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       await page.unmount();
       page = await mount();
       await waitUntilReady();
-      expect(button("Accept result")?.hasAttribute("disabled")).toBe(true);
+      expect(button("Accept result")).toBeUndefined();
+      expect(field()?.value).toBe("Add a test");
+      expect(page.container.textContent).toContain(
+        'First send "Send back" again.',
+      );
       answer = refuse(402);
       await press("Send again");
       expect(bodies).toHaveLength(2);
@@ -1453,8 +1457,10 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       expect(page.container.textContent).not.toContain("raw text");
 
       answer = refuse(409);
-      expect(field()).toBeUndefined();
-      await press("Send back");
+      await page.unmount();
+      page = await mount();
+      await waitUntilReady();
+      expect(field()?.value).toBe("Add a test");
       await press("Send back");
       expect(bodies).toHaveLength(3);
       expect(bodies[2]).not.toBe(bodies[0]);

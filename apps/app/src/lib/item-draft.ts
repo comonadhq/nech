@@ -10,5 +10,10 @@ export interface UnsentAction {
 export interface ItemDraft {
   readonly sending: UnsentAction | null;
   readonly unresolved: UnsentAction | null;
-  readonly refusal: string | null;
+  readonly refused: RefusedAction | null;
+}
+
+export interface RefusedAction {
+  readonly action: ItemAction;
+  readonly reason: string;
 }

@@ -12,7 +12,11 @@ import { describeRefusal, findTextProblem } from "../../lib/item-actions";
 import type { ItemDraft, UnsentAction } from "../../lib/item-draft";
 import type { ItemMemory } from "../../lib/item-memory";
 import { isAmbiguousSubmissionStatus } from "../../lib/m4-client-model";
-import { buildWorkActionBody, type WorkAction } from "../../lib/work-actions";
+import {
+  buildWorkActionBody,
+  findFirstField,
+  type WorkAction,
+} from "../../lib/work-actions";
 import type { WorkActionId, WorkRowDto } from "../../lib/work-words";
 import { DecisionNotice } from "../decision-notice";
 import type { DecisionStore } from "../home/decision-store";
@@ -27,13 +31,15 @@ const BUTTON_CLASS =
 const EMPTY_DRAFT: ItemDraft = {
   sending: null,
   unresolved: null,
-  refusal: null,
+  refused: null,
 };
 
 function useText(memory: ItemMemory<string>, key: string) {
   const { draft, write, forget } = useItemDraft(memory, key, "");
   return { text: draft, write, forget };
 }
+
+export type ChosenAction = WorkActionId | null | "usual";
 
 const textKeyOf = (itemId: string, action: string): string =>
   `work ${itemId} ${action}`;
@@ -102,26 +108,18 @@ export function WorkItemFoot({
 }: {
   readonly item: Pick<WorkRowDto, "kind" | "itemId" | "title">;
   readonly actions: readonly WorkAction[];
-  readonly chosen: WorkActionId | null;
+  readonly chosen: ChosenAction;
   readonly version: string;
   readonly leaseToken: number | null;
   readonly isDeadlineOver: boolean;
   readonly isFresh: boolean;
   readonly workspaceSlug: string;
   readonly store: DecisionStore;
-  readonly onChoose: (action: WorkActionId | null | "usual") => void;
+  readonly onChoose: (action: ChosenAction) => void;
   readonly onDone: (text: string) => void;
   readonly onNotDecided: (news: NotDecided) => void;
   readonly onChanged: () => Promise<void>;
 }): React.JSX.Element | null {
-  const choiceId = [
-    item.itemId,
-    version,
-    chosen,
-    ...actions.map(({ action }) => action),
-  ].join();
-  const { guard, tellGuard } = useDecisionGuard(choiceId);
-  const isReady = isFresh && mayDecide(guard, choiceId);
   const {
     draft: kept,
     read,
@@ -132,7 +130,21 @@ export function WorkItemFoot({
   React.useEffect(() => {
     if (isSettled) write(EMPTY_DRAFT);
   }, [isSettled, write]);
-  const { sending, unresolved, refusal } = isSettled ? EMPTY_DRAFT : kept;
+  const { sending, unresolved, refused } = isSettled ? EMPTY_DRAFT : kept;
+  const find = (wanted: string | null | undefined) =>
+    actions.find(({ action }) => action === wanted) ?? null;
+  const usual = find(refused?.action.action) ?? findFirstField(actions);
+  const active =
+    find((sending ?? unresolved)?.action.action) ??
+    (chosen === null ? null : (find(chosen) ?? usual));
+  const choiceId = [
+    item.itemId,
+    version,
+    active?.action,
+    ...actions.map(({ action }) => action),
+  ].join();
+  const { guard, tellGuard } = useDecisionGuard(choiceId);
+  const isReady = isFresh && mayDecide(guard, choiceId);
   const isBusy = sending !== null;
   const wasBusy = React.useRef(isBusy);
   React.useLayoutEffect(() => {
@@ -140,7 +152,6 @@ export function WorkItemFoot({
     wasBusy.current = isBusy;
   }, [isBusy, tellGuard]);
 
-  const active = actions.find(({ action }) => action === chosen) ?? null;
   const {
     text,
     write: writeText,
@@ -167,7 +178,7 @@ export function WorkItemFoot({
   if (
     buttons.length === 0 &&
     unresolved === null &&
-    refusal === null &&
+    refused === null &&
     textLeft === ""
   )
     return null;
@@ -188,7 +199,7 @@ export function WorkItemFoot({
       onNotDecided({ itemName: item.title, refusal: null });
     } else {
       const reason = describeRefusal(result.status);
-      write({ ...EMPTY_DRAFT, refusal: reason });
+      write({ ...EMPTY_DRAFT, refused: { action: unsent.action, reason } });
       onNotDecided({ itemName: item.title, refusal: reason });
     }
     await onChanged();
@@ -197,7 +208,7 @@ export function WorkItemFoot({
   function choose(event: { readonly detail: number }, action: WorkAction) {
     if (!press.isMeant(event)) return;
     const hasField = action.fieldLabel !== null;
-    if (hasField && action.action !== chosen) {
+    if (hasField && action !== active) {
       onChoose(action.action);
       requestAnimationFrame(() => textRef.current?.focus());
       return;
@@ -221,9 +232,9 @@ export function WorkItemFoot({
   const words = isBusy
     ? "This is on its way."
     : unresolved !== null
-      ? "Send again first."
+      ? `First send "${unresolved.action.label}" again.`
       : (press.hint ??
-        (refusal !== null
+        (refused !== null
           ? "Not done. The reason is below."
           : isFresh
             ? describeButtons(isReady)
@@ -310,7 +321,7 @@ export function WorkItemFoot({
           </div>
           <DecisionNotice
             isUnknown={unresolved !== null}
-            refusal={refusal}
+            refusal={refused?.reason ?? null}
             canSend={isReady && !isBusy}
             onSendAgain={(event) => {
               if (unresolved !== null && press.isMeant(event))

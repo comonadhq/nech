@@ -210,10 +210,10 @@ export function buildWorkActionBody(
 
 export function findFirstField(
   actions: readonly WorkAction[],
-): WorkActionId | null {
+): WorkAction | null {
   return (
-    actions.find(({ place, needsText }) => place === "main" && needsText)
-      ?.action ?? null
+    actions.find(({ place, needsText }) => place === "main" && needsText) ??
+    null
   );
 }
 

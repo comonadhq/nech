@@ -153,9 +153,9 @@ describe("the actions of an open task", () => {
   });
 
   test("[control:b06-item-text] an answer, a result and a send back need a text, and a reason is free", () => {
-    expect(findFirstField(listWorkActions(opened(allow("respond")), 7))).toBe(
-      "respond",
-    );
+    expect(
+      findFirstField(listWorkActions(opened(allow("respond")), 7))?.action,
+    ).toBe("respond");
     expect(
       findFirstField(listWorkActions(opened(allow("complete", "return")), 7)),
     ).toBeNull();
