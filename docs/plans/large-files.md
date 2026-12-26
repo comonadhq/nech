@@ -103,7 +103,7 @@ Exit.
 
 - The temporary folder of a machine is a real disk of 8 GB at most, with 16 MiB each second. Falsified if somebody mounts a different one there.
 - Bun slows a sender down when the program reads slowly. Falsified by step 1 when the memory grows with a slow disk.
-- The storage and the transaction need less than 5 seconds for 25 MiB. Falsified by the times of S1. A container gave 1.6 seconds for the rest.
+- The storage and the transaction need less than 5 seconds for 25 MiB. The live API gave 1.1 seconds for one file. Falsified when several files at the same moment need more.
 - The host does not end a call that is silent for 95 seconds. Its documentation names 300 seconds, and only between two requests. Falsified by the times of S1.
 
 ## Risks

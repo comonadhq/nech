@@ -79,8 +79,18 @@ Eight files of 25 MiB arrived at the same moment over fast lines, in the same co
 
 The API had 168 to 170 MiB before. While all eight files arrived, it took 94 MiB more at most, for 200 MiB of files. The other part is the work after the last byte, with three files at the same time.
 
-The container of the first table had no network, so the storage and the transaction are not in these numbers. They can take 5 seconds together. Above that, the last of ten people on one machine gets no place in its 30 seconds.
-The second step of this decision needs their real time from the live API.
+Two files of 25 MiB went to the live API on 2026-12-26, one after the other. The line had 47 Mbit each second:
+
+| Part                                    | File 1 | File 2  |
+| --------------------------------------- | ------ | ------- |
+| Rights                                  | 86 ms  | 80 ms   |
+| Read the file, which is still in memory | 20 ms  | 47 ms   |
+| Type, private data and hash             | 20 ms  | 20 ms   |
+| Storage                                 | 977 ms | 1013 ms |
+| Transaction                             | 68 ms  | 52 ms   |
+| The whole call, with the line           | 5.85 s | 5.82 s  |
+
+So the work holds a place for 1.2 seconds. Above 5 seconds, the last of ten people on one machine gets no place in its 30 seconds. Nobody measured several files at the same moment in the live API.
 
 The API reads and writes the file without a stop of its other work. One read of 1.5 seconds in one piece stops each message and each picture of this machine for that time.
 
@@ -108,12 +118,12 @@ No token of a person reaches the browser.
 - A file of the app has no words about an upload link, and it does not count for the limits of links.
 - The database takes only a file with the key of the start into this address.
 - The stored file has the key of the choice. So a lost answer never stores a file two times, also when the address is gone.
-- A new start with the same key ends the old address and makes a new one. When the last transaction of the old file runs, the start waits for it and then names this file. Before this moment the old file ends, and all bytes go out again. So the app waits some seconds when it sent the last byte and got no answer.
+- A new start with the same key ends the old address and makes a new one. When the last transaction of the old file runs, the start waits for it and then names this file. It waits 8 seconds at most. A caller that disappears in a transaction keeps its locks for 5 seconds. Before this moment the old file ends, and all bytes go out again. So the app waits some seconds when it sent the last byte and got no answer.
 - Only a member of the chat learns that a file with this key is there, also at the close.
 - The API asks the database each 5 seconds while the bytes of the app arrive. So a closed upload loses its line and its slot, also on a different machine.
-- One person sends 300 MiB in one day at most, in all present Workspaces together. An open upload keeps its part of it, and a closed or ended one gives it back. A person has 10 open uploads.
+- One person sends 300 MiB in one day at most, in all present Workspaces together. An open upload keeps its part of it, and a closed or ended one gives it back. A person has 10 open uploads in one Workspace.
 - This limit stays: the bytes in a Workspace that the person left do not count for the day. The space of all Workspaces still has its limit.
-- A person starts 1,000 times in one day at most, and a new start of the same file counts too. So each file above 4 MB of a full day can start 10 times, for example in a train.
+- A person starts 1,000 times in one day in one Workspace at most, and a new start of the same file counts too. So each file above 4 MB of a full day can start 10 times, for example in a train.
 - The bytes of a guest count together with the links of this guest.
 
 ### D6. Small files and photos stay on their way
@@ -129,15 +139,15 @@ A release of the API also breaks an upload that needs more than ten seconds.
 
 ## The attack cases
 
-| Attack                                    | What happens                                                                                     |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Many slow senders hold all slots          | Only large files and links wait. Small files, messages and pictures go on                        |
-| Somebody fills the disk of a machine      | 16 slots hold 400 MiB at most. The API stops above the declared size                             |
-| Somebody reads a raw photo on the disk    | The file has no name, and no child process gets it. It is gone when the work or the process ends |
-| Somebody steals the secret of the app     | They store one file of the exact size in one chat, for 15 minutes. They read nothing             |
-| Somebody holds the slots of a person      | Stop or a new start ends the old lines in 5 seconds                                              |
-| An AI wants the limits of a person        | The start refuses each AI, and the kind of an address comes from the server                      |
-| A person fills the space with small files | This gap stays. The present way and REST have no limit for one day                               |
+| Attack                                    | What happens                                                                                                                                                                       |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Many slow senders hold all slots          | Only large files and links wait. Small files, messages and pictures go on                                                                                                          |
+| Somebody fills the disk of a machine      | 16 slots hold 400 MiB at most. The API stops above the declared size                                                                                                               |
+| Somebody reads a raw photo on the disk    | The file has no name, and no child process gets it. It is gone when the work or the process ends                                                                                   |
+| Somebody steals the secret of the app     | They store one file of the exact size in one chat, for 15 minutes. The answer names the file, and they can test if a file is the same one, ten times at most. They read no content |
+| Somebody holds the slots of a person      | Stop or a new start ends the old lines in 5 seconds                                                                                                                                |
+| An AI wants the limits of a person        | The start refuses each AI, and the kind of an address comes from the server                                                                                                        |
+| A person fills the space with small files | This gap stays. The present way and REST have no limit for one day                                                                                                                 |
 
 ## Domain and effects
 
