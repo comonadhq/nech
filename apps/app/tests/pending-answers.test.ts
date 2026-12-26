@@ -27,6 +27,7 @@ import {
   type AnswerPermission,
 } from "../src/components/knowledge/pending-answer-text";
 import { DecisionNotice } from "../src/components/decision-notice";
+import { findLeftText } from "../src/components/home/left-text";
 import { PendingAnswerCard } from "../src/components/knowledge/pending-answer-card";
 import { PendingAnswers } from "../src/components/knowledge/pending-answers";
 import {
@@ -35,7 +36,14 @@ import {
   type PendingMessage,
 } from "../src/components/knowledge/pending-item";
 import { WorkspaceChromeProvider } from "../src/components/workspace-chrome";
+import {
+  changeHeldText,
+  EMPTY_HELD_DRAFT,
+  findTextOfEarlierCard,
+  type HeldDraft,
+} from "../src/lib/held-draft";
 import { describeRefusal } from "../src/lib/item-actions";
+import { createItemMemory } from "../src/lib/item-memory";
 import {
   parseDecidePendingAnswerInput,
   parseListPendingAnswersResponse,
@@ -369,6 +377,73 @@ describe("answers that need a yes", () => {
     expect(answer).toContain("You can decide when it is not.");
   });
 
+  test("[control:pending-answer-newer-text] when a newer text of the AI takes the place, the card shows it together with the text that the person began", () => {
+    const memory = createItemMemory<HeldDraft>();
+    const about = { readKey: "a", seenKey: "a" };
+    memory.write(
+      id(40),
+      changeHeldText(EMPTY_HELD_DRAFT, "On Friday, I think.", {
+        ...about,
+        questionId: ITEM.knowledgeRequestId,
+      }),
+    );
+    memory.write(
+      id(41),
+      changeHeldText(EMPTY_HELD_DRAFT, "For a different question.", {
+        ...about,
+        questionId: id(42),
+      }),
+    );
+    const html = renderPage(
+      createElement(PendingAnswerCard, {
+        pending: { kind: "answer", item: ITEM },
+        isWaiting: true,
+        workspace: WORKSPACE,
+        filesAddress: null,
+        memory,
+        onDecided: () => {},
+        onStale: () => {},
+      }),
+    );
+    expect(html).toContain("On Friday, I think.</textarea>");
+    const body = {
+      pendingAnswerId: id(40),
+      decision: "send",
+      seenKey: "a".repeat(64),
+      idempotencyKey: id(43),
+    } as const;
+    const typed = memory.read(id(40)) ?? EMPTY_HELD_DRAFT;
+    expect(
+      [
+        typed,
+        { ...typed, unresolved: body },
+        { ...typed, result: { words: "You sent it.", text: typed.text } },
+      ].map((draft) =>
+        findTextOfEarlierCard(
+          [[id(40), draft]],
+          ITEM.id,
+          ITEM.knowledgeRequestId,
+        ),
+      ),
+    ).toEqual(["On Friday, I think.", "On Friday, I think.", null]);
+    const leftAfter = (decision: "send" | "refuse") => {
+      const heldTexts = createItemMemory<HeldDraft>();
+      heldTexts.write(id(40), { ...typed, unresolved: { ...body, decision } });
+      return findLeftText({ heldTexts, questions: createItemMemory() }, id(40))
+        ?.words;
+    };
+    expect(leftAfter("send")).toContain("does not know if this text went out");
+    expect(leftAfter("refuse")).toContain("This text did not go out.");
+    expect(html).toContain(
+      "Claude wrote a newer text after you began yours. Your text is below it.",
+    );
+    expect(html).toContain(">On 6 February.");
+    expect(html).not.toContain("For a different question.");
+    expect(wordsOf({ kind: "answer", item: ITEM }).noLongerWaits).toBe(
+      "This answer does not wait any more. Claude wrote a newer text, the question ended, or you decided it in a different window.",
+    );
+  });
+
   test("[control:pending-message-words] each reason and each result of a message has its own sentence", () => {
     const words = (item: Partial<PendingMessage>) =>
       wordsOf({ kind: "message", item: { ...MESSAGE, ...item } });
@@ -387,8 +462,16 @@ describe("answers that need a yes", () => {
       "Dana Reed (guest) wrote in this thread, so Claude asks you first.",
       "It names Dana Reed (guest), so Claude asks you first.",
       "It comes directly after a message of Dana Reed (guest), so Claude asks you first.",
-      "It stands below a question of Dana Reed (guest) that ended, so Claude asks you first.",
-      "The last question of Dana Reed (guest) got no answer. For 7 days, Claude asks you before it writes to Dana Reed (guest). This ends with your first yes.",
+      "It comes after a question of Dana Reed (guest), so Claude asks you first.",
+      "A question of Dana Reed (guest) got no answer, or a text about it did not go out. For 7 days, Claude asks you before it writes to Dana Reed (guest). This ends with your next yes.",
+    ]);
+    const toTheChat = words({
+      asker: { ...ITEM.agent, side: "mine" },
+      askerText: null,
+    });
+    expect([toTheChat.lead, ...toTheChat.details]).toEqual([
+      "Claude wants to send this to #acme-order",
+      "The same words or the same file wait or got your no in this chat, so Claude asks you first.",
     ]);
     const decided = {
       knowledgeRequestId: null,
@@ -412,6 +495,28 @@ describe("answers that need a yes", () => {
     expect(words({}).refusal("QUOTA_EXCEEDED", 402)).toContain(
       "You can still select “Do not send”.",
     );
+  });
+
+  test("[control:pending-message-asker-gone] the card of a message to a guest who is gone names the chat, and says that the guest will not read it", () => {
+    const words = wordsOf({
+      kind: "message",
+      item: { ...MESSAGE, reason: "answers", readers: [GEMINI] },
+    });
+    expect([words.title, words.lead, ...words.details]).toEqual([
+      "Claude wants to send this to #acme-order",
+      "Dana Reed (guest) wrote this. Claude wants to send the text below.",
+      "It answers a message of Dana Reed (guest), so Claude asks you first.",
+      "Dana Reed (guest) will not read this. It goes to the people who are in #acme-order now.",
+    ]);
+    expect(
+      words.result({
+        knowledgeRequestId: null,
+        messageId: id(8),
+        decidedAt: MESSAGE.waitsSince,
+        replayed: false,
+        status: "sent",
+      }),
+    ).toBe("You sent the message of Claude to #acme-order.");
   });
 
   test("[control:pending-answer-reach] each permission names exactly whom it covers", () => {
@@ -465,6 +570,9 @@ describe("answers that need a yes", () => {
     expect(whyItWaits({ agent, asker: GEMINI, readers: [GEMINI] })).toBeNull();
     expect(whyItWaits({ agent, asker: own, readers: [DANA] })).toBe(
       "Dana Reed (guest) reads this chat, so Claude asks you first.",
+    );
+    expect(whyItWaits({ agent, asker: own, readers: [own] })).toBe(
+      "The same words wait or got your no in this chat, or a guest could read this before. So Claude asks you first.",
     );
     const eli = { ...DANA, displayName: "Eli Hall" };
     expect(whyItWaits({ agent, asker: GEMINI, readers: [DANA, eli] })).toBe(

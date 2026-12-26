@@ -1,5 +1,6 @@
 import { mapQuotaError, type DbFailure } from "./billing";
-import { mapPolicyBudgetError, type PolicyBudgetDbFailure } from "./governance";
+import { mapWriteRefusal } from "./answer-waits";
+import type { PolicyBudgetDbFailure } from "./governance";
 import {
   parseArtefactId,
   parseArtefactVersionId,
@@ -982,7 +983,7 @@ export async function createHandoffInTx(
       ok: false,
       error:
         mapQuotaError(error) ??
-        mapPolicyBudgetError(error) ??
+        mapWriteRefusal(error, "step") ??
         storageFailure(
           `create_handoff_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
         ),
@@ -1984,7 +1985,7 @@ export async function transitionHandoffInTx(
       ok: false,
       error:
         mapQuotaError(error) ??
-        mapPolicyBudgetError(error) ??
+        mapWriteRefusal(error, "step") ??
         storageFailure(
           `transition_handoff_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
         ),
@@ -2189,7 +2190,7 @@ export async function adminCancelHandoffInTx(
       ok: false,
       error:
         mapQuotaError(error) ??
-        mapPolicyBudgetError(error) ??
+        mapWriteRefusal(error, "step") ??
         storageFailure(
           `admin_cancel_handoff_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
         ),
@@ -2360,7 +2361,7 @@ export async function requestHandoffExportInTx(
       ok: false,
       error:
         mapQuotaError(error) ??
-        mapPolicyBudgetError(error) ??
+        mapWriteRefusal(error, "step") ??
         storageFailure(
           `request_handoff_export_in_tx failed (${readPgErrorCode(error) ?? "unknown"})`,
         ),

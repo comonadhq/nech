@@ -94,7 +94,10 @@ import {
   GetEffectivePolicyResponseSchema,
   ListHeldWakesResponseSchema,
 } from "@nech/domain";
-import { PolicyBudgetExceeded } from "@nech/domain";
+import {
+  EARLIER_DEFAULT_KNOWLEDGE_TTL_SECONDS,
+  PolicyBudgetExceeded,
+} from "@nech/domain";
 import {
   AgentConnectStore,
   type AgentConnectRepository,
@@ -3119,9 +3122,20 @@ async function addSimilarFactsInTx<
 async function askWithFactsInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
-  input: AskKnowledgeInputRecord,
+  {
+    hasUsualTime,
+    ...input
+  }: AskKnowledgeInputRecord & { readonly hasUsualTime: boolean },
 ) {
-  const asked = await askKnowledgeInTx(tx, principal, input);
+  const first = await askKnowledgeInTx(tx, principal, input);
+  const isPerhapsFromBefore =
+    hasUsualTime && !first.ok && first.error._tag === "IdempotencyConflict";
+  const asked = isPerhapsFromBefore
+    ? await askKnowledgeInTx(tx, principal, {
+        ...input,
+        expiresInSeconds: EARLIER_DEFAULT_KNOWLEDGE_TTL_SECONDS,
+      })
+    : first;
   if (!asked.ok) return asked;
   const requests = await addSimilarFactsInTx(tx, principal, [
     asked.value.request,
@@ -3137,13 +3151,19 @@ async function askWithFactsInTx(
     : requests;
 }
 
+const toQuestionReader = ({ participantId, scopes }: ParticipantPrincipal) => ({
+  participantId,
+  canReadMessages: scopes.includes("messages:read"),
+  canAnswer: scopes.includes("knowledge:write"),
+});
+
 async function listQuestionsWithFactsInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
   query: Parameters<typeof listKnowledgeRequestsInTx>[2],
 ) {
   const list = await listKnowledgeRequestsInTx(tx, principal, query);
-  if (!list.ok) return list;
+  if (!list.ok || principal.kind === "human") return list;
   const requests = await addSimilarFactsInTx(
     tx,
     principal,
@@ -3152,7 +3172,14 @@ async function listQuestionsWithFactsInTx(
       recipientParticipantId === principal.participantId,
   );
   return requests.ok
-    ? { ok: true as const, value: { ...list.value, requests: requests.value } }
+    ? {
+        ok: true as const,
+        value: {
+          ...list.value,
+          requests: requests.value,
+          reader: toQuestionReader(principal),
+        },
+      }
     : requests;
 }
 
@@ -3166,8 +3193,16 @@ async function getQuestionWithFactsInTx(
     principal,
     query.knowledgeRequestId,
   );
-  if (!detail.ok || !readsFacts(principal, query)) return detail;
-  const { request, response } = detail.value;
+  if (!detail.ok) return detail;
+  const { request } = detail.value;
+  const isAi = principal.kind !== "human";
+  const response =
+    isAi || query.includeLaterReply || detail.value.response === null
+      ? detail.value.response
+      : { ...detail.value.response, laterReplyMessageId: null };
+  const reader = isAi ? { reader: toQuestionReader(principal) } : {};
+  if (!readsFacts(principal, query))
+    return { ok: true as const, value: { request, response, ...reader } };
   const citedFacts = await findCitedFactsInTx(
     tx,
     (response?.sources ?? []).flatMap((source) =>
@@ -3189,6 +3224,7 @@ async function getQuestionWithFactsInTx(
           request: requests.value[0] ?? request,
           response,
           citedFacts: citedFacts.value,
+          ...reader,
         },
       }
     : requests;
@@ -3423,6 +3459,7 @@ function createKnowledgeRepositoryScope(
             followUpAllowed: command.followUpAllowed,
             persistencePreference: command.persistencePreference,
             expiresInSeconds: command.expiresInSeconds,
+            hasUsualTime: command.hasUsualTime,
             idempotencyKey: command.idempotencyKey,
           }),
         mapKnowledgeMutationFailure,

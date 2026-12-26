@@ -42,7 +42,17 @@ export interface PendingWords {
   readonly tryAgain: typeof tryAgainText;
 }
 
-function reasonOf({ reason, asker, agent }: PendingMessage): string {
+const isForTheChat = ({ asker, agent }: PendingMessage): boolean =>
+  asker.participantId === agent.participantId;
+
+const isOutOfReach = ({ asker, readers }: PendingMessage): boolean =>
+  asker.side !== "mine" &&
+  !readers.some(({ participantId }) => participantId === asker.participantId);
+
+function reasonOf(item: PendingMessage): string {
+  const { reason, asker, agent } = item;
+  if (isForTheChat(item))
+    return `The same words or the same file wait or got your no in this chat, so ${agentOf({ agent })} asks you first.`;
   const name = nameOf(asker);
   const before = `, so ${agentOf({ agent })} asks you first.`;
   switch (reason) {
@@ -55,9 +65,9 @@ function reasonOf({ reason, asker, agent }: PendingMessage): string {
     case "next":
       return `It comes directly after a message of ${name}${before}`;
     case "question":
-      return `It stands below a question of ${name} that ended${before}`;
+      return `It comes after a question of ${name}${before}`;
     case "no_answer":
-      return `The last question of ${name} got no answer. For 7 days, ${agentOf({ agent })} asks you before it writes to ${name}. This ends with your first yes.`;
+      return `A question of ${name} got no answer, or a text about it did not go out. For 7 days, ${agentOf({ agent })} asks you before it writes to ${name}. This ends with your next yes.`;
     default: {
       const unhandled: never = reason;
       return unhandled;
@@ -108,8 +118,12 @@ function messageBlockerText({
 
 function messageWords(item: PendingMessage): PendingWords {
   const agent = agentOf(item);
-  const to = nameOf(item.asker);
   const blocker = messageBlockerText(item);
+  const goesPastTheAsker = blocker === null && isOutOfReach(item);
+  const to =
+    isForTheChat(item) || goesPastTheAsker
+      ? chatOf(item.chat)
+      : nameOf(item.asker);
   const nobody = "After “Do not send”, nobody gets a message.";
   const files = item.filenames.length === 1 ? "file" : "files";
   const title = `${agent} wants to send this to ${to}`;
@@ -117,10 +131,17 @@ function messageWords(item: PendingMessage): PendingWords {
     lead:
       item.askerText === null
         ? title
-        : `${to} wrote this. ${agent} wants to send the ${item.answer === "" ? files : "text"} below.`,
+        : `${nameOf(item.asker)} wrote this. ${agent} wants to send the ${item.answer === "" ? files : "text"} below.`,
     place: `In ${chatOf(item.chat)}`,
     title,
-    details: [reasonOf(item)],
+    details: [
+      reasonOf(item),
+      ...(goesPastTheAsker
+        ? [
+            `${nameOf(item.asker)} will not read this. It goes to the people who are in ${chatOf(item.chat)} now.`,
+          ]
+        : []),
+    ],
     askerText:
       item.askerText === null ? null : showHiddenCharacters(item.askerText),
     text: item.answer,
@@ -171,8 +192,7 @@ function answerWords(item: PendingAnswer): PendingWords {
     sendLabel: "Send answer",
     newerText: null,
     blocker: blockerText(item),
-    noLongerWaits:
-      "This answer does not wait any more. The question ended, or you decided it in a different window.",
+    noLongerWaits: `This answer does not wait any more. ${agentOf(item)} wrote a newer text, the question ended, or you decided it in a different window.`,
     afterRefusal: (lastRefusal) => afterRefusalText(item, lastRefusal),
     result: (decided) => resultText(decided, item.asker),
     refusal: refusalText,

@@ -12,7 +12,8 @@ import {
   type WorkspaceId,
 } from "@nech/auth";
 import { sql } from "drizzle-orm";
-import { mapPolicyBudgetError, type PolicyBudgetDbFailure } from "./governance";
+import { mapWriteRefusal } from "./answer-waits";
+import type { PolicyBudgetDbFailure } from "./governance";
 import {
   getInternalRlsClient,
   isRecord,
@@ -200,7 +201,7 @@ export async function requestApprovalInTx(
       },
     };
   } catch (error) {
-    const budget = mapPolicyBudgetError(error);
+    const budget = mapWriteRefusal(error, "step");
     if (budget === undefined) throw error;
     return { ok: false, error: budget };
   }

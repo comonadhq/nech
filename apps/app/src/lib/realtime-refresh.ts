@@ -119,6 +119,13 @@ function planListRefresh(
     case "message.updated":
     case "message.deleted": {
       const intents: RefreshIntent[] = ["shell"];
+      if (
+        event.type !== "message.created" ||
+        event.threadRootMessageId !== undefined
+      ) {
+        intents.push("knowledge");
+        if (ctx.knowledgeRequestId) intents.push("knowledge-detail");
+      }
       if (ctx.oversight) intents.push("oversight");
       if (ctx.conversationId === event.conversationId) {
         if (ctx.oversight) intents.push("oversight-detail");

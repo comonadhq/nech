@@ -217,6 +217,18 @@ describe("held texts on Home", () => {
     expect(nameHeldText(heldText(1, { form: "message", title: null }))).toBe(
       "Message to Dana Reed",
     );
+    const { ai, asker } = heldText(1);
+    expect(
+      words({
+        form: "message",
+        title: null,
+        asker: { ...asker, participantId: ai.participantId },
+      }),
+    ).toEqual({
+      title: "Message to the chat",
+      kindWord: "Message",
+      next: "The message to the chat waits for your yes. Ends in 47 h",
+    });
     expect(toHeldRow(heldText(5))).toMatchObject({
       kind: "held",
       id: id(5),
@@ -226,12 +238,12 @@ describe("held texts on Home", () => {
   });
 
   test("[control:held-draft-readers] an undo of the change does not hide that somebody new can read the chat", () => {
-    const old = { readKey: "old", seenKey: "old" };
+    const old = { readKey: "old", seenKey: "old", questionId: null };
     const changed = changeHeldText(EMPTY_HELD_DRAFT, "On Friday.", old);
     expect(changed).toMatchObject({ text: "On Friday.", readKey: "old" });
     expect(changeHeldText(changed, null, old)).toEqual(EMPTY_HELD_DRAFT);
     expect(
-      changeHeldText(changed, null, { readKey: "old", seenKey: "new" }),
+      changeHeldText(changed, null, { ...old, seenKey: "new" }),
     ).toMatchObject({ text: null, readKey: "old" });
     const refused = { code: "CONFLICT", text: "Read it again." };
     expect(acceptHeldReaders({ ...changed, refused }, "new")).toEqual({

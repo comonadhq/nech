@@ -45,7 +45,7 @@ function KnowledgePanelBody({
   const stores = useDecisionStores();
   const queryClient = useOptionalQueryClient();
   const workspaceScope = useOptionalWorkspaceId() ?? view.workspace.slug;
-  const { heldTexts } = stores.find(
+  const { heldTexts, questions } = stores.find(
     view.workspace.id,
     view.viewer.participantId,
   );
@@ -138,7 +138,9 @@ function KnowledgePanelBody({
           ) : null}
         </div>
         <KnowledgeDetailCard
+          answers={questions}
           workspaceSlug={view.workspace.slug}
+          chats={view}
           viewerParticipantId={view.viewer.participantId}
           detail={data.detailData}
           detailError={data.detailError}

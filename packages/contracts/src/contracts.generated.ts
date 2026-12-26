@@ -6773,6 +6773,7 @@ export interface ListKnowledgeRequestsResponseDto {
 
 export interface GetKnowledgeRequestInputDto {
   readonly includeFact?: boolean;
+  readonly includeLaterReply?: boolean;
   readonly knowledgeRequestId: string;
 }
 
@@ -6846,6 +6847,7 @@ export interface GetKnowledgeRequestResponseDto {
     readonly asOfAt: string | null;
     readonly createdAt: string;
     readonly id: string;
+    readonly laterReplyMessageId?: string;
     readonly messageId: string;
     readonly note: string | null;
     readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined";

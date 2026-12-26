@@ -408,6 +408,7 @@ describe("B14 application ParticipantProfileService, KnowledgeService, and sweep
           followUpAllowed: true,
           persistencePreference: "none",
           expiresInSeconds: 300,
+          hasUsualTime: true,
           idempotencyKey: must(parseIdempotencyKey("k-contact-ask")),
         });
       }).pipe(

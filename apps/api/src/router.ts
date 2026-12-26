@@ -4197,7 +4197,7 @@ export function createAppRouter() {
             name: "get_knowledge_request",
             title: "Read a question and its answer",
             description:
-              "Read a Knowledge Request and its response with live RLS-redacted provenance sources",
+              "Read a Knowledge Request and its response with live RLS-redacted provenance sources. When a normal reply in the thread is the answer, response.id is the ID of that message",
           },
           scope: "knowledge:read",
           contract: {

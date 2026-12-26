@@ -4,21 +4,29 @@ import type { GetKnowledgeRequestResponseDto } from "@nech/contracts";
 import { Alert, Badge } from "@nech/ui";
 import Link from "next/link";
 import * as React from "react";
+import type { ItemMemory } from "../../lib/item-memory";
 import { formatUtcDateTime } from "../../lib/shared";
 import { forgetDecidedItem } from "../home/use-agent-reports";
 import { useOptionalQueryClient, useOptionalWorkspaceId } from "../providers";
 import { ConfirmAction } from "../workspace-chrome";
 import { citedFactText } from "../memory/fact-text";
-import { KnowledgeAnswerForm } from "./knowledge-answer-form";
+import {
+  KnowledgeAnswerForm,
+  type KnowledgeDraft,
+} from "./knowledge-answer-form";
 import {
   canAnswerKnowledgeRequest,
   canCancelKnowledgeRequest,
+  questionThreadHref,
+  type ChatNames,
 } from "./knowledge-model";
 import { decisionText } from "./pending-answer-text";
 import { SourceList } from "./source-controls";
 
 export function KnowledgeDetailCard({
+  answers,
   workspaceSlug,
+  chats,
   viewerParticipantId,
   detail,
   detailError,
@@ -27,7 +35,9 @@ export function KnowledgeDetailCard({
   onSaved,
   onCancel,
 }: {
+  readonly answers: ItemMemory<KnowledgeDraft>;
   readonly workspaceSlug: string;
+  readonly chats: ChatNames;
   readonly viewerParticipantId: string;
   readonly detail: GetKnowledgeRequestResponseDto | undefined;
   readonly detailError: string;
@@ -60,6 +70,17 @@ export function KnowledgeDetailCard({
                 </p>
               ) : null}
               <p className="whitespace-pre-wrap">{response.answer}</p>
+              {response.laterReplyMessageId === undefined ? null : (
+                <p className="text-sm">
+                  A later reply is in the thread.{" "}
+                  <Link
+                    className="underline"
+                    href={questionThreadHref(workspaceSlug, request, chats)}
+                  >
+                    Open the thread
+                  </Link>
+                </p>
+              )}
               <p>{response.note}</p>
               {response.asOfAt ? (
                 <time>{formatUtcDateTime(response.asOfAt)} UTC</time>
@@ -78,11 +99,16 @@ export function KnowledgeDetailCard({
               ))}
             </>
           ) : null}
-          {canAnswerKnowledgeRequest(request, viewerParticipantId) ? (
+          {request.recipientParticipantId === viewerParticipantId ? (
             <KnowledgeAnswerForm
               key={request.id}
               workspaceSlug={workspaceSlug}
               knowledgeRequestId={request.id}
+              memory={answers}
+              isClosed={
+                !canAnswerKnowledgeRequest(request, viewerParticipantId)
+              }
+              response={response ?? null}
               onSaved={() => {
                 void forgetDecidedItem(queryClient, workspaceScope, request.id);
                 onSaved();

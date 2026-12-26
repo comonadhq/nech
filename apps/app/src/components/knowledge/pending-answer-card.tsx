@@ -128,16 +128,21 @@ export function PendingAnswerCard({
       {words.newerText === null || !isOpen ? null : (
         <Alert tone="warning">{words.newerText}</Alert>
       )}
+      {decision.isTextOfEarlierCard && isOpen ? (
+        <Alert tone="warning">
+          {`${agentName} wrote a newer text after you began yours. Your text is below it.`}
+        </Alert>
+      ) : null}
       <div className="space-y-4 empty:hidden">
-        {text === null ? (
-          words.text === "" ? null : (
-            <p
-              className={`border-l-2 border-accent bg-surface-subtle font-medium whitespace-pre-wrap ${isInPane ? "p-3 text-base" : "p-4 text-lg"}`}
-            >
-              {showHiddenCharacters(words.text)}
-            </p>
-          )
-        ) : (
+        {(text === null || decision.isTextOfEarlierCard) &&
+        words.text !== "" ? (
+          <p
+            className={`border-l-2 border-accent bg-surface-subtle font-medium whitespace-pre-wrap ${isInPane ? "p-3 text-base" : "p-4 text-lg"}`}
+          >
+            {showHiddenCharacters(words.text)}
+          </p>
+        ) : null}
+        {text === null ? null : (
           <div className="space-y-1">
             <Label htmlFor={textId}>
               {words.text === ""

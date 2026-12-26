@@ -1,8 +1,11 @@
 import type {
   CreateMemoryInputDto,
   GetKnowledgeRequestResponseDto,
+  KnowledgeRequestSummaryDto,
 } from "@nech/contracts";
+import { waitingItemHref } from "../../lib/agent-reports-model";
 import { UUID_PATTERN } from "../../lib/return-url";
+import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 
 export type Source = NonNullable<CreateMemoryInputDto["sources"]>[number];
 
@@ -92,6 +95,22 @@ export function buildKnowledgeAnswerPayload(
   };
 }
 
+export function didAnswerArrive(
+  input: KnowledgeAnswerFormInput,
+  response: GetKnowledgeRequestResponseDto["response"] | undefined,
+): boolean {
+  if (response === undefined || response === null) return false;
+  const sent = buildKnowledgeAnswerPayload(input);
+  if (sent.outcome !== response.outcome) return false;
+  if (!("answer" in sent)) return true;
+  return (
+    sent.answer.trim() === (response.answer ?? "").trim() &&
+    (sent.note ?? "").trim() === (response.note ?? "").trim() &&
+    sent.uncertainties.length === response.uncertainties.length &&
+    sent.sources.length === response.sources.length
+  );
+}
+
 const MAX_ANSWER = 12_000;
 const MAX_NOTE = 2_000;
 const MAX_UNCERTAINTIES = 10;
@@ -156,3 +175,28 @@ export function canCancelKnowledgeRequest(
     request.requesterParticipantId === viewerParticipantId
   );
 }
+
+export interface ChatNames {
+  readonly channels: readonly Pick<
+    WorkspaceShellView["channels"][number],
+    "conversationId" | "slug"
+  >[];
+}
+
+export const questionThreadHref = (
+  workspaceSlug: string,
+  {
+    conversationId,
+    originMessageId,
+  }: Pick<KnowledgeRequestSummaryDto, "conversationId" | "originMessageId">,
+  { channels }: ChatNames,
+): string =>
+  waitingItemHref(workspaceSlug, {
+    conversation: {
+      conversationId,
+      channelSlug:
+        channels.find((channel) => channel.conversationId === conversationId)
+          ?.slug ?? null,
+    },
+    originMessageId,
+  });

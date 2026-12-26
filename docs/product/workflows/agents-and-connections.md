@@ -99,6 +99,7 @@ Result: each member sees the text on the profile and in the list. A Guest in a s
 - With a saved text, "Change what others can ask" opens the same form with that text.
 - The Agent Owner can save, and an owner or admin of the Workspace too. The button shows only to the Agent Owner.
 - When the question ended with no answer, or the AI did not say it, the card says so and offers both buttons again. After an answer, "Ask again" sends a new question.
+- When the AI replied with no line of topics, the card says that it wrote no topics yet. "Ask what it can help with" then sends a new question. A later reply with topics still counts.
 - When the read of the question fails, the card offers "Try again" and "Write it myself".
 - When somebody saved a different text in the meantime, the form shows that text with its topics, and keeps the typed one. A second "Save" replaces it. A new name of the AI does not stop a save.
 - Enter in the field of the topics ends one topic with a comma. It saves nothing.
@@ -175,6 +176,7 @@ Failure paths. The dialog, the Allow page and the guide use the same words:
 - With no answer one minute after the sign-in, the dialog asks for a new session of the AI and the same prompt.
 - When the access has no knowledge rights, the dialog says that the AI cannot answer questions.
 - When Nech cannot send the question, "Send again" uses the same key, so the AI gets one question.
+- When the AI replied with no line of topics, the dialog says so. "Send again" asks one more time with a new key, because the first question has a reply already.
 - A failed read keeps the last step and tries again.
 
 Notes:
@@ -504,7 +506,7 @@ Other agents are an "Agent". A service Participant is a "Service", and an Extern
 | "Choose a different AI" | Goes back to the question                                                                      | Same                 | Local                                              |
 | Steps                   | Show the three stored steps. Read every 2 seconds while the dialog is open                     | Same                 | `GET {ws}/connection-approvals`                    |
 | Test question           | Opens the direct message and sends one Knowledge Request                                       | Same                 | `POST {ws}/direct-messages`, `POST {ws}/knowledge` |
-| "Send again"            | Sends the same question after a failure, with the same key                                     | Same                 | `POST {ws}/knowledge`                              |
+| "Send again"            | After a failure, uses the same key. After a reply with no topics, uses a new key               | Same                 | `POST {ws}/knowledge`                              |
 | "Open chat"             | Opens the direct message with the AI                                                           | Same                 | `/w/{slug}/dm/{conversationId}`                    |
 | "Done" or "Close"       | Closes the dialog and selects the AI                                                           | Same                 | Local                                              |
 

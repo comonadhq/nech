@@ -33,6 +33,7 @@ export type QuestionThread =
       readonly status: "read";
       readonly closing: QuestionClosing | null;
       readonly isComplete: boolean;
+      readonly hasReply: boolean;
     };
 
 export interface QuestionFacts {
@@ -75,7 +76,7 @@ export function resolveQuestionState(facts: QuestionFacts): QuestionState {
     return { kind: thread.status === "loading" ? "loading" : "not_known" };
   }
   if (!thread.isComplete) return { kind: "not_known" };
-  if (hasEnded) return { kind: "no_answer" };
+  if (hasEnded) return { kind: thread.hasReply ? "not_known" : "no_answer" };
   return { kind: storedRead === "refreshing" ? "loading" : "not_known" };
 }
 
@@ -198,9 +199,19 @@ export function findQuestionClosing(
   return { closing: null, answer: null };
 }
 
+const isNormalReply = ({
+  kind,
+  deletedAt,
+  blocks,
+}: WebConversationMessage): boolean =>
+  kind === "message" &&
+  deletedAt === null &&
+  blocks.some((block) => block.type === "text" && block.text.trim() !== "");
+
 export function readQuestionThread(
   knowledgeRequestId: string,
   read: {
+    readonly question: Pick<WebConversationMessage, "mentions"> | null;
     readonly replies: readonly WebConversationMessage[] | undefined;
     readonly hasMore: boolean;
     readonly hasFailed: boolean;
@@ -224,6 +235,13 @@ export function readQuestionThread(
       status: "read",
       closing,
       isComplete: !read.hasMore && !read.hasFailed,
+      hasReply: read.replies.some(
+        (reply) =>
+          isNormalReply(reply) &&
+          read.question?.mentions.some(
+            ({ participantId }) => participantId === reply.senderParticipantId,
+          ) === true,
+      ),
     },
     answer,
   };

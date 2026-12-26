@@ -32,6 +32,7 @@ import {
   HomeLoading,
   ReadOnlyLine,
 } from "./home-states";
+import { findLeftText } from "./left-text";
 import { useNeedsYouCount } from "./needs-you-count";
 import { BandHours, BandScale } from "./time-band";
 import { useAgentReports } from "./use-agent-reports";
@@ -245,7 +246,7 @@ export function HomeClient({
     if (firstPage === undefined) return null;
     return (
       <MissingRow
-        left={store.heldTexts.read(openId)?.result ?? null}
+        left={findLeftText(store, openId)}
         isSearching={isSearching}
         hasMore={data.hasMore}
         isLoadingMore={data.loadingMore}

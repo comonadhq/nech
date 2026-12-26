@@ -16,7 +16,6 @@ import {
   type ParticipantPrincipal,
 } from "@nech/auth";
 import {
-  adminUpdateParticipantProfile,
   answerKnowledgeRequest,
   appendOrHoldMessageInTx,
   askKnowledge,
@@ -37,6 +36,7 @@ import {
   type KnowledgeSourceInputRecord,
   type PendingAnswerRecord,
 } from "@nech/db";
+import { giveTo } from "./agent-owner-fixture";
 import { fixture, must, type Fixture } from "./b17-schema-counts.test";
 import { createTestHumanJwtVerifier, signHumanTestJwt } from "./test-env";
 
@@ -231,27 +231,6 @@ const decide = (
       ...input,
     }),
   );
-
-const giveTo = (
-  f: Fixture,
-  by: Somebody,
-  agent: Somebody,
-  owner: Somebody | null,
-) =>
-  adminUpdateParticipantProfile(f.db, by.principal, {
-    participantId: agent.id,
-    setHandle: false,
-    handle: null,
-    setDescription: false,
-    description: null,
-    setCapabilities: false,
-    capabilities: null,
-    setKnowledgeDomains: false,
-    knowledgeDomains: null,
-    expectedRevision: null,
-    setOwnerParticipantId: true,
-    ownerParticipantId: owner?.id ?? null,
-  });
 
 async function placeOf(f: Fixture, id: KnowledgeRequestId) {
   const [question] = await f.admin<
@@ -647,7 +626,6 @@ test("[control:pending-answer-around] a message or an edit cannot take the place
     const directQuestion = await ask(f, bob, claude, direct);
     const refusals = async () => {
       const tries = [
-        say(f, claude, room, { thread: question.origin }),
         say(f, claude, room, { cause: question.origin }),
         say(f, claude, room, { mentions: [bob.id] }),
         say(f, claude, direct),
@@ -664,30 +642,33 @@ test("[control:pending-answer-around] a message or an edit cannot take the place
       `Forbidden: Your person decides what goes to this asker. Send your text with answer_knowledge_request for question ${id}. Nech then shows it to your person.`;
     const inRoom = sendThroughNech(question.id);
     const inDirect = sendThroughNech(directQuestion.id);
+    const noEdit =
+      "Forbidden: This text needs the yes of your person, and an edit cannot wait for it. Send a new message with the correction.";
     expect(await refusals()).toEqual([
       inRoom,
       inRoom,
-      inRoom,
       inDirect,
-      inRoom,
+      noEdit,
       inDirect,
-      inDirect,
+      noEdit,
     ]);
     await answer(f, claude, question.id);
     await answer(f, claude, directQuestion.id);
-    const waitsAlready = (id: string) =>
-      `Forbidden: Your answer to question ${id} waits for your person. Do not send it again. Continue with other work.`;
-    const roomWaits = waitsAlready(question.id);
-    const directWaits = waitsAlready(directQuestion.id);
+    const roomWaits = `Forbidden: Your answer to question ${question.id} waits for your person. Do not send it again. Do not write it in a different place. Continue with other work.`;
+    const sameWords =
+      "Forbidden: These words already wait for your person. Do not send them again. Do not write them in a different place. Continue with other work.";
     expect(await refusals()).toEqual([
-      roomWaits,
-      roomWaits,
-      roomWaits,
-      directWaits,
-      roomWaits,
-      directWaits,
-      directWaits,
+      sameWords,
+      sameWords,
+      sameWords,
+      noEdit,
+      sameWords,
+      noEdit,
     ]);
+    const below = await say(f, claude, room, { thread: question.origin });
+    expect(below.ok ? "sent" : `Forbidden: ${below.error.reason}`).toBe(
+      roomWaits,
+    );
     expect(await messagesWith(f, room, SECRET)).toBe(0);
     expect(await messagesWith(f, direct, SECRET)).toBe(0);
 

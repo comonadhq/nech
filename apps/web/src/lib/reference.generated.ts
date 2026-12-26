@@ -49980,7 +49980,7 @@ export const REFERENCE = {
       "/v1/knowledge/requests/detail": {
         "get": {
           "operationId": "knowledge.get",
-          "description": "Read a Knowledge Request and its response with live RLS-redacted provenance sources",
+          "description": "Read a Knowledge Request and its response with live RLS-redacted provenance sources. When a normal reply in the thread is the answer, response.id is the ID of that message",
           "security": [
             {
               "bearerAuth": []
@@ -49999,6 +49999,14 @@ export const REFERENCE = {
             },
             {
               "name": "includeFact",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "boolean"
+              }
+            },
+            {
+              "name": "includeLaterReply",
               "in": "query",
               "required": false,
               "schema": {
@@ -50660,6 +50668,11 @@ export const REFERENCE = {
                                   "displayName"
                                 ],
                                 "additionalProperties": false
+                              },
+                              "laterReplyMessageId": {
+                                "type": "string",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                "format": "uuid"
                               }
                             },
                             "required": [
@@ -74580,7 +74593,7 @@ export const REFERENCE = {
     },
     {
       "name": "get_knowledge_request",
-      "description": "Read a Knowledge Request and its response with live RLS-redacted provenance sources",
+      "description": "Read a Knowledge Request and its response with live RLS-redacted provenance sources. When a normal reply in the thread is the answer, response.id is the ID of that message",
       "scope": [
         "knowledge:read"
       ],
@@ -74590,6 +74603,9 @@ export const REFERENCE = {
         "title": "GetKnowledgeRequestInput",
         "properties": {
           "includeFact": {
+            "type": "boolean"
+          },
+          "includeLaterReply": {
             "type": "boolean"
           },
           "knowledgeRequestId": {

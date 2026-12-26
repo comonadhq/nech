@@ -1,5 +1,6 @@
 "use client";
 
+import type { GetKnowledgeRequestResponseDto } from "@nech/contracts";
 import {
   Button,
   Collapsible,
@@ -23,6 +24,7 @@ import { Choice, TextField } from "../workspace-chrome";
 import { submitKnowledgeAnswer } from "./knowledge-api";
 import {
   buildKnowledgeAnswerPayload,
+  didAnswerArrive,
   findAnswerProblem,
   isKnowledgeAnswerOutcome,
   KNOWLEDGE_OUTCOMES,
@@ -39,6 +41,13 @@ export interface KnowledgeDraft extends KnowledgeAnswerFormInput {
   readonly refusal: string | null;
 }
 
+export const UNSENT_WORDS = {
+  unsent:
+    "This text did not go out. You can copy it, or write it in the thread.",
+  unknown:
+    "Nech does not know if this text went out. Look in the thread before you send it again.",
+} as const;
+
 const EMPTY_DRAFT: KnowledgeDraft = {
   outcome: "answered",
   answer: "",
@@ -51,6 +60,13 @@ const EMPTY_DRAFT: KnowledgeDraft = {
   isUnknown: false,
   refusal: null,
 };
+
+export const listUnsentTexts = ({
+  answer,
+  note,
+  uncertaintiesText,
+}: KnowledgeDraft): readonly string[] =>
+  [answer, note, uncertaintiesText].filter((text) => text.trim() !== "");
 
 function listUnsentDetails({
   note,
@@ -72,6 +88,8 @@ export function KnowledgeAnswerForm({
   memory,
   foldsDetails = false,
   isClosed = false,
+  isOver = isClosed,
+  response,
   onSaved,
   onNotSaved,
 }: {
@@ -80,6 +98,8 @@ export function KnowledgeAnswerForm({
   readonly memory?: ItemMemory<KnowledgeDraft>;
   readonly foldsDetails?: boolean;
   readonly isClosed?: boolean;
+  readonly isOver?: boolean;
+  readonly response?: GetKnowledgeRequestResponseDto["response"];
   readonly onSaved: () => void;
   readonly onNotSaved?: (refusal: string | null) => void;
 }): React.JSX.Element | null {
@@ -94,6 +114,9 @@ export function KnowledgeAnswerForm({
   const isLocked = !isClosed && (draft.isSending || draft.isUnknown);
   const { guard, tellGuard } = useDecisionGuard(knowledgeRequestId);
   const isReady = mayDecide(guard, knowledgeRequestId);
+  const [hasDetailsAtFirst] = React.useState(
+    () => draft.asOfDate !== "" || listUnsentDetails(draft).length > 0,
+  );
   const wasSending = React.useRef(draft.isSending);
   React.useLayoutEffect(() => {
     if (wasSending.current && !draft.isSending) tellGuard("answered");
@@ -166,10 +189,19 @@ export function KnowledgeAnswerForm({
     </div>
   );
   const unsentDetails = listUnsentDetails(draft);
-  if (isClosed && draft.answer.trim() === "" && unsentDetails.length === 0)
+  if (
+    isClosed &&
+    ((draft.answer.trim() === "" && unsentDetails.length === 0) ||
+      didAnswerArrive(draft, response))
+  )
     return null;
   return (
     <div className="space-y-3">
+      {isOver && !draft.isSending ? (
+        <p className="text-sm">
+          {UNSENT_WORDS[draft.isUnknown ? "unknown" : "unsent"]}
+        </p>
+      ) : null}
       <fieldset disabled={isLocked} className="space-y-3">
         <legend className="sr-only">Your answer</legend>
         {isClosed ? null : (
@@ -212,7 +244,7 @@ export function KnowledgeAnswerForm({
                 />
               ))
             ) : foldsDetails ? (
-              <Collapsible>
+              <Collapsible defaultOpen={hasDetailsAtFirst}>
                 <CollapsibleTrigger className="min-h-10 w-auto justify-start gap-1.5 text-ink-secondary">
                   <ChevronDown className="h-4 w-4" aria-hidden="true" />
                   Add a note, a date or a source
