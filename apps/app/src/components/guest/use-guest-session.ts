@@ -2,12 +2,7 @@
 
 import type { ArtefactListItemDto } from "@nech/contracts";
 import * as React from "react";
-import {
-  describeClosedStart,
-  describeUnloaded,
-  describeUnsentFile,
-  describeUnsentMessage,
-} from "../../lib/guest-notices";
+import { describeClosedStart, describeUnloaded } from "../../lib/guest-notices";
 import {
   changesFilesOfGuest,
   computeGuestBootRetryDelayMs,
@@ -69,7 +64,7 @@ const NO_SESSION: FormSendResult = {
   ok: false,
   status: 0,
   code: "NO_SESSION",
-  notice: null,
+  hasEnded: true,
 };
 
 export function useGuestSession() {
@@ -899,12 +894,11 @@ export function useGuestSession() {
       );
       setSendingMessage(false);
       if (!res.ok) {
-        const hasEnded = handleApiFailure(res.status, res.code);
         return {
           ok: false,
           status: res.status,
           code: res.code,
-          notice: hasEnded ? null : describeUnsentMessage(res),
+          hasEnded: handleApiFailure(res.status, res.code),
         };
       }
       const liveSession = sessionRef.current;
@@ -933,12 +927,11 @@ export function useGuestSession() {
       );
       setUploadingArtefact(false);
       if (!res.ok) {
-        const hasEnded = handleApiFailure(res.status, res.code);
         return {
           ok: false,
           status: res.status,
           code: res.code,
-          notice: hasEnded ? null : describeUnsentFile(res),
+          hasEnded: handleApiFailure(res.status, res.code),
         };
       }
       const liveSession = sessionRef.current;

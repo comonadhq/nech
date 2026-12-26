@@ -298,6 +298,24 @@ test("[control:guest-file-once] [control:guest-asks-before-reload] [control:gues
     await expect(messageField(tab)).toHaveValue("");
     expect(await readTexts(board)).toEqual(["The price is in the file"]);
 
+    await loseNextAnswer(tab, "/api/guest/messages");
+    await messageField(tab).fill("One more price");
+    await sendButton(tab).click();
+    await expect(sent).toBeVisible();
+    await tab.route("**/api/guest/messages", (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({
+            status: 409,
+            json: { error: { code: "CONFLICT", message: "archived" } },
+          })
+        : route.fallback(),
+    );
+    await sendButton(tab).click();
+    await expect(
+      tab.getByText("An earlier try can be in the chat already."),
+    ).toBeVisible();
+    await messageField(tab).fill("");
+
     await messageField(tab).pressSequentially("Can you do it for 250?");
     for (const way of ["reload", "back"] as const) {
       await tryToGoAndStay(tab, way);

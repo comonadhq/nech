@@ -47,7 +47,10 @@ export function describeUnloaded(
     : `Nech could not load the ${what}. Press "Refresh" to try again.`;
 }
 
-export function describeUnsentMessage(failure: GuestSendFailure): string {
+export function describeUnsentMessage(
+  failure: GuestSendFailure,
+  hadNoAnswerBefore: boolean,
+): string {
   if (failure.status === 429)
     return `${BUSY} Wait a minute, then press "Send message" again.`;
   if (hasNoAnswer(failure.status))
@@ -56,14 +59,21 @@ export function describeUnsentMessage(failure: GuestSendFailure): string {
     return "The first message of this thread is not here any more, so nobody can answer in it.";
   if (FILE_GONE_CODES.has(failure.code))
     return 'A file of this message is not here any more. Choose your files again, then press "Send message".';
-  return "Nech did not send your message. Ask the person who sent your link if this chat still takes messages.";
+  return hadNoAnswerBefore
+    ? "Nech did not take this message now. An earlier try can be in the chat already. Look there before you write it again."
+    : "Nech did not send your message. Ask the person who sent your link if this chat still takes messages.";
 }
 
-export function describeUnsentFile(failure: GuestSendFailure): string {
+export function describeUnsentFile(
+  failure: GuestSendFailure,
+  hadNoAnswerBefore: boolean,
+): string {
   if (failure.status === 429)
     return `${BUSY} Wait a minute, then press "Upload file" again.`;
   if (hasNoAnswer(failure.status))
     return 'No answer from the server. Press "Upload file" again. The same file arrives only once. If this happens again, choose the file again or take a smaller one.';
+  if (hadNoAnswerBefore)
+    return "Nech did not take this file now. An earlier try can be in the list already. Look there before you upload it again.";
   if (failure.code === "QUOTA_EXCEEDED")
     return "This workspace cannot take this file now. Ask the person who invited you.";
   return failure.status === 413

@@ -157,7 +157,7 @@ test.each([
 ] as const)(
   "[control:guest-send-words] a guest reads what to do after $status",
   (failure, words) => {
-    expect(describeUnsentMessage(failure)).toBe(words);
+    expect(describeUnsentMessage(failure, false)).toBe(words);
   },
 );
 
@@ -172,7 +172,7 @@ test("[control:guest-notice-words] a guest reads what to do when a file or the p
       { status: 402, code: "QUOTA_EXCEEDED" },
       { status: 413, code: "PAYLOAD_TOO_LARGE" },
       { status: 409, code: "CONFLICT" },
-    ].map((failure) => describeUnsentFile(failure)),
+    ].map((failure) => describeUnsentFile(failure, false)),
   ).toEqual([
     'No answer from the server. Press "Upload file" again. The same file arrives only once. If this happens again, choose the file again or take a smaller one.',
     `${busy} Wait a minute, then press "Upload file" again.`,
@@ -200,6 +200,20 @@ test("[control:guest-notice-words] a guest reads what to do when a file or the p
     `${busy} This page tries again in 12 seconds.`,
     `${busy} Wait a minute, then press "Try again".`,
   ]);
+});
+
+test("[control:guest-earlier-try] a refusal after a lost answer says that an earlier try can be there already", () => {
+  const archived = { status: 409, code: "CONFLICT" };
+  expect(describeUnsentMessage(archived, true)).toBe(
+    "Nech did not take this message now. An earlier try can be in the chat already. Look there before you write it again.",
+  );
+  expect(describeUnsentFile(archived, true)).toBe(
+    "Nech did not take this file now. An earlier try can be in the list already. Look there before you upload it again.",
+  );
+  for (const code of ["ARTEFACT_UNAVAILABLE", "MESSAGE_UNAVAILABLE"])
+    expect(describeUnsentMessage({ status: 404, code }, true)).toBe(
+      describeUnsentMessage({ status: 404, code }, false),
+    );
 });
 
 test("[control:guest-leave-words] the question before a guest leaves says only what they lose", () => {

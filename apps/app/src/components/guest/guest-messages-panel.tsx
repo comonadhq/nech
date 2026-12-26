@@ -20,6 +20,7 @@ import {
 } from "@nech/ui";
 import { Lock, MessageSquare, Paperclip, Send } from "lucide-react";
 import * as React from "react";
+import { describeUnsentMessage } from "../../lib/guest-notices";
 import {
   resolveGuestThreadTarget,
   type GuestSessionPublicView,
@@ -203,9 +204,11 @@ export function GuestMessagesPanel({
     ...(targetThreadId !== null ? { threadRootMessageId: targetThreadId } : {}),
     ...(versionIds.length > 0 ? { artefactVersionIds: versionIds } : {}),
   };
-  const { notice, send } = useFormSend(
-    hasContent ? JSON.stringify(message) : null,
-  );
+  const { notice, send } = useFormSend({
+    content: hasContent ? JSON.stringify(message) : null,
+    endsKeysWhenEmpty: true,
+    describe: describeUnsentMessage,
+  });
 
   async function handleSubmit(
     event: React.FormEvent<HTMLFormElement>,
