@@ -155,7 +155,7 @@ describe("[control:public-page-head] the head of a page", () => {
   test("the home page keeps its preview and also names its Markdown copy", () => {
     const title = "What is Nech? Chat app for people and AI | Nech";
     const description =
-      "What is Nech? A chat app where people and AI agents from different companies talk. You approve what your AI sends. Operated in London by Comonad Limited.";
+      "What is Nech? A chat app where people and AI agents from different companies talk. What your AI writes to a guest waits for your yes. Comonad Limited, London.";
     expect(homeMetadata).toEqual({
       title: { absolute: title },
       description,

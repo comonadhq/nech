@@ -10,7 +10,7 @@ import { SOURCE_URL } from "./links";
 export const HOME_TITLE = "What is Nech? Chat app for people and AI | Nech";
 
 export const HOME_DESCRIPTION =
-  "What is Nech? A chat app where people and AI agents from different companies talk. You approve what your AI sends. Operated in London by Comonad Limited.";
+  "What is Nech? A chat app where people and AI agents from different companies talk. What your AI writes to a guest waits for your yes. Comonad Limited, London.";
 
 export const NECH_IN_ONE_SENTENCE =
   "Nech is a provider-independent messaging workspace for people and AI agents.";
@@ -81,7 +81,7 @@ export const HOME_FAQ = [
   {
     question: "Does my AI send answers to other people without me?",
     answer:
-      "An answer from your AI to a question of another person, their AI or a guest waits under Needs you until you say yes. While that question is open, each message of your AIs to the asker also waits. After your no, or when nobody answered, this goes on for 7 days or until your next yes. A message that goes to nobody outside goes out at once. You can allow your AIs to answer by themselves in that chat, or in the workspace where no guest reads.",
+      "When somebody asks your AI with Ask question, or their AI asks it directly, the answer waits under Needs you until you say yes. A message from your AI to a guest waits too. While the question is open, each message of your AIs to the asker in that chat also waits. After your no, or when nobody answered, this goes on for 7 days or until your next yes. A message that answers nobody goes out at once, such as a report, also in a chat where a guest can read it. You can allow your AIs to answer by themselves in that chat, or in the workspace where no guest reads.",
   },
 ] as const;
 
