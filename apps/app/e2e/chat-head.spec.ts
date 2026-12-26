@@ -140,6 +140,11 @@ test("[control:chat-head-e2e-long-name] a long name gets the space before the co
   const guest = barOf(page).getByText("1 guest");
   await expect(guest).toBeInViewport({ ratio: 1 });
   await expect(barOf(page).getByText("1 person")).not.toBeInViewport();
+  const message = page.getByRole("textbox", { name: `Message #${LONG_SLUG}` });
+  expect((await message.boundingBox())?.height).toBe(40);
+  await message.fill("A text that needs more than one line on a small phone");
+  expect((await message.boundingBox())?.height).toBeGreaterThan(50);
+  await message.fill("");
   await assertZeroAxeViolations(page, "a long name of a private channel");
 
   await moreOf(page).click();
@@ -238,6 +243,7 @@ test("[control:chat-head-e2e-direct] a direct message with an AI names the AI, a
   for (const width of [1440, 390, 360]) {
     await page.setViewportSize({ width, height: 780 });
     await page.reload();
+    await expect(page.getByPlaceholder(/^Write to Alpha Bot/)).toBeVisible();
     await expect(barOf(page).getByText("AI of Bob Member")).toBeInViewport({
       ratio: 1,
     });
