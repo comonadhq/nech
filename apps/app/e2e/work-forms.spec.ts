@@ -4,6 +4,7 @@ import {
   choose,
   field,
   press,
+  pressAtOnce,
   test,
   type Board,
 } from "./support/harness";
@@ -172,6 +173,30 @@ test("[control:b06-e2e-new-kept] the text stays when the person closes the form,
   await expect(pane(page)).toHaveCount(0);
   expect(await readRequests(board)).toEqual([]);
 });
+
+for (const [way, isLink] of [
+  ["a press", false],
+  ["a link", true],
+] as const)
+  test(`[control:b06-e2e-open-while-closing] a press on New request in the moment of the close opens the form again, after ${way}`, async ({
+    page,
+    board,
+  }) => {
+    await board.alice.login(page);
+    await openWork(
+      page,
+      board,
+      `?holder=${board.bob.id}${isLink ? "&new=request" : ""}`,
+    );
+    if (!isLink) await newRequest(page).click();
+    await page.getByLabel("Task").fill(TASK);
+    await pressAtOnce(paneButton(page, "Close"), newRequest(page));
+    await expect(page.getByLabel("Task")).toHaveValue(TASK);
+    await expect(page).toHaveURL(/new=request/u);
+    await paneButton(page, "Close").click();
+    await expect(pane(page)).toHaveCount(0);
+    await expect(page).not.toHaveURL(/new=request/u);
+  });
 
 test("[control:b06-e2e-new-lost] after a lost answer the text stays, and a second send makes one request", async ({
   page,

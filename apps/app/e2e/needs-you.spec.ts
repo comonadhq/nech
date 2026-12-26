@@ -6,6 +6,7 @@ import {
   field,
   PLACE_IS_STEADY_MS,
   press,
+  pressAtOnce,
   requestApproval,
   seedAgentToken,
   test,
@@ -1194,6 +1195,30 @@ test("[control:b22-e2e-next-row] a quick press on the next row opens it, also wh
   await page.mouse.click(upper.x + 200, lower.y + 6);
   await expect(paneTitle(page)).toHaveText(DEPLOY.consequences);
 });
+
+for (const [way, isLink] of [
+  ["a press", false],
+  ["a link", true],
+] as const)
+  test(`[control:b22-e2e-open-while-closing] a press on a row in the moment of the close opens this row, after ${way}`, async ({
+    page,
+    board,
+  }) => {
+    const deploy = await requestApproval(board, DEPLOY);
+    await requestApproval(board, INVOICE);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await board.alice.login(page);
+    await openHome(page, board, isLink ? `?report=${deploy.id}` : "");
+    if (!isLink) await homeRowLink(page, DEPLOY.consequences).click();
+    await expect(paneTitle(page)).toHaveText(DEPLOY.consequences);
+    const close = page.getByRole("button", { name: "Close", exact: true });
+    await pressAtOnce(close, homeRowLink(page, INVOICE.consequences));
+    await expect(paneTitle(page)).toHaveText(INVOICE.consequences);
+    await pressAtOnce(close, homeRowLink(page, INVOICE.consequences));
+    await expect(paneTitle(page)).toHaveText(INVOICE.consequences);
+    await close.click();
+    await expect(pane(page)).toHaveCount(0);
+  });
 
 test("[control:b05-e2e-second-click] the second click of a double click never sends the answer that waits in the next row", async ({
   page,
