@@ -68,6 +68,13 @@ In production, `scan-artefact-version` refuses to start with no scanner URL. The
 The caps of the scan task and the scan sweep go from 60 s to 360 s. A remote scan takes a lease of 300 s, so the scan of a 100 MiB ZIP ends inside one lease.
 Two sweeps can overlap, and the leases keep them apart.
 
+The machine of the scanner has 2 GB, and one virus list needs 1 GB (added on 2026-12-25).
+
+- ClamAV loads a new list in place of the old one. A scan of that time waits, and `/health` answers `503` for less than 1 minute.
+- The start script watches ClamAV and the HTTP server. When one of them ends, the script ends with a failure, and Fly starts the machine again.
+- An image without the main list or the daily list does not build. Without this rule, ClamAV starts with a small part of the signatures and calls an old virus clean.
+- The end of each release asks the scanner. A scanner that stays down makes the release red.
+
 ### D4. Call AI Gateway behind a circuit breaker that records provider_error
 
 `VercelGatewayAiModel` calls `generateText` with `Output` through `createGateway`. It is the `AiModel` of `InternalAiLive` when `AI_GATEWAY_API_KEY` is set.
