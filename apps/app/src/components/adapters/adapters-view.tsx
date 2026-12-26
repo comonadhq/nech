@@ -7,8 +7,8 @@ import type {
 } from "@nech/contracts";
 import { Alert, AlertDescription, Button, Card } from "@nech/ui";
 import { useMutation } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { usePageRefresh } from "../chrome/page-refresh";
 import { LINK_READERS } from "../../lib/adapters-model";
 import { useCopyOnce } from "../copy-once-dialog";
 import { useOptionalQueryClient } from "../providers";
@@ -35,7 +35,7 @@ export function AdaptersClient({
   adapters,
   bindings,
 }: AdaptersClientProps) {
-  const router = useRouter();
+  const refreshPage = usePageRefresh();
   const queryClient = useOptionalQueryClient();
   const copy = useCopyOnce();
   const [emails, setEmails] = useState<Readonly<Record<string, string>>>({});
@@ -83,7 +83,7 @@ export function AdaptersClient({
           return;
         case "updated":
           setNotice("Binding updated.");
-          router.refresh();
+          refreshPage();
           return;
         case "not-found":
           setNotice("This adapter is not available.");

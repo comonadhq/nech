@@ -97,6 +97,14 @@ Before each upgrade of Next.js, read both pages. When the version has the repair
 
 The first version kept a mark in the state of the history. Next.js writes this state again at each refresh, and a sent reply starts one. The mark was then lost, and the back button closed too much or nothing.
 
+### D11. The page loads its data one time after the other
+
+A change of the members, a new name of a chat and a saved rule ask the router for new page data. Next.js 16.5 loads the complete page when a second such load starts before the first one ends. Each typed text is then lost (D8).
+
+- One part of the app asks the router: `apps/app/src/components/chrome/page-refresh.tsx`. Each other part asks this one. The test `page-refresh-callers` fails when somebody asks the router directly.
+- A wish during a load becomes one more load after it. So the page always shows the last change.
+- A load that fails still loads the complete page. [Issue 229](https://github.com/comonadhq/nech/issues/229) has this course.
+
 ## Domain and effects
 
 Terms. Workspace, Participant, Conversation, Channel, Message, Thread, Mention

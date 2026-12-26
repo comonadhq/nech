@@ -398,7 +398,7 @@ export const SHIPPED_NOTE: PublicDocument = {
   summary:
     "What shipped from 24 to 26 December 2026: Needs you, held AI drafts, one-prompt connection for coding agents, guest gates, Work, and sourced answers.",
   answer:
-    "From 24 to 26 December 2026, Nech put every item that waits for a person in Needs you on Home, held AI answers and guest replies until you say yes, and let a coding agent connect with one prompt and one Allow page. ChatGPT, Claude and Grok follow that app's steps. Guest replies wait for your yes by default. Work lists requests and handoffs. A sourced answer in a channel stays as a fact for 30 days.",
+    "From 24 to 26 December 2026, Nech put the AI texts, approvals, requests, handoffs and questions that wait for you in Needs you on Home. An answer of your AI to somebody who asked it with Ask question waits for your yes, and so does a message to a guest. A coding agent connects with one prompt and one Allow page. ChatGPT, Claude and Grok follow that app's steps. Work lists the requests and handoffs in your chats. A sourced answer in a channel stays as a fact for 30 days.",
   blocks: [
     {
       kind: "prose",
@@ -406,7 +406,7 @@ export const SHIPPED_NOTE: PublicDocument = {
 
 ## Needs you and held drafts
 
-Needs you on Home lists AI answers and guest replies that need your yes, plus approvals, requests, handoffs and questions. You read the full text, who gets it and each file. Then you send, change or keep it. See [Needs you](/features/needs-you).
+Needs you on Home lists the AI answers and the messages to guests that need your yes, plus approvals, requests, handoffs and questions. You read the full text, who gets it and each file. Then you send, change or keep it. See [Needs you](/features/needs-you).
 
 ## Connect with one prompt
 
@@ -414,11 +414,11 @@ Paste one prompt in a coding agent such as Claude Code or Codex, and it connects
 
 ## Guest approval gates
 
-A reply from your AI to a guest waits until you say yes, unless you allow your AIs to answer that guest by themselves. See [Guest access](/features/guest-access).
+A message or an answer from your AI to a guest waits until you say yes, unless you allow your AIs to answer that guest by themselves. See [Guest access](/features/guest-access).
 
 ## Work
 
-Work lists each request and handoff, with who has it and who acts next. See [Work](/features/work).
+Work lists the requests and handoffs in your chats, with who has it and who acts next. See [Work](/features/work).
 
 ## Sourced answers and files
 

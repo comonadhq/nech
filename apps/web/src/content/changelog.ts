@@ -12,6 +12,13 @@ const DAYS: readonly ChangeDay[] = [
         pullRequest: 226,
       },
       {
+        id: "a-typed-text-stays-when-the-members-change",
+        label: "Better",
+        title: "A text that you type stays when the members change",
+        text: "When somebody added or removed members of a chat at the wrong moment, the page loaded again and your text was gone. Now it stays.",
+        pullRequest: 234,
+      },
+      {
         id: "tabs-and-chats-on-a-phone",
         label: "New",
         title: "On a phone, each main page is one press away",
@@ -455,7 +462,7 @@ const DAYS: readonly ChangeDay[] = [
       {
         id: "everything-that-waits-for-you",
         label: "New",
-        title: "Decide everything that waits for you on Home",
+        title: "Decide what waits for you on Home",
         text: "Needs you now also has the approvals, requests, handoffs and questions that wait for you, and the menu shows how many. You decide each one there, and then the next one opens.",
         points: [
           "An approval shows all that it permits before its buttons, with each parameter in full.",
