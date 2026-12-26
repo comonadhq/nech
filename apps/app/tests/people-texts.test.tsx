@@ -510,7 +510,12 @@ const CHROME = {
   outcome: { kind: "not_found" },
 } as const;
 
-const settle = () => React.act(() => Bun.sleep(15));
+let isReading = () => false;
+const settle = () =>
+  React.act(async () => {
+    for (let turn = 0; turn < 200 && isReading(); turn += 1) await Bun.sleep(5);
+    await Bun.sleep(15);
+  });
 
 async function openApp(first: Shown | null) {
   const { createRoot } = await import("react-dom/client");
@@ -518,6 +523,7 @@ async function openApp(first: Shown | null) {
   document.body.appendChild(host);
   const root = createRoot(host);
   const client = createAppQueryClient();
+  isReading = () => client.isFetching() > 0;
   const show = (shown: Shown | null) =>
     React.act(async () =>
       root.render(
