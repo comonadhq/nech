@@ -15,6 +15,7 @@ import type {
   WorkRowDto,
 } from "../../lib/work-words";
 import { formatConversationName } from "../list-page/conversation-name";
+import { FilterPopover } from "../list-page/filter-popover";
 import { useStateForKey } from "../list-page/use-state-for-key";
 import { useNow } from "../use-now";
 import { NewHandoff } from "./new-handoff";
@@ -23,7 +24,7 @@ import { useWork } from "./use-work";
 import { useWorkFrame, type WorkPageProps } from "./use-work-frame";
 import { useWorkNames } from "./use-work-names";
 import { WorkBoard } from "./work-board";
-import { FilterPopover, TaskFilters } from "./work-filters";
+import { TaskFilters } from "./work-filters";
 import { WorkBar, WorkFilterLine } from "./work-header";
 import { WorkItemPane } from "./work-item";
 import { WORK_COLUMNS, WorkRows } from "./work-rows";

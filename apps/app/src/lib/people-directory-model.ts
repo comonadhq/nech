@@ -3,11 +3,11 @@ import {
   topicLabel,
   type WorkspaceShellParticipantDto,
 } from "@nech/contracts";
+import { NO_PEOPLE_FILTERS, type PeopleFilters } from "./people-address";
 
 export const ANSWERS_NOW_WINDOW_MS = 15 * 60 * 1000;
 export const ROWS_BEFORE_BUTTON = 4;
 
-export type DirectoryFilter = "all" | "answers_now" | "outside";
 export type AiKind = "Agent" | "Harness" | "App" | "Service" | "Guest";
 export type AiState = "answers_now" | "quiet";
 
@@ -18,7 +18,8 @@ export interface DirectoryRow {
   readonly handle: string;
   readonly name: string;
   readonly personName: string | null;
-  readonly canAsk: string | null;
+  readonly description: string | null;
+  readonly topics: readonly string[];
   readonly kind: AiKind;
   readonly worksThrough: readonly string[];
   readonly state: AiState;
@@ -35,6 +36,7 @@ export type DirectoryGroup =
       readonly name: string;
       readonly handle: string;
       readonly isViewer: boolean;
+      readonly topics: readonly string[];
       readonly rows: readonly DirectoryRow[];
     }
   | {
@@ -46,11 +48,9 @@ export interface DirectoryInput {
   readonly participants: readonly WorkspaceShellParticipantDto[];
   readonly viewerParticipantId: string;
   readonly nowMs: number;
-  readonly filter: DirectoryFilter;
-  readonly query: string;
+  readonly filters?: PeopleFilters | undefined;
+  readonly needsYou?: ReadonlySet<string> | undefined;
 }
-
-type DirectoryFacts = NonNullable<WorkspaceShellParticipantDto["directory"]>;
 
 function resolveAgentKind(primaryProvider: string | null): AiKind {
   switch (resolveAgentHarness(primaryProvider)?.category) {
@@ -65,11 +65,11 @@ function resolveAgentKind(primaryProvider: string | null): AiKind {
   }
 }
 
-function resolveState(facts: DirectoryFacts, nowMs: number): AiState {
-  if (facts.lastMessageAt === null) return "quiet";
-  return nowMs - Date.parse(facts.lastMessageAt) <= ANSWERS_NOW_WINDOW_MS
-    ? "answers_now"
-    : "quiet";
+export function isRecent(lastMessageAt: string | null, nowMs: number): boolean {
+  return (
+    lastMessageAt !== null &&
+    nowMs - Date.parse(lastMessageAt) <= ANSWERS_NOW_WINDOW_MS
+  );
 }
 
 function byRecentContactThenName(a: DirectoryRow, b: DirectoryRow): number {
@@ -80,14 +80,20 @@ function byRecentContactThenName(a: DirectoryRow, b: DirectoryRow): number {
   );
 }
 
+function listTopics({
+  directory,
+}: WorkspaceShellParticipantDto): readonly string[] {
+  return (directory?.knowledgeDomains ?? []).map(topicLabel);
+}
+
 export function groupPeopleDirectory({
   participants,
   viewerParticipantId,
   nowMs,
-  filter,
-  query,
+  filters: { show, only, about } = NO_PEOPLE_FILTERS,
+  needsYou = new Set(),
 }: DirectoryInput): readonly DirectoryGroup[] {
-  const needle = query.trim().toLowerCase();
+  const needle = about.trim().toLowerCase();
   const people = new Map(
     participants
       .filter((item) => item.kind === "human")
@@ -108,7 +114,7 @@ export function groupPeopleDirectory({
         ? undefined
         : people.get(facts.ownerParticipantId);
     const invitedByName = facts.guest?.invitedByDisplayName ?? null;
-    const topics = (facts.knowledgeDomains ?? []).map(topicLabel);
+    const topics = listTopics(item);
     const worksThrough = [
       ...new Set(
         facts.providers.map(
@@ -128,12 +134,11 @@ export function groupPeopleDirectory({
       handle: item.handle,
       name: item.displayName,
       personName: facts.ownerDisplayName,
-      canAsk:
-        facts.description ??
-        (topics.length === 0 ? null : `Knows: ${topics.join(", ")}`),
+      description: facts.description,
+      topics,
       kind,
       worksThrough,
-      state: resolveState(facts, nowMs),
+      state: isRecent(facts.lastMessageAt, nowMs) ? "answers_now" : "quiet",
       openRequestCount: facts.openRequestCount,
       lastMessageAt: facts.lastMessageAt,
       invitedByName,
@@ -154,8 +159,10 @@ export function groupPeopleDirectory({
     };
     if (
       !row.searchText.includes(needle) ||
-      (filter === "answers_now" && row.state !== "answers_now") ||
-      (filter === "outside" && !isGuest)
+      (only === "recent" && row.state !== "answers_now") ||
+      (only === "needs_you" && !needsYou.has(row.participantId)) ||
+      (show === "guests" && !isGuest) ||
+      (show === "yours" && person?.participantId !== viewerParticipantId)
     ) {
       continue;
     }
@@ -175,6 +182,7 @@ export function groupPeopleDirectory({
       name: person.displayName,
       handle: person.handle,
       isViewer: person.participantId === viewerParticipantId,
+      topics: listTopics(person),
       rows: (rowsByPerson.get(person.participantId) ?? []).sort(
         byRecentContactThenName,
       ),
@@ -182,8 +190,12 @@ export function groupPeopleDirectory({
     .filter(
       (group) =>
         group.rows.length > 0 ||
-        (filter === "all" &&
-          `${group.name}\n@${group.handle}`.toLowerCase().includes(needle)),
+        (only === null &&
+          (show === null || (show === "yours" && group.isViewer)) &&
+          [group.name, `@${group.handle}`, ...group.topics]
+            .join("\n")
+            .toLowerCase()
+            .includes(needle)),
     )
     .sort(
       (a, b) =>

@@ -20,13 +20,7 @@ import { useApprovals } from "./use-approvals";
 import { useParties } from "./use-parties";
 import { useWorkFrame, type WorkPageProps } from "./use-work-frame";
 import { useWorkNames } from "./use-work-names";
-import {
-  buildOptions,
-  EVERY,
-  FilterPopover,
-  nameChat,
-  readChoice,
-} from "./work-filters";
+import { buildOptions, EVERY, nameChat, readChoice } from "./work-filters";
 import { WorkFilterLine } from "./work-header";
 import { ApprovalsEmpty, WorkFailed, WorkLoading } from "./work-states";
 
