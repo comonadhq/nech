@@ -577,6 +577,9 @@ export function parseArtefactSummary(
     isRestricted: raw.isRestricted,
     createdAt: raw.createdAt,
     updatedAt: raw.updatedAt,
+    ...(typeof raw.uploadAddressOwner === "string"
+      ? { uploadAddressOwner: raw.uploadAddressOwner }
+      : {}),
   };
 }
 
@@ -639,6 +642,9 @@ export function parseArtefactListItem(
   return {
     ...summary,
     latestVersion,
+    ...(typeof raw.isInMessage === "boolean"
+      ? { isInMessage: raw.isInMessage }
+      : {}),
   };
 }
 

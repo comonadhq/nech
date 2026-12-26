@@ -5115,6 +5115,7 @@ export interface ArtefactSummaryDto {
   readonly sourceMessageId: string | null;
   readonly title: string;
   readonly updatedAt: string;
+  readonly uploadAddressOwner?: string;
 }
 
 export interface ArtefactVersionDto {
@@ -5144,6 +5145,7 @@ export interface ArtefactListItemDto {
   readonly createdByParticipantId: string;
   readonly description: string | null;
   readonly id: string;
+  readonly isInMessage?: boolean;
   readonly isRestricted: boolean;
   readonly latestVersion: {
     readonly artefactId: string;
@@ -5173,6 +5175,7 @@ export interface ArtefactListItemDto {
   readonly sourceMessageId: string | null;
   readonly title: string;
   readonly updatedAt: string;
+  readonly uploadAddressOwner?: string;
 }
 
 export interface PublishArtefactInputDto {
@@ -5206,6 +5209,7 @@ export interface PublishArtefactResponseDto {
     readonly sourceMessageId: string | null;
     readonly title: string;
     readonly updatedAt: string;
+    readonly uploadAddressOwner?: string;
   };
   readonly replayed: boolean;
   readonly version: {
@@ -5230,6 +5234,22 @@ export interface PublishArtefactResponseDto {
   };
 }
 
+export interface CreateUploadAddressInputDto {
+  readonly conversationId: string;
+  readonly filename: string;
+  readonly title?: string;
+}
+
+export interface CreateUploadAddressResponseDto {
+  readonly artefactId: string;
+  readonly command: string;
+  readonly expiresAt: string;
+  readonly link: string;
+  readonly maxBytes: number;
+  readonly nextSteps: string;
+  readonly title: string;
+}
+
 export interface ListArtefactsInputDto {
   readonly conversationId?: string;
   readonly cursor?: string;
@@ -5245,6 +5265,7 @@ export interface ListArtefactsResponseDto {
     readonly createdByParticipantId: string;
     readonly description: string | null;
     readonly id: string;
+    readonly isInMessage?: boolean;
     readonly isRestricted: boolean;
     readonly latestVersion: {
       readonly artefactId: string;
@@ -5274,6 +5295,7 @@ export interface ListArtefactsResponseDto {
     readonly sourceMessageId: string | null;
     readonly title: string;
     readonly updatedAt: string;
+    readonly uploadAddressOwner?: string;
   })[];
   readonly hasMore: boolean;
   readonly nextCursor: string | null;
@@ -5301,6 +5323,7 @@ export interface GetArtefactResponseDto {
     readonly sourceMessageId: string | null;
     readonly title: string;
     readonly updatedAt: string;
+    readonly uploadAddressOwner?: string;
   };
   readonly content: string | null;
   readonly contentEncoding: "utf8" | null;
@@ -8612,6 +8635,7 @@ export interface OversightListEntitiesResponseDto {
     readonly createdByParticipantId: string;
     readonly description: string | null;
     readonly id: string;
+    readonly isInMessage?: boolean;
     readonly isRestricted: boolean;
     readonly latestVersion: {
       readonly artefactId: string;
@@ -8643,6 +8667,7 @@ export interface OversightListEntitiesResponseDto {
     readonly sourceMessageId: string | null;
     readonly title: string;
     readonly updatedAt: string;
+    readonly uploadAddressOwner?: string;
   })[];
   readonly conversationId: string;
   readonly handoffs: readonly ({

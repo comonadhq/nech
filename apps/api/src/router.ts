@@ -148,6 +148,7 @@ import {
   oversightSearchMessagesContract,
   provideHandoffClarificationContract,
   provideRequestInputContract,
+  createUploadAddressContract,
   publishArtefactContract,
   publishChannelInstructionsContract,
   redriveDeliveriesContract,
@@ -3138,6 +3139,39 @@ export function createAppRouter() {
         .mutation(async ({ ctx, input }) =>
           unwrapResult(
             await ctx.runtime.runPublishArtefact(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      createUploadAddress: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: {
+            method: "POST",
+            path: "/v1/artefacts/upload-address",
+            status: 201,
+          },
+          mcp: {
+            name: "create_upload_address",
+            title: "Get an address for one file",
+            writes: "opens",
+            afterLostAnswer: "again",
+            description:
+              "Get a one-time address for one new file of up to 25 MiB in one Conversation, for a picture, a PDF or another file that you cannot send as text. The answer has a command for a shell and a link that your user can open to choose the file. Both end after 15 minutes at most, and expiresAt says when",
+          },
+          scope: "artefacts:write",
+          secretResponse: true,
+          contract: {
+            inputJsonSchema: createUploadAddressContract.inputJsonSchema,
+            outputJsonSchema: createUploadAddressContract.outputJsonSchema,
+          },
+        })
+        .input(createUploadAddressContract.inputStandardSchema)
+        .output(createUploadAddressContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runCreateUploadAddress(ctx.principal, input, {
               signal: ctx.signal,
             }),
           ),

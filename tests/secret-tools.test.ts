@@ -3,6 +3,7 @@ import { createAppRouter, listProjectedDoors } from "../apps/api/src/router";
 
 const TOOLS_THAT_GIVE_AN_AI_A_SECRET = [
   "create_share_link",
+  "create_upload_address",
   "get_contact",
   "set_contact_domain",
   "set_contact_webhook",

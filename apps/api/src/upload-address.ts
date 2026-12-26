@@ -1,0 +1,344 @@
+import {
+  hashBearerToken,
+  type OpenedUploadAddress,
+  type UploadAddressOwnerKind,
+} from "@nech/auth";
+import {
+  MAX_ARTEFACT_UPLOAD_BYTES,
+  UPLOAD_ADDRESS_LATE_BYTES_SECONDS,
+  type ArtefactOperationFailure,
+} from "@nech/domain";
+import { isCommitOutcomeUnknown } from "@nech/contracts";
+import type { Context, Hono } from "hono";
+import { endOfFile } from "./artefacts";
+import {
+  mapAuthFailureToApiError,
+  mapDomainFailureToApiError,
+  type ApiErrorSpec,
+} from "./errors";
+import {
+  NO_FREE_FILE_PLACE,
+  SLOWEST_UPLOAD,
+  readBodyInPlace,
+  takePlaceAndMemory,
+  uploadAddressCallerOf,
+} from "./file-places";
+import { resolveClientIp, routeLimit } from "./ip-limit";
+import type { ApiAppDeps } from "./main";
+import { jsonApiError } from "./router";
+
+export const UPLOAD_ADDRESS_PATH = "/v1/artefacts/upload-address";
+export const UPLOAD_FILENAME_HEADER = "X-Nech-Filename";
+
+const MINUTE_MS = 60_000;
+const WRONG_TOKENS = { maxRequests: 30, windowMs: MINUTE_MS };
+const LOOKS_AT_ONE_ADDRESS = { maxRequests: 60, windowMs: 15 * MINUTE_MS };
+const UPLOADS_TO_ONE_ADDRESS = { maxRequests: 20, windowMs: 15 * MINUTE_MS };
+
+const ENDED: ApiErrorSpec = {
+  code: "ARTEFACT_UNAVAILABLE",
+  message: "This upload link does not exist, or it ended. Ask for a new one.",
+  httpStatus: 404,
+  trpcCode: "NOT_FOUND",
+};
+const HAS_A_FILE: ApiErrorSpec = {
+  code: "CONFLICT",
+  message: "This upload link already has a file. Ask for a new link.",
+  httpStatus: 409,
+  trpcCode: "CONFLICT",
+};
+const TOO_LARGE: ApiErrorSpec = {
+  code: "PAYLOAD_TOO_LARGE",
+  message: "This file is larger than 25 MB. Nothing was saved.",
+  httpStatus: 413,
+  trpcCode: "PAYLOAD_TOO_LARGE",
+};
+const BROKEN: ApiErrorSpec = {
+  code: "INVALID_INPUT",
+  message:
+    "The connection broke before the file was complete. Nothing was saved. Send the file again.",
+  httpStatus: 400,
+  trpcCode: "BAD_REQUEST",
+};
+const NO_ANSWER: ApiErrorSpec = {
+  code: "STORAGE_UNAVAILABLE",
+  message:
+    "Nech does not know if the file was saved. Send the same file again. It is never saved two times.",
+  httpStatus: 503,
+  trpcCode: "INTERNAL_SERVER_ERROR",
+  isOutcomeUnknown: true,
+};
+
+const TOO_SLOW: ApiErrorSpec = {
+  code: "INVALID_INPUT",
+  message:
+    "The connection is too slow for this file. Nothing was saved. Use a faster connection or a smaller file.",
+  httpStatus: 400,
+  trpcCode: "BAD_REQUEST",
+};
+const SENDER_KINDS = {
+  human: "person",
+  agent: "ai",
+  service: "ai",
+  external_contact: "guest",
+} as const satisfies Record<UploadAddressOwnerKind, string>;
+
+const WORKSPACE_FULL =
+  "This Workspace has no space for new files. Nothing was saved. Its owner can make space.";
+
+const invalid = (message: string): ApiErrorSpec => ({
+  code: "INVALID_INPUT",
+  message,
+  httpStatus: 400,
+  trpcCode: "BAD_REQUEST",
+});
+
+const tooMany = (retryAfterSeconds: number): ApiErrorSpec => ({
+  code: "RATE_LIMITED",
+  message: "Too many tries. Wait, and then try again.",
+  retryAfterSeconds,
+  httpStatus: 429,
+  trpcCode: "TOO_MANY_REQUESTS",
+});
+
+function refusalOf(failure: ArtefactOperationFailure): ApiErrorSpec {
+  switch (failure._tag) {
+    case "ArtefactUnavailable":
+    case "ConversationUnavailable":
+    case "Forbidden":
+    case "Unauthenticated":
+      return ENDED;
+    case "Conflict":
+    case "IdempotencyConflict":
+      return HAS_A_FILE;
+    case "PayloadTooLarge":
+      return TOO_LARGE;
+    case "QuotaExceeded":
+      return failure.refusal.kind === "dimension"
+        ? { ...mapDomainFailureToApiError(failure), message: WORKSPACE_FULL }
+        : mapDomainFailureToApiError(failure);
+    case "StorageUnavailable":
+      return isCommitOutcomeUnknown(failure.reason)
+        ? NO_ANSWER
+        : mapDomainFailureToApiError(failure);
+    default:
+      return mapDomainFailureToApiError(failure);
+  }
+}
+
+function isAllowedOrigin(c: Context, webOrigin: string): boolean {
+  const origin = c.req.header("origin");
+  return origin === undefined || origin === webOrigin;
+}
+
+function tokenOf(c: Context): string {
+  return /^Bearer (\S+)$/i.exec(c.req.header("authorization") ?? "")?.[1] ?? "";
+}
+
+function filenameOf(c: Context): string | null | undefined {
+  const encoded = c.req.header(UPLOAD_FILENAME_HEADER);
+  if (encoded === undefined) return null;
+  try {
+    return decodeURIComponent(encoded);
+  } catch {
+    return undefined;
+  }
+}
+
+export function mountUploadAddressHeaders(app: Hono, webOrigin: string): void {
+  app.use(UPLOAD_ADDRESS_PATH, async (c, next) => {
+    c.header("Cache-Control", "no-store");
+    c.header("Referrer-Policy", "no-referrer");
+    c.header("Vary", "Origin");
+    if (c.req.header("origin") === webOrigin) {
+      c.header("Access-Control-Allow-Origin", webOrigin);
+      c.header("Access-Control-Expose-Headers", "Retry-After");
+    }
+    await next();
+  });
+}
+
+export function mountUploadAddressRoutes(
+  app: Hono,
+  deps: Pick<
+    ApiAppDeps,
+    | "runtime"
+    | "lookupStore"
+    | "sharedLimiter"
+    | "trustProxy"
+    | "now"
+    | "slowestUpload"
+  > & { readonly webOrigin: string },
+): void {
+  const { runtime, webOrigin } = deps;
+  const limit = (name: string, budget: typeof WRONG_TOKENS) =>
+    routeLimit(deps.sharedLimiter, name, budget);
+  const wrongTokens = limit("upload-address-wrong", WRONG_TOKENS);
+  const looks = limit("upload-address-look", LOOKS_AT_ONE_ADDRESS);
+  const uploads = limit("upload-address-put", UPLOADS_TO_ONE_ADDRESS);
+  const now = () => deps.now?.() ?? new Date();
+
+  const open = async (
+    token: string,
+    graceSeconds: number,
+  ): Promise<OpenedUploadAddress | ApiErrorSpec> => {
+    const opened = await runtime.openUploadAddress(token, graceSeconds);
+    if (opened.ok) return opened.value;
+    return opened.error._tag === "Unauthenticated"
+      ? ENDED
+      : mapAuthFailureToApiError(opened.error);
+  };
+
+  const admit = async (
+    c: Context,
+    ownLimit: typeof looks,
+  ): Promise<
+    | { readonly token: string; readonly address: OpenedUploadAddress }
+    | ApiErrorSpec
+  > => {
+    if (!isAllowedOrigin(c, webOrigin))
+      return {
+        code: "FORBIDDEN",
+        message: "origin not allowed",
+        httpStatus: 403,
+        trpcCode: "FORBIDDEN",
+      };
+    if (new URL(c.req.url).searchParams.size > 0)
+      return invalid("This address takes no query parameters.");
+    const token = tokenOf(c);
+    if (!runtime.uploadAddressTokens.isMadeHere(token)) {
+      const wait = await wrongTokens(
+        resolveClientIp(c, deps.trustProxy === true),
+        now().getTime(),
+      );
+      return wait > 0 ? tooMany(wait) : ENDED;
+    }
+    const wait = await ownLimit(hashBearerToken(token), now().getTime());
+    if (wait > 0) return tooMany(wait);
+    const address = await open(token, 0);
+    return "code" in address ? address : { token, address };
+  };
+
+  const chargeGuest = async ({
+    principal,
+  }: OpenedUploadAddress): Promise<ApiErrorSpec | null> => {
+    if (principal.kind !== "external-contact") return null;
+    const charge = await deps.lookupStore.consumeContactBudget(
+      principal.workspaceId,
+      principal.contactId,
+      "request",
+      now(),
+    );
+    if (!charge.ok) return mapAuthFailureToApiError(charge.error);
+    return charge.value._tag === "Denied"
+      ? tooMany(Math.max(1, Math.ceil(charge.value.retryAfterMs / 1000)))
+      : null;
+  };
+
+  app.options(UPLOAD_ADDRESS_PATH, (c) => {
+    if (c.req.header("origin") !== webOrigin)
+      return jsonApiError(c, {
+        code: "FORBIDDEN",
+        message: "origin not allowed",
+        httpStatus: 403,
+        trpcCode: "FORBIDDEN",
+      });
+    c.header("Access-Control-Allow-Methods", "GET, PUT");
+    c.header(
+      "Access-Control-Allow-Headers",
+      `Authorization, Content-Type, ${UPLOAD_FILENAME_HEADER}`,
+    );
+    c.header("Access-Control-Max-Age", "600");
+    return c.body(null, 204);
+  });
+
+  app.get(UPLOAD_ADDRESS_PATH, async (c) => {
+    const admitted = await admit(c, looks);
+    if ("code" in admitted) return jsonApiError(c, admitted);
+    const { address } = admitted;
+    return c.json({
+      senderName: address.ownerName,
+      senderKind: SENDER_KINDS[address.ownerKind],
+      workspaceName: address.workspaceName,
+      conversationKind: address.conversationKind,
+      conversationName: address.conversationName,
+      filename: address.filename,
+      state: address.state,
+      expiresAt: address.expiresAt.toISOString(),
+      maxBytes: MAX_ARTEFACT_UPLOAD_BYTES,
+    });
+  });
+
+  app.put(UPLOAD_ADDRESS_PATH, async (c) => {
+    const admitted = await admit(c, uploads);
+    if ("code" in admitted) return jsonApiError(c, admitted);
+    const { token } = admitted;
+    const filename = filenameOf(c);
+    if (filename === undefined)
+      return jsonApiError(
+        c,
+        invalid(`${UPLOAD_FILENAME_HEADER} must be percent-encoded UTF-8.`),
+      );
+    const refused = await chargeGuest(admitted.address);
+    if (refused !== null) return jsonApiError(c, refused);
+
+    const request = c.req.raw;
+    const body = await readBodyInPlace(request, {
+      maxBytes: MAX_ARTEFACT_UPLOAD_BYTES,
+      bytesWithoutPlace: 0,
+      slowest: deps.slowestUpload ?? SLOWEST_UPLOAD,
+      takePlace: (bytes) =>
+        takePlaceAndMemory(
+          uploadAddressCallerOf(admitted.address.principal),
+          bytes,
+          request.signal,
+        ),
+    });
+    switch (body.kind) {
+      case "too_large":
+        return jsonApiError(c, TOO_LARGE);
+      case "no_place":
+        return jsonApiError(c, NO_FREE_FILE_PLACE);
+      case "broken":
+        return jsonApiError(c, BROKEN);
+      case "too_slow":
+        return jsonApiError(c, TOO_SLOW);
+      case "read":
+        break;
+      default: {
+        const unhandled: never = body;
+        return unhandled;
+      }
+    }
+    try {
+      const declared = request.headers.get("content-length");
+      if (declared !== null && Number(declared) !== body.bytes.length)
+        return jsonApiError(c, BROKEN);
+      if (body.bytes.length === 0)
+        return jsonApiError(c, invalid("This file is empty."));
+      const address = await open(token, UPLOAD_ADDRESS_LATE_BYTES_SECONDS);
+      if ("code" in address) return jsonApiError(c, address);
+      const uploaded = await runtime.runUploadToAddress(
+        address,
+        address.state === "open" ? filename : null,
+        body.bytes,
+        { signal: endOfFile(request, body.place) },
+      );
+      if (!uploaded.ok) return jsonApiError(c, refusalOf(uploaded.error));
+      const { artefact, version, replayed } = uploaded.value;
+      return c.json(
+        {
+          artefactId: artefact.id,
+          versionId: version.id,
+          filename: version.filename,
+          sizeBytes: version.sizeBytes,
+          scanStatus: version.scanStatus,
+          replayed,
+        },
+        replayed ? 200 : 201,
+      );
+    } finally {
+      body.place?.release();
+    }
+  });
+}

@@ -2,9 +2,11 @@ import { createHash } from "node:crypto";
 import { Effect } from "effect";
 import { publishWorkspaceExport } from "@nech/application";
 import {
+  ARTEFACT_BUCKET,
   buildExportManifest,
   EXPORT_ENTITIES,
   MAX_EXPORT_ARCHIVE_BYTES,
+  UPLOAD_LIMITS,
   MAX_EXPORT_BINARY_BYTES,
   prepareDeterministicZipEntry,
   assembleDeterministicZip,
@@ -22,7 +24,7 @@ import {
   completeWorkspaceExportInTx,
   failWorkspaceExportInTx,
 } from "@nech/db";
-import { parseWorkspaceId } from "@nech/auth";
+import { parseWorkspaceId, type UploadAddressId } from "@nech/auth";
 import {
   ComplianceObjectStore,
   purgeStoragePrefix,
@@ -40,6 +42,11 @@ import {
   purgeAiUsageEventsInTx,
   listExpiredWorkspaceExportsInTx,
   markWorkspaceExportExpiredInTx,
+  checkStorageLimitInTx,
+  closeUploadAddressInTx,
+  readExportSpaceInTx,
+  listEndedUploadAddressesInTx,
+  type EndedUploadAddress,
   type RlsDb,
 } from "@nech/db";
 import type { ArtefactObjectStoreClient } from "./storage-client";
@@ -122,6 +129,58 @@ export async function runExportExpirySweep(
   if (hasError) throw firstError;
 }
 
+const ENDED_UPLOAD_ADDRESS_SECONDS = 25 * 3600;
+const ENDED_UPLOAD_ADDRESS_PAGE = 100;
+const ENDED_UPLOAD_ADDRESS_BUDGET_MS = 15_000;
+const LONGEST_DELETE_MS = 5_000;
+const NO_SPACE = {
+  _tag: "StorageUnavailable",
+  reason: "no_space",
+} as const;
+const EXPORT_FAILURES: ReadonlySet<string> = new Set([
+  "archive_too_large",
+  "storage_unavailable",
+  "older_export_takes_space",
+  "no_space",
+]);
+
+async function closeEndedUploadAddresses(
+  transact: ReturnType<typeof createComplianceWorkerTransaction>,
+  storage: ArtefactObjectStoreClient,
+  record: (error: unknown) => void,
+) {
+  const end = performance.now() + ENDED_UPLOAD_ADDRESS_BUDGET_MS;
+  let after: UploadAddressId | null = null;
+  while (performance.now() < end) {
+    const page: readonly EndedUploadAddress[] = await transact((tx) =>
+      listEndedUploadAddressesInTx(tx, {
+        ageSeconds: ENDED_UPLOAD_ADDRESS_SECONDS,
+        after,
+        limit: ENDED_UPLOAD_ADDRESS_PAGE,
+      }),
+    );
+    for (const { addressId, storageObjectKeys } of page) {
+      if (performance.now() >= end) return;
+      after = addressId;
+      try {
+        for (const key of storageObjectKeys) {
+          if (end - performance.now() < LONGEST_DELETE_MS) return;
+          const deletion = await storage.deleteObject(ARTEFACT_BUCKET, key, {
+            timeoutMs: LONGEST_DELETE_MS,
+          });
+          if (!deletion.ok) throw new Error(deletion.error._tag);
+        }
+        await transact((tx) =>
+          closeUploadAddressInTx(tx, addressId, ENDED_UPLOAD_ADDRESS_SECONDS),
+        );
+      } catch (error) {
+        record(error);
+      }
+    }
+    if (page.length < ENDED_UPLOAD_ADDRESS_PAGE) return;
+  }
+}
+
 export async function runRetentionSweep(
   db: RlsDb,
   storage: ArtefactObjectStoreClient,
@@ -188,6 +247,7 @@ export async function runRetentionSweep(
       record(error);
     }
   }
+  await closeEndedUploadAddresses(transact, storage, record).catch(record);
   if (hasError) throw firstError;
 }
 
@@ -207,6 +267,7 @@ export async function runWorkspaceExport(
     readonly maxArchiveBytes?: number;
     readonly leaseSeconds?: number;
     readonly nowMs?: () => number;
+    readonly bytesInAllWorkspaces?: number;
     readonly transaction?: ReturnType<typeof createComplianceWorkerTransaction>;
   } = {},
 ) {
@@ -411,6 +472,18 @@ export async function runWorkspaceExport(
       binaryBytes,
       binariesTruncated,
     };
+    const bytesInAllWorkspaces =
+      options.bytesInAllWorkspaces ?? UPLOAD_LIMITS.bytesInAllWorkspaces;
+    const space = await transact((tx) =>
+      readExportSpaceInTx(tx, {
+        exportId,
+        bytes: bytes.length,
+        bytesInAllWorkspaces,
+        bytesOfOneWorkspace: MAX_EXPORT_ARCHIVE_BYTES,
+      }),
+    );
+    if (space !== "ok") throw new Error(space);
+    let failure = "storage_unavailable";
     const ready = await storage.ensurePrivateBucket(bucket);
     if (!ready.ok) return "deferred";
     await maybeRenewLease();
@@ -457,15 +530,24 @@ export async function runWorkspaceExport(
         }
       },
       complete: async () =>
-        (await transact((tx) => completeWorkspaceExportInTx(tx, complete)))
-          .outcome,
+        (
+          await transact(async (tx) => {
+            const completed = await completeWorkspaceExportInTx(tx, complete);
+            if (!completed.ok || completed.value.outcome !== "ready")
+              return completed;
+            const left = await checkStorageLimitInTx(tx, bytesInAllWorkspaces);
+            if (left.ok) return completed;
+            failure = "no_space";
+            return { ok: false, error: NO_SPACE };
+          })
+        ).outcome,
       fail: async () => {
         if (preExistingObject) throw new DeferredExportUploadError();
         return (
           await transact((tx) =>
             failWorkspaceExportInTx(tx, {
               ...lease,
-              errorCode: "storage_unavailable",
+              errorCode: failure,
             }),
           )
         ).outcome;
@@ -480,8 +562,7 @@ export async function runWorkspaceExport(
     if (error instanceof Error && error.message === "stale_lease")
       return "stale";
     const errorCode =
-      error instanceof Error &&
-      ["archive_too_large", "storage_unavailable"].includes(error.message)
+      error instanceof Error && EXPORT_FAILURES.has(error.message)
         ? error.message
         : "internal_error";
     return (

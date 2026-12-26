@@ -108,6 +108,7 @@ export const PORTAL_PREVIEWS = {
   },
   login: { title: `Sign in to ${NECH_BRAND_NAME}` },
   guest: { title: `${NECH_BRAND_NAME} guest view` },
+  upload: { title: `Send a file to ${NECH_BRAND_NAME}` },
   invite: {
     title: `Invitation to a ${NECH_BRAND_NAME} workspace`,
     description:

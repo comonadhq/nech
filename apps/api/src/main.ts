@@ -1,3 +1,9 @@
+import { createUploadAddressTokens } from "@nech/auth";
+import { UPLOAD_LIMITS } from "@nech/domain";
+import {
+  mountUploadAddressHeaders,
+  mountUploadAddressRoutes,
+} from "./upload-address";
 import { createLogger } from "@nech/observability/logger";
 import { createMetrics } from "@nech/observability/metrics";
 import {
@@ -131,6 +137,7 @@ import {
   readBodyInPlace,
   takePlaceAndMemory,
   type FilePlace,
+  type SlowestSpeed,
 } from "./file-places";
 import {
   applyMcpCorsHeaders,
@@ -245,6 +252,7 @@ export interface ApiAppDeps extends AdapterRouteDeps {
   readonly publicApiOrigin?: string | undefined;
   readonly connectManifestRateLimit?: ConnectRateLimit | undefined;
   readonly connectRedeemRateLimit?: ConnectRateLimit | undefined;
+  readonly slowestUpload?: SlowestSpeed | undefined;
   readonly webOrigin?: string | undefined;
   readonly trustProxy?: boolean | undefined;
   readonly internalClientIpSecret?: string | undefined;
@@ -477,6 +485,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
   app.get("/health", healthResponse);
   app.get("/ready", () => evaluateReadiness(probes, drain));
   mountWaitlistOriginHeaders(app, deps.websiteOrigin);
+  mountUploadAddressHeaders(app, webOrigin);
   app.use("*", async (c, next) => {
     const admission = admitRequest(drain);
     if (!admission)
@@ -618,6 +627,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
   mountAdapterRoutes(app, { ...deps, sharedLimiter });
   mountConnectRoutes(app, { ...deps, sharedLimiter, publicApiOrigin });
   mountArtefactRoutes(app, deps);
+  mountUploadAddressRoutes(app, { ...deps, sharedLimiter, webOrigin });
   mountPictureRoutes(app, deps);
   mountComplianceDownload(app, deps);
   mountWaitlistRoutes(app, { ...deps, sharedLimiter });
@@ -1043,7 +1053,8 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       });
       if (body.kind === "too_large") return jsonApiError(c, BODY_TOO_LARGE);
       if (body.kind === "no_place") return jsonApiError(c, NO_FREE_FILE_PLACE);
-      if (body.kind === "broken") return jsonApiError(c, BODY_UNREADABLE);
+      if (body.kind === "broken" || body.kind === "too_slow")
+        return jsonApiError(c, BODY_UNREADABLE);
       if (body.kind === "read") {
         trpcPlace = body.place;
         trpcRequest = new Request(trpcRequest, {
@@ -1161,7 +1172,8 @@ export function createApiApp(deps: ApiAppDeps): Hono {
           return jsonApiError(c, NO_FREE_FILE_PLACE);
         }
         try {
-          if (body.kind === "broken") throw new Error("unreadable body");
+          if (body.kind === "broken" || body.kind === "too_slow")
+            throw new Error("unreadable body");
           place = body.place;
           rawBody = JSON.parse(new TextDecoder().decode(body.bytes));
         } catch {
@@ -1356,7 +1368,7 @@ export type ApiServerEnv = Readonly<Record<string, string | undefined>>;
 function needsTimeForFiles(request: Request): boolean {
   const { pathname } = new URL(request.url);
   return (
-    /^\/v1\/(?:oversight\/)?artefacts\/(?:upload|detail|[^/]+\/download)$/.test(
+    /^\/v1\/(?:oversight\/)?artefacts\/(?:upload|upload-address|detail|[^/]+\/download)$/.test(
       pathname,
     ) ||
     request.headers.has("transfer-encoding") ||
@@ -1370,6 +1382,19 @@ export interface BunServerTimeoutTarget {
 }
 
 const PICTURE_WAIT_SECONDS = 60;
+const DAY_MS = 86_400_000;
+
+export function atMostOncePerDay(
+  run: () => void,
+  now: () => number = Date.now,
+): () => void {
+  let next = 0;
+  return () => {
+    if (now() < next) return;
+    next = now() + DAY_MS;
+    run();
+  };
+}
 
 export function createBunApiFetchHandler(app: Hono) {
   return (
@@ -1878,9 +1903,17 @@ export function createApiServerFromEnv(
       secretCipher,
       egressPolicy: egressPolicyResult.value,
       artefactObjectStore,
+      uploadRoom: {
+        limits: UPLOAD_LIMITS,
+        onStorageNearlyFull: atMostOncePerDay(() =>
+          logger.warn("The store of files is more than 80 percent full"),
+        ),
+      },
     }),
     {
       publicApiOrigin: originConfig.publicApiOrigin,
+      webOrigin: originConfig.webOrigin,
+      uploadAddressTokens: createUploadAddressTokens(ring),
       publicConnectOrigin: resolvePublicConnectOrigin(env, originConfig),
       destinationPolicy: {
         allowLoopback: egressPolicyResult.value.allowLoopback,

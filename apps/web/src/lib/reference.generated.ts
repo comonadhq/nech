@@ -2385,6 +2385,9 @@ export const REFERENCE = {
                           "updatedAt": {
                             "type": "string",
                             "format": "date-time"
+                          },
+                          "uploadAddressOwner": {
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -2677,6 +2680,9 @@ export const REFERENCE = {
                           "updatedAt": {
                             "type": "string",
                             "format": "date-time"
+                          },
+                          "uploadAddressOwner": {
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -37046,6 +37052,9 @@ export const REFERENCE = {
                           "updatedAt": {
                             "type": "string",
                             "format": "date-time"
+                          },
+                          "uploadAddressOwner": {
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -37696,6 +37705,12 @@ export const REFERENCE = {
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "isInMessage": {
+                              "type": "boolean"
+                            },
+                            "uploadAddressOwner": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -37762,6 +37777,144 @@ export const REFERENCE = {
             },
             "503": {
               "description": "Storage unavailable"
+            }
+          }
+        }
+      },
+      "/v1/artefacts/upload-address": {
+        "post": {
+          "operationId": "artefacts.createUploadAddress",
+          "description": "Get a one-time address for one new file of up to 25 MiB in one Conversation, for a picture, a PDF or another file that you cannot send as text. The answer has a command for a shell and a link that your user can open to choose the file. Both end after 15 minutes at most, and expiresAt says when",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-scope": "artefacts:write",
+          "x-nech-mcp-tool": "create_upload_address",
+          "x-nech-secret-response": true,
+          "responses": {
+            "201": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "CreateUploadAddressResponse",
+                    "type": "object",
+                    "properties": {
+                      "artefactId": {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "expiresAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "maxBytes": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 2147483647
+                      },
+                      "command": {
+                        "type": "string"
+                      },
+                      "link": {
+                        "type": "string"
+                      },
+                      "nextSteps": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "artefactId",
+                      "title",
+                      "expiresAt",
+                      "maxBytes",
+                      "command",
+                      "link",
+                      "nextSteps"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "402": {
+              "description": "Workspace quota exceeded or read-only"
+            },
+            "403": {
+              "description": "Forbidden"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          },
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "title": "CreateUploadAddressInput",
+                  "type": "object",
+                  "properties": {
+                    "conversationId": {
+                      "type": "string",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                      "format": "uuid"
+                    },
+                    "filename": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255,
+                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                    }
+                  },
+                  "required": [
+                    "conversationId",
+                    "filename"
+                  ],
+                  "additionalProperties": false
+                }
+              }
             }
           }
         }
@@ -37930,6 +38083,9 @@ export const REFERENCE = {
                           "updatedAt": {
                             "type": "string",
                             "format": "date-time"
+                          },
+                          "uploadAddressOwner": {
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -70499,6 +70655,12 @@ export const REFERENCE = {
                                 }
                               ]
                             },
+                            "isInMessage": {
+                              "type": "boolean"
+                            },
+                            "uploadAddressOwner": {
+                              "type": "string"
+                            },
                             "restricted": {
                               "type": "boolean"
                             },
@@ -73681,6 +73843,42 @@ export const REFERENCE = {
           "encoding",
           "content",
           "idempotencyKey"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "create_upload_address",
+      "description": "Get a one-time address for one new file of up to 25 MiB in one Conversation, for a picture, a PDF or another file that you cannot send as text. The answer has a command for a shell and a link that your user can open to choose the file. Both end after 15 minutes at most, and expiresAt says when",
+      "scope": [
+        "artefacts:write"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "CreateUploadAddressInput",
+        "properties": {
+          "conversationId": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          },
+          "filename": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "pattern": "^\\s*\\S[\\s\\S]*$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "^\\s*\\S[\\s\\S]*$"
+          }
+        },
+        "required": [
+          "conversationId",
+          "filename"
         ],
         "additionalProperties": false
       }

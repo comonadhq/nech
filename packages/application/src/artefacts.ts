@@ -10,6 +10,7 @@ import {
   type MessageId,
   type ParticipantPrincipal,
   type RequestId,
+  type UploadAddressId,
   type WorkspaceId,
 } from "@nech/auth";
 import {
@@ -59,6 +60,8 @@ import {
   type MalwareScanOutcome,
   type PictureShape,
   type PictureSize,
+  type CreatedUploadAddressSnapshot,
+  type CreateUploadAddressCommand,
   type PublishArtefactCommand,
   type PublishedArtefactSnapshot,
   type RateLimited,
@@ -206,11 +209,12 @@ export interface PreflightPublishArtefactInput {
   readonly sizeBytes: number;
   readonly sha256: string;
   readonly idempotencyKey: IdempotencyKey;
+  readonly versionId: ArtefactVersionId;
+  readonly uploadAddressId: UploadAddressId | null;
 }
 
 export interface PublishArtefactVersionTxInput extends PreflightPublishArtefactInput {
   readonly artefactId: ArtefactId;
-  readonly versionId: ArtefactVersionId;
   readonly picture: PictureShape | null;
 }
 
@@ -230,6 +234,7 @@ export interface ResolvedArtefactDownload {
   readonly sizeBytes: number;
   readonly sha256: string;
   readonly picturePoints: number | null;
+  readonly uploadAddressOwner?: string;
 }
 
 export interface GetArtefactMetaSnapshot {
@@ -255,6 +260,9 @@ export interface ArtefactRepository {
   readonly publishVersion: (
     input: PublishArtefactVersionTxInput,
   ) => Effect.Effect<PublishedArtefactSnapshot, ArtefactMutationTxFailure>;
+  readonly createUploadAddress: (
+    input: CreateUploadAddressCommand & { readonly tokenHash: string },
+  ) => Effect.Effect<CreatedUploadAddressSnapshot, ArtefactMutationTxFailure>;
   readonly resolveDownload: (input: {
     readonly artefactId: ArtefactId;
     readonly versionNumber: number | null;
@@ -298,6 +306,14 @@ export interface ArtefactServiceShape {
   ) => Effect.Effect<
     PublishedArtefactSnapshot,
     Unauthenticated | ArtefactMutationTxFailure | PayloadTooLarge,
+    ParticipantInvocation
+  >;
+  readonly createUploadAddress: (
+    command: CreateUploadAddressCommand,
+    tokenHash: string,
+  ) => Effect.Effect<
+    CreatedUploadAddressSnapshot,
+    Unauthenticated | ArtefactMutationTxFailure,
     ParticipantInvocation
   >;
   readonly list: (
@@ -503,6 +519,8 @@ export const ArtefactServiceLive: Layer.Layer<
             );
           }
 
+          const versionId = generateArtefactVersionId();
+          const uploadAddressId = command.uploadAddress?.addressId ?? null;
           const preflight = yield* uow.transaction(principal, (repo) =>
             repo.preflightPublish({
               conversationId: command.conversationId,
@@ -518,6 +536,8 @@ export const ArtefactServiceLive: Layer.Layer<
               sizeBytes: command.sizeBytes,
               sha256: command.sha256,
               idempotencyKey: command.idempotencyKey,
+              versionId,
+              uploadAddressId,
             }),
           );
           if (preflight._tag === "Replayed") {
@@ -525,10 +545,10 @@ export const ArtefactServiceLive: Layer.Layer<
           }
 
           const artefactId =
-            command.isNewArtefact || command.artefactId === null
+            command.uploadAddress?.artefactId ??
+            (command.isNewArtefact || command.artefactId === null
               ? generateArtefactId()
-              : command.artefactId;
-          const versionId = generateArtefactVersionId();
+              : command.artefactId);
           const objectKey = buildArtefactStorageObjectKey(
             principal.workspaceId,
             artefactId,
@@ -592,6 +612,7 @@ export const ArtefactServiceLive: Layer.Layer<
                     sha256: command.sha256,
                     picture: command.picture,
                     idempotencyKey: command.idempotencyKey,
+                    uploadAddressId,
                   }),
                 )
                 .pipe(
@@ -608,6 +629,15 @@ export const ArtefactServiceLive: Layer.Layer<
 
               return published;
             }),
+          );
+        }),
+
+      createUploadAddress: (command, tokenHash) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          return yield* uow.transaction(principal, (repo) =>
+            repo.createUploadAddress({ ...command, tokenHash }),
           );
         }),
 
@@ -884,6 +914,9 @@ export const ArtefactServiceLive: Layer.Layer<
             versionNumber: resolved.versionNumber,
             detectedMimeType: resolved.detectedMimeType,
             sizeBytes: resolved.sizeBytes,
+            ...(resolved.uploadAddressOwner === undefined
+              ? {}
+              : { uploadAddressOwner: resolved.uploadAddressOwner }),
             content: yield* readContent(),
           };
         }),

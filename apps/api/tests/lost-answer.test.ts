@@ -421,6 +421,7 @@ test.each<[string, NextStep]>([
   ["set_contact_domain", "look"],
   ["create_share_link", "replace"],
   ["set_contact_webhook", "renew"],
+  ["create_upload_address", "again"],
 ])(
   "[control:lost-next-step] after a lost answer of %s, the advice is to %s",
   (name, step) => {

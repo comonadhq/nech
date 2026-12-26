@@ -513,6 +513,10 @@ export interface HandoffExportUnitOfWorkService {
     principal: HandoffExportWorkerPrincipal,
     leaseToken: string,
   ) => Effect.Effect<LoadHandoffExportContextOutcome, StorageUnavailable>;
+  readonly hasStorageFor: (
+    principal: HandoffExportWorkerPrincipal,
+    bytes: number,
+  ) => Effect.Effect<boolean, StorageUnavailable>;
   readonly completeHandoffExport: (
     principal: HandoffExportWorkerPrincipal,
     command: CompleteHandoffExportCommand,
@@ -1119,6 +1123,15 @@ export function commitHandoffExport(
       return yield* commitFailureStatus(
         "retry",
         "STORAGE_BUCKET_UNAVAILABLE",
+        decision.redactedItemCount,
+        decision.retryDelaySeconds,
+      );
+    }
+
+    if (!(yield* uow.hasStorageFor(principal, decision.archiveSizeBytes))) {
+      return yield* commitFailureStatus(
+        "failed",
+        "NECH_HAS_NO_SPACE_FOR_NEW_FILES",
         decision.redactedItemCount,
         decision.retryDelaySeconds,
       );

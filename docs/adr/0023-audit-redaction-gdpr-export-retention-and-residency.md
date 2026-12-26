@@ -87,6 +87,7 @@ The ZIP from `packages/domain/src/zip.ts` holds `manifest.json` and one JSONL fi
 A binary past the cap appears in the manifest with `truncated: true`.
 No `private` table enters the export. Keys with `token`, `hash`, `secret`, `challenge`, `idempotency`, a storage key, a search vector, or a frozen email body never enter.
 Personal memories enter only for the requester (ADR 0015 D1).
+The worker asks for the space before it stores the ZIP, and one workspace holds 256 MiB of exports at most (`ADR 0069 D4`).
 
 `GET /v1/exports/:exportId/download` and its BFF proxy stream the ZIP to an admin with `no-store`, `nosniff`, `sandbox`, `no-referrer`, `same-origin`, `X-Nech-Sha256`, and `Accept-Ranges: none`. `HEAD` answers 405.
 After 7 days, the worker deletes each object under the export prefix and sets `expired`. It also sweeps the prefix of a failed export. A later download answers 409.

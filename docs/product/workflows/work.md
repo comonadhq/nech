@@ -153,6 +153,26 @@ Nech removes the place, the device and the notes before it stores a photo (JPEG,
 
 The app always creates a new Artefact. Only the API can add a version to an Artefact.
 
+### Send a file with the link of an AI
+
+1. A person asks an AI to put a file into a conversation. The AI calls `create_upload_address`, and Nech answers with a link and a command.
+2. An AI with a shell runs the command. An AI in a chat app gives the link to the person.
+3. The person opens the link. No session is necessary. The page `Send a file to a chat` names the sender, the conversation, the workspace and the end of the link.
+4. The person selects **Choose a file**, chooses a file or takes a photo, and selects **Send the file**.
+5. The page shows `Nech has your file`, and `Your file is ready` after the check.
+
+Result: a clean Artefact in the conversation. The AI sends it with `messages_send`. Until then, the list of files says `not in a message`. The page of the file says `This file came through an upload link of` and the name.
+
+Failure paths:
+
+- The link ends after 15 minutes, or earlier with the sign-in of the AI. The page then says `This link ended`, and the person asks the AI for a new one.
+- A second, different file through the same link gets the answer that a file came already.
+- A broken line saves nothing. The file stays chosen, and the person selects **Send the file** again.
+- A slow connection saves nothing. One upload can take 120 seconds, and the page then asks for a faster connection or a smaller file.
+- Somebody takes the file back. The page then says `Somebody took this file back`.
+- The link also ends when the AI leaves the conversation or loses its access, or when somebody archives the conversation.
+- The Workspace has no space for new files. The answer says so and shows no number.
+
 ### Preview, download and revoke an Artefact
 
 1. Select an Artefact in the list. The detail card shows an inline preview and all versions.

@@ -1,0 +1,910 @@
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { formatWithOptions } from "node:util";
+import { expect, spyOn, test } from "bun:test";
+import {
+  createUploadAddressTokens,
+  generateExternalContactToken,
+  generateParticipantToken,
+  hashBearerToken,
+} from "@nech/auth";
+import { createPgCredentialLookupStore } from "@nech/db";
+import { UPLOAD_LIMITS, type UploadLimits } from "@nech/domain";
+import { createLogger } from "@nech/observability/logger";
+import {
+  createMemoryArtefactObjectStore,
+  createProcessRuntime,
+  createRlsProcessLayer,
+} from "@nech/runtime";
+import {
+  fixture,
+  type Fixture,
+} from "../../../packages/db/tests/b17-schema-counts.test";
+import {
+  createTestHumanJwtVerifier,
+  signHumanTestJwt,
+} from "../../../packages/db/tests/test-env";
+import { SLOWEST_UPLOAD, type SlowestSpeed } from "../src/file-places";
+import { atMostOncePerDay, createApiApp, serveApi } from "../src/main";
+import { field, record } from "./b17-connect-routes.test";
+
+const PATH = "/v1/artefacts/upload-address";
+const WEB_ORIGIN = "https://app.acme-agent.dev";
+const ENDED = {
+  error: {
+    code: "ARTEFACT_UNAVAILABLE",
+    message: "This upload link does not exist, or it ended. Ask for a new one.",
+  },
+};
+const latin1 = (value: string): Buffer<ArrayBuffer> =>
+  Buffer.from(value, "latin1");
+const PLACE = "51.5074N 0.1278W";
+
+function photoWithPlace(): Buffer<ArrayBuffer> {
+  const segment = (marker: number, body: Buffer) => {
+    const size = Buffer.alloc(2);
+    size.writeUInt16BE(body.length + 2);
+    return Buffer.concat([Buffer.from([0xff, marker]), size, body]);
+  };
+  return Buffer.concat([
+    Buffer.from([0xff, 0xd8]),
+    segment(0xe0, latin1("JFIF\0\x01\x02\0\0\x01\0\x01\0\0")),
+    segment(
+      0xe1,
+      latin1(
+        `Exif\0\0MM\0*\0\0\0\x08\0\x01\x88\x25\0\x04\0\0\0\x01\0\0\0\0\0\0\0\0${PLACE}`,
+      ),
+    ),
+    segment(0xdb, Buffer.alloc(65)),
+    segment(0xda, Buffer.alloc(8)),
+    Buffer.from([0x12, 0xff, 0x00, 0x34, 0xff, 0xd9]),
+  ]);
+}
+
+interface Options {
+  readonly limits?: UploadLimits;
+  readonly beforeStore?: () => Promise<void>;
+  readonly onStorageNearlyFull?: () => void;
+  readonly log?: (line: unknown) => void;
+  readonly slowestUpload?: SlowestSpeed;
+}
+
+async function withApi(
+  run: (api: Awaited<ReturnType<typeof openApi>>, f: Fixture) => Promise<void>,
+  options: Options = {},
+) {
+  await fixture(async (f) => {
+    const api = await openApi(f, options);
+    try {
+      await run(api, f);
+    } finally {
+      await api.runtime.dispose();
+      await f.admin`delete from private.upload_addresses where workspace_id = ${f.ws}`;
+      await f.admin`update public.artefact_versions
+        set scan_status = 'clean', scanned_at = now(), scan_lease_token = null, scan_lease_expires_at = null
+        where workspace_id = ${f.ws} and scan_status in ('pending', 'scanning')`;
+    }
+  });
+}
+
+async function openApi(f: Fixture, options: Options) {
+  const memory = createMemoryArtefactObjectStore();
+  const store = {
+    ...memory,
+    putObject: (async (input) => {
+      await options.beforeStore?.();
+      return memory.putObject(input);
+    }) satisfies typeof memory.putObject,
+  };
+  let lookups = 0;
+  let charges = 0;
+  let areGuestsDenied = false;
+  const lookupStore = createPgCredentialLookupStore(f.db);
+  const runtime = createProcessRuntime(
+    createRlsProcessLayer(f.db, {
+      artefactObjectStore: store,
+      uploadRoom: {
+        limits: options.limits ?? UPLOAD_LIMITS,
+        onStorageNearlyFull: options.onStorageNearlyFull ?? (() => {}),
+      },
+    }),
+    { publicApiOrigin: "https://api.acme-agent.dev", webOrigin: WEB_ORIGIN },
+  );
+  const app = createApiApp({
+    runtime: {
+      ...runtime,
+      openUploadAddress: (...args) => {
+        lookups += 1;
+        return runtime.openUploadAddress(...args);
+      },
+    },
+    lookupStore: {
+      ...lookupStore,
+      consumeContactBudget: (...args) => {
+        charges += 1;
+        return areGuestsDenied
+          ? Promise.resolve({
+              ok: true,
+              value: { _tag: "Denied", retryAfterMs: 1_500 },
+            })
+          : lookupStore.consumeContactBudget(...args);
+      },
+    },
+    jwtVerifier: createTestHumanJwtVerifier(),
+    webOrigin: WEB_ORIGIN,
+    trustProxy: true,
+    slowestUpload: options.slowestUpload,
+    ...(options.log
+      ? {
+          logger: createLogger({
+            service: "nech-api",
+            scrub: (value) => value,
+            sink: options.log,
+          }),
+          onRequestSpan: options.log,
+        }
+      : {}),
+  });
+  const human = signHumanTestJwt(f.user);
+  const make = async (
+    token = human,
+    body: Record<string, unknown> = {},
+  ): Promise<{ status: number; body: Record<string, unknown> }> => {
+    const response = await app.request(PATH, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "x-nech-workspace-id": f.ws,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        conversationId: f.conv,
+        filename: "plan.txt",
+        ...body,
+      }),
+    });
+    return { status: response.status, body: record(await response.json()) };
+  };
+  const secret = async (token = human, body: Record<string, unknown> = {}) => {
+    const made = await make(token, body);
+    expect(made.status).toBe(201);
+    return field(made.body, "link").split("#")[1] ?? "";
+  };
+  const call = (
+    method: "GET" | "PUT",
+    token: string,
+    body?: BodyInit,
+    headers: Record<string, string> = {},
+  ) =>
+    app.request(PATH, {
+      method,
+      headers: { authorization: `Bearer ${token}`, ...headers },
+      ...(body === undefined ? {} : { body }),
+    });
+  return {
+    app,
+    runtime,
+    human,
+    make,
+    secret,
+    look: (token: string, headers?: Record<string, string>) =>
+      call("GET", token, undefined, headers),
+    put: (token: string, body: BodyInit, headers?: Record<string, string>) =>
+      call("PUT", token, body, headers),
+    objects: () => memory.listKeys(),
+    objectBytes: async (key: string) => {
+      const [bucket = "", objectKey = ""] = key.includes(":")
+        ? key.split(":")
+        : ["artefacts", key];
+      const read = await memory.getObject(bucket, objectKey);
+      if (!read.ok) throw new Error("no object");
+      return Buffer.from(read.value.bytes);
+    },
+    lookups: () => lookups,
+    charges: () => charges,
+    denyGuests: () => {
+      areGuestsDenied = true;
+    },
+  };
+}
+
+const answer = async (response: Response) => ({
+  status: response.status,
+  body: record(await response.json()),
+});
+
+async function agentToken(f: Fixture) {
+  const participant = randomUUID();
+  const connection = randomUUID();
+  await f.admin`insert into public.participants (id, workspace_id, kind, role, display_name, owner_participant_id)
+    values (${participant}, ${f.ws}, 'agent', 'member', 'Codex', ${f.owner})`;
+  await f.admin`insert into public.connections (id, workspace_id, participant_id, transport, provider)
+    values (${connection}, ${f.ws}, ${participant}, 'mcp', 'codex')`;
+  await f.admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
+    values (${f.ws}, ${f.conv}, ${participant}, 'member')`;
+  const { rawToken, tokenHash } = generateParticipantToken();
+  await f.admin`insert into private.credentials (workspace_id, participant_id, connection_id, principal_kind, token_hash, scopes)
+    values (${f.ws}, ${participant}, ${connection}, 'machine', ${tokenHash}, '{artefacts:write,artefacts:read}')`;
+  return { token: rawToken, participant };
+}
+
+test("[control:upload-address-door] an AI gets a command and a link, and the file goes the same way as each other upload", () =>
+  withApi(async (api, f) => {
+    const ai = await agentToken(f);
+    const made = await api.make(ai.token, { filename: "photo.jpg" });
+    expect(made).toEqual({
+      status: 201,
+      body: {
+        artefactId: expect.any(String),
+        title: "photo.jpg",
+        expiresAt: expect.any(String),
+        maxBytes: 26_214_400,
+        command: expect.any(String),
+        link: expect.any(String),
+        nextSteps: expect.any(String),
+      },
+    });
+    const link = field(made.body, "link");
+    const token = link.split("#")[1] ?? "";
+    expect(link).toBe(`${WEB_ORIGIN}/upload#${token}`);
+    expect(field(made.body, "command")).toBe(
+      `curl -sS --retry 5 --retry-max-time 120 -g -T "photo.jpg" -H "Authorization: Bearer ${token}" "https://api.acme-agent.dev${PATH}"`,
+    );
+    expect(field(made.body, "nextSteps")).not.toContain(token);
+
+    expect(await answer(await api.look(token))).toEqual({
+      status: 200,
+      body: {
+        senderName: "Codex",
+        senderKind: "ai",
+        workspaceName: "Acme",
+        conversationKind: "private_channel",
+        conversationName: "Partners",
+        filename: "photo.jpg",
+        state: "open",
+        expiresAt: expect.any(String),
+        maxBytes: 26_214_400,
+      },
+    });
+    const photo = photoWithPlace();
+    expect(photo.includes(PLACE)).toBe(true);
+    const stored = await answer(await api.put(token, photo));
+    expect(stored).toMatchObject({
+      status: 201,
+      body: {
+        artefactId: made.body.artefactId,
+        filename: "photo.jpg",
+        scanStatus: "pending",
+        replayed: false,
+      },
+    });
+    const [key = "", ...others] = api.objects();
+    expect(others).toEqual([]);
+    expect((await api.objectBytes(key)).includes(PLACE)).toBe(false);
+    expect(record(await (await api.look(token)).json()).state).toBe("checking");
+  }));
+
+test("[control:upload-address-same-way] the address gives a file the same type and the same bytes as the upload of the app", () =>
+  withApi(async (api, f) => {
+    const files = [
+      ["run.sh", latin1("\x7fELF\x02\x01\x01program")],
+      ["page.txt", latin1("<!doctype html><script>steal()</script>")],
+      ["notes.md", latin1("# Notes")],
+      ["photo.jpg", photoWithPlace()],
+    ] as const;
+    for (const [filename, bytes] of files) {
+      const form = new FormData();
+      form.append("file", new Blob([bytes]), filename);
+      form.append("conversationId", f.conv);
+      form.append("idempotencyKey", randomUUID());
+      form.append("title", filename);
+      if (filename.endsWith(".md")) form.append("mimeType", "text/markdown");
+      const normal = await answer(
+        await api.app.request("/v1/artefacts/upload", {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${api.human}`,
+            "x-nech-workspace-id": f.ws,
+          },
+          body: form,
+        }),
+      );
+      const byAddress = await answer(
+        await api.put(await api.secret(api.human, { filename }), bytes),
+      );
+      expect([filename, byAddress.status]).toEqual([filename, normal.status]);
+      const rows = await f.admin`select detected_mime_type, sha256, size_bytes
+        from public.artefact_versions where workspace_id = ${f.ws} and filename = ${filename}`;
+      expect(rows).toHaveLength(2);
+      expect({ ...rows[0] }).toEqual({ ...rows[1] });
+    }
+  }));
+
+test("the same bytes get the same answer, other bytes get 409, and one address holds one file", () =>
+  withApi(async (api) => {
+    const token = await api.secret();
+    const first = await answer(await api.put(token, "one"));
+    expect(first.status).toBe(201);
+    expect(await answer(await api.put(token, "one"))).toEqual({
+      status: 200,
+      body: { ...first.body, replayed: true },
+    });
+    expect(await answer(await api.put(token, "two"))).toEqual({
+      status: 409,
+      body: {
+        error: {
+          code: "CONFLICT",
+          message: "This upload link already has a file. Ask for a new link.",
+        },
+      },
+    });
+    expect(api.objects()).toHaveLength(1);
+  }));
+
+test("the name of the chosen file wins one time, and a later name changes nothing", () =>
+  withApi(async (api) => {
+    const token = await api.secret();
+    const name = (value: string) => ({
+      "x-nech-filename": encodeURIComponent(value),
+    });
+    const first = await answer(
+      await api.put(token, "# Räume", name("Räume und Preise.md")),
+    );
+    expect(first).toMatchObject({
+      status: 201,
+      body: { filename: "Räume und Preise.md" },
+    });
+    expect(
+      await answer(await api.put(token, "# Räume", name("other.md"))),
+    ).toEqual({ status: 200, body: { ...first.body, replayed: true } });
+    const next = await api.secret();
+    for (const bad of ["%E0%A4%A", encodeURIComponent("a/b.txt")]) {
+      const refused = await api.put(next, "x", { "x-nech-filename": bad });
+      expect(refused.status).toBe(400);
+    }
+    expect(record(await (await api.look(next)).json()).state).toBe("open");
+  }));
+
+test("several uploads to one address at the same moment give one file, and no lost bytes stay in the store", () =>
+  withApi(async (api) => {
+    const token = await api.secret();
+    const answers = await Promise.all(
+      Array.from({ length: 3 }, async () => answer(await api.put(token, "x"))),
+    );
+    expect(answers.filter(({ status }) => status === 201)).toHaveLength(1);
+    expect(
+      new Set(
+        answers.flatMap(({ body }) => (body.versionId ? [body.versionId] : [])),
+      ).size,
+    ).toBe(1);
+    expect(api.objects()).toHaveLength(1);
+  }));
+
+test("[control:upload-address-doors-closed] the secret opens no other door, and no other token opens this door", () =>
+  withApi(async (api, f) => {
+    const token = await api.secret();
+    for (const [method, path] of [
+      ["GET", "/v1/artefacts"],
+      ["GET", "/v1/workspace-shell"],
+      ["POST", PATH],
+      ["POST", "/v1/artefacts/upload"],
+      ["POST", "/mcp"],
+      ["GET", "/trpc/artefacts.list"],
+    ] as const) {
+      const response = await api.app.request(path, {
+        method,
+        headers: {
+          authorization: `Bearer ${token}`,
+          "x-nech-workspace-id": f.ws,
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+        },
+        ...(method === "POST" ? { body: "{}" } : {}),
+      });
+      expect([path, response.status]).toEqual([path, 401]);
+    }
+    const ai = await agentToken(f);
+    const before = api.lookups();
+    const changed = token.slice(0, -1) + (token.endsWith("A") ? "B" : "A");
+    for (const other of [
+      ai.token,
+      api.human,
+      generateExternalContactToken().rawToken,
+      createUploadAddressTokens().make().rawToken,
+      changed,
+      "",
+    ]) {
+      expect(await answer(await api.look(other))).toEqual({
+        status: 404,
+        body: ENDED,
+      });
+      expect((await api.put(other, "x")).status).toBe(404);
+    }
+    expect(api.lookups()).toBe(before);
+    expect((await api.look(token)).status).toBe(200);
+  }));
+
+test("[control:upload-address-wrong] wrong tokens end the tries of their network address, and never stop a right one", () =>
+  withApi(async (api) => {
+    const token = await api.secret();
+    const from = { "fly-client-ip": "203.0.113.10" };
+    const wrong = createUploadAddressTokens();
+    const statuses: number[] = [];
+    for (let turn = 0; turn < 32; turn += 1)
+      statuses.push((await api.look(wrong.make().rawToken, from)).status);
+    expect(statuses).toEqual([...Array(30).fill(404), 429, 429]);
+    expect((await api.look(token, from)).status).toBe(200);
+    expect((await api.put(token, "x", from)).status).toBe(201);
+  }));
+
+test("one address takes twenty uploads and sixty looks in fifteen minutes, also with broken ones", () =>
+  withApi(async (api) => {
+    const token = await api.secret();
+    for (let turn = 0; turn < 19; turn += 1)
+      expect((await api.put(token, "")).status).toBe(400);
+    expect((await api.put(token, "x")).status).toBe(201);
+    const refused = await api.put(token, "x");
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(60);
+    for (let turn = 0; turn < 60; turn += 1)
+      expect((await api.look(token)).status).toBe(200);
+    expect((await api.look(token)).status).toBe(429);
+  }));
+
+test("[control:upload-address-origin] a different website cannot use the address, and the app can", () =>
+  withApi(async (api) => {
+    const token = await api.secret();
+    const foreign = { origin: "https://evil.example" };
+    for (const response of [
+      await api.look(token, foreign),
+      await api.put(token, "x", foreign),
+      await api.app.request(PATH, { method: "OPTIONS", headers: foreign }),
+    ]) {
+      expect(response.status).toBe(403);
+      expect(response.headers.get("access-control-allow-origin")).toBeNull();
+    }
+    const own = { origin: WEB_ORIGIN };
+    const preflight = await api.app.request(PATH, {
+      method: "OPTIONS",
+      headers: own,
+    });
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get("access-control-allow-methods")).toBe(
+      "GET, PUT",
+    );
+    const looked = await api.look(token, own);
+    expect(looked.status).toBe(200);
+    for (const response of [preflight, looked]) {
+      expect(response.headers.get("access-control-allow-origin")).toBe(
+        WEB_ORIGIN,
+      );
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+      expect(response.headers.get("x-robots-tag")).toBe("noindex");
+    }
+  }));
+
+test("[control:upload-address-broken] an empty, a false, a broken and a too large body save nothing, and the address stays open", () =>
+  withApi(async (api) => {
+    const token = await api.secret();
+    const broken = new ReadableStream({
+      start: (c) => c.error(new Error("the line broke")),
+    });
+    const cases = [
+      [await api.put(token, ""), 400],
+      [await api.put(token, "x", { "content-length": "2" }), 400],
+      [await api.put(token, broken), 400],
+      [await api.put(token, "x", { "content-length": "26214401" }), 413],
+      [await api.app.request(`${PATH}?token=${token}`, { method: "PUT" }), 400],
+    ] as const;
+    for (const [response, status] of cases) {
+      expect(response.status).toBe(status);
+      expect(await response.text()).not.toContain(token);
+    }
+    expect(api.objects()).toEqual([]);
+    expect(record(await (await api.look(token)).json()).state).toBe("open");
+    expect((await api.put(token, "x")).status).toBe(201);
+  }));
+
+test("[control:upload-address-late-end] an owner who leaves while the bytes arrive stores nothing", async () => {
+  const leaving: { now?: () => Promise<unknown> } = {};
+  await withApi(
+    async (api, f) => {
+      const token = await api.secret();
+      leaving.now = () =>
+        f.admin`update public.conversation_members set revoked_at = now() where workspace_id = ${f.ws} and participant_id = ${f.owner}`;
+      expect(await answer(await api.put(token, "x"))).toEqual({
+        status: 404,
+        body: ENDED,
+      });
+      expect(api.objects()).toEqual([]);
+      expect(
+        await f.admin`select id from public.artefacts where workspace_id = ${f.ws}`,
+      ).toHaveLength(0);
+      expect(await answer(await api.look(token))).toEqual({
+        status: 404,
+        body: ENDED,
+      });
+    },
+    {
+      beforeStore: async () => {
+        await leaving.now?.();
+      },
+    },
+  );
+});
+
+test("[control:upload-address-budget] a guest pays for the making and for the use from the same budget as today", () =>
+  withApi(async (api, f) => {
+    const guest = await f.joinContact();
+    const start = api.charges();
+    const token = await api.secret(guest.token);
+    expect(api.charges()).toBe(start + 1);
+    expect((await api.look(token)).status).toBe(200);
+    expect(api.charges()).toBe(start + 1);
+    expect((await api.put(token, "x")).status).toBe(201);
+    expect(api.charges()).toBe(start + 2);
+    api.denyGuests();
+    expect(await answer(await api.put(token, "x"))).toEqual({
+      status: 429,
+      body: {
+        error: {
+          code: "RATE_LIMITED",
+          message: "Too many tries. Wait, and then try again.",
+        },
+      },
+    });
+  }));
+
+test("[control:upload-address-words] a refusal for space says what still works, and gives no number to a guest or an AI", () =>
+  withApi(async (api, f) => {
+    const token = await api.secret();
+    const guest = await f.joinContact();
+    const byGuest = await api.secret(guest.token);
+    await f.admin`insert into public.usage_storage (workspace_id, used_bytes) values (${f.ws}, 1073741824)
+      on conflict (workspace_id) do update set used_bytes = excluded.used_bytes`;
+    try {
+      const publish = async (credential: string) =>
+        answer(
+          await api.app.request("/v1/artefacts", {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${credential}`,
+              "x-nech-workspace-id": f.ws,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({
+              conversationId: f.conv,
+              title: "Plan",
+              filename: "plan.txt",
+              encoding: "utf8",
+              content: "x",
+              idempotencyKey: randomUUID(),
+            }),
+          }),
+        );
+      const full = {
+        status: 402,
+        body: {
+          error: {
+            code: "QUOTA_EXCEEDED",
+            message: "workspace storage quota exceeded",
+          },
+        },
+      };
+      const { token: ai } = await agentToken(f);
+      for (const secret of [token, byGuest])
+        expect(await answer(await api.put(secret, "x"))).toEqual({
+          status: 402,
+          body: {
+            error: {
+              code: "QUOTA_EXCEEDED",
+              message:
+                "This Workspace has no space for new files. Nothing was saved. Its owner can make space.",
+            },
+          },
+        });
+      expect(await publish(guest.token)).toEqual(full);
+      expect(await publish(ai)).toEqual(full);
+      expect(field((await publish(api.human)).body.error, "message")).toContain(
+        "(1073741825 of 1073741824)",
+      );
+    } finally {
+      await f.admin`delete from public.usage_storage where workspace_id = ${f.ws}`;
+    }
+  }));
+
+test("[control:upload-address-guest-words] a guest reads that the space for guests is full, with no number", () =>
+  withApi(
+    async (api, f) => {
+      const guest = await f.joinContact();
+      const token = await api.secret(guest.token);
+      expect((await api.put(token, "four")).status).toBe(201);
+      const full = {
+        error: {
+          code: "QUOTA_EXCEEDED",
+          message:
+            "The space for files of guests is full in this Workspace. Ask a member of the Workspace to share the file.",
+        },
+      };
+      expect((await api.make(guest.token)).body).toEqual(full);
+      expect((await api.make()).status).toBe(201);
+    },
+    { limits: { ...UPLOAD_LIMITS, bytesOfGuestsInOneWorkspace: 4 } },
+  ));
+
+test("[control:upload-address-guest-day] a guest reaches its smaller day, and a member does not", () =>
+  withApi(
+    async (api, f) => {
+      const guest = await f.joinContact();
+      for (const [credential, next] of [
+        [guest.token, 402],
+        [api.human, 201],
+      ] as const) {
+        const token = await api.secret(credential);
+        expect((await api.put(token, "four")).status).toBe(201);
+        expect((await api.make(credential)).status).toBe(next);
+      }
+      expect(
+        field((await api.make(guest.token)).body.error, "message"),
+      ).toContain("You reached the limit of one day");
+    },
+    { limits: { ...UPLOAD_LIMITS, bytesInOneDayOfOneGuest: 4 } },
+  ));
+
+test("[control:upload-address-slow-door] the door ends a body that creeps, and the address then takes the file", () => {
+  expect(SLOWEST_UPLOAD).toEqual({
+    afterMs: 15_000,
+    bytesInOneSecond: 32_768,
+  });
+  return withApi(
+    async (api) => {
+      const token = await api.secret();
+      const creeping = new ReadableStream({
+        async pull(controller) {
+          controller.enqueue(new Uint8Array(1));
+          await Bun.sleep(20);
+        },
+      });
+      const refused = await answer(await api.put(token, creeping));
+      expect(refused).toEqual({
+        status: 400,
+        body: {
+          error: {
+            code: "INVALID_INPUT",
+            message:
+              "The connection is too slow for this file. Nothing was saved. Use a faster connection or a smaller file.",
+          },
+        },
+      });
+      expect(api.objects()).toEqual([]);
+      expect((await api.put(token, "x")).status).toBe(201);
+    },
+    { slowestUpload: { afterMs: 200, bytesInOneSecond: 1_000 } },
+  );
+});
+
+test("[control:storage-warning] the log gets one line a day when the store is nearly full, and none before", async () => {
+  let isNearlyFull = 0;
+  const upload = async (extraBytes: (stored: number) => number) => {
+    let stored = 0;
+    await fixture(async (f) => {
+      const [row] =
+        await f.admin`select private.stored_bytes_of_all_workspaces()::float8 as stored`;
+      stored = Number(row?.stored);
+    });
+    await withApi(
+      async (api) => {
+        expect((await api.put(await api.secret(), "x")).status).toBe(201);
+      },
+      {
+        limits: { ...UPLOAD_LIMITS, bytesInAllWorkspaces: extraBytes(stored) },
+        onStorageNearlyFull: () => (isNearlyFull += 1),
+      },
+    );
+  };
+  await upload((stored) => stored * 10 + 100_000_000);
+  expect(isNearlyFull).toBe(0);
+  await upload((stored) => Math.ceil(stored * 1.1) + 1_000_000);
+  expect(isNearlyFull).toBe(1);
+
+  let lines = 0;
+  let nowMs = 1_000;
+  const warn = atMostOncePerDay(
+    () => (lines += 1),
+    () => nowMs,
+  );
+  warn();
+  nowMs += 86_399_999;
+  warn();
+  expect(lines).toBe(1);
+  nowMs += 1;
+  warn();
+  expect(lines).toBe(2);
+});
+
+test("[control:upload-address-ai-mark] an AI reads in each answer about the file whose link it came through", () =>
+  withApi(async (api, f) => {
+    const ai = await agentToken(f);
+    const stored = await answer(
+      await api.put(await api.secret(ai.token), "chair;240"),
+    );
+    await f.admin`update public.artefact_versions set scan_status = 'clean', scanned_at = now() where workspace_id = ${f.ws}`;
+    const read = async (path: string) =>
+      record(
+        await (
+          await api.app.request(path, {
+            headers: {
+              authorization: `Bearer ${ai.token}`,
+              "x-nech-workspace-id": f.ws,
+            },
+          })
+        ).json(),
+      );
+    const id = field(stored.body, "artefactId");
+    expect(
+      record((await read(`/v1/artefacts/detail?artefactId=${id}`)).artefact)
+        .uploadAddressOwner,
+    ).toBe("Codex");
+    const list = await read(`/v1/artefacts?conversationId=${f.conv}`);
+    expect(list.artefacts).toMatchObject([{ id, uploadAddressOwner: "Codex" }]);
+    expect(
+      JSON.stringify(await read(`/v1/artefacts/view?artefactId=${id}`)),
+    ).toContain('It came through an upload address of \\"Codex\\".');
+  }));
+
+test("when all Workspaces together are full, nothing is saved and the words say who can help", async () => {
+  let nearlyFull = 0;
+  const limits = { ...UPLOAD_LIMITS, bytesInAllWorkspaces: 1 };
+  await withApi(
+    async (api, f) => {
+      const normal = new FormData();
+      normal.append("file", new Blob(["xx"]), "plan.txt");
+      normal.append("conversationId", f.conv);
+      normal.append("idempotencyKey", randomUUID());
+      normal.append("title", "Plan");
+      const byApp = await answer(
+        await api.app.request("/v1/artefacts/upload", {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${api.human}`,
+            "x-nech-workspace-id": f.ws,
+          },
+          body: normal,
+        }),
+      );
+      const refused = await answer(await api.put(await api.secret(), "xx"));
+      expect(byApp).toEqual(refused);
+      expect(refused).toEqual({
+        status: 402,
+        body: {
+          error: {
+            code: "QUOTA_EXCEEDED",
+            message:
+              "Nech has no space for new files at this moment. Nothing was saved. Your administrator can write to support@nech.ai.",
+          },
+        },
+      });
+      expect(api.objects()).toEqual([]);
+    },
+    { limits, onStorageNearlyFull: () => (nearlyFull += 1) },
+  );
+  expect(nearlyFull).toBe(2);
+});
+
+test("[control:upload-address-secret] the secret stands in no log, no trace, no error, no audit row and no row of the database", async () => {
+  const lines: string[] = [];
+  const write = (...args: unknown[]) => {
+    lines.push(
+      formatWithOptions({ depth: null, maxStringLength: null }, ...args),
+    );
+  };
+  const levels = ["debug", "info", "log", "warn", "error"] as const;
+  const spies = levels.map((level) =>
+    spyOn(console, level).mockImplementation(write),
+  );
+  try {
+    await withApi(
+      async (api, f) => {
+        const token = await api.secret();
+        const answers = [
+          await api.look(token),
+          await api.put(token, "", { "x-nech-filename": "%" }),
+          await api.put(token, "x"),
+          await api.put(token, "y"),
+          await api.look(token, { origin: "https://evil.example" }),
+          await api.app.request(`${PATH}?token=${token}`),
+        ];
+        await f.admin`update private.upload_addresses set created_at = now() - interval '1 hour', expires_at = now() - interval '45 minutes' where workspace_id = ${f.ws}`;
+        answers.push(await api.look(token), await api.put(token, "x"));
+        const spoken = await Promise.all(answers.map((r) => r.text()));
+        const rows = JSON.stringify([
+          await f.admin`select * from private.upload_addresses where workspace_id = ${f.ws}`,
+          await f.admin`select * from public.audit_events where workspace_id = ${f.ws}`,
+          await f.admin`select * from public.artefact_versions where workspace_id = ${f.ws}`,
+        ]);
+        const secretPart = token.slice("nech_upl_".length);
+        expect(rows).toContain(hashBearerToken(token));
+        for (const text of [...lines, ...spoken, rows])
+          expect(text).not.toContain(secretPart);
+        expect(
+          JSON.stringify(
+            await f.admin`select * from public.audit_events where workspace_id = ${f.ws}`,
+          ),
+        ).not.toContain(hashBearerToken(token));
+        expect(lines.length).toBeGreaterThan(answers.length);
+      },
+      { log: write },
+    );
+  } finally {
+    for (const spy of spies) spy.mockRestore();
+  }
+});
+
+test("[control:upload-address-shell] the command works in a real shell, a cut line saves nothing, and the same command then works again", () =>
+  withApi(async (api) => {
+    const folder = mkdtempSync(join(tmpdir(), "nech-upload-address-"));
+    const server = serveApi(api.app, 0);
+    try {
+      const made = await api.make(api.human, { filename: "my plan v2.txt" });
+      const token = field(made.body, "link").split("#")[1] ?? "";
+      const command = field(made.body, "command").replace(
+        "https://api.acme-agent.dev",
+        server.url.origin,
+      );
+      const shell = async () => {
+        const run = Bun.spawn(["bash", "-c", command], {
+          cwd: folder,
+          stdout: "pipe",
+          stderr: "pipe",
+        });
+        const [out, err] = await Promise.all([
+          new Response(run.stdout).text(),
+          new Response(run.stderr).text(),
+        ]);
+        expect(`${out}${err}`).not.toContain(token);
+        return record(JSON.parse(out));
+      };
+      const cut = Promise.withResolvers<void>();
+      await Bun.connect({
+        hostname: server.hostname ?? "127.0.0.1",
+        port: Number(server.port),
+        socket: {
+          open: (socket) => {
+            socket.write(
+              `PUT ${PATH} HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer ${token}\r\nContent-Length: 500000\r\n\r\nfirst part`,
+            );
+            setTimeout(() => {
+              socket.end();
+              cut.resolve();
+            }, 100);
+          },
+          data: () => {},
+        },
+      });
+      await cut.promise;
+      expect(api.objects()).toEqual([]);
+
+      writeFileSync(join(folder, "my plan v2.txt"), "a".repeat(26_214_401));
+      expect(await shell()).toEqual({
+        error: {
+          code: "PAYLOAD_TOO_LARGE",
+          message: "This file is larger than 25 MB. Nothing was saved.",
+        },
+      });
+      writeFileSync(join(folder, "my plan v2.txt"), "a".repeat(700_000));
+      const first = await shell();
+      expect(first).toMatchObject({
+        filename: "my plan v2.txt",
+        sizeBytes: 700_000,
+        replayed: false,
+      });
+      expect(await shell()).toEqual({ ...first, replayed: true });
+      expect(api.objects()).toHaveLength(1);
+    } finally {
+      await server.stop(true);
+      rmSync(folder, { recursive: true, force: true });
+    }
+  }));

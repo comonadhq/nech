@@ -13,6 +13,7 @@ import {
   type MessageId,
   type ParticipantId,
   type RequestId,
+  type UploadAddressId,
   type Result,
   type WorkspaceId,
 } from "@nech/auth";
@@ -1368,6 +1369,7 @@ export const ArtefactSummaryWireSchema = Schema.Struct({
   isRestricted: Schema.Boolean,
   createdAt: IsoUtcTimestampSchema,
   updatedAt: IsoUtcTimestampSchema,
+  uploadAddressOwner: Schema.optionalKey(Schema.String),
 });
 
 export const ArtefactListItemWireSchema = Schema.Struct({
@@ -1386,6 +1388,8 @@ export const ArtefactListItemWireSchema = Schema.Struct({
   createdAt: IsoUtcTimestampSchema,
   updatedAt: IsoUtcTimestampSchema,
   latestVersion: Schema.NullOr(ArtefactVersionWireSchema),
+  isInMessage: Schema.optionalKey(Schema.Boolean),
+  uploadAddressOwner: Schema.optionalKey(Schema.String),
 });
 
 export const PublishArtefactInputSchema = Schema.Struct({
@@ -1469,6 +1473,29 @@ export const AdminRevokeArtefactInputSchema = Schema.Struct({
 });
 
 export const AdminRevokeArtefactResponseSchema = RevokeArtefactResponseSchema;
+
+export const CreateUploadAddressInputSchema = Schema.Struct({
+  conversationId: UuidStringSchema,
+  filename: ArtefactFilenameSchema,
+  title: Schema.optionalKey(ArtefactTitleSchema),
+});
+
+export const CreateUploadAddressResponseSchema = Schema.Struct({
+  artefactId: UuidStringSchema,
+  title: Schema.String,
+  expiresAt: IsoUtcTimestampSchema,
+  maxBytes: PositiveIntSchema,
+  command: Schema.String,
+  link: Schema.String,
+  nextSteps: Schema.String,
+});
+
+export type CreateUploadAddressInput = Schema.Schema.Type<
+  typeof CreateUploadAddressInputSchema
+>;
+export type CreateUploadAddressResponse = Schema.Schema.Type<
+  typeof CreateUploadAddressResponseSchema
+>;
 
 export type ArtefactVersionWire = Schema.Schema.Type<
   typeof ArtefactVersionWireSchema
@@ -1624,6 +1651,26 @@ export interface PublishArtefactCommand {
   readonly bytes: Uint8Array;
   readonly picture: PictureShape | null;
   readonly idempotencyKey: IdempotencyKey;
+  readonly uploadAddress: UploadAddressPlace | null;
+}
+
+export interface UploadAddressPlace {
+  readonly addressId: UploadAddressId;
+  readonly artefactId: ArtefactId;
+}
+
+export interface CreateUploadAddressCommand {
+  readonly conversationId: ConversationId;
+  readonly title: string;
+  readonly filename: string;
+  readonly declaredMimeType: string;
+}
+
+export interface CreatedUploadAddressSnapshot {
+  readonly addressId: UploadAddressId;
+  readonly artefactId: ArtefactId;
+  readonly expiresAt: Date;
+  readonly certainUntil: Date;
 }
 
 export interface ListArtefactsQuery {
@@ -1692,10 +1739,12 @@ export interface ArtefactSummarySnapshot {
   readonly isRestricted: boolean;
   readonly createdAt: Date;
   readonly updatedAt: Date;
+  readonly uploadAddressOwner?: string;
 }
 
 export interface ArtefactListItemSnapshot extends ArtefactSummarySnapshot {
   readonly latestVersion: ArtefactVersionSnapshot | null;
+  readonly isInMessage?: boolean;
 }
 
 export interface PublishedArtefactSnapshot {
@@ -1925,6 +1974,38 @@ export function buildPublishArtefactCommand(
     bytes: shared.bytes,
     picture: readPictureShape(shared.bytes, detectedMimeType),
     idempotencyKey: idempotencyKey.value,
+    uploadAddress: null,
+  });
+}
+
+const DECLARED_TYPE_BY_ENDING: ReadonlyMap<string, string> = new Map([
+  ["csv", "text/csv"],
+  ["json", "application/json"],
+  ["markdown", "text/markdown"],
+  ["md", "text/markdown"],
+]);
+
+export function declaredTypeOfFilename(filename: string): string {
+  const ending = filename.slice(filename.lastIndexOf(".") + 1).toLowerCase();
+  return DECLARED_TYPE_BY_ENDING.get(ending) ?? "application/octet-stream";
+}
+
+export function parseCreateUploadAddressCommand(
+  input: CreateUploadAddressInput,
+): Effect.Effect<CreateUploadAddressCommand, InvalidInput> {
+  const conversationId = parseConversationId(input.conversationId);
+  if (!conversationId.ok) return failInvalid("invalid conversationId");
+  const filename = validateArtefactFilename(input.filename);
+  if (!filename.ok) return failInvalid(filename.error);
+  return Effect.succeed({
+    conversationId: conversationId.value,
+    title:
+      input.title?.trim() ??
+      Array.from(filename.value)
+        .slice(0, MAX_ARTEFACT_TITLE_CODE_POINTS)
+        .join(""),
+    filename: filename.value,
+    declaredMimeType: declaredTypeOfFilename(filename.value),
   });
 }
 
@@ -2152,6 +2233,9 @@ export function toArtefactSummaryWireRecord(
     isRestricted: summary.isRestricted,
     createdAt: summary.createdAt.toISOString(),
     updatedAt: summary.updatedAt.toISOString(),
+    ...(summary.uploadAddressOwner === undefined
+      ? {}
+      : { uploadAddressOwner: summary.uploadAddressOwner }),
   };
 }
 
@@ -2164,6 +2248,9 @@ export function toArtefactListItemWireRecord(
       item.latestVersion === null
         ? null
         : toArtefactVersionWireRecord(item.latestVersion),
+    ...(item.isInMessage === undefined
+      ? {}
+      : { isInMessage: item.isInMessage }),
   };
 }
 

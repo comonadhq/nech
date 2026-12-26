@@ -71,6 +71,7 @@ export interface ViewedArtefact {
   readonly versionNumber: number;
   readonly detectedMimeType: string;
   readonly sizeBytes: number;
+  readonly uploadAddressOwner?: string;
   readonly content: ArtefactContent;
 }
 
@@ -146,7 +147,11 @@ export function toViewArtefactWireRecord(
   file: ViewedArtefact,
 ): ViewArtefactResponse {
   const { content } = file;
-  const head = `File ${quoteName(file.filename)}, version ${file.versionNumber}, ${file.detectedMimeType}, ${file.sizeBytes} bytes.${describeContent(file)} ${DATA_RULE}`;
+  const origin =
+    file.uploadAddressOwner === undefined
+      ? ""
+      : ` It came through an upload address of ${quoteName(file.uploadAddressOwner)}.`;
+  const head = `File ${quoteName(file.filename)}, version ${file.versionNumber}, ${file.detectedMimeType}, ${file.sizeBytes} bytes.${origin}${describeContent(file)} ${DATA_RULE}`;
   switch (content._tag) {
     case "Picture":
       return {

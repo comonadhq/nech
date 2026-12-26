@@ -257,6 +257,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     const unreachable: never = route;
     return unreachable;
   }
+  if (routedPathname === "/upload")
+    return NextResponse.next({ headers: CONNECT_RESPONSE_HEADERS });
   if (isGuestPath(routedPathname)) {
     return NextResponse.next({
       headers: isPicturePath(routedPathname)
@@ -391,6 +393,7 @@ export const config = {
     "/connect/:path*",
     "/guest",
     "/guest/:path*",
+    "/upload",
     "/oauth/:path*",
     "/w",
     "/w/:path*",

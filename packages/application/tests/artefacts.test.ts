@@ -261,6 +261,7 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
     fakeStore.blobs.set(`${ARTEFACT_BUCKET}:${cleanKey}`, sampleBytes);
 
     const repo: ArtefactRepository = {
+      createUploadAddress: () => Effect.die("not used"),
       preflightPublish: () => {
         if (mode === "deny_preflight") {
           return Effect.fail(new Conflict({ reason: "conversation archived" }));
@@ -542,6 +543,7 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
     const interruptUow: ArtefactUnitOfWorkService = {
       transaction: (_p, fn) =>
         fn({
+          createUploadAddress: () => Effect.die("not used"),
           preflightPublish: () => Effect.succeed({ _tag: "Ready" }),
           publishVersion: (input) =>
             Effect.promise(async () => {
@@ -644,6 +646,7 @@ describe("B12 Artefact application service and quarantine scan pipeline", () => 
     const putInterruptUow: ArtefactUnitOfWorkService = {
       transaction: (_p, fn) =>
         fn({
+          createUploadAddress: () => Effect.die("not used"),
           preflightPublish: () => Effect.succeed({ _tag: "Ready" }),
           publishVersion: (input) =>
             Effect.sync(() => {

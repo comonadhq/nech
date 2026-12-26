@@ -1021,7 +1021,27 @@ export {
   type ScanArtefactVersionResult,
   type TerminalArtefactScanStatus,
   type UploadArtefactMetadataInput,
+  CreateUploadAddressInputSchema,
+  CreateUploadAddressResponseSchema,
+  declaredTypeOfFilename,
+  parseCreateUploadAddressCommand,
+  type CreatedUploadAddressSnapshot,
+  type CreateUploadAddressCommand,
+  type CreateUploadAddressInput,
+  type CreateUploadAddressResponse,
+  type UploadAddressPlace,
 } from "./artefacts";
+export {
+  describeUploadAddress,
+  UPLOAD_ADDRESS_LATE_BYTES_SECONDS,
+  UPLOAD_ADDRESS_LIFE_SECONDS,
+  UPLOAD_LIMITS,
+  uploadLimitsFor,
+  uploadRefusalMessage,
+  type UploadAddressGuide,
+  type UploadLimit,
+  type UploadLimits,
+} from "./uploads";
 export {
   assembleDeterministicZip,
   createDeterministicZip,

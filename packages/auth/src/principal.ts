@@ -1,11 +1,13 @@
 import {
   createHash,
   createHmac,
+  hkdfSync,
   randomBytes,
   randomUUID,
   timingSafeEqual,
 } from "node:crypto";
 import type { Result } from "./result";
+import type { SecretKeyRing } from "./secret-cipher";
 
 declare const idBrand: unique symbol;
 const verifiedAuthority: unique symbol = Symbol("nech.verifiedAuthority");
@@ -51,6 +53,7 @@ export type HandoffId = Id<"Handoff">;
 export type HandoffItemId = Id<"HandoffItem">;
 export type HandoffTransitionId = Id<"HandoffTransition">;
 export type HandoffExportId = Id<"HandoffExport">;
+export type UploadAddressId = Id<"UploadAddress">;
 export type KnowledgeRequestId = Id<"KnowledgeRequest">;
 export type KnowledgeResponseId = Id<"KnowledgeResponse">;
 export type MemoryId = Id<"Memory">;
@@ -223,6 +226,12 @@ export function parseHandoffExportId(
   raw: string,
 ): Result<HandoffExportId, string> {
   return parseUuid(raw, "HandoffExport");
+}
+
+export function parseUploadAddressId(
+  raw: string,
+): Result<UploadAddressId, string> {
+  return parseUuid(raw, "UploadAddress");
 }
 
 export function parseKnowledgeRequestId(
@@ -433,6 +442,86 @@ export interface OAuthAccessCredentialLookupRow {
   readonly scopes: readonly string[];
   readonly expiresAt: Date;
   readonly oauthResource: string;
+}
+
+export const UPLOAD_ADDRESS_STATES = [
+  "open",
+  "checking",
+  "ready",
+  "refused",
+  "removed",
+] as const;
+export type UploadAddressState = (typeof UPLOAD_ADDRESS_STATES)[number];
+export const UPLOAD_ADDRESS_CHAT_KINDS = [
+  "public_channel",
+  "private_channel",
+  "dm",
+  "group_dm",
+] as const;
+export type UploadAddressChatKind = (typeof UPLOAD_ADDRESS_CHAT_KINDS)[number];
+export const UPLOAD_ADDRESS_OWNER_KINDS = [
+  "human",
+  "agent",
+  "service",
+  "external_contact",
+] as const;
+export type UploadAddressOwnerKind =
+  (typeof UPLOAD_ADDRESS_OWNER_KINDS)[number];
+
+export type UploadAddressOwnerRow =
+  | { readonly kind: "human"; readonly userId: string }
+  | {
+      readonly kind: "machine";
+      readonly connectionId: string;
+      readonly credentialId: string;
+      readonly credentialExpiresAt: Date | null;
+    }
+  | {
+      readonly kind: "external-contact";
+      readonly contactId: string;
+      readonly credentialId: string;
+      readonly credentialExpiresAt: Date | null;
+    };
+
+export interface UploadAddressLookupRow {
+  readonly addressId: string;
+  readonly workspaceId: string;
+  readonly workspaceName: string;
+  readonly conversationId: string;
+  readonly conversationKind: UploadAddressChatKind;
+  readonly conversationName: string | null;
+  readonly participantId: string;
+  readonly ownerName: string;
+  readonly ownerKind: UploadAddressOwnerKind;
+  readonly owner: UploadAddressOwnerRow;
+  readonly artefactId: string;
+  readonly title: string;
+  readonly filename: string;
+  readonly declaredMimeType: string;
+  readonly expiresAt: Date;
+  readonly state: UploadAddressState;
+}
+
+export type UploadAddressLookup = (
+  tokenHash: string,
+  graceSeconds: number,
+) => Promise<Result<UploadAddressLookupRow | undefined, AuthFailure>>;
+
+export interface OpenedUploadAddress {
+  readonly addressId: UploadAddressId;
+  readonly workspaceName: string;
+  readonly conversationId: ConversationId;
+  readonly conversationKind: UploadAddressChatKind;
+  readonly conversationName: string | null;
+  readonly ownerName: string;
+  readonly ownerKind: UploadAddressOwnerKind;
+  readonly artefactId: ArtefactId;
+  readonly title: string;
+  readonly filename: string;
+  readonly declaredMimeType: string;
+  readonly expiresAt: Date;
+  readonly state: UploadAddressState;
+  readonly principal: ParticipantPrincipal;
 }
 
 export interface HumanLookupRow {
@@ -814,6 +903,10 @@ const PARTICIPANT_TOKEN_PATTERN = /^nech_pat_[A-Za-z0-9_-]{43}$/;
 export const MCP_ACCESS_TOKEN_PREFIX = "nech_mcp_";
 const MCP_ACCESS_TOKEN_PATTERN = /^nech_mcp_[A-Za-z0-9_-]{43}$/;
 
+export const UPLOAD_ADDRESS_TOKEN_PREFIX = "nech_upl_";
+const UPLOAD_ADDRESS_SECRET_LENGTH = UPLOAD_ADDRESS_TOKEN_PREFIX.length + 43;
+const UPLOAD_ADDRESS_TOKEN_PATTERN = /^nech_upl_[A-Za-z0-9_-]{65}$/;
+
 export const OAUTH_CODE_PREFIX = "nech_oc_";
 export const OAUTH_REFRESH_TOKEN_PREFIX = "nech_mrf_";
 
@@ -863,6 +956,53 @@ function generateToken(prefix: string, pattern: RegExp): GeneratedToken {
     rawToken,
     tokenHash: hashBearerToken(rawToken),
     tokenHint: rawToken.slice(-4),
+  };
+}
+
+export interface UploadAddressTokens {
+  readonly make: () => GeneratedToken;
+  readonly isMadeHere: (rawToken: string) => boolean;
+}
+
+export function createUploadAddressTokens(
+  ring?: SecretKeyRing,
+): UploadAddressTokens {
+  const keys = new Map(
+    Array.from(ring?.keys ?? [["local", randomBytes(32)]], ([id, key]) => [
+      id,
+      Buffer.from(
+        hkdfSync("sha256", key, "nech-upload-address", "check-part-v1", 32),
+      ),
+    ]),
+  );
+  const activeKey = keys.get(ring?.activeKeyId ?? "local");
+  if (activeKey === undefined)
+    throw new Error("the active key of the upload addresses is missing");
+  const checkPart = (key: Buffer, secretPart: string) =>
+    createHmac("sha256", key)
+      .update(secretPart, "utf8")
+      .digest()
+      .subarray(0, 16)
+      .toString("base64url");
+  return {
+    make: () => {
+      const secretPart =
+        UPLOAD_ADDRESS_TOKEN_PREFIX + randomBytes(32).toString("base64url");
+      const rawToken = secretPart + checkPart(activeKey, secretPart);
+      return {
+        rawToken,
+        tokenHash: hashBearerToken(rawToken),
+        tokenHint: rawToken.slice(-4),
+      };
+    },
+    isMadeHere: (rawToken) => {
+      if (!UPLOAD_ADDRESS_TOKEN_PATTERN.test(rawToken)) return false;
+      const secretPart = rawToken.slice(0, UPLOAD_ADDRESS_SECRET_LENGTH);
+      const given = Buffer.from(rawToken.slice(UPLOAD_ADDRESS_SECRET_LENGTH));
+      return Array.from(keys.values(), (key) =>
+        timingSafeEqual(given, Buffer.from(checkPart(key, secretPart))),
+      ).includes(true);
+    },
   };
 }
 
@@ -1009,7 +1149,11 @@ export async function authenticateBearerToken(
     ok: false,
     error: { _tag: "Unauthenticated", reason: "credential not found" },
   } as const;
-  if (trimmed.startsWith(INVITATION_TOKEN_PREFIX)) return missing;
+  if (
+    trimmed.startsWith(INVITATION_TOKEN_PREFIX) ||
+    trimmed.startsWith(UPLOAD_ADDRESS_TOKEN_PREFIX)
+  )
+    return missing;
   const lookup = await store.lookupCredentialByHash(hashBearerToken(trimmed));
   if (!lookup.ok) return lookup;
   const row = lookup.value;
@@ -1155,6 +1299,124 @@ export async function authenticateBearerToken(
     }
     default: {
       const unhandled: never = row.principalKind;
+      return unhandled;
+    }
+  }
+}
+
+export async function openUploadAddress(
+  lookup: UploadAddressLookup,
+  rawToken: string,
+  graceSeconds: number,
+): Promise<Result<OpenedUploadAddress, AuthFailure>> {
+  const found = await lookup(hashBearerToken(rawToken), graceSeconds);
+  if (!found.ok) return found;
+  const row = found.value;
+  if (row === undefined) {
+    return {
+      ok: false,
+      error: { _tag: "Unauthenticated", reason: "upload address not found" },
+    };
+  }
+  const corrupt = {
+    ok: false,
+    error: { _tag: "AuthUnavailable", reason: "corrupt upload address" },
+  } as const;
+  const addressId = parseUploadAddressId(row.addressId);
+  const workspaceId = parseWorkspaceId(row.workspaceId);
+  const conversationId = parseConversationId(row.conversationId);
+  const participantId = parseParticipantId(row.participantId);
+  const artefactId = parseArtefactId(row.artefactId);
+  if (
+    !addressId.ok ||
+    !workspaceId.ok ||
+    !conversationId.ok ||
+    !participantId.ok ||
+    !artefactId.ok
+  )
+    return corrupt;
+  const principal = uploadAddressOwner(
+    row.owner,
+    workspaceId.value,
+    participantId.value,
+  );
+  if (principal === undefined) return corrupt;
+  return {
+    ok: true,
+    value: {
+      addressId: addressId.value,
+      workspaceName: row.workspaceName,
+      conversationId: conversationId.value,
+      conversationKind: row.conversationKind,
+      conversationName: row.conversationName,
+      ownerName: row.ownerName,
+      ownerKind: row.ownerKind,
+      artefactId: artefactId.value,
+      title: row.title,
+      filename: row.filename,
+      declaredMimeType: row.declaredMimeType,
+      expiresAt: row.expiresAt,
+      state: row.state,
+      principal,
+    },
+  };
+}
+
+const ONLY_UPLOADS: readonly ParticipantScope[] = Object.freeze([
+  "artefacts:write",
+]);
+
+function uploadAddressOwner(
+  owner: UploadAddressOwnerRow,
+  workspaceId: WorkspaceId,
+  participantId: ParticipantId,
+): ParticipantPrincipal | undefined {
+  const verified = {
+    [verifiedAuthority]: true as const,
+    workspaceId,
+    participantId,
+    scopes: ONLY_UPLOADS,
+  };
+  switch (owner.kind) {
+    case "human": {
+      const userId = parseUserId(owner.userId);
+      return userId.ok
+        ? sealPrincipal({
+            ...verified,
+            kind: "human" as const,
+            authMode: "jwt" as const,
+            userId: userId.value,
+          })
+        : undefined;
+    }
+    case "machine": {
+      const connectionId = parseConnectionId(owner.connectionId);
+      const credentialId = parseCredentialId(owner.credentialId);
+      return connectionId.ok && credentialId.ok
+        ? sealPrincipal({
+            ...verified,
+            kind: "machine" as const,
+            connectionId: connectionId.value,
+            credentialId: credentialId.value,
+            credentialExpiresAt: owner.credentialExpiresAt,
+          })
+        : undefined;
+    }
+    case "external-contact": {
+      const contactId = parseContactId(owner.contactId);
+      const credentialId = parseCredentialId(owner.credentialId);
+      return contactId.ok && credentialId.ok
+        ? sealPrincipal({
+            ...verified,
+            kind: "external-contact" as const,
+            contactId: contactId.value,
+            credentialId: credentialId.value,
+            credentialExpiresAt: owner.credentialExpiresAt,
+          })
+        : undefined;
+    }
+    default: {
+      const unhandled: never = owner;
       return unhandled;
     }
   }

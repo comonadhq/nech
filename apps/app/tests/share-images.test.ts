@@ -57,6 +57,7 @@ const OWN_PREVIEWS = new Map([
   ["connect/[token]/not-found.tsx", CONNECT_PREVIEW],
   ["login/page.tsx", { ...PORTAL_PREVIEW, title: "Sign in to Nech" }],
   ["guest/page.tsx", { ...PORTAL_PREVIEW, title: "Nech guest view" }],
+  ["upload/page.tsx", { ...PORTAL_PREVIEW, title: "Send a file to Nech" }],
   ["not-found.tsx", { ...PORTAL_PREVIEW, title: "Page not found" }],
 ]);
 
