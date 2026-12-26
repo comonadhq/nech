@@ -88,6 +88,10 @@
       "obligation": "PEOPLE-WAITS-01"
     },
     {
+      "path": "apps/app/e2e/open-item-history.spec.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
       "path": "apps/app/e2e/owner-change.spec.ts",
       "obligation": "PEOPLE-PAGE-01"
     },
@@ -101,6 +105,14 @@
     },
     {
       "path": "apps/app/e2e/people-changes.spec.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/people-results.spec.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/people-use.spec.ts",
       "obligation": "PEOPLE-PAGE-01"
     },
     {
@@ -188,6 +200,10 @@
       "obligation": "PEOPLE-PAGE-01"
     },
     {
+      "path": "apps/app/src/components/ai-topics/ai-topics-draft.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
       "path": "apps/app/src/components/ai-topics/ai-topics-panel.tsx",
       "obligation": "PEOPLE-PAGE-01"
     },
@@ -198,6 +214,10 @@
     {
       "path": "apps/app/src/components/chrome/mobile-shell-model.ts",
       "obligation": "PEOPLE-OLD-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/sign-out-question.tsx",
+      "obligation": "PEOPLE-PAGE-01"
     },
     {
       "path": "apps/app/src/components/chrome/tag-field.tsx",
@@ -316,11 +336,35 @@
       "obligation": "PEOPLE-DRAFT-01"
     },
     {
+      "path": "apps/app/src/components/home/home-client.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/texts-to-lose.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/use-home-address.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/use-home-news.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge-client.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
       "path": "apps/app/src/components/knowledge/ask-question-dialog.tsx",
       "obligation": "PEOPLE-DRAFT-01"
     },
     {
       "path": "apps/app/src/components/knowledge/ask-question-form.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/use-question-dialog.ts",
       "obligation": "PEOPLE-DRAFT-01"
     },
     {
@@ -337,6 +381,10 @@
     },
     {
       "path": "apps/app/src/components/list-page/use-list-focus.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/list-page/use-open-item-history.ts",
       "obligation": "PEOPLE-PAGE-01"
     },
     {
@@ -484,6 +532,10 @@
       "obligation": "PEOPLE-WAITS-01"
     },
     {
+      "path": "apps/app/src/components/people/use-new-ai.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
       "path": "apps/app/src/components/people/use-people-address.ts",
       "obligation": "PEOPLE-PAGE-01"
     },
@@ -498,6 +550,14 @@
     {
       "path": "apps/app/src/components/people/use-profile.ts",
       "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/people/use-question-to-keep.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/people/use-readers-check.ts",
+      "obligation": "PEOPLE-PAGE-01"
     },
     {
       "path": "apps/app/src/components/providers.tsx",
@@ -520,12 +580,20 @@
       "obligation": "PEOPLE-DRAFT-01"
     },
     {
+      "path": "apps/app/src/components/work/new-work-pane.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
       "path": "apps/app/src/components/work/use-held-work.ts",
       "obligation": "PEOPLE-DRAFT-01"
     },
     {
       "path": "apps/app/src/components/work/use-new-work.ts",
       "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/work/use-work-address.ts",
+      "obligation": "PEOPLE-PAGE-01"
     },
     {
       "path": "apps/app/src/components/work/use-work-news.ts",
@@ -576,20 +644,40 @@
       "obligation": "PEOPLE-DRAFT-01"
     },
     {
+      "path": "apps/app/src/lib/group-fold.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
       "path": "apps/app/src/lib/guest-rows.ts",
       "obligation": "PEOPLE-WAITS-01"
+    },
+    {
+      "path": "apps/app/src/lib/home-layout.ts",
+      "obligation": "PEOPLE-PAGE-01"
     },
     {
       "path": "apps/app/src/lib/navigation-model.ts",
       "obligation": "PEOPLE-OLD-01"
     },
     {
+      "path": "apps/app/src/lib/new-handoff.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
       "path": "apps/app/src/lib/new-question.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/lib/new-work-state.ts",
       "obligation": "PEOPLE-DRAFT-01"
     },
     {
       "path": "apps/app/src/lib/new-work.ts",
       "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/lib/page-width.ts",
+      "obligation": "PEOPLE-PAGE-01"
     },
     {
       "path": "apps/app/src/lib/people-address.ts",
@@ -604,8 +692,16 @@
       "obligation": "PEOPLE-PAGE-01"
     },
     {
+      "path": "apps/app/src/lib/question-readers.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
       "path": "apps/app/src/lib/return-url.ts",
       "obligation": "PEOPLE-OLD-01"
+    },
+    {
+      "path": "apps/app/src/lib/same-address.ts",
+      "obligation": "PEOPLE-PAGE-01"
     },
     {
       "path": "apps/app/src/lib/tag-list.ts",
@@ -644,6 +740,10 @@
       "obligation": "PEOPLE-OLD-01"
     },
     {
+      "path": "apps/app/tests/home-layout.test.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
       "path": "apps/app/tests/navigation-model.test.ts",
       "obligation": "PEOPLE-OLD-01"
     },
@@ -668,8 +768,16 @@
       "obligation": "PEOPLE-PAGE-01"
     },
     {
+      "path": "apps/app/tests/people-guest-results.test.tsx",
+      "obligation": "PEOPLE-WAITS-01"
+    },
+    {
       "path": "apps/app/tests/people-guests-pane.test.ts",
       "obligation": "PEOPLE-WAITS-01"
+    },
+    {
+      "path": "apps/app/tests/people-list-view.test.tsx",
+      "obligation": "PEOPLE-PAGE-01"
     },
     {
       "path": "apps/app/tests/people-list.test.ts",
@@ -684,7 +792,23 @@
       "obligation": "PEOPLE-PAGE-01"
     },
     {
+      "path": "apps/app/tests/people-questions.test.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
       "path": "apps/app/tests/people-texts.test.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/support/small-dom.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/support/watched-step.ts",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/topic-field.test.tsx",
       "obligation": "PEOPLE-PAGE-01"
     },
     {
@@ -792,6 +916,22 @@
       "obligation": "PEOPLE-PAGE-01"
     },
     {
+      "path": "packages/ui/src/components/list-columns.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "packages/ui/src/components/list-group.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "packages/ui/src/components/list-row.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
+      "path": "packages/ui/tests/list-parts.test.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
       "path": "tests/gates.test.ts",
       "obligation": "PEOPLE-PAGE-01"
     }
@@ -816,6 +956,10 @@
       {
         "name": "A typed text stays until the person sends, saves, discards or replaces it",
         "modelRef": "NoTextIsLost"
+      },
+      {
+        "name": "A second send stores no text two times",
+        "modelRef": "NoTextIsThereTwoTimes"
       },
       {
         "name": "A text that the page calls gone is not on the server",
@@ -873,8 +1017,8 @@
       },
       {
         "concrete": {
-          "path": "apps/app/src/components/people/ask-send.tsx",
-          "symbol": "sendQuestion"
+          "path": "apps/app/src/lib/question-readers.ts",
+          "symbol": "areNamed"
         },
         "modelAction": "PressSend"
       },
@@ -891,6 +1035,13 @@
           "symbol": "useNewWork"
         },
         "modelAction": "BringBack"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/new-work-state.ts",
+          "symbol": "canBeStoredAlready"
+        },
+        "modelAction": "Refuse"
       }
     ],
     "omitted": [
@@ -904,12 +1055,13 @@
     "config": "formal/TypedText.cfg",
     "dependencies": [],
     "bounds": [
-      "One field, three texts, one change of the person of the AI, and each order of the steps."
+      "One field, three texts, three keys, each change of the person of the AI, and each order of the steps."
     ],
     "fairness": [],
     "invariants": [
       "TypeOK",
       "NoTextIsLost",
+      "NoTextIsThereTwoTimes",
       "ADiscardedTextIsNotStored",
       "OnlyTheNamedPersonReadsIt"
     ],
@@ -941,7 +1093,7 @@
     {
       "file": "formal/TypedText.tla",
       "action": "DiscardUnknown",
-      "original": "IF kept \\in stored",
+      "original": "IF IsStored(kept)",
       "replacement": "IF kept \\notin Texts",
       "defect": "N03: A page that says a text is gone, while the server has it",
       "expect": {
@@ -954,10 +1106,32 @@
       "action": "PressSend",
       "original": "/\\ owner = namedOwner\n",
       "replacement": "/\\ owner \\in People\n",
-      "defect": "N04: A question that goes out after the AI got a new person that the page did not name",
+      "defect": "N04: A question that goes out after the AI got a person that the page did not name",
       "expect": {
         "kind": "invariant",
         "name": "OnlyTheNamedPersonReadsIt"
+      }
+    },
+    {
+      "file": "formal/TypedText.tla",
+      "action": "Refuse",
+      "original": "IF isAgain THEN sending ELSE None",
+      "replacement": "IF isAgain THEN None ELSE None",
+      "defect": "N05: A refusal that forgets an earlier send, so the page calls a stored text gone",
+      "expect": {
+        "kind": "invariant",
+        "name": "ADiscardedTextIsNotStored"
+      }
+    },
+    {
+      "file": "formal/TypedText.tla",
+      "action": "SendAgain",
+      "original": "/\\ key' = key\n",
+      "replacement": "/\\ key' = 1 + (key % MaxKey)\n",
+      "defect": "N06: A second send with a new key, which stores the question two times",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoTextIsThereTwoTimes"
       }
     }
   ],
