@@ -250,7 +250,7 @@ function WaitingDecision({
           showNext
         ) : (
           <>
-            <div className="min-w-0 basis-full py-2">{foot}</div>
+            <div className="min-w-0 basis-full">{foot}</div>
             {showNext}
           </>
         )

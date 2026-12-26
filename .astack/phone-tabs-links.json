@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/app-redesign/B21.md"],
+  "tests": [
+    "apps/app/e2e/main-button.spec.ts",
+    "apps/app/tests/guest-limits.test.tsx",
+    "apps/app/tests/people-guest-results.test.tsx"
+  ],
+  "links": [
+    {
+      "criterion": "LATE-READ-01",
+      "controls": ["guest-limits-second-read", "guest-limits-read-failed"]
+    },
+    {
+      "criterion": "LATE-READ-02",
+      "controls": ["people-result-guest-second-read"]
+    },
+    {
+      "criterion": "PHONE-SIZE-01",
+      "controls": ["main-button-size"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "people-result-guest-left",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-guest-results.test.tsx."
+    },
+    {
+      "control": "people-result-guest-done",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-guest-results.test.tsx."
+    },
+    {
+      "control": "people-result-guest-dismiss",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-guest-results.test.tsx."
+    },
+    {
+      "control": "people-result-guest-each",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-guest-results.test.tsx."
+    },
+    {
+      "control": "people-result-new-key",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-guest-results.test.tsx."
+    },
+    {
+      "control": "people-result-link",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-guest-results.test.tsx."
+    },
+    {
+      "control": "people-links-no-right",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-guest-results.test.tsx."
+    },
+    {
+      "control": "people-guest-not-read",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-guest-results.test.tsx."
+    },
+    {
+      "control": "people-guest-other-manager",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-guest-results.test.tsx."
+    },
+    {
+      "control": "people-guest-smaller-role",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-guest-results.test.tsx."
+    },
+    {
+      "control": "people-guest-old-read",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-guest-results.test.tsx."
+    },
+    {
+      "control": "people-result-stop-back",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-guest-results.test.tsx."
+    },
+    {
+      "control": "people-result-stop-new-person",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-guest-results.test.tsx."
+    }
+  ]
+}
