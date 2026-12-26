@@ -686,7 +686,7 @@ for (const { width, height } of [
     await expect(page.getByText(DEPLOY.reason)).toBeInViewport({ ratio: 1 });
     await expect(readiness(page)).toHaveText(WORKS_NOW);
     expect((await foot.boundingBox())?.height).toBeLessThan(70);
-    await approve(page).click();
+    await press(approve(page));
     await expect(homeNotice(page)).toContainText("Approved deploy.production.");
     expect(await countDecisions(board, approval.id)).toBe(1);
   });

@@ -106,6 +106,7 @@ import {
   handleRotateCredentialPost,
   handleSetSigningSecretPost,
 } from "../src/lib/connections-bff-routes";
+import { renderPage } from "./render-page";
 
 const WS_ID = "11111111-1111-4111-8111-111111111111";
 const OWNER_ID = "22222222-2222-4222-8222-222222222222";
@@ -1956,6 +1957,9 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
         React.createElement(ChannelSettingsDialog, {
           workspaceSlug: "team",
           channel: channelDto,
+          open: false,
+          onOpenChange: () => undefined,
+          findFocus: () => null,
           onUpdated: () => undefined,
           onArchived: () => undefined,
         }),
@@ -1975,16 +1979,16 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
           workspaceSlug: "team",
           activeLabel: "#general",
           activeConvId: CONV_ID,
-          activeChannel: channelDto,
-          activeDm: null,
-          activeIsArchived: false,
+          chat: { kind: "channel", channel: channelDto },
+          members: [memberDto],
+          viewerParticipantId: OWNER_ID,
+          messages: [],
           canManageActiveChannel: true,
-          hasActiveConversation: true,
+          isMobile: false,
           onSelectSearchHit: () => undefined,
           onChannelUpdated: () => undefined,
           onChannelArchived: () => undefined,
           onRefresh: () => undefined,
-          onNewThread: () => undefined,
         }),
         React.createElement(
           Resizable,
@@ -2075,7 +2079,8 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
     expect(markup).toContain('aria-label="Invite members"');
     expect(markup).toContain('aria-label="Create channel"');
     expect(markup).toContain('aria-label="New direct message"');
-    expect(markup).toContain('aria-label="Channel settings"');
+    expect(markup).toContain('data-testid="share-trigger"');
+    expect(markup).toContain('aria-label="More"');
     expect(markup).toContain('aria-label="Close thread"');
     expect(markup).toContain("#general");
 
@@ -2562,7 +2567,7 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
       nextBeforeSequence: null,
       memberships: [],
     };
-    const html = renderToStaticMarkup(
+    const html = renderPage(
       React.createElement(
         QueryClientProvider,
         { client: queryClient },

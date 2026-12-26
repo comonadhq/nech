@@ -26,7 +26,7 @@ async function race(
   const response = page.waitForResponse(
     (res) => match(new URL(res.url())) && res.request().method() === "POST",
   );
-  await page.getByRole("button", { name: button, exact: true }).click();
+  await press(page.getByRole("button", { name: button, exact: true }));
   const conflict = await response;
   expect(conflict.status(), await conflict.text()).toBe(409);
   await page.unroute(match);

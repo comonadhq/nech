@@ -30,6 +30,24 @@ const DAYS: readonly ChangeDay[] = [
         pullRequest: 171,
       },
       {
+        id: "a-chat-has-one-bar",
+        label: "Better",
+        title: "A chat has more room for its messages on a phone",
+        text: "One bar and one row of tabs now stand above the messages, where two bars and a row of labels stood before. You still see at once how many people and AIs read along, and a guest always stays in view.",
+        points: [
+          "The menu with the three points says who reads the chat, and has its settings.",
+        ],
+        pullRequest: 170,
+      },
+      {
+        id: "back-closes-one-thing",
+        label: "Fixed",
+        title:
+          "The back button closes the picture or the thread, and not the chat",
+        text: "On a phone, back first closes the large picture, then the thread, and only then leaves the chat. A reload shows the same thread again, and also the picture when its message is one of the newest.",
+        pullRequest: 170,
+      },
+      {
         id: "files-in-the-message-field",
         label: "New",
         title: "Drop, paste or photograph files where you write a message",

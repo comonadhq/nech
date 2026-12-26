@@ -32,6 +32,15 @@ Each URL stays the same. In the sidebar and the quick switcher, "Agent DMs" has 
 
 A late URL write cancels a click on another page. Only the choice of a person changes the URL.
 
+### D4. A chat brings its own bar, and the frame then shows none
+
+On a phone, the frame and the chat had two bars, and 188 of 844 px went away before the first Message.
+`FramePageBar` puts the button of the navigation into the bar of the page. The frame hides its own bar with CSS when it finds this bar, so the first paint is right.
+
+- The name gets the space first. The number of guests is never cut, because a guest can belong to a different company.
+- The other numbers show as a whole or not at all. The menu has the full name, the kind of the chat and all numbers in words.
+- A private Channel has a lock in place of `#`, as in the sidebar.
+
 ## Domain and effects
 
 Terms. Workspace, UI SDK Gate

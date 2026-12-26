@@ -389,5 +389,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 167,
     "merged": "2026-12-26",
     "title": "feat: a reply of an AI to a guest waits for its person"
+  },
+  {
+    "number": 170,
+    "merged": "2026-12-26",
+    "title": "feat(app): a chat has one bar, and the back button closes the layer on top"
   }
 ];
