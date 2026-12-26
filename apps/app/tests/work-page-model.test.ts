@@ -9,7 +9,7 @@ import {
   writeWorkAddress,
   type WorkFilters,
 } from "../src/lib/work-address";
-import { describeWorkRow } from "../src/lib/work-row";
+import { describeWorkRow, findWorkEnd } from "../src/lib/work-row";
 import { formatShortTime, type WorkRowDto } from "../src/lib/work-words";
 
 const id = (n: number) =>
@@ -245,6 +245,20 @@ describe("a row of Work", () => {
     const { hint } = read(row(over));
     expect(hint === null ? null : hint.text).toBe(text);
     expect(hint?.isUrgent ?? false).toBe(isUrgent);
+  });
+
+  test("[control:b06-end] the open task says its end also when the row does not show it", () => {
+    const find = (over: Partial<WorkRowDto>) =>
+      findWorkEnd(row(over), NOW_MS)?.text ?? null;
+    const inDays = (days: number) =>
+      requestFacts({ expiresAt: minutesFromNow(days * 24 * 60) });
+    expect([
+      find(inDays(7)),
+      find({ ...inDays(7), status: "submitted" }),
+      find({ ...inDays(7), group: "finished" }),
+      find({ ...inDays(7), status: "cancelled", group: "closed" }),
+      find({ kind: "handoff", request: null }),
+    ]).toEqual(["ends in 7 d", null, null, null, null]);
   });
 
   test("a free request says so, and a request that ended with nobody says that", () => {

@@ -45,6 +45,9 @@ export const ROW_BUTTON_WORDS = {
   admin_cancel: "End it",
 } as const satisfies Readonly<Record<WorkActionId, string | null>>;
 
+export const capitalize = (text: string): string =>
+  `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;

@@ -25,8 +25,10 @@ import {
 } from "../../lib/work-actions";
 import type { OpenTask, WorkNames } from "../../lib/work-address";
 import type { NameOf } from "../../lib/work-content";
-import { formatWorkParty } from "../../lib/work-row";
+import { findWorkEnd, formatWorkParty } from "../../lib/work-row";
+import { formatUtcDateTime } from "../../lib/shared";
 import {
+  capitalize,
   formatShortTime,
   WORK_KIND_WORDS,
   WORK_STATE_WORDS,
@@ -131,6 +133,7 @@ export function WorkItemPane({
     );
 
   const isClosed = item.group === "finished" || item.group === "closed";
+  const end = findWorkEnd(item, nowMs);
   const starter = formatWorkParty(item.starter, viewerId);
   const leaseEndsAt = item.request?.leaseExpiresAt ?? null;
   const isMyClaim =
@@ -228,9 +231,19 @@ export function WorkItemPane({
           ) : (
             <PaneParty party={item.holder} viewerParticipantId={viewerId} />
           )}
+          {isRequest ? null : (
+            <span className="[overflow-wrap:anywhere]">
+              Passed on by {starter === "You" ? "you" : starter}
+            </span>
+          )}
           <span className="[overflow-wrap:anywhere]">
             {formatConversationName(item.conversation, view)}
           </span>
+          {end === null ? null : (
+            <time dateTime={end.at} title={`${formatUtcDateTime(end.at)} UTC`}>
+              {capitalize(end.text)}
+            </time>
+          )}
           <time dateTime={item.changedAt}>
             {formatShortTime(Math.max(0, nowMs - Date.parse(item.changedAt)))}
           </time>

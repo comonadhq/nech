@@ -1,6 +1,7 @@
 import { showHiddenCharacters } from "./approval-text";
 import { formatSenderName } from "./sender-person";
 import {
+  capitalize,
   formatShortTime,
   ROW_BUTTON_WORDS,
   WORK_STATE_WORDS,
@@ -86,21 +87,37 @@ function describeEnd(status: WorkRowDto["status"]): string | null {
   }
 }
 
+export interface WorkEnd {
+  readonly at: string;
+  readonly leftMs: number;
+  readonly text: string;
+}
+
+export function findWorkEnd(
+  { group, status, request }: Pick<WorkRowDto, "group" | "status" | "request">,
+  nowMs: number,
+): WorkEnd | null {
+  const isOpen = group !== "finished" && group !== "closed";
+  if (request === null || !isOpen || status === "submitted") return null;
+  const at = request.expiresAt;
+  const leftMs = Date.parse(at) - nowMs;
+  return {
+    at,
+    leftMs,
+    text: leftMs <= 0 ? "time is over" : `ends in ${formatShortTime(leftMs)}`,
+  };
+}
+
 function findHint(row: WorkRowDto, reader: WorkRowReader): WorkHint | null {
   const closedWord = describeEnd(row.status);
   if (closedWord !== null)
     return { kind: "closed", text: closedWord, isUrgent: false };
-  const endsAt = row.request?.expiresAt;
-  const hasEnd = row.group !== "finished" && row.status !== "submitted";
-  const leftMs =
-    endsAt === undefined ? Infinity : Date.parse(endsAt) - reader.nowMs;
-  if (hasEnd && leftMs <= 0)
-    return { kind: "ends", text: "time is over", isUrgent: true };
-  if (hasEnd && leftMs <= SHOWN_BEFORE_END_MS)
+  const end = findWorkEnd(row, reader.nowMs);
+  if (end !== null && end.leftMs <= SHOWN_BEFORE_END_MS)
     return {
       kind: "ends",
-      text: `ends in ${formatShortTime(leftMs)}`,
-      isUrgent: leftMs <= HOUR_MS,
+      text: end.text,
+      isUrgent: end.leftMs <= HOUR_MS,
     };
   if (row.kind === "handoff")
     return { kind: "passed_on", text: "passed on", isUrgent: false };
@@ -158,7 +175,7 @@ export function describeWorkRow(
       formatChat(row.conversation),
       ...(hint === null ? [] : [hint.text]),
     ]
-      .map((part) => `${part.charAt(0).toUpperCase()}${part.slice(1)}.`)
+      .map((part) => `${capitalize(part)}.`)
       .join(" "),
   };
 }

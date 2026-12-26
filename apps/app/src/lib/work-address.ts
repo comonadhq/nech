@@ -1,6 +1,7 @@
 import { statuses, type ApprovalStatus } from "./approvals-model";
 import { UUID_PATTERN } from "./uuid-pattern";
 import {
+  capitalize,
   WORK_KIND_WORDS,
   WORK_STATE_WORDS,
   type WorkGroupId,
@@ -227,8 +228,6 @@ export interface WorkChip {
 }
 
 const UNSEEN = "someone you cannot see";
-const capitalize = (text: string) =>
-  `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 export function describeWorkFilters(
   filters: WorkFilters,

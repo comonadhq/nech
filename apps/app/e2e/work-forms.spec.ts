@@ -391,6 +391,7 @@ test("[control:b06-e2e-pass-on] a person passes on a task that they have, and th
   await press(paneButton(page, "Pass it on"));
   await expect(notice(page)).toHaveText("Passed on. Trip to the fair");
   await expect(page).toHaveURL(/handoffId=/);
+  await expect(pane(page)).toContainText("Passed on by you");
   expect(await readHandoffs(board)).toEqual([
     {
       title: "Trip to the fair",

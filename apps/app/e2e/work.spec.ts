@@ -210,6 +210,7 @@ test("[control:b06-e2e-accept] a person reads a task, accepts it and sends the r
   await expect(page).toHaveURL(/requestId=/);
   await expect(pane(page)).toContainText("Bob Member asked");
   await expect(pane(page)).toContainText("Please do this: Van for Tuesday");
+  await expect(pane(page)).toContainText("Ends in 2 d");
   await expect(paneButton(page, "Decline")).toBeEnabled();
   await press(paneButton(page, "Accept work"));
   await expect(notice(page)).toHaveText("Accepted. Van for Tuesday");
