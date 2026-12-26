@@ -280,3 +280,39 @@ test("[control:message-files-e2e-delete-meanwhile] the question stays while the 
   await expect(page.getByTestId("deleted-tombstone")).toHaveCount(1);
   expect(deletions).toEqual([]);
 });
+
+test("[control:message-files-e2e-delete-changed] ten long names leave the buttons in view on a phone, and a file that gets a new use stays with its reason", async ({
+  board,
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  const names = Array.from(
+    { length: 10 },
+    (_, n) => `the-roof-of-the-large-house-in-the-morning-${n + 1}.png`,
+  );
+  const photos = await Promise.all(
+    names.map((name) => share(board, board.bob, name)),
+  );
+  await sendWith(board, board.bob, "The roof", photos);
+  await board.bob.login(page);
+  await askToDelete(page, "The roof");
+  await expect(linesOf(page)).toHaveText(
+    names.map((name) => `${name} goes away too, for everybody.`),
+  );
+  for (const name of ["Delete the files too", "Keep the files", "Cancel"])
+    await expect(buttonOf(page, name)).toBeInViewport({ ratio: 1 });
+  await assertZeroAxeViolations(page, "ten files on a phone");
+
+  await sendWith(board, board.alice, "I need this one", photos.slice(2, 3));
+  await buttonOf(page, "Delete the files too").click();
+  await expect(dialogOf(page)).toContainText("The message is deleted");
+  await expect(linesOf(page)).toHaveText([
+    `${names[2]} stays, because a different message has it too.`,
+  ]);
+  await buttonOf(page, "Close").click();
+  const open = await board.sql<{ filename: string }[]>`
+    select v.filename from public.artefact_versions v
+    join public.artefacts a on a.workspace_id = v.workspace_id and a.id = v.artefact_id
+    where v.workspace_id = ${board.id} and a.revoked_at is null`;
+  expect(open.map(({ filename }) => filename)).toEqual([names[2]]);
+});
