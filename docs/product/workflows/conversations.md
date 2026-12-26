@@ -186,6 +186,8 @@ Trigger: the author, a channel owner, or a workspace owner or admin selects Dele
 3. The user selects Delete the files too, Keep the files, or Cancel. Delete the files too is the first choice. For one file, the buttons say "Delete the file too" and "Keep the file". Each of these buttons except Cancel deletes the message.
 4. When no file can go, the dialog has only the buttons Delete the message and Cancel.
 
+Edge: a button that deletes works 0.7 seconds after the dialog shows, and 0.7 seconds after the look-up ends. A press on a button that moved in this time deletes nothing. The dialog says "The page moved. Select again." Cancel works at once.
+
 Result: the message shows "This message was deleted." Existing replies stay available. Nobody can open a file that went with the message, and nobody can bring it back. After Keep the files, the files stay in the Library.
 
 A file goes only when the user uploaded it and nothing else uses it. These are the reasons why a file stays:

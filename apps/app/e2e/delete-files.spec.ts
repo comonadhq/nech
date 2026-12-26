@@ -4,7 +4,9 @@ import {
   assertZeroAxeViolations,
   closeContext,
   field,
+  holdLateClickGuard,
   isRecord,
+  PLACE_IS_STEADY_MS,
   press,
   signInPasswordToken,
   test,
@@ -144,7 +146,10 @@ test("[control:message-files-e2e-delete] the own photo goes for everybody, and t
     ]);
     await expect(buttonOf(page, "Delete the file too")).toBeFocused();
     await assertZeroAxeViolations(page, "the question about the files");
-    await buttonOf(page, "Delete the file too").dblclick();
+    const deleteToo = buttonOf(page, "Delete the file too");
+    await expect(deleteToo).toBeEnabled();
+    await page.waitForTimeout(PLACE_IS_STEADY_MS);
+    await deleteToo.dblclick();
     await expect(dialogOf(page)).toHaveCount(0);
     await expect(page.getByTestId("deleted-tombstone")).toHaveCount(1);
     expect(deletions).toEqual(["true"]);
@@ -185,7 +190,7 @@ test("[control:message-files-e2e-delete-keep] on a phone, Keep the file deletes 
     await expect(start).toBeFocused();
 
     await start.tap();
-    await buttonOf(page, "Keep the file").tap();
+    await press(buttonOf(page, "Keep the file"));
     await expect(page.getByTestId("deleted-tombstone")).toHaveCount(1);
     await expect(dialogOf(page)).toHaveCount(0);
     expect(deletions).toEqual(["no word"]);
@@ -213,7 +218,7 @@ test("[control:message-files-e2e-delete-moderator] who deletes the message of so
     "A workspace owner or an admin can take it back in the Library.",
   );
   await expect(dialogOf(page).getByRole("link")).toHaveCount(0);
-  await buttonOf(page, "Delete the message").click();
+  await press(buttonOf(page, "Delete the message"));
   await expect(page.getByTestId("deleted-tombstone")).toHaveCount(1);
   expect(await openFile(board, page, photo)).toBe(200);
 
@@ -309,7 +314,7 @@ test("[control:message-files-e2e-delete-changed] ten long names leave the button
   await assertZeroAxeViolations(page, "ten files on a phone");
 
   await sendWith(board, board.alice, "I need this one", photos.slice(2, 3));
-  await buttonOf(page, "Delete the files too").click();
+  await press(buttonOf(page, "Delete the files too"));
   await expect(dialogOf(page)).toContainText("The message is deleted");
   await expect(linesOf(page)).toHaveText([
     `${names[2]} stays, because a different message has it too.`,
@@ -345,4 +350,96 @@ test("[control:message-files-e2e-delete-named] a file that the dialog called sta
   await expect(page.getByTestId("deleted-tombstone")).toHaveCount(2);
   expect(await openFile(board, page, photo)).toBe(409);
   expect(await openFile(board, page, contract)).toBe(200);
+});
+
+test("[control:message-files-e2e-delete-moved] a press on the old place of a button deletes nothing when the look-up ends", async ({
+  board,
+  browser,
+}) => {
+  const pages = await Promise.all(
+    Array.from({ length: 4 }, (_, n) =>
+      share(
+        board,
+        board.bob,
+        `Scan of the signed rent contract for the office in Leeds, page ${n + 1} of 4, final version.png`,
+      ),
+    ),
+  );
+  await sendWith(board, board.bob, "The contract", pages);
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  try {
+    const page = await context.newPage();
+    await board.bob.login(page);
+    const deletions = listenForDeletions(page);
+    let answer = () => {};
+    const isAnswered = new Promise<void>((done) => {
+      answer = done;
+    });
+    await page.route("**/messages/deletion?*", async (route) => {
+      await isAnswered;
+      await route.continue();
+    });
+    await askToDelete(page, "The contract");
+    const keep = buttonOf(page, "Keep the files");
+    await expect(keep).toBeEnabled();
+    const place = await keep.boundingBox();
+    if (place === null) throw new Error("The button is not on the page");
+    const pressed = page.evaluate(
+      ({ x, y, width, height }) =>
+        new Promise<string>((done) => {
+          const watch = new MutationObserver(() => {
+            if (document.querySelector('[role="alertdialog"] li') === null)
+              return;
+            watch.disconnect();
+            const target = document
+              .elementFromPoint(x + width / 2, y + height / 2)
+              ?.closest("button");
+            target?.dispatchEvent(
+              new MouseEvent("click", { bubbles: true, detail: 1 }),
+            );
+            done(target?.textContent ?? "no button");
+          });
+          watch.observe(document.body, { childList: true, subtree: true });
+        }),
+      place,
+    );
+    answer();
+    expect(await pressed).toBe("Delete the files too");
+    await press(buttonOf(page, "Cancel"));
+    await expect(dialogOf(page)).toHaveCount(0);
+    await expect(messageWith(page, "The contract")).toHaveCount(1);
+    expect(deletions).toEqual([]);
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("[control:message-files-e2e-delete-first-moment] in the first moment, no press deletes, and Cancel works", async ({
+  board,
+  page,
+}) => {
+  const photo = await share(board, board.bob, "roof.png");
+  await sendWith(board, board.bob, "The roof", [photo]);
+  await holdLateClickGuard(page);
+  await board.bob.login(page);
+  const deletions = listenForDeletions(page);
+  await askToDelete(page, "The roof");
+  await expect(linesOf(page)).toHaveCount(1);
+  const deleteToo = buttonOf(page, "Delete the file too");
+  await expect(deleteToo).toBeFocused();
+  await expect(deleteToo).toHaveAccessibleDescription(
+    "The buttons work in a moment.",
+  );
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Space");
+  await deleteToo.click({ force: true });
+  await buttonOf(page, "Keep the file").click({ force: true });
+  await buttonOf(page, "Cancel").click();
+  await expect(dialogOf(page)).toHaveCount(0);
+  await expect(messageWith(page, "The roof")).toHaveCount(1);
+  expect(deletions).toEqual([]);
 });

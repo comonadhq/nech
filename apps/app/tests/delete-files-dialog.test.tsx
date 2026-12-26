@@ -97,6 +97,7 @@ function draw(change: Partial<DeleteFilesQuestionProps>): string {
           step={{ kind: "answered", files: [goes, usedByTask] }}
           running={null}
           error={null}
+          isReady
           onPress={() => {}}
           onLookAgain={() => {}}
           onCancel={() => {}}
@@ -167,6 +168,41 @@ describe("[control:message-deletion-dialog] the question about the files of a me
       "(Deleting...)",
       "(Cancel)",
     ]);
+  });
+
+  test("[control:message-deletion-first-moment] in the first moment, no deleting button works, a screen reader hears why, and Cancel works", () => {
+    const html = draw({ isReady: false });
+    expect(buttonsOf(html)).toEqual([
+      "(Delete the file too)",
+      "(Keep the file)",
+      "Cancel",
+    ]);
+    const reasonOf = (page: string) => {
+      const [, id, words] =
+        page.match(
+          /<p id="([^"]*)"[^>]*data-testid="deletion-readiness"[^>]*>(.*?)<\/p>/,
+        ) ?? [];
+      return {
+        words: words?.replace(/<[^>]*>/g, ""),
+        buttons: page.split(`aria-describedby="${id}"`).length - 1,
+      };
+    };
+    expect(reasonOf(html)).toEqual({
+      words: "The buttons work in a moment.",
+      buttons: 2,
+    });
+    expect(reasonOf(draw({}))).toEqual({
+      words: "The buttons work now.",
+      buttons: 2,
+    });
+    const end = draw({
+      isReady: false,
+      step: {
+        kind: "some_stayed",
+        files: [{ artefactId: OFFER, filename: "offer.pdf", result: "task" }],
+      },
+    });
+    expect(buttonsOf(end)).toEqual(["Close"]);
   });
 
   test("a refused deletion shows the reason and keeps the buttons", () => {

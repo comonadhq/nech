@@ -7,7 +7,6 @@ import {
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogTitle,
-  Button,
   CompactButton,
   ScrollArea,
 } from "@nech/ui";
@@ -15,6 +14,7 @@ import { useQuery } from "@tanstack/react-query";
 import { File, Trash2 } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
+import { mayDecide } from "../../lib/decision-guard";
 import {
   askAboutDeletion,
   countFilesOf,
@@ -36,11 +36,11 @@ import type {
   WebConversationMessage,
   WorkspaceShellView,
 } from "../../lib/workspace-shell-model";
+import { useDecisionGuard } from "../use-decision-guard";
+import { DeleteFilesButtons } from "./delete-files-buttons";
 import { lookUpMessageDeletion, submitMessageDelete } from "./message-card-api";
 
 const ROW_CLASS = "flex min-h-12 items-center gap-2.5 py-1";
-const WAITING_BUTTON_CLASS =
-  "aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:opacity-50";
 
 function FileRow({
   sentence,
@@ -83,6 +83,7 @@ export interface DeleteFilesQuestionProps {
   readonly step: DeletionStep;
   readonly running: DeletionPress | null;
   readonly error: string | null;
+  readonly isReady: boolean;
   readonly firstButtonRef?: React.Ref<HTMLButtonElement> | undefined;
   readonly onPress: (press: DeletionPress) => void;
   readonly onLookAgain: () => void;
@@ -97,6 +98,7 @@ export function DeleteFilesQuestion({
   step,
   running,
   error,
+  isReady,
   firstButtonRef,
   onPress,
   onLookAgain,
@@ -117,10 +119,6 @@ export function DeleteFilesQuestion({
     participants: view.participants,
     sender: message,
   };
-  const { first, second } = question;
-  const isEnd = first.press === "close";
-  const wordsWhile = (label: string, press: DeletionPress | null) =>
-    running !== null && running === press ? "Deleting..." : label;
 
   return (
     <>
@@ -191,53 +189,19 @@ export function DeleteFilesQuestion({
           </p>
         ) : null}
       </div>
-      {error !== null && !isEnd ? (
+      {error !== null && question.first.press !== "close" ? (
         <Alert tone="danger" className="mt-4">
           {error}
         </Alert>
       ) : null}
-      <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-end">
-        <Button
-          ref={firstButtonRef}
-          type="button"
-          size="lg"
-          variant={isEnd ? "primary" : "danger"}
-          className={WAITING_BUTTON_CLASS}
-          disabled={first.press === null || running !== null}
-          focusableWhenDisabled
-          onClick={() => {
-            if (first.press !== null) onPress(first.press);
-          }}
-        >
-          {wordsWhile(first.label, first.press)}
-        </Button>
-        {second !== null ? (
-          <Button
-            type="button"
-            size="lg"
-            variant="secondary"
-            className={WAITING_BUTTON_CLASS}
-            disabled={running !== null}
-            focusableWhenDisabled
-            onClick={() => onPress(second.press)}
-          >
-            {wordsWhile(second.label, second.press)}
-          </Button>
-        ) : null}
-        {isEnd ? null : (
-          <Button
-            type="button"
-            size="lg"
-            variant="ghost"
-            className={WAITING_BUTTON_CLASS}
-            disabled={running !== null}
-            focusableWhenDisabled
-            onClick={onCancel}
-          >
-            Cancel
-          </Button>
-        )}
-      </div>
+      <DeleteFilesButtons
+        question={question}
+        running={running}
+        isReady={isReady}
+        firstButtonRef={firstButtonRef}
+        onPress={onPress}
+        onCancel={onCancel}
+      />
     </>
   );
 }
@@ -292,6 +256,9 @@ export function DeleteFilesDialog({
       ? { kind: "lookup_failed" }
       : { kind: "answered", files: lookup.data.files };
   }
+
+  const step = findStep();
+  const { guard } = useDecisionGuard(step.kind);
 
   async function press(kind: DeletionPress): Promise<void> {
     if (kind === "close") {
@@ -357,9 +324,10 @@ export function DeleteFilesDialog({
           view={view}
           message={message}
           fileCount={fileCount}
-          step={findStep()}
+          step={step}
           running={running}
           error={error}
+          isReady={mayDecide(guard, step.kind)}
           firstButtonRef={firstButton}
           onPress={(kind) => void press(kind)}
           onLookAgain={() => {
