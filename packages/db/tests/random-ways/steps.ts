@@ -99,6 +99,29 @@ async function ask(scene: Scene) {
   return `${nameOf(scene, asker.id)} asks Claude${isDirect ? " in the direct chat" : ""}: ${outcomeOf(result)}`;
 }
 
+async function askManyTimes(scene: Scene) {
+  const { place, tx } = scene;
+  const results: string[] = [];
+  for (let round = 0; round < 2; round += 1) {
+    await tx`delete from private.policy_buckets where workspace_id = ${place.workspaceId}`;
+    results.push(
+      outcomeOf(
+        await as(
+          scene,
+          place.claude,
+          (sp) => sp<Outcome[]>`
+            select string_agg(distinct asked.outcome, ' ') as outcome
+              from generate_series(1, 26) n
+             cross join lateral private.ask_knowledge_in_tx(
+               ${place.room}::uuid, ${place.alice.id}::uuid, 'Is it done?', 'Go on', '{}'::text[], true, true,
+               'none', 3600, ${randomUUID()} || n::text) asked`,
+        ),
+      ),
+    );
+  }
+  return `Claude asks Alice 52 questions: ${results.join(", ")}`;
+}
+
 async function answer(scene: Scene) {
   const { place, random, rows } = scene;
   const question = random.pick(rows.questions);
@@ -364,4 +387,5 @@ export const STEPS: readonly Step[] = [
   { weight: 1, take: endQuestion },
   { weight: 1, take: removeData },
   { weight: 0.4, take: waitEightDays },
+  { weight: 0.3, take: askManyTimes },
 ];
