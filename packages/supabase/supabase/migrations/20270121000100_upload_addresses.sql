@@ -28,6 +28,7 @@ create table if not exists private.upload_addresses (
   declared_mime_type text not null,
   created_at timestamptz not null default pg_catalog.clock_timestamp(),
   expires_at timestamptz not null,
+  try_count integer not null default 0,
   try_version_ids uuid[] not null default '{}',
   used_version_id uuid null,
   used_size_bytes bigint null,
@@ -48,7 +49,9 @@ create table if not exists private.upload_addresses (
   constraint upload_addresses_life_check check (
     expires_at > created_at and expires_at <= created_at + interval '1 hour'
   ),
-  constraint upload_addresses_tries_check check (pg_catalog.cardinality(try_version_ids) <= 20),
+  constraint upload_addresses_tries_check check (
+    try_count <= 10 and pg_catalog.cardinality(try_version_ids) <= try_count
+  ),
   constraint upload_addresses_used_check check (
     (used_at is null) = (used_version_id is null)
     and (used_at is null) = (used_size_bytes is null)
@@ -206,7 +209,7 @@ begin
 
   select pg_catalog.count(*) filter (where a.used_at is null and a.expires_at > v_now),
          pg_catalog.count(*) filter (
-           where a.expires_at > v_now or pg_catalog.cardinality(a.try_version_ids) > 0
+           where a.expires_at > v_now or a.try_count > 0
          )
     into v_open, v_files
     from private.upload_addresses a
@@ -274,7 +277,8 @@ returns table (
   filename text,
   declared_mime_type text,
   expires_at timestamptz,
-  state text
+  state text,
+  has_tries_left boolean
 )
 language sql
 volatile
@@ -308,7 +312,8 @@ as $$
       when av.scan_status = 'clean' then 'ready'
       when av.scan_status in ('pending', 'scanning') then 'checking'
       else 'refused'
-    end
+    end,
+    a.try_count < 10
   from private.upload_addresses a
   join public.workspaces w
     on w.id = a.workspace_id
@@ -362,6 +367,37 @@ as $$
     end
 $$;
 
+create or replace function private.take_upload_try_in_tx(p_address_id uuid)
+returns table (outcome text)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_tries integer;
+begin
+  select a.try_count
+    into v_tries
+    from private.upload_addresses a
+   where a.workspace_id = private.current_workspace_id()
+     and a.owner_participant_id = private.current_participant_id()
+     and a.id = p_address_id
+     for update;
+  if not found then
+    return query select 'address_unavailable'::text;
+    return;
+  end if;
+  if v_tries >= 10 then
+    return query select 'too_many_tries'::text;
+    return;
+  end if;
+  update private.upload_addresses a set try_count = v_tries + 1 where a.id = p_address_id;
+  return query select 'ok'::text;
+end;
+$$;
+
 create or replace function private.begin_upload_try_in_tx(
   p_address_id uuid,
   p_version_id uuid,
@@ -406,7 +442,7 @@ begin
     return query select 'already_used'::text;
     return;
   end if;
-  if pg_catalog.cardinality(v_address.try_version_ids) >= 20 then
+  if pg_catalog.cardinality(v_address.try_version_ids) >= v_address.try_count then
     return query select 'too_many_tries'::text;
     return;
   end if;
@@ -1049,7 +1085,7 @@ create policy workspace_exports_select_billing_writer on public.workspace_export
   using (true);
 
 revoke all on table private.upload_addresses from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
-grant select, insert, update (try_version_ids, used_version_id, used_size_bytes, used_at, filename, declared_mime_type) on table private.upload_addresses to nech_artefact_writer;
+grant select, insert, update (try_count, try_version_ids, used_version_id, used_size_bytes, used_at, filename, declared_mime_type) on table private.upload_addresses to nech_artefact_writer;
 grant select on table private.upload_addresses to nech_auth_helper;
 grant select (id, workspace_id, artefact_id, credential_id, try_version_ids) on table private.upload_addresses to nech_audit_writer;
 grant select, update (try_version_ids), delete on table private.upload_addresses to nech_compliance_writer;
@@ -1071,6 +1107,10 @@ revoke all on function private.upload_address_refusal(uuid, uuid, boolean, bigin
 alter function private.create_upload_address_in_tx(text, uuid, text, text, text, integer, integer, integer, bigint, bigint, bigint) owner to nech_artefact_writer;
 revoke all on function private.create_upload_address_in_tx(text, uuid, text, text, text, integer, integer, integer, bigint, bigint, bigint) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
 grant execute on function private.create_upload_address_in_tx(text, uuid, text, text, text, integer, integer, integer, bigint, bigint, bigint) to nech_tenant;
+
+alter function private.take_upload_try_in_tx(uuid) owner to nech_artefact_writer;
+revoke all on function private.take_upload_try_in_tx(uuid) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
+grant execute on function private.take_upload_try_in_tx(uuid) to nech_tenant;
 
 alter function private.begin_upload_try_in_tx(uuid, uuid, bigint, bigint, bigint, bigint) owner to nech_artefact_writer;
 revoke all on function private.begin_upload_try_in_tx(uuid, uuid, bigint, bigint, bigint, bigint) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;

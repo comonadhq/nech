@@ -500,6 +500,7 @@ export interface UploadAddressLookupRow {
   readonly declaredMimeType: string;
   readonly expiresAt: Date;
   readonly state: UploadAddressState;
+  readonly hasTriesLeft: boolean;
 }
 
 export type UploadAddressLookup = (
@@ -521,6 +522,7 @@ export interface OpenedUploadAddress {
   readonly declaredMimeType: string;
   readonly expiresAt: Date;
   readonly state: UploadAddressState;
+  readonly hasTriesLeft: boolean;
   readonly principal: ParticipantPrincipal;
 }
 
@@ -1357,6 +1359,7 @@ export async function openUploadAddress(
       declaredMimeType: row.declaredMimeType,
       expiresAt: row.expiresAt,
       state: row.state,
+      hasTriesLeft: row.hasTriesLeft,
       principal,
     },
   };

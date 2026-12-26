@@ -2069,6 +2069,10 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<CreateUploadAddressResponse, ArtefactOperationFailure>>;
+  readonly runTakeUploadTry: (
+    address: OpenedUploadAddress,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<true, ArtefactOperationFailure>>;
   readonly runUploadToAddress: (
     address: OpenedUploadAddress,
     filename: string | null,
@@ -4702,6 +4706,17 @@ export function createProcessRuntime(
       );
       return runTenant(principal, program, COMMIT_OUTCOME_UNKNOWN, options);
     },
+
+    runTakeUploadTry: (address, options) =>
+      runTenant(
+        address.principal,
+        Effect.gen(function* () {
+          const artefacts = yield* ArtefactService;
+          return yield* artefacts.takeUploadTry(address.addressId);
+        }),
+        "upload try interrupted or failed",
+        options,
+      ),
 
     runUploadToAddress: async (address, filename, bytes, options) => {
       const uploaded = await runUpload(

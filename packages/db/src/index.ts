@@ -507,6 +507,7 @@ export {
   checkStorageLimitInTx,
   closeUploadAddressInTx,
   createUploadAddressInTx,
+  takeUploadTryInTx,
   finishUploadInTx,
   hasStorageForInTx,
   listEndedUploadAddressesInTx,

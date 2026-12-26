@@ -16,8 +16,8 @@ import { WORKER_RUNTIME_URL } from "../../../packages/db/tests/test-env";
 async function endedAddress(f: Fixture, hoursAgo: number) {
   const [id, artefact, version] = [randomUUID(), randomUUID(), randomUUID()];
   await f.admin`insert into private.upload_addresses
-    (id, workspace_id, conversation_id, owner_participant_id, principal_kind, token_hash, artefact_id, title, filename, declared_mime_type, try_version_ids, created_at, expires_at)
-    values (${id}, ${f.ws}, ${f.conv}, ${f.owner}, 'human', ${hash()}, ${artefact}, 'Plan', 'plan.png', 'image/png', ${[version]},
+    (id, workspace_id, conversation_id, owner_participant_id, principal_kind, token_hash, artefact_id, title, filename, declared_mime_type, try_count, try_version_ids, created_at, expires_at)
+    values (${id}, ${f.ws}, ${f.conv}, ${f.owner}, 'human', ${hash()}, ${artefact}, 'Plan', 'plan.png', 'image/png', 1, ${[version]},
       now() - make_interval(hours => ${hoursAgo}, mins => 15), now() - make_interval(hours => ${hoursAgo}))`;
   return { id, key: `${f.ws}/${artefact}/${version}` };
 }

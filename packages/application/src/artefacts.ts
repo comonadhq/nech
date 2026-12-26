@@ -263,6 +263,9 @@ export interface ArtefactRepository {
   readonly createUploadAddress: (
     input: CreateUploadAddressCommand & { readonly tokenHash: string },
   ) => Effect.Effect<CreatedUploadAddressSnapshot, ArtefactMutationTxFailure>;
+  readonly takeUploadTry: (
+    addressId: UploadAddressId,
+  ) => Effect.Effect<true, ArtefactMutationTxFailure>;
   readonly resolveDownload: (input: {
     readonly artefactId: ArtefactId;
     readonly versionNumber: number | null;
@@ -313,6 +316,13 @@ export interface ArtefactServiceShape {
     tokenHash: string,
   ) => Effect.Effect<
     CreatedUploadAddressSnapshot,
+    Unauthenticated | ArtefactMutationTxFailure,
+    ParticipantInvocation
+  >;
+  readonly takeUploadTry: (
+    addressId: UploadAddressId,
+  ) => Effect.Effect<
+    true,
     Unauthenticated | ArtefactMutationTxFailure,
     ParticipantInvocation
   >;
@@ -638,6 +648,15 @@ export const ArtefactServiceLive: Layer.Layer<
           const principal = yield* invocation.currentPrincipal;
           return yield* uow.transaction(principal, (repo) =>
             repo.createUploadAddress({ ...command, tokenHash }),
+          );
+        }),
+
+      takeUploadTry: (addressId) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          return yield* uow.transaction(principal, (repo) =>
+            repo.takeUploadTry(addressId),
           );
         }),
 

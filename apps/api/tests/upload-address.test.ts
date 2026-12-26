@@ -38,6 +38,13 @@ const ENDED = {
     message: "This upload link does not exist, or it ended. Ask for a new one.",
   },
 };
+const TRIED_OUT = {
+  error: {
+    code: "ARTEFACT_UNAVAILABLE",
+    message:
+      "This upload link had too many tries, so it ended. Ask for a new one.",
+  },
+};
 const latin1 = (value: string): Buffer<ArrayBuffer> =>
   Buffer.from(value, "latin1");
 const PLACE = "51.5074N 0.1278W";
@@ -439,18 +446,51 @@ test("[control:upload-address-wrong] wrong tokens end the tries of their network
     expect((await api.put(token, "x", from)).status).toBe(201);
   }));
 
-test("one address takes twenty uploads and sixty looks in fifteen minutes, also with broken ones", () =>
+test("[control:upload-address-tries] ten bodies of any kind end an address, and a refusal before the first byte costs no try", () =>
+  withApi(async (api, f) => {
+    const token = await api.secret();
+    for (let turn = 0; turn < 12; turn += 1)
+      expect(
+        (await api.put(token, "x", { "content-length": "26214401" })).status,
+      ).toBe(413);
+    const tooLarge = () => {
+      let left = 26;
+      return new ReadableStream<Uint8Array>({
+        pull: (c) =>
+          left-- > 0 ? c.enqueue(new Uint8Array(1_048_576)) : c.close(),
+      });
+    };
+    expect((await api.put(token, tooLarge())).status).toBe(413);
+    for (let turn = 0; turn < 8; turn += 1)
+      expect((await api.put(token, "")).status).toBe(400);
+    expect(record(await (await api.look(token)).json()).state).toBe("open");
+    const other = await api.secret();
+    expect((await api.put(token, "x")).status).toBe(201);
+    expect(await answer(await api.put(token, "x"))).toEqual({
+      status: 404,
+      body: TRIED_OUT,
+    });
+    expect((await api.look(token)).status).toBe(200);
+
+    for (let turn = 0; turn < 10; turn += 1)
+      expect((await api.put(other, "")).status).toBe(400);
+    for (const response of [await api.put(other, "x"), await api.look(other)])
+      expect(await answer(response)).toEqual({ status: 404, body: TRIED_OUT });
+    expect(
+      await f.admin`select id from public.artefacts where workspace_id = ${f.ws}`,
+    ).toHaveLength(1);
+  }));
+
+test("one address takes sixty calls in fifteen minutes", () =>
   withApi(async (api) => {
     const token = await api.secret();
-    for (let turn = 0; turn < 19; turn += 1)
-      expect((await api.put(token, "")).status).toBe(400);
     expect((await api.put(token, "x")).status).toBe(201);
-    const refused = await api.put(token, "x");
+    for (let turn = 0; turn < 59; turn += 1)
+      expect((await api.look(token)).status).toBe(200);
+    const refused = await api.look(token);
     expect(refused.status).toBe(429);
     expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(60);
-    for (let turn = 0; turn < 60; turn += 1)
-      expect((await api.look(token)).status).toBe(200);
-    expect((await api.look(token)).status).toBe(429);
+    expect((await api.put(token, "x")).status).toBe(429);
   }));
 
 test("[control:upload-address-origin] a different website cannot use the address, and the app can", () =>

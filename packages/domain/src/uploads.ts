@@ -47,7 +47,7 @@ export function uploadRefusalMessage(limit: UploadLimit): string {
     case "open_addresses":
       return `You have ${UPLOAD_LIMITS.openForOneCaller} open upload addresses. Use one of them, or wait until one ends.`;
     case "tries":
-      return "This upload address had too many tries. Ask for a new one.";
+      return "This upload link had too many tries, so it ended. Ask for a new one.";
     case "day":
       return "You reached the limit of one day for files that come by a link. Try again tomorrow.";
     case "guests":

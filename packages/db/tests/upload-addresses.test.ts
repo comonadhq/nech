@@ -30,6 +30,7 @@ import {
   prepareUploadInTx,
   resolveArtefactDownloadInTx,
   storeUploadInTx,
+  takeUploadTryInTx,
   withRlsTransaction,
   type ArtefactDbFailure,
 } from "../src";
@@ -152,13 +153,20 @@ function begin(
   sizeBytes = 128,
   limits = LIMITS,
 ) {
-  return withRlsTransaction(f.db, address.principal, (tx) =>
-    beginUploadTryInTx(tx, {
-      addressId: address.addressId,
-      versionId,
-      sizeBytes,
-      limits,
-    }),
+  return withRlsTransaction(
+    f.db,
+    address.principal,
+    async (tx): Promise<Result<true, ArtefactDbFailure>> => {
+      const taken = await takeUploadTryInTx(tx, address.addressId);
+      return taken.ok
+        ? beginUploadTryInTx(tx, {
+            addressId: address.addressId,
+            versionId,
+            sizeBytes,
+            limits,
+          })
+        : taken;
+    },
   );
 }
 
@@ -940,14 +948,32 @@ test("[control:upload-address-origin-mark] a reader of the file sees whose link 
     expect(await nameForGuest()).toBe("Former Member");
   }));
 
-test("one address takes twenty tries at most", () =>
+test("[control:upload-address-ten-tries] ten tries end an address, and no place in the store opens without a try", () =>
   withAddresses(async (f) => {
-    const address = must(await open(f, must(await make(f)).rawToken));
-    for (let turn = 0; turn < 20; turn += 1)
-      must(await begin(f, address, generateArtefactVersionId()));
-    expect(await begin(f, address, generateArtefactVersionId())).toEqual(
-      reached("tries"),
+    const { rawToken } = must(await make(f));
+    const address = must(await open(f, rawToken));
+    const prepare = () =>
+      withRlsTransaction(f.db, address.principal, (tx) =>
+        beginUploadTryInTx(tx, {
+          addressId: address.addressId,
+          versionId: generateArtefactVersionId(),
+          sizeBytes: 128,
+          limits: LIMITS,
+        }),
+      );
+    expect(await prepare()).toEqual(reached("tries"));
+    const all = await Promise.all(
+      Array.from({ length: 12 }, () =>
+        begin(f, address, generateArtefactVersionId()),
+      ),
     );
+    expect(all.filter((one) => one.ok)).toHaveLength(10);
+    expect(all.filter((one) => !one.ok)).toEqual([
+      reached("tries"),
+      reached("tries"),
+    ]);
+    expect(await prepare()).toEqual(reached("tries"));
+    expect(must(await open(f, rawToken)).hasTriesLeft).toBe(false);
   }));
 
 test("[control:upload-address-space] all Workspaces together keep one limit, and only the last place decides", () =>

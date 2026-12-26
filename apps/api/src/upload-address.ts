@@ -6,6 +6,7 @@ import {
 import {
   MAX_ARTEFACT_UPLOAD_BYTES,
   UPLOAD_ADDRESS_LATE_BYTES_SECONDS,
+  uploadRefusalMessage,
   type ArtefactOperationFailure,
 } from "@nech/domain";
 import { isCommitOutcomeUnknown } from "@nech/contracts";
@@ -32,14 +33,17 @@ export const UPLOAD_FILENAME_HEADER = "X-Nech-Filename";
 
 const MINUTE_MS = 60_000;
 const WRONG_TOKENS = { maxRequests: 30, windowMs: MINUTE_MS };
-const LOOKS_AT_ONE_ADDRESS = { maxRequests: 60, windowMs: 15 * MINUTE_MS };
-const UPLOADS_TO_ONE_ADDRESS = { maxRequests: 20, windowMs: 15 * MINUTE_MS };
+const CALLS_OF_ONE_ADDRESS = { maxRequests: 60, windowMs: 15 * MINUTE_MS };
 
 const ENDED: ApiErrorSpec = {
   code: "ARTEFACT_UNAVAILABLE",
   message: "This upload link does not exist, or it ended. Ask for a new one.",
   httpStatus: 404,
   trpcCode: "NOT_FOUND",
+};
+const TRIED_OUT: ApiErrorSpec = {
+  ...ENDED,
+  message: uploadRefusalMessage("tries"),
 };
 const HAS_A_FILE: ApiErrorSpec = {
   code: "CONFLICT",
@@ -114,6 +118,11 @@ function refusalOf(failure: ArtefactOperationFailure): ApiErrorSpec {
     case "PayloadTooLarge":
       return TOO_LARGE;
     case "QuotaExceeded":
+      if (
+        failure.refusal.kind === "uploads" &&
+        failure.refusal.limit === "tries"
+      )
+        return TRIED_OUT;
       return failure.refusal.kind === "dimension"
         ? { ...mapDomainFailureToApiError(failure), message: WORKSPACE_FULL }
         : mapDomainFailureToApiError(failure);
@@ -174,8 +183,7 @@ export function mountUploadAddressRoutes(
   const limit = (name: string, budget: typeof WRONG_TOKENS) =>
     routeLimit(deps.sharedLimiter, name, budget);
   const wrongTokens = limit("upload-address-wrong", WRONG_TOKENS);
-  const looks = limit("upload-address-look", LOOKS_AT_ONE_ADDRESS);
-  const uploads = limit("upload-address-put", UPLOADS_TO_ONE_ADDRESS);
+  const calls = limit("upload-address-call", CALLS_OF_ONE_ADDRESS);
   const now = () => deps.now?.() ?? new Date();
 
   const open = async (
@@ -191,7 +199,6 @@ export function mountUploadAddressRoutes(
 
   const admit = async (
     c: Context,
-    ownLimit: typeof looks,
   ): Promise<
     | { readonly token: string; readonly address: OpenedUploadAddress }
     | ApiErrorSpec
@@ -213,10 +220,13 @@ export function mountUploadAddressRoutes(
       );
       return wait > 0 ? tooMany(wait) : ENDED;
     }
-    const wait = await ownLimit(hashBearerToken(token), now().getTime());
+    const wait = await calls(hashBearerToken(token), now().getTime());
     if (wait > 0) return tooMany(wait);
     const address = await open(token, 0);
-    return "code" in address ? address : { token, address };
+    if ("code" in address) return address;
+    return address.state === "open" && !address.hasTriesLeft
+      ? TRIED_OUT
+      : { token, address };
   };
 
   const chargeGuest = async ({
@@ -253,7 +263,7 @@ export function mountUploadAddressRoutes(
   });
 
   app.get(UPLOAD_ADDRESS_PATH, async (c) => {
-    const admitted = await admit(c, looks);
+    const admitted = await admit(c);
     if ("code" in admitted) return jsonApiError(c, admitted);
     const { address } = admitted;
     return c.json({
@@ -270,35 +280,45 @@ export function mountUploadAddressRoutes(
   });
 
   app.put(UPLOAD_ADDRESS_PATH, async (c) => {
-    const admitted = await admit(c, uploads);
+    const admitted = await admit(c);
     if ("code" in admitted) return jsonApiError(c, admitted);
-    const { token } = admitted;
+    const { token, address: owned } = admitted;
     const filename = filenameOf(c);
     if (filename === undefined)
       return jsonApiError(
         c,
         invalid(`${UPLOAD_FILENAME_HEADER} must be percent-encoded UTF-8.`),
       );
-    const refused = await chargeGuest(admitted.address);
+    const refused = await chargeGuest(owned);
     if (refused !== null) return jsonApiError(c, refused);
 
     const request = c.req.raw;
+    const tries: { refusal: ApiErrorSpec | null } = { refusal: null };
     const body = await readBodyInPlace(request, {
       maxBytes: MAX_ARTEFACT_UPLOAD_BYTES,
       bytesWithoutPlace: 0,
       slowest: deps.slowestUpload ?? SLOWEST_UPLOAD,
-      takePlace: (bytes) =>
-        takePlaceAndMemory(
-          uploadAddressCallerOf(admitted.address.principal),
+      takePlace: async (bytes) => {
+        const place = await takePlaceAndMemory(
+          uploadAddressCallerOf(owned.principal),
           bytes,
           request.signal,
-        ),
+        );
+        if (place === null) return null;
+        const taken = await runtime.runTakeUploadTry(owned, {
+          signal: request.signal,
+        });
+        if (taken.ok) return place;
+        place.release();
+        tries.refusal = refusalOf(taken.error);
+        return null;
+      },
     });
     switch (body.kind) {
       case "too_large":
         return jsonApiError(c, TOO_LARGE);
       case "no_place":
-        return jsonApiError(c, NO_FREE_FILE_PLACE);
+        return jsonApiError(c, tries.refusal ?? NO_FREE_FILE_PLACE);
       case "broken":
         return jsonApiError(c, BROKEN);
       case "too_slow":

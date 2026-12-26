@@ -180,6 +180,18 @@ export function createUploadAddressInTx(
   );
 }
 
+export function takeUploadTryInTx(
+  tx: RlsTx,
+  addressId: UploadAddressId,
+): Promise<Result<true, ArtefactDbFailure>> {
+  return callUploadFunction(
+    tx,
+    "take_upload_try_in_tx",
+    sql`select outcome from private.take_upload_try_in_tx(${addressId}::uuid)`,
+    () => true,
+  );
+}
+
 export function beginUploadTryInTx(
   tx: RlsTx,
   input: UploadTryRecord,
@@ -409,6 +421,7 @@ function parseUploadAddress(row: unknown): UploadAddressLookupRow | undefined {
     typeof row.workspace_id !== "string" ||
     typeof row.conversation_id !== "string" ||
     kind === undefined ||
+    typeof row.has_tries_left !== "boolean" ||
     (row.conversation_name !== null &&
       typeof row.conversation_name !== "string") ||
     typeof row.owner_participant_id !== "string" ||
@@ -438,6 +451,7 @@ function parseUploadAddress(row: unknown): UploadAddressLookupRow | undefined {
     declaredMimeType: row.declared_mime_type,
     expiresAt: expiresAt.value,
     state,
+    hasTriesLeft: row.has_tries_left,
   };
 }
 

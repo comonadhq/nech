@@ -300,6 +300,7 @@ import {
   type OversightArtefactDownloadDbFailure,
   type OversightDbFailure,
   createUploadAddressInTx,
+  takeUploadTryInTx,
   storeUploadInTx,
   publishChannelInstructionsInTx,
   recordMemoryExtractionInTx,
@@ -2332,6 +2333,12 @@ function createArtefactRepositoryScope(
             lifeSeconds: UPLOAD_ADDRESS_LIFE_SECONDS,
             limits: room.limits,
           }),
+        mapArtefactMutationFailure,
+      ),
+
+    takeUploadTry: (addressId) =>
+      runDbCall(
+        () => takeUploadTryInTx(rlsTx, addressId),
         mapArtefactMutationFailure,
       ),
 
