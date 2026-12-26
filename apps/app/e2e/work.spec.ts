@@ -379,6 +379,9 @@ test("[control:b06-e2e-many] with 1,000 tasks and an open one, 100 changes move 
   await expect(notice(page)).toHaveText("98 tasks changed.", {
     timeout: 30_000,
   });
+  await expect(page.getByRole("button", { name: "901 need you" })).toBeVisible({
+    timeout: 30_000,
+  });
   expect(await open.boundingBox()).toEqual(before);
   await expect(rows(page, "Needs you")).toHaveCount(50);
   expect(reads - readsBefore).toBeLessThanOrEqual(8);

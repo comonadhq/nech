@@ -105,10 +105,10 @@ test("[control:b06-e2e-board-narrow] beside an open task a card says who has it 
   expect(
     await holder.evaluate((name) => name.scrollWidth <= name.clientWidth),
   ).toBe(true);
-  const last = page.locator("[data-slot=board-column]").nth(3);
-  await expect(last).not.toBeInViewport({ ratio: 0.9 });
-  await last.getByTestId("work-row").first().focus();
-  await expect(last).toBeInViewport({ ratio: 0.9 });
+  const last = row(page, "Labels for 24 boxes");
+  await expect(last).not.toBeInViewport({ ratio: 1 });
+  await last.getByTestId("work-row").focus();
+  await expect(last).toBeInViewport({ ratio: 1 });
 });
 
 for (const theme of ["light", "dark"] as const)
