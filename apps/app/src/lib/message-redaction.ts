@@ -49,7 +49,7 @@ export function askAboutRedaction(
     case "handoff":
       return {
         title: "Remove the text of this handoff for good?",
-        text: "The title, the goal, the summary, the limits, the decisions, the open questions, the result and each note go away in all messages of this handoff. Nobody can bring them back.",
+        text: "The title, the goal, the summary, what must come back, the limits, the decisions, the open questions, the result and each note go away in all messages of this handoff. Nobody can bring them back.",
         facts: [
           "This does not end the handoff. Its state, the names and the times stay.",
           "Its own ZIP files stop working.",

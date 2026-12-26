@@ -239,12 +239,13 @@ test("[control:deletion-export-gap] the question before a deletion says what thi
   const NONE =
     "You have no export to download. If you want a copy, make one in Exports before that day.";
   const gap = { ...READY, binariesTruncated: true };
-  const GAP = `Your export of 24 December is without some files. Nech deletes them too. ${NAMES}`;
+  const NOW = "Download it now. Nech deletes it on 31 December.";
+  const GAP = `Your export of 24 December is without some files. Nech deletes them too. ${NAMES} ${NOW}`;
   const newer = { ...READY, createdAt: "2026-12-25T10:00:00.000Z" };
   const ofOther = { ...newer, requestedByParticipantId: OTHER_OWNER };
   expect(wordsOf([gap])).toBe(GAP);
   expect(wordsOf([gap, newer])).toBe(
-    "Your export of 25 December is ready. Download it before that day.",
+    `Your export of 25 December is ready. ${NOW}`,
   );
   expect(wordsOf([gap, ofOther])).toBe(GAP);
   expect(wordsOf([gap, { ...newer, status: "failed" }])).toBe(GAP);

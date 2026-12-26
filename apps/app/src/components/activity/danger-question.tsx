@@ -17,6 +17,10 @@ const ANSWER = "answer";
 const WAITING_BUTTON_CLASS =
   "aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:opacity-50";
 
+export function ignoreHeldEnter(event: React.KeyboardEvent): void {
+  if (event.repeat && event.key === "Enter") event.preventDefault();
+}
+
 function DangerButton({
   label,
   isRunning,
@@ -76,9 +80,7 @@ export function DangerQuestion({
         className="max-w-lg"
         data-testid="danger-question"
         {...(finalFocus === undefined ? {} : { finalFocus })}
-        onKeyDown={(event) => {
-          if (event.repeat && event.key === "Enter") event.preventDefault();
-        }}
+        onKeyDown={ignoreHeldEnter}
       >
         <AlertDialogTitle>{title}</AlertDialogTitle>
         <AlertDialogDescription>{text}</AlertDialogDescription>

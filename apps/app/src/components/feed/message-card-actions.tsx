@@ -9,6 +9,7 @@ import {
   type RedactionReason,
 } from "../../lib/message-redaction";
 import type { WebConversationMessage } from "../../lib/workspace-shell-model";
+import { ignoreHeldEnter } from "../activity/danger-question";
 import { useDecisionGuard } from "../use-decision-guard";
 
 function ConfirmDeleteButton({
@@ -69,6 +70,7 @@ export function MessageRedactControls({
               key={code}
               variant="secondary"
               disabled={busy}
+              onKeyDown={ignoreHeldEnter}
               onClick={() => onSelectRedactReason(code)}
             >
               {label}

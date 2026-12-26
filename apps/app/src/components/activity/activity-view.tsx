@@ -75,6 +75,7 @@ export function ActivityClient({
     initialData:
       typeof initialExports === "string" ? undefined : initialExports,
     enabled: initialExports !== "owner_only",
+    networkMode: "always",
     queryFn: ({ signal }) => fetchComplianceExports(workspaceSlug, signal),
   });
 

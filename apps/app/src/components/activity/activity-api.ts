@@ -53,12 +53,14 @@ function jsonInit(method: string, body: unknown): RequestInit {
 
 export function fetchComplianceExports(
   workspaceSlug: string,
-  signal?: AbortSignal,
+  signal: AbortSignal,
 ): Promise<ListWorkspaceExportsResponseDto> {
   return complianceRequest(
     complianceBase(workspaceSlug) + "/exports",
     parseExports,
-    { signal: signal ?? null },
+    {
+      signal: AbortSignal.any([signal, AbortSignal.timeout(READ_TIMEOUT_MS)]),
+    },
   );
 }
 

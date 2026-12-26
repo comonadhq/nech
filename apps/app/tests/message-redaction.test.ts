@@ -48,7 +48,7 @@ describe("[control:redaction-question] the question before the text of a message
   test("each question says what goes, what stays and which copies Nech does not reach", () => {
     expect(askAboutRedaction("handoff")).toEqual({
       title: "Remove the text of this handoff for good?",
-      text: "The title, the goal, the summary, the limits, the decisions, the open questions, the result and each note go away in all messages of this handoff. Nobody can bring them back.",
+      text: "The title, the goal, the summary, what must come back, the limits, the decisions, the open questions, the result and each note go away in all messages of this handoff. Nobody can bring them back.",
       facts: [
         "This does not end the handoff. Its state, the names and the times stay.",
         "Its own ZIP files stop working.",

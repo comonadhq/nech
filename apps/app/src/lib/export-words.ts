@@ -79,10 +79,10 @@ export function exportsBeforeDeletionWords(
     .at(0);
   if (newest === undefined)
     return "You have no export to download. If you want a copy, make one in Exports before that day.";
-  if (NOT_READY.has(newest.status))
+  if (NOT_READY.has(newest.status) || newest.expiresAt === null)
     return "Your newest export is not ready yet. Look at Exports before that day.";
-  const day = dayWords(newest.createdAt);
-  return newest.binariesTruncated
-    ? `Your export of ${day} is without some files. Nech deletes them too. ${NAMES_OF_MISSING}`
-    : `Your export of ${day} is ready. Download it before that day.`;
+  const ready = newest.binariesTruncated
+    ? `is without some files. Nech deletes them too. ${NAMES_OF_MISSING}`
+    : "is ready.";
+  return `Your export of ${dayWords(newest.createdAt)} ${ready} Download it now. Nech deletes it on ${dayWords(newest.expiresAt)}.`;
 }

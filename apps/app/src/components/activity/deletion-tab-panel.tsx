@@ -8,7 +8,7 @@ import {
 } from "../../lib/export-words";
 import { formatUtcDateTime } from "../../lib/shared";
 import { closeWithOnePress } from "../list-page/late-clicks";
-import { DangerQuestion } from "./danger-question";
+import { DangerQuestion, ignoreHeldEnter } from "./danger-question";
 
 const DAY_MS = 86_400_000;
 const GRACE_DAYS = 7;
@@ -72,6 +72,7 @@ export function DeletionTabPanel({
       ) : deletionDueAt === null ? (
         <Button
           disabled={busy}
+          onKeyDown={ignoreHeldEnter}
           onClick={() => {
             setDueMs(Date.now() + GRACE_DAYS * DAY_MS);
             onAsk();
@@ -102,10 +103,10 @@ export function DeletionTabPanel({
         </p>
         <p>
           An export keeps a copy, also of the private chats and files of all
-          people. It leaves out personal facts of other people and the ZIP files
-          of their handoffs, and it holds about 100 MB of files. Nech keeps an
-          export for 7 days at most, and it deletes the exports with the
-          workspace.
+          people. It leaves out the personal facts and the handoff ZIP files of
+          other people and of all AIs, also of your own. It holds about 100 MB
+          of files. Nech keeps an export for 7 days at most, and it deletes the
+          exports with the workspace.
         </p>
         <p>
           {exportsBeforeDeletionWords(exports, viewerParticipantId, Date.now())}

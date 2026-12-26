@@ -106,7 +106,9 @@ for (const [width, way] of [
       await keep.click();
     } else {
       await expect(keep).toBeFocused();
-      await page.keyboard.press("Escape");
+      for (let repeats = 0; repeats < 6; repeats += 1)
+        await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
     }
     await expect(question(page)).toHaveCount(0);
     await expect(reason).toBeFocused();
