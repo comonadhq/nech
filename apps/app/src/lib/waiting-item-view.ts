@@ -127,9 +127,9 @@ export function findApprovalsWithEqualWords(
 ): ReadonlySet<string> {
   const idsByWords = new Map<string, string[]>();
   for (const item of items) {
-    const words = readConsequences(item)?.trim();
-    if (words !== undefined)
-      idsByWords.set(words, [...(idsByWords.get(words) ?? []), item.itemId]);
+    if (readConsequences(item) === null) continue;
+    const name = nameWaitingItem(item);
+    idsByWords.set(name, [...(idsByWords.get(name) ?? []), item.itemId]);
   }
   return new Set(
     [...idsByWords.values()].filter((ids) => ids.length > 1).flat(),
