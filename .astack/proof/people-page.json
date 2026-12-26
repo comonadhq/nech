@@ -1,7 +1,7 @@
 {
   "version": 1,
   "change": "people-page",
-  "base": "821f17284e9f214db11b451fc1525ebc19509ae0",
+  "base": "7322d9ead76114f6d9c0e6e94810f2fbcfab5e27",
   "scope": [
     {
       "path": ".agents/skills/nech-app-ui/references/data-and-address.md",
@@ -24,11 +24,11 @@
       "obligation": "PEOPLE-PAGE-01"
     },
     {
-      "path": ".astack/archive/held-texts-on-home.json",
+      "path": ".astack/archive/message-files.json",
       "obligation": "PEOPLE-PAGE-01"
     },
     {
-      "path": ".astack/proof/held-texts-on-home.json",
+      "path": ".astack/proof/message-files.json",
       "obligation": "PEOPLE-PAGE-01"
     },
     {
@@ -361,6 +361,18 @@
     },
     {
       "path": "apps/app/src/components/knowledge/ask-question-form.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/knowledge-answer-form.tsx",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/knowledge-api.ts",
+      "obligation": "PEOPLE-DRAFT-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/knowledge-detail-card.tsx",
       "obligation": "PEOPLE-DRAFT-01"
     },
     {
@@ -756,6 +768,10 @@
       "obligation": "PEOPLE-OLD-01"
     },
     {
+      "path": "apps/app/tests/open-item-history.test.tsx",
+      "obligation": "PEOPLE-PAGE-01"
+    },
+    {
       "path": "apps/app/tests/owner-change.test.ts",
       "obligation": "PEOPLE-PAGE-01"
     },
@@ -1047,7 +1063,7 @@
     "omitted": [
       "The order and the groups of the list. Property tests compare them for random lists.",
       "The end of each connection of an AI. The control people-e2e-stop-each compares it with the rows of PostgreSQL.",
-      "A change of the person between the last look and the arrival of the question. The server has no such check today."
+      "A change of the person between the last look and the arrival of the question. The server part is a different change."
     ]
   },
   "model": {
@@ -1132,6 +1148,17 @@
       "expect": {
         "kind": "invariant",
         "name": "NoTextIsThereTwoTimes"
+      }
+    },
+    {
+      "file": "formal/TypedText.tla",
+      "action": "RefuseWithNothingStored",
+      "original": "  /\\ sending # None\n  /\\ ~IsStored(sending)\n",
+      "replacement": "  /\\ sending # None\n  /\\ isAgain \\in BOOLEAN\n",
+      "defect": "N07: A refusal that opens the form again, while the server has the text",
+      "expect": {
+        "kind": "invariant",
+        "name": "ADiscardedTextIsNotStored"
       }
     }
   ],
