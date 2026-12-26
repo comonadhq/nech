@@ -145,20 +145,18 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
     outcome: UploadOutcome,
   ): Promise<void> {
     const isUnwanted = unwanted.delete(id);
-    if (outcome.kind === "no-answer") unanswered.add(id);
-    else if (outcome.kind !== "busy") unanswered.delete(id);
     if (outcome.kind === "stored") {
       const { stored } = outcome;
+      unanswered.delete(id);
       if (isUnwanted) await takeBackOne(scope, name, stored);
       else set(id, { kind: "checking", stored });
+      return;
+    }
+    if (outcome.kind === "no-answer") unanswered.add(id);
+    if (isUnwanted) {
+      if (unanswered.has(id)) effects.tellNotTakenBack(scope, name);
     } else if (outcome.kind === "no-answer") {
-      if (isUnwanted) effects.tellNotTakenBack(scope, name);
-      else
-        set(id, {
-          kind: "failed",
-          reason: NO_ANSWER_REASON,
-          stored: null,
-        });
+      set(id, { kind: "failed", reason: NO_ANSWER_REASON, stored: null });
     }
   }
 
