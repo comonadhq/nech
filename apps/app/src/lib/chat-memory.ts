@@ -150,6 +150,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
   let outboxes: ReadonlyMap<string, Outbox> = new Map();
   const openChats = new Set<string>();
   const told = new Map<string, ChatScope>();
+  const heldBack = new Map<string, ChatScope>();
   const sending = new Map<string, Sending>();
   const scopes = new Map<string, ChatScope>();
   const refused = new Set<string>();
@@ -207,6 +208,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     }
     sending.clear();
     isSigningOut = false;
+    heldBack.clear();
     scopes.clear();
     refused.clear();
     dropping.clear();
@@ -216,7 +218,14 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     announce();
   }
 
+  function tellUnlessOpen(scope: ChatScope): void {
+    if (openChats.has(keyOf(scope))) return;
+    told.set(keyOf(scope), scope);
+    effects.tellFailedElsewhere(scope);
+  }
+
   function stopForSignOut(scope: ChatScope, key: string): void {
+    heldBack.set(keyOf(scope), scope);
     apply(scope, {
       kind: "fail",
       key,
@@ -284,10 +293,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
             isFileGone: outcome.isFileGone,
           });
           moveRefusedIntoToast(scope);
-          if (!openChats.has(keyOf(scope)) && outcome.isRefused !== true) {
-            told.set(keyOf(scope), scope);
-            effects.tellFailedElsewhere(scope);
-          }
+          if (outcome.isRefused !== true) tellUnlessOpen(scope);
           break;
         case "signed-out":
           clear();
@@ -397,6 +403,8 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
         if (next !== undefined)
           stopForSignOut(scope, next.submission.idempotencyKey);
       }
+      for (const scope of heldBack.values()) tellUnlessOpen(scope);
+      heldBack.clear();
     },
     showSentUpTo,
     forgetSent: (scope) => {

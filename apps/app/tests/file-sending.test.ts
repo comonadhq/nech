@@ -92,6 +92,7 @@ function createHarness({
 } = {}) {
   const calls: string[] = [];
   const messages: PendingSubmission[] = [];
+  const toldElsewhere: string[] = [];
   const uploaded = new Set<string>();
   const queue = [...answers];
   let reads = 0;
@@ -140,7 +141,9 @@ function createHarness({
     tellRefused: ({ label }, { text }) => {
       calls.push(`refused in ${label}: ${text}`);
     },
-    tellFailedElsewhere: () => undefined,
+    tellFailedElsewhere: ({ label }) => {
+      toldElsewhere.push(label);
+    },
     forgetFailedElsewhere: () => undefined,
     leave: () => {
       calls.push("leave");
@@ -167,6 +170,7 @@ function createHarness({
     files,
     calls,
     messages,
+    toldElsewhere,
     write,
     writeAs,
     listOpenFiles: () =>
@@ -1079,6 +1083,26 @@ describe("A message with files", () => {
       expect(run.calls).toEqual(["upload a:0", "message", "message"]);
       expect(run.messages.map(({ text }) => text)).toEqual(["First", "Second"]);
     });
+
+    test.each([
+      { isOpen: false, told: ["#office"] },
+      { isOpen: true, told: [] },
+    ])(
+      "a waiting message and a sign-out with no answer: the person hears about it when its chat is open = $isOpen",
+      async ({ isOpen, told }) => {
+        const { upload } = slowUpload();
+        const run = createHarness({ upload });
+        if (isOpen) run.memory.openChat(office);
+        run.writeAs("first", "First", "a");
+        run.writeAs("second", "Second");
+        await settle();
+        void run.memory.takeAllFilesBack();
+        await settle();
+        expect(run.toldElsewhere).toEqual([]);
+        run.memory.stayAfterAll();
+        expect(run.toldElsewhere).toEqual([...told]);
+      },
+    );
 
     test("a message that is out and a sign-out with no answer: Retry sends it with the same file", async () => {
       const gate = Promise.withResolvers<SendOutcome>();
