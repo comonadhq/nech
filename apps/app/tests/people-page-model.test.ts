@@ -125,10 +125,10 @@ describe("what goes wrong with an AI", () => {
   test("[control:people-trouble] an AI has trouble only when no connection of it works", () => {
     const stopped = connection(30, { status: "revoked" });
     const newOwner = connection(31, { revokeReason: "agent_owner_changed" });
-    expect(find(alice, [stopped])).toEqual({ [CLAUDE]: "access stopped" });
+    expect(find(alice, [stopped])).toEqual({ [CLAUDE]: "no access" });
     expect(find(alice, [stopped, connection(32)])).toEqual({});
     expect(find(alice, [newOwner])).toEqual({
-      [CLAUDE]: "access ended with the new owner",
+      [CLAUDE]: "connect it again",
     });
     expect(find(alice, [newOwner, connection(32)])).toEqual({});
   });
@@ -171,8 +171,8 @@ describe("what an AI works on", () => {
     kind: "request",
     itemId: id(50),
     title: "",
+    group: "in_progress",
     status: "accepted",
-    state: "in_progress",
     starter: { ...HOLDER, participantId: ALICE },
     holder: HOLDER,
     conversation: {
@@ -180,18 +180,14 @@ describe("what an AI works on", () => {
       kind: "public_channel",
       channelSlug: "office",
       channelName: "Office",
+      archived: false,
     },
-    openToClaim: false,
-    neededCapabilities: [],
-    isForViewer: false,
-    mustAct: [],
+    goneSide: null,
+    line: null,
     nextAction: null,
-    actions: [],
-    endsAt: null,
-    parentRequestId: null,
+    request: null,
+    waitsForParticipantId: null,
     changedAt: "2026-12-26T08:00:00.000Z",
-    stateChangedAt: "2026-12-26T08:00:00.000Z",
-    createdAt: "2026-12-26T08:00:00.000Z",
   };
 
   test("[control:people-works-on] a task that needs a person comes first, and the number is the complete one", () => {
@@ -209,6 +205,7 @@ describe("what an AI works on", () => {
         ],
         starters: [],
         conversations: [],
+        kinds: { request: 4, handoff: 0 },
       },
     });
     expect(tasks.get(CLAUDE)?.first?.title).toBe("Invoices");
@@ -231,10 +228,10 @@ const channel = (
   viewerRole,
   archivedAt: null,
   unreadCount: 0,
-  mentionCount: 0,
+  unreadMentionCount: 0,
+  instructionVersion: 0,
   lastSequence: "0",
   lastReadSequence: "0",
-  createdByParticipantId: ALICE,
 });
 
 function shell(over: Partial<WorkspaceShellView>): WorkspaceShellView {
@@ -252,13 +249,23 @@ const EMPTY_SHELL: WorkspaceShellView = {
     kind: "human",
     role: "member",
     canManageWorkspace: false,
+    canCreateChannel: true,
+    canCreateDm: true,
+    canSend: true,
+    capabilities: [],
+    description: null,
+    knowledgeDomains: [],
+    profileRevision: 1,
   },
   channels: [],
   discoverableChannels: [],
   directMessages: [],
   participants: [],
+  activeChannel: null,
   activeConversation: null,
   messages: [],
+  nextBeforeSequence: null,
+  memberships: [],
 };
 
 const contact = (over: Partial<ContactRow> = {}): ContactRow => ({
@@ -268,7 +275,7 @@ const contact = (over: Partial<ContactRow> = {}): ContactRow => ({
   scopes: ["messages:read"],
   createdAt: "2026-12-20T09:00:00.000Z",
   status: "active",
-  historyMode: "full",
+  historyMode: "authorised",
   pinnedThreadRootId: null,
   hardExpiresAt: null,
   domain: null,

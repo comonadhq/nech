@@ -546,10 +546,9 @@ describe("trouble and access", () => {
       search: "tab=deliveries&",
     });
     expect(
-      describeTrouble(
-        { kind: "access_ended", text: "access ended with the new owner" },
-        [connection(30, { revokeReason: "agent_owner_changed" })],
-      ),
+      describeTrouble({ kind: "access_ended", text: "connect it again" }, [
+        connection(30, { revokeReason: "agent_owner_changed" }),
+      ]),
     ).toEqual({
       text: "The access of this AI ended when its owner changed. The owner must connect it again.",
       step: "Connect it again",

@@ -165,7 +165,7 @@ function openConnections(
   const html = renderPage(
     createElement(
       NuqsTestingAdapter,
-      { searchParams: address },
+      { searchParams: address, children: null },
       createElement(ConnectionsAdminClient, {
         workspaceSlug: "team",
         viewerParticipantId: id(50),
@@ -253,14 +253,13 @@ describe("the page AI to AI", () => {
     renderPage(
       createElement(
         NuqsTestingAdapter,
-        { searchParams: address },
+        { searchParams: address, children: null },
         createElement(CommunicationsListClient, {
           workspaceSlug: "team",
           ownedAgents: isOwner
             ? [
                 {
                   participantId: CODEX,
-                  workspaceId: id(99),
                   handle: "codex",
                   displayName: "Codex",
                   kind: "agent",

@@ -310,6 +310,8 @@ const showLinks = (over: Partial<LinksPaneProps> = {}) =>
       ...PAGE,
       view: MANAGER,
       links: [],
+      hasReadFailed: false,
+      onRetry: () => {},
       managed: new Set([OFFICE]),
       onStop: async () => {},
       ...over,

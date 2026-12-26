@@ -90,13 +90,13 @@ export async function seedAi(
     personId = null,
     kind = "agent",
     app = null,
-    isStopped = false,
+    access = "works",
     topics = [],
   }: {
     readonly personId?: string | null;
     readonly kind?: "agent" | "service";
     readonly app?: string | null;
-    readonly isStopped?: boolean;
+    readonly access?: "works" | "stopped" | "ended_with_owner";
     readonly topics?: readonly string[];
   } = {},
 ): Promise<string> {
@@ -109,8 +109,9 @@ export async function seedAi(
     values (${board.id}, ${board.general}, ${id}, 'member')`;
   if (app !== null)
     await board.sql`
-      insert into public.connections (workspace_id, participant_id, transport, provider, status, revoked_at)
-      values (${board.id}, ${id}, 'mcp', ${app}, ${isStopped ? "revoked" : "active"}, ${isStopped ? new Date() : null})`;
+      insert into public.connections (workspace_id, participant_id, transport, provider, status, revoked_at, revoke_reason)
+      values (${board.id}, ${id}, ${access === "ended_with_owner" ? "webhook" : "mcp"}, ${app}, ${access === "stopped" ? "revoked" : "active"},
+        ${access === "stopped" ? new Date() : null}, ${access === "ended_with_owner" ? "agent_owner_changed" : null})`;
   return id;
 }
 

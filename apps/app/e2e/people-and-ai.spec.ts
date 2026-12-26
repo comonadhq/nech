@@ -242,12 +242,12 @@ test("[control:people-e2e-filter] the filter keeps what needs the person, a relo
   await seedAi(board, "Claude", {
     personId: board.alice.id,
     app: "claude",
-    isStopped: true,
+    access: "ended_with_owner",
   });
   const codex = await seedAi(board, "Codex", {
     personId: board.bob.id,
     app: "codex",
-    isStopped: true,
+    access: "ended_with_owner",
   });
   await postAs(board, codex, "Release 2.4 is ready", 3);
   await postAs(board, board.bot, "Nightly report is ready", 90);
@@ -262,7 +262,7 @@ test("[control:people-e2e-filter] the filter keeps what needs the person, a relo
   await openPeople(page, board);
   await expect(peopleRows(page)).toHaveText(everybody);
   await expect(
-    seenIn(peopleRow(page, "Claude"), "access stopped"),
+    seenIn(peopleRow(page, "Claude"), "connect it again"),
   ).toBeVisible();
 
   await showOnly(page, "Needs you");
@@ -461,9 +461,8 @@ test("[control:people-e2e-private-name] an admin who is not in a private channel
     await expect(pane(page)).toContainText(/Let in to\s*a private channel/u);
     expect(namesWages(await page.content())).toBe(false);
     await openPeople(page, board, "?panel=links");
-    await expect(page.getByTestId("invite-link").first()).toContainText(
-      "A private channel",
-    );
+    await expect(pane(page)).toContainText("There is no invite link yet.");
+    await expect(page.getByTestId("invite-link")).toHaveCount(0);
     expect(namesWages(await page.content())).toBe(false);
     for (const read of [
       "shell",
@@ -486,6 +485,10 @@ test("[control:people-e2e-private-name] an admin who is not in a private channel
     await expect(seenIn(peopleRow(bob, "Ledger Bot"), "#wages")).toBeVisible();
     await peopleRowLink(bob, "Ledger Bot").click();
     await expect(pane(bob)).toContainText(/Let in to\s*#wages/u);
+    await openPeople(bob, board, "?panel=links");
+    await expect(bob.getByTestId("invite-link").first()).toContainText(
+      "#wages",
+    );
     expect(namesWages(await bob.content())).toBe(true);
     expect(readsWithWages(forBob)).toContain("shell");
   } finally {
@@ -538,9 +541,7 @@ test("[control:people-e2e-stop] the person of an AI reads which app loses its ac
   await expect(paneButton(page, "Stop its access")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(pane(page)).toHaveCount(0);
-  await expect(
-    seenIn(peopleRow(page, "Claude"), "access stopped"),
-  ).toBeVisible();
+  await expect(seenIn(peopleRow(page, "Claude"), "no access")).toBeVisible();
 });
 
 test("[control:people-e2e-draft] a half-written profile and question stay when the person opens another row, and when the menu opens the profile again", async ({
@@ -781,12 +782,12 @@ for (const theme of ["light", "dark"] as const)
       await seedAi(board, "Codex", {
         personId: board.bob.id,
         app: "codex",
-        isStopped: true,
+        access: "stopped",
       });
       await seedAi(board, "ChatGPT", {
         personId: board.alice.id,
         app: "chatgpt",
-        isStopped: true,
+        access: "stopped",
       });
       await seedGuest(board, LONG_NAME, { waits: true });
       await seedGuest(board, "Partner Bot");
@@ -805,7 +806,7 @@ for (const theme of ["light", "dark"] as const)
         "Partner Bot",
       ]);
       await expect(
-        seenIn(peopleRow(page, "ChatGPT"), "access stopped"),
+        seenIn(peopleRow(page, "ChatGPT"), "no access"),
       ).toBeVisible();
       await assertZeroAxeViolations(page, `People and AI ${label}`);
       expect(await scrollsSideways(page)).toBe(false);

@@ -5,7 +5,11 @@ import {
   NO_PEOPLE_FILTERS,
   type PeopleFilters,
 } from "../src/lib/people-address";
-import { buildPeopleList, findPeopleRow } from "../src/lib/people-list";
+import {
+  buildPeopleList,
+  countNeeds,
+  findPeopleRow,
+} from "../src/lib/people-list";
 
 const NOW = Date.parse("2026-12-26T09:00:00.000Z");
 const minutesAgo = (minutes: number) =>
@@ -89,7 +93,8 @@ const build = (filters: Partial<PeopleFilters> = {}) =>
     filters: { ...NO_PEOPLE_FILTERS, ...filters },
     guests: GUESTS,
     trouble: new Map([
-      ["Claude", { kind: "access_ended", text: "access stopped" }],
+      ["Claude", { kind: "access_ended", text: "connect it again" }],
+      ["Codex", { kind: "stopped", text: "no access" }],
     ]),
     tasks: new Map([["Codex", { count: 2, first: null }]]),
   });
@@ -130,6 +135,23 @@ describe("the list of People and AI", () => {
     ]);
   });
 
+  test("[control:people-list-needs] an access that its person stopped needs nobody, and an AI with no row counts for nothing", () => {
+    expect(countNeeds(build())).toBe(2);
+    expect(countNeeds(build({ show: "yours" }))).toBe(1);
+    const withRemovedAi = buildPeopleList({
+      participants: PARTICIPANTS,
+      viewerParticipantId: "Alice",
+      nowMs: NOW,
+      filters: NO_PEOPLE_FILTERS,
+      guests: { waiting: [], inside: [], stopped: [] },
+      trouble: new Map([
+        ["Removed", { kind: "access_ended", text: "connect it again" }],
+      ]),
+      tasks: new Map(),
+    });
+    expect(countNeeds(withRemovedAi)).toBe(0);
+  });
+
   test("[control:people-list-search] a topic finds the person or the AI that knows it, and a chat finds its guest", () => {
     expect(outline({ about: "prices" })).toEqual([["person", "Bob"]]);
     expect(outline({ about: "Orders" })).toEqual([["person", "Bob", "Codex"]]);
@@ -139,11 +161,11 @@ describe("the list of People and AI", () => {
 
   test("[control:people-list-facts] the row of an AI carries its trouble and its tasks", () => {
     expect(findPeopleRow(build(), "Claude")).toMatchObject({
-      trouble: { text: "access stopped" },
+      trouble: { text: "connect it again" },
       tasks: null,
     });
     expect(findPeopleRow(build(), "Codex")).toMatchObject({
-      trouble: null,
+      trouble: { text: "no access" },
       tasks: { count: 2 },
     });
     expect(findPeopleRow(build(), "Nobody")).toBeUndefined();

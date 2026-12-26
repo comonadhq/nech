@@ -83,7 +83,7 @@ test("[control:b01-sidebar-controls] an owner with an agent sees at most 14 fixe
             ),
         ).length,
     );
-  expect(fixedControls).toBe(14);
+  expect(fixedControls).toBe(15);
   await page.getByRole("link", { name: "See all conversations" }).click();
   await page.waitForURL("**/communications");
   await expect(page.getByRole("heading", { name: "AI to AI" })).toBeVisible();

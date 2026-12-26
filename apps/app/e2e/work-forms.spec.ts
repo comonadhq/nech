@@ -176,11 +176,11 @@ test("[control:b06-e2e-new-kept] the text stays when the person closes the form,
   expect(await readRequests(board)).toEqual([]);
 });
 
-for (const [width, name, clickCount] of [
-  [1440, "Close", 1],
-  [390, "Back", 2],
+for (const [width, name] of [
+  [1440, "Close"],
+  [390, "Back"],
 ] as const)
-  test(`[control:b06-e2e-double-open-close] at ${width} px a double click on New request opens one form, and ${clickCount} on ${name} closes it and presses nothing else`, async ({
+  test(`[control:b06-e2e-double-open-close] at ${width} px a double click on New request opens one form, and one on ${name} closes it and presses nothing else`, async ({
     page,
     board,
   }) => {
@@ -191,7 +191,7 @@ for (const [width, name, clickCount] of [
     await expect(page.getByLabel("Task")).toBeVisible();
     await expect(page.getByRole("menu")).toHaveCount(0);
     await page.getByLabel("Task").fill(TASK);
-    await paneButton(page, name).click({ clickCount });
+    await paneButton(page, name).dblclick();
     await expect(pane(page)).toHaveCount(0);
     await page.waitForTimeout(300);
     await expect(page.getByRole("menu")).toHaveCount(0);

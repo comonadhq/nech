@@ -245,12 +245,13 @@ describe("People and AI directory", () => {
   });
 
   test("[control:b17-four-rows] four rows show first, and a selected row is never hidden", () => {
-    const rows =
+    const rows = (
       group({
         participants: ["A", "B", "C", "D", "E"].map((id) =>
           participant(id, "agent"),
         ),
-      })[0]?.rows ?? [];
+      })[0]?.rows ?? []
+    ).map(({ participantId, name }) => ({ itemId: participantId, name }));
     const names = (showAll: boolean, selectedId: string | null) =>
       rowsBeforeButton(rows, { showAll, selectedId }).map((row) => row.name);
     expect(names(false, "A")).toEqual(["A", "B", "C", "D"]);
