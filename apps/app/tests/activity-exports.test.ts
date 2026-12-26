@@ -91,6 +91,7 @@ function ownerTab(exports: ListWorkspaceExportsResponseDto["exports"]) {
   return exportsTab(
     createElement(ActivityClient, {
       workspaceSlug: "acme",
+      workspaceName: "Acme",
       viewerParticipantId: VIEWER,
       retention: RETENTION,
       initialExports: { exports },

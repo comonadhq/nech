@@ -16,6 +16,13 @@ const DAYS: readonly ChangeDay[] = [
         pullRequest: 216,
       },
       {
+        id: "nech-asks-before-it-deletes-for-good",
+        label: "Better",
+        title: "Nech asks before it deletes for good",
+        text: "Before a workspace or older data goes away, a question says what goes and that nobody can bring it back. Two quick presses delete nothing, and two admins keep the changes of each other.",
+        pullRequest: 216,
+      },
+      {
         id: "the-setup-takes-late-topics",
         label: "Better",
         title: "Your AI can say hello first and answer later",

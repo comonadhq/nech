@@ -887,6 +887,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     const activityHtml = renderWithProviders(
       React.createElement(ActivityClient, {
         workspaceSlug: "team",
+        workspaceName: "Acme",
         viewerParticipantId: PART_ID,
         retention,
         initialExports,
@@ -2911,6 +2912,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         wrapProviders(
           React.createElement(ActivityClient, {
             workspaceSlug: "team",
+            workspaceName: "Acme",
             viewerParticipantId: PART_ID,
             retention: ACTIVITY_RETENTION,
             initialExports: { exports: [exportA] },
@@ -2927,6 +2929,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         wrapProviders(
           React.createElement(ActivityClient, {
             workspaceSlug: "team",
+            workspaceName: "Acme",
             viewerParticipantId: PART_ID,
             retention: ACTIVITY_RETENTION,
             initialExports: { exports: [exportA, exportB] },
@@ -3077,6 +3080,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         wrapProviders(
           React.createElement(ActivityClient, {
             workspaceSlug: "team",
+            workspaceName: "Acme",
             viewerParticipantId: PART_ID,
             retention: ACTIVITY_RETENTION,
             initialExports: "not_loaded",

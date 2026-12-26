@@ -299,12 +299,12 @@ Trigger: the Workspace owner wants to remove the Workspace and its data.
 
 1. Open Activity and select **Deletion**.
 2. Select **Schedule deletion**.
-3. Select **Confirm deletion**, or **Keep workspace** to stop.
+3. A question says what goes away, on which day, and that nobody can write from now. Select **Delete in 7 days**, or **Keep workspace** to stop. The first button works after a moment, so a second quick press does nothing.
 4. During the Deletion Grace, select **Cancel deletion** to keep the Workspace.
 
 Result: the Workspace becomes read-only immediately. The tab shows the due time and the days that remain. After 7 days, a worker deletes storage objects, rows and Audit Events.
 
-Failure paths: an admin sees "Only the workspace owner can change deletion." A cancel after the due time returns 409 with the message `too_late`.
+Failure paths: when an answer gets lost, the page reads the state again. When this fails too, it says that Nech does not know the state, and offers **Look again**. An admin sees "Only the workspace owner can change deletion." A cancel after the due time returns 409 with the message `too_late`.
 
 ## Functions
 
@@ -470,9 +470,9 @@ The export statuses are `pending`, `exporting`, `ready`, `failed` and `expired`.
 | ---------------------------------------------------- | ----------------------------------------------------------------------- | -------------------------- | ----------------------------------- |
 | Tab **Deletion**                                     | Opens the Workspace Deletion status                                     | Admin                      | `?tab=deletion`                     |
 | Deletion status                                      | Shows "No deletion scheduled." or the due time and the days that remain | Admin                      | Page load, `retention.get`          |
-| Button **Schedule deletion**                         | Shows the confirmation buttons                                          | Owner                      | None                                |
-| Button **Confirm deletion**                          | Starts the Deletion Grace                                               | Owner                      | `POST {base}/compliance/deletion`   |
-| Button **Keep workspace**                            | Closes the confirmation                                                 | Owner                      | None                                |
+| Button **Schedule deletion**                         | Opens the question                                                      | Owner                      | None                                |
+| Button **Delete in 7 days**                          | Starts the Deletion Grace                                               | Owner                      | `POST {base}/compliance/deletion`   |
+| Button **Keep workspace**                            | Closes the question                                                     | Owner                      | None                                |
 | Button **Cancel deletion**                           | Stops the scheduled deletion                                            | Owner                      | `DELETE {base}/compliance/deletion` |
 | Text "Only the workspace owner can change deletion." | Replaces the buttons                                                    | Admin who is not the owner | None                                |
 

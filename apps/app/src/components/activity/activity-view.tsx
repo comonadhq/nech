@@ -15,6 +15,7 @@ import {
   ACTIVITY_TABS,
   createComplianceExport,
   fetchComplianceExports,
+  fetchRetention,
   isActivityTab,
   saveRetentionWindows,
   updateWorkspaceDeletion,
@@ -27,6 +28,7 @@ import { RETENTION_WINDOWS, RetentionTabPanel } from "./retention-tab-panel";
 
 export interface ActivityClientProps {
   readonly workspaceSlug: string;
+  readonly workspaceName: string;
   readonly viewerParticipantId: string;
   readonly retention: GetRetentionResponseDto;
   readonly initialExports:
@@ -37,8 +39,9 @@ export interface ActivityClientProps {
 
 export function ActivityClient({
   workspaceSlug,
+  workspaceName,
   viewerParticipantId,
-  retention,
+  retention: firstRetention,
   initialExports,
   initialTab,
   auditQuery,
@@ -54,10 +57,18 @@ export function ActivityClient({
   const activeTab: ActivityTab = urlTab ?? fallbackTab;
 
   const [draft, setDraft] = useState<Readonly<Record<string, string>>>(() =>
-    Object.fromEntries(RETENTION_WINDOWS.map((k) => [k, String(retention[k])])),
+    Object.fromEntries(
+      RETENTION_WINDOWS.map((k) => [k, String(firstRetention[k])]),
+    ),
   );
-  const [deletion, setDeletion] = useState(retention.deletionDueAt);
-  const [confirm, setConfirm] = useState(false);
+  const retentionQuery = useServerSeededQuery<GetRetentionResponseDto>({
+    queryClient,
+    queryKeyPrefix: ["compliance-retention", workspaceSlug],
+    initialData: firstRetention,
+    networkMode: "always",
+    queryFn: ({ signal }) => fetchRetention(workspaceSlug, signal),
+  });
+  const retention = retentionQuery.data ?? firstRetention;
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const exportKeyRef = useRef<string | null>(null);
@@ -73,6 +84,7 @@ export function ActivityClient({
 
   const retentionMutation = useMutation(
     {
+      networkMode: "always",
       mutationFn: (values: Readonly<Record<string, number>>) =>
         saveRetentionWindows(workspaceSlug, values),
     },
@@ -94,6 +106,7 @@ export function ActivityClient({
   );
   const deletionMutation = useMutation(
     {
+      networkMode: "always",
       mutationFn: (cancel: boolean) =>
         updateWorkspaceDeletion(workspaceSlug, cancel),
     },
@@ -104,6 +117,7 @@ export function ActivityClient({
     retentionMutation.isPending ||
     exportMutation.isPending ||
     deletionMutation.isPending ||
+    retentionQuery.isFetching ||
     exportsQuery.isFetching;
 
   async function runAction(run: () => Promise<void>) {
@@ -121,6 +135,13 @@ export function ActivityClient({
       const result = await exportsQuery.refetch();
       if (result.isError) throw result.error;
     });
+  }
+
+  async function readRetention(): Promise<GetRetentionResponseDto> {
+    const { data, isError, error } = await retentionQuery.refetch();
+    if (isError || data === undefined)
+      throw error ?? new Error("Nech cannot read this page now.");
+    return data;
   }
 
   async function handleSaveRetention() {
@@ -158,11 +179,16 @@ export function ActivityClient({
     });
   }
 
-  async function handleChangeDeletion() {
+  async function handleChangeDeletion(cancel: boolean) {
     await runAction(async () => {
-      const receipt = await deletionMutation.mutateAsync(Boolean(deletion));
-      setDeletion(receipt.deletionDueAt);
-      setConfirm(false);
+      try {
+        await deletionMutation.mutateAsync(cancel);
+      } catch (failure) {
+        const { deletionDueAt } = await readRetention();
+        if ((deletionDueAt === null) !== cancel) throw failure;
+        return;
+      }
+      await readRetention();
     });
   }
 
@@ -213,12 +239,17 @@ export function ActivityClient({
         </TabsPanel>
         <TabsPanel value="deletion">
           <DeletionTabPanel
-            deletionDueAt={deletion}
+            workspaceName={workspaceName}
+            deletionDueAt={retention.deletionDueAt}
             viewerIsOwner={retention.viewerIsOwner}
-            confirm={confirm}
-            setConfirm={setConfirm}
-            busy={busy}
+            isUnknown={retentionQuery.isRefetchError}
+            busy={deletionMutation.isPending || retentionQuery.isFetching}
             onChangeDeletion={handleChangeDeletion}
+            onLookAgain={() =>
+              void runAction(async () => {
+                await readRetention();
+              })
+            }
           />
         </TabsPanel>
       </Tabs>

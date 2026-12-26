@@ -1,52 +1,97 @@
 "use client";
 
 import { Button } from "@nech/ui";
+import * as React from "react";
+import { formatUtcDateTime } from "../../lib/shared";
+import { closeWithOnePress } from "../list-page/late-clicks";
+import { DangerQuestion } from "./danger-question";
+
+const DAY_MS = 86_400_000;
+const GRACE_DAYS = 7;
+
+const formatDay = (atMs: number): string =>
+  new Intl.DateTimeFormat("en-GB", { dateStyle: "long" }).format(atMs);
+
+function describeDeletion(dueAt: string): string {
+  const days = Math.max(
+    0,
+    Math.ceil((Date.parse(dueAt) - Date.now()) / DAY_MS),
+  );
+  return `Nech deletes this Workspace on ${formatUtcDateTime(dueAt)} UTC (${days} days remaining). Until then, nobody can write.`;
+}
 
 export function DeletionTabPanel({
+  workspaceName,
   deletionDueAt,
   viewerIsOwner,
-  confirm,
-  setConfirm,
+  isUnknown,
   busy,
   onChangeDeletion,
+  onLookAgain,
 }: {
+  readonly workspaceName: string;
   readonly deletionDueAt: string | null;
   readonly viewerIsOwner: boolean;
-  readonly confirm: boolean;
-  readonly setConfirm: (value: boolean) => void;
+  readonly isUnknown: boolean;
   readonly busy: boolean;
-  readonly onChangeDeletion: () => Promise<void>;
+  readonly onChangeDeletion: (cancel: boolean) => Promise<void>;
+  readonly onLookAgain: () => void;
 }) {
+  const [dueMs, setDueMs] = React.useState<number | null>(null);
+  if (isUnknown)
+    return (
+      <div className="space-y-3">
+        <p>Nech does not know now if a deletion is planned.</p>
+        <Button
+          disabled={busy}
+          onClick={(event) => closeWithOnePress(event, onLookAgain)}
+        >
+          Look again
+        </Button>
+      </div>
+    );
   return (
     <div className="space-y-3">
       <p>
-        {deletionDueAt
-          ? "Deletion due " +
-            deletionDueAt +
-            " (" +
-            Math.max(
-              0,
-              Math.ceil((Date.parse(deletionDueAt) - Date.now()) / 86400000),
-            ) +
-            " days remaining)."
-          : "No deletion scheduled."}
+        {deletionDueAt === null
+          ? "No deletion scheduled."
+          : describeDeletion(deletionDueAt)}
       </p>
-      {viewerIsOwner ? (
-        deletionDueAt || confirm ? (
-          <>
-            <Button disabled={busy} onClick={() => void onChangeDeletion()}>
-              {deletionDueAt ? "Cancel deletion" : "Confirm deletion"}
-            </Button>
-            {confirm && (
-              <Button onClick={() => setConfirm(false)}>Keep workspace</Button>
-            )}
-          </>
-        ) : (
-          <Button onClick={() => setConfirm(true)}>Schedule deletion</Button>
-        )
-      ) : (
+      {!viewerIsOwner ? (
         <p>Only the workspace owner can change deletion.</p>
+      ) : deletionDueAt === null ? (
+        <Button
+          disabled={busy}
+          onClick={() => setDueMs(Date.now() + GRACE_DAYS * DAY_MS)}
+        >
+          Schedule deletion
+        </Button>
+      ) : (
+        <Button disabled={busy} onClick={() => void onChangeDeletion(true)}>
+          Cancel deletion
+        </Button>
       )}
+      <DangerQuestion
+        isOpen={dueMs !== null}
+        title={`Delete ${workspaceName}?`}
+        text={`On ${formatDay(dueMs ?? 0)}, Nech deletes all chats, files, facts and connections of ${workspaceName}, and the access of all its people, AIs and guests. Nobody can bring them back.`}
+        keepLabel="Keep workspace"
+        dangerLabel="Delete in 7 days"
+        isRunning={busy}
+        onKeep={() => setDueMs(null)}
+        onConfirm={() =>
+          void onChangeDeletion(false).then(() => setDueMs(null))
+        }
+      >
+        <p>
+          From now until then, everybody can read, and nobody can write or start
+          work. You can stop the deletion on this page until that day.
+        </p>
+        <p>
+          An export keeps a copy, but not of everything. It leaves out facts and
+          files that only other people can see, and files above 100 MB in total.
+        </p>
+      </DangerQuestion>
     </div>
   );
 }
