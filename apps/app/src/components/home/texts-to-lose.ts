@@ -1,4 +1,5 @@
 import type { ItemMemory } from "../../lib/item-memory";
+import { hasChangedText } from "../../lib/message-edit-draft";
 import { hasQuestionText } from "../../lib/new-question";
 import type { KnowledgeDraft } from "../knowledge/knowledge-answer-form";
 import { hasUnsavedText } from "../people/profile-draft";
@@ -8,6 +9,8 @@ export type LostText =
   | "a question"
   | "an answer"
   | "a reply"
+  | "a change to a message"
+  | "the instructions of a channel"
   | "a text of your AI that you changed"
   | "a note for an approval"
   | "a new request"
@@ -43,6 +46,8 @@ export function listTextsToLose(store: DecisionStore): readonly LostText[] {
     ],
     ["an answer", hasSome(store.questions, isAnswerWritten)],
     ["a reply", hasSome(store.replies, (text) => isWritten(text))],
+    ["a change to a message", hasSome(store.edits, hasChangedText)],
+    ["the instructions of a channel", store.instructions.entries().length > 0],
     [
       "a text of your AI that you changed",
       hasSome(store.heldTexts, ({ text }) => isWritten(text)),

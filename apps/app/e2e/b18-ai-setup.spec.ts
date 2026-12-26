@@ -325,9 +325,14 @@ test("[control:b18-setup-journey] a person chooses their AI, copies one prompt, 
     ).toBe("same page");
     expect(await countAgents(board)).toBe(agentsBefore + 1);
 
+    const slowly = await page.addStyleTag({
+      content:
+        "[data-ending-style] { opacity: 0; transition: opacity 5s linear !important; }",
+    });
     await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(page).toHaveURL(/participantId=/, { timeout: 4_000 });
+    await slowly.evaluate((style) => style.parentNode?.removeChild(style));
     await expect(dialog).not.toBeVisible();
-    await expect(page).toHaveURL(/participantId=/);
     await expect(peopleRow(page, "Claude Code")).toContainText(
       "deploys, shop tests",
     );

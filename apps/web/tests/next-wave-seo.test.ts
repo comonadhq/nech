@@ -122,16 +122,15 @@ describe("[control:next-wave-seo] existing pages, entity data and new routes", (
   test("Organization JSON-LD names Comonad and the sameAs profiles", () => {
     const organization = homeJsonLd()["@graph"].find(
       (node) => node["@type"] === "Organization",
-    ) as {
-      url: string;
-      sameAs: readonly string[];
-    };
-    expect(organization.url).toBe("https://comonad.co.uk");
-    expect(organization.sameAs).toEqual([
-      "https://github.com/comonadhq/nech",
-      "https://comonad.co.uk",
-      "https://x.com/nechai_",
-    ]);
+    );
+    expect(organization).toMatchObject({
+      url: "https://comonad.co.uk",
+      sameAs: [
+        "https://github.com/comonadhq/nech",
+        "https://comonad.co.uk",
+        "https://x.com/nechai_",
+      ],
+    });
   });
 
   test("the footer links Comonad Limited to comonad.co.uk", async () => {

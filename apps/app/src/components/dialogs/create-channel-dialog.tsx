@@ -41,14 +41,45 @@ function slugifyChannel(name: string): string {
     .slice(0, 63);
 }
 
-export function CreateChannelDialog({
-  view,
-  onCreated,
-}: {
+export interface CreateChannelDialogProps {
   readonly view: WorkspaceShellView;
   readonly onCreated: (channelSlug: string) => void;
-}): React.JSX.Element {
+}
+
+export function CreateChannelDialog(
+  props: CreateChannelDialogProps,
+): React.JSX.Element {
   const [open, setOpen] = React.useState(false);
+  return (
+    <OpenCreateChannelDialog
+      {...props}
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
+        <DialogTrigger
+          aria-label="Create channel"
+          className="inline-flex h-6 w-6 items-center justify-center rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-ink cursor-pointer"
+        >
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+        </DialogTrigger>
+      }
+    />
+  );
+}
+
+export function OpenCreateChannelDialog({
+  view,
+  onCreated,
+  open,
+  onOpenChange,
+  trigger,
+  findFocus,
+}: CreateChannelDialogProps & {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  readonly trigger?: React.ReactNode;
+  readonly findFocus?: () => HTMLElement | null;
+}): React.JSX.Element {
   const [name, setName] = React.useState("");
   const [slug, setSlug] = React.useState("");
   const [slugEdited, setSlugEdited] = React.useState(false);
@@ -99,7 +130,7 @@ export function CreateChannelDialog({
       setErrorMessage(null);
     },
     onSuccess: (createdSlug) => {
-      setOpen(false);
+      onOpenChange(false);
       setName("");
       setSlug("");
       setSlugEdited(false);
@@ -123,15 +154,13 @@ export function CreateChannelDialog({
   const submitting = createMutation.isPending;
 
   return (
-    <Dialog open={open} onOpenChange={(nextOpen) => setOpen(nextOpen)}>
-      <DialogTrigger
-        aria-label="Create channel"
-        className="inline-flex h-6 w-6 items-center justify-center rounded text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-ink cursor-pointer"
-      >
-        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {trigger}
       <DialogBackdrop />
-      <DialogContent className="max-h-[85vh] max-w-md overflow-y-auto">
+      <DialogContent
+        {...(findFocus === undefined ? {} : { finalFocus: findFocus })}
+        className="max-h-[85vh] max-w-md overflow-y-auto"
+      >
         <DialogTitle>Create channel</DialogTitle>
         <DialogDescription>
           Create a public channel any internal member can join, or a private

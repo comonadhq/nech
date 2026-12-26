@@ -7,12 +7,11 @@ import {
   webOrigin,
   type Board,
 } from "./support/harness";
+import { backToChats, menuButton } from "./support/phone";
 
 const LONG_SLUG = "offers-and-invoices-of-the-spring-fair-1";
 
 const barOf = (page: Page) => page.locator('main [data-slot="page-bar"]');
-const menuButtonOf = (page: Page) =>
-  page.getByRole("button", { name: "Open navigation" });
 const moreOf = (page: Page) =>
   page.locator("main").getByRole("button", { name: "More", exact: true });
 const headLineOf = (page: Page) =>
@@ -83,12 +82,12 @@ test("[control:chat-head-e2e-space] the head takes 93 px of a phone and 81 px of
   await assertZeroAxeViolations(page, "the head on a phone");
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(menuButtonOf(page)).toBeHidden();
+  await expect(backToChats(page)).toBeHidden();
   expect(await headLineOf(page)).toBeLessThanOrEqual(81);
   await assertZeroAxeViolations(page, "the head on a desktop");
 });
 
-test("[control:chat-head-e2e-one-bar] at each width below the sidebar there is one bar with one button for the navigation", async ({
+test("[control:chat-head-e2e-one-bar] at each width below the sidebar there is one bar with Back to Chats", async ({
   board,
   page,
 }) => {
@@ -96,24 +95,19 @@ test("[control:chat-head-e2e-one-bar] at each width below the sidebar there is o
   await board.alice.login(page);
   for (const width of [700, 767, 640, 360]) {
     await page.setViewportSize({ width, height: 844 });
-    await expect(menuButtonOf(page)).toHaveCount(1);
+    await expect(backToChats(page)).toHaveCount(1);
+    await expect(menuButton(page)).toHaveCount(0);
     await expect(page.getByTestId("mobile-shell-bar")).toBeHidden();
   }
-  await menuButtonOf(page).click();
-  const drawer = page.getByTestId("mobile-nav-drawer");
-  await expect(drawer).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(drawer).toBeHidden();
-  await expect(menuButtonOf(page)).toBeFocused();
 
   await page.goto(webOrigin + `/w/${board.slug}/knowledge`);
   await expect(page.getByTestId("mobile-shell-bar")).toBeVisible();
-  await expect(menuButtonOf(page)).toHaveCount(1);
+  await expect(menuButton(page)).toHaveCount(1);
 
   await page.setViewportSize({ width: 768, height: 844 });
   await board.alice.message("The last line of the chat");
   await page.goto(webOrigin + `/w/${board.slug}/channels/general`);
-  await expect(menuButtonOf(page)).toHaveCount(0);
+  await expect(backToChats(page)).toHaveCount(0);
   await expect(page.getByText("The last line of the chat")).toBeVisible();
   await page.keyboard.press("ControlOrMeta+b");
   await expect(page.getByText("Show sidebar")).toBeVisible();

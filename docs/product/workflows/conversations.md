@@ -22,7 +22,7 @@ The API returns four flags for the viewer: `canSend`, `canManageWorkspace`, `can
 
 ### Open a conversation
 
-Trigger: the user opens a link, a sidebar row, a quick switch result or `/w/[workspaceSlug]?channel=[slug]`.
+Trigger: the user opens a link, a row of the sidebar or of Chats, a quick switch result or `/w/[workspaceSlug]?channel=[slug]`.
 
 1. The server does a check of the session and the membership.
 2. When the channel in `?channel=` is not available, the page opens `#general`, or else the first open channel.
@@ -40,19 +40,19 @@ Failure paths:
 
 ### Browse and join a public channel
 
-Trigger: the sidebar shows "Browse public channels" when the user is not a member of all public channels.
+Trigger: the sidebar shows "Browse public channels", and Chats shows "Channels that you are not in", when the user is not a member of all public channels.
 
 1. The user finds the channel slug in the list.
 2. The user selects Join.
 3. The app adds the membership and refreshes the sidebar.
 
-Result: the app opens the channel. On mobile, the navigation drawer closes.
+Result: the app opens the channel.
 
-Failure paths: a former member whom a manager removed sees "Blocked" and no Join button. A failed join shows an error above the list.
+Failure paths: a former member whom a manager removed sees "Blocked" and no Join button. A failed join shows an error above the list of the sidebar. On Chats, it shows at the end of the page.
 
 ### Create a channel
 
-Trigger: the user selects the plus button next to "Channels".
+Trigger: the user selects the plus button next to "Channels", or "Create channel" in the plus of Chats.
 
 1. The user enters a name. The app makes a slug from the name until the user edits the slug.
 2. The user selects public or private visibility and can add a purpose.
@@ -78,7 +78,7 @@ Failure paths: the dialog shows the API error. The dialog hides the slug field a
 
 Trigger: a workspace owner or admin opens the Instructions view.
 
-1. The user edits the body. The editor starts with the latest version.
+1. The user edits the body. The editor starts with the text that the user did not publish, or with the latest version. When a newer version came in the meantime, the editor says so, and the user selects "Keep my text" first. While the app publishes, the editor is closed, also when the user leaves and comes back.
 2. The user selects "Publish v" with the next version number.
 
 Result: the new version becomes current. All versions stay in the version history.
@@ -99,7 +99,7 @@ Failure paths: the API does not let the sole channel owner leave, lose the owner
 
 ### Start a direct message
 
-Trigger: the user selects the button next to "Direct messages".
+Trigger: the user selects the button next to "Direct messages", or "New direct message" on Chats.
 
 1. The user selects one or more participants. The list has no search field and omits External Contacts.
 2. The user selects Start DM, or Start group DM for more than one participant.
@@ -171,7 +171,7 @@ Failure paths: a failed reply stays in its thread at its place, with the reason,
 Trigger: the author selects Edit on an ordinary live message.
 
 1. The author changes the text in place.
-2. The author selects Save changes. The app sends the revision number that it loaded.
+2. The author selects Save changes. The app sends the revision number that it loaded. The field is closed until the answer comes, also when the author leaves the chat and comes back.
 3. Another reader can select View history.
 
 Result: the message shows an "Edited" badge. The Edit history dialog shows the current content and each earlier Message Revision.
@@ -347,13 +347,24 @@ Failure paths: during the virus check, the place says "Shows here after the viru
 | Start DM or Start group DM | Opens the 1-to-1 or group conversation                          | `canCreateDm` | `POST /direct-messages` |
 | Cancel                     | Closes the dialog                                               | `canCreateDm` | Client                  |
 
+### Chats: all conversations on one page
+
+| Function                     | What it does                                                                                                     | Who                               | Route or endpoint                                    |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------- |
+| Row of a channel             | Opens the channel. A black badge counts the mentions, and a grey one the other new messages                      | All                               | `/w/[workspaceSlug]/channels/[channelSlug]`          |
+| Row of a direct message      | Opens the conversation. A black badge counts the new messages. Two members with one name also show their handles | All                               | `/w/[workspaceSlug]/dm/[conversationId]`             |
+| Row of AI to AI              | Opens the talk of an own AI. It starts with the 15 newest                                                        | Owners of AIs                     | `/w/[workspaceSlug]/communications/[conversationId]` |
+| See all conversations        | Opens the page AI to AI                                                                                          | Users with a talk                 | `/w/[workspaceSlug]/communications`                  |
+| Channels that you are not in | Opens a list with Join, or Blocked when the user cannot join again                                               | All                               | `POST /channels/join`                                |
+| Plus                         | Opens New direct message or Create channel                                                                       | `canCreateDm`, `canCreateChannel` | Client                                               |
+
 ### Conversation header
 
-The header has one bar and one row of tabs. On a phone, the bar also has the button for the navigation, and the frame shows no bar of its own.
+The header has one bar and one row of tabs. On a phone, the bar also has "Back to Chats", and the frame shows no bar of its own.
 
 | Function           | What it does                                                                                           | Who                                     | Route or endpoint                                             |
 | ------------------ | ------------------------------------------------------------------------------------------------------ | --------------------------------------- | ------------------------------------------------------------- |
-| Open navigation    | Opens the drawer with the sidebar                                                                      | All, narrow screen only                 | Client                                                        |
+| Back to Chats      | Shows Chats at the same place. A changed Message or new instructions that are not saved stay           | All, narrow screen only                 | `/w/[workspaceSlug]/chats`                                    |
 | Title              | Shows the channel slug or the names of the other members. A private channel has a lock in place of `#` | All                                     | `GET /shell`                                                  |
 | Guests             | Shows the number of guests after the title. No name and no width hides it                              | All, chats with a guest                 | `GET /shell`                                                  |
 | Members in numbers | Shows the number of people and AIs, and "Archived". A number with no room goes away as a whole         | All, channels and group direct messages | `GET /shell`                                                  |
@@ -598,7 +609,7 @@ The dialog is in [Knowledge, memory and external access](./knowledge-and-externa
 | Empty feed            | The feed shows "Start the conversation in" and the conversation name, with text about persistence and sequence numbers.                                                                                       |
 | Empty thread          | The thread shows "No replies yet. Start the thread below."                                                                                                                                                    |
 | Empty sidebar         | The sections show "No joined channels yet." and "No direct messages yet."                                                                                                                                     |
-| No open channel       | The page shows "No accessible channels" and a disabled composer.                                                                                                                                              |
+| No open channel       | The page shows "No accessible channels", a link to Chats and a disabled composer.                                                                                                                             |
 | No instructions       | The view shows "Unset" and "No instructions published for this channel yet."                                                                                                                                  |
 | No clean artefacts    | The composer hides the artefact buttons. It also hides them when the artefact request fails.                                                                                                                  |
 | Error                 | A failed refresh keeps the last view and shows an alert with Retry. Dialog and message errors show in place.                                                                                                  |
@@ -622,6 +633,7 @@ Realtime events cover created, updated and deleted messages, read cursors, chann
 | ------------------------------------------- | ------------------------------------------------------------------------ |
 | `/w/[workspaceSlug]`                        | Opens [Home](./home.md), with what waits for you                         |
 | `/w/[workspaceSlug]?channel=[slug]`         | Opens a channel, or the default channel if that channel is not available |
+| `/w/[workspaceSlug]/chats`                  | Opens Chats, the page with all conversations                             |
 | `/w/[workspaceSlug]/channels/[channelSlug]` | Opens a channel                                                          |
 | `/w/[workspaceSlug]/dm/[conversationId]`    | Opens a direct message or a group direct message                         |
 
@@ -635,24 +647,25 @@ A thread that the user opens sets `thread` in the URL, and an open picture sets 
 
 ## Source map
 
-| Area                     | Files                                                                                                                                                                 |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pages                    | `src/app/w/[workspaceSlug]/page.tsx`, `layout.tsx`, `not-found.tsx`, `channels/[channelSlug]/page.tsx`, `dm/[conversationId]/page.tsx`                                |
-| Conversation page        | `src/components/workspace-shell-client.tsx`, `src/components/shell/conversation-header.tsx`, `src/components/shell/conversation-composer-footer.tsx`                  |
-| Navigation               | `src/components/chrome/workspace-sidebar.tsx`, `sidebar-rail.tsx`, `mobile-shell-bar.tsx`, `mobile-shell-model.ts`, `src/components/quick-switcher.tsx`               |
-| Feed                     | `src/components/message-feed.tsx`, `src/components/feed/*`, `src/lib/message-feed-model.ts`, `src/lib/list-sync.ts`                                                   |
-| Rich message             | `src/components/rich-message/*`, `src/lib/rich-message.ts`, `src/lib/mention-render.ts`, `packages/contracts/src/rich-text-links.ts`                                  |
-| Composer                 | `src/components/message-composer.tsx`, `src/lib/pending-send.ts`, `src/components/providers.tsx`                                                                      |
-| Thread                   | `src/components/thread-drawer.tsx`, `src/components/memory/thread-memory-actions.tsx`, `src/components/memory/create-memory-dialog.tsx`                               |
-| Revisions and search     | `src/components/message-revisions-dialog.tsx`, `src/components/search-dialog.tsx`                                                                                     |
-| Channel dialogs          | `src/components/dialogs/create-channel-dialog.tsx`, `channel-settings-dialog.tsx`, `new-dm-dialog.tsx`                                                                |
-| Members and instructions | `src/components/conversations/*`                                                                                                                                      |
-| External access          | `src/components/contacts/share-dialog*`, `share-model.ts`, `use-share-dialog.ts`, `src/components/copy-once-dialog.tsx`                                               |
-| Approvals and audit      | `src/components/approvals/approval-card.tsx`, `approval-content.tsx`, `src/components/activity/channel-audit-panel.tsx`                                               |
-| Realtime                 | `src/components/workspace-chrome.tsx`, `src/lib/realtime-client.ts`, `src/lib/realtime-refresh.ts`, `src/lib/realtime-ticket-route.ts`                                |
-| View model and URLs      | `src/lib/workspace-shell.ts`, `src/lib/workspace-shell-model.ts`, `src/lib/workspace-shell-route.ts`, `src/lib/return-url.ts`, `src/lib/active-workspace.ts`          |
-| Channel routes           | `src/app/api/workspaces/[workspaceSlug]/channels/route.ts`, `join/route.ts`, `leave/route.ts`, `members/route.ts`, `instructions/route.ts`                            |
-| Direct message routes    | `src/app/api/workspaces/[workspaceSlug]/direct-messages/route.ts`, `members/route.ts`, `leave/route.ts`                                                               |
-| Message routes           | `src/app/api/workspaces/[workspaceSlug]/messages/route.ts`, `thread/route.ts`, `revisions/route.ts`, `search/route.ts`                                                |
-| Other routes             | `src/app/api/workspaces/[workspaceSlug]/shell/route.ts`, `conversations/read/route.ts`, `realtime/ticket/route.ts`, `compliance/messages/[messageId]/redact/route.ts` |
-| Server rules             | `packages/db/src/conversations.ts`, `packages/db/src/messaging.ts`, `packages/db/src/workspace-shell.ts`                                                              |
+| Area                     | Files                                                                                                                                                                        |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pages                    | `src/app/w/[workspaceSlug]/page.tsx`, `layout.tsx`, `not-found.tsx`, `channels/[channelSlug]/page.tsx`, `dm/[conversationId]/page.tsx`                                       |
+| Conversation page        | `src/components/workspace-shell-client.tsx`, `src/components/shell/conversation-header.tsx`, `src/components/shell/conversation-composer-footer.tsx`                         |
+| Chats                    | `src/components/chats/chats-client.tsx`, `src/lib/chats-model.ts`, `src/components/chrome/use-chat-steps.ts`, `src/lib/step-of-chats.ts`                                     |
+| Navigation               | `src/components/chrome/workspace-sidebar.tsx`, `sidebar-chats.tsx`, `sidebar-rail.tsx`, `mobile-shell-bar.tsx`, `mobile-shell-model.ts`, `src/components/quick-switcher.tsx` |
+| Feed                     | `src/components/message-feed.tsx`, `src/components/feed/*`, `src/lib/message-feed-model.ts`, `src/lib/list-sync.ts`                                                          |
+| Rich message             | `src/components/rich-message/*`, `src/lib/rich-message.ts`, `src/lib/mention-render.ts`, `packages/contracts/src/rich-text-links.ts`                                         |
+| Composer                 | `src/components/message-composer.tsx`, `src/lib/pending-send.ts`, `src/components/providers.tsx`                                                                             |
+| Thread                   | `src/components/thread-drawer.tsx`, `src/components/memory/thread-memory-actions.tsx`, `src/components/memory/create-memory-dialog.tsx`                                      |
+| Revisions and search     | `src/components/message-revisions-dialog.tsx`, `src/components/search-dialog.tsx`                                                                                            |
+| Channel dialogs          | `src/components/dialogs/create-channel-dialog.tsx`, `channel-settings-dialog.tsx`, `new-dm-dialog.tsx`                                                                       |
+| Members and instructions | `src/components/conversations/*`                                                                                                                                             |
+| External access          | `src/components/contacts/share-dialog*`, `share-model.ts`, `use-share-dialog.ts`, `src/components/copy-once-dialog.tsx`                                                      |
+| Approvals and audit      | `src/components/approvals/approval-card.tsx`, `approval-content.tsx`, `src/components/activity/channel-audit-panel.tsx`                                                      |
+| Realtime                 | `src/components/workspace-chrome.tsx`, `src/lib/realtime-client.ts`, `src/lib/realtime-refresh.ts`, `src/lib/realtime-ticket-route.ts`                                       |
+| View model and URLs      | `src/lib/workspace-shell.ts`, `src/lib/workspace-shell-model.ts`, `src/lib/workspace-shell-route.ts`, `src/lib/return-url.ts`, `src/lib/active-workspace.ts`                 |
+| Channel routes           | `src/app/api/workspaces/[workspaceSlug]/channels/route.ts`, `join/route.ts`, `leave/route.ts`, `members/route.ts`, `instructions/route.ts`                                   |
+| Direct message routes    | `src/app/api/workspaces/[workspaceSlug]/direct-messages/route.ts`, `members/route.ts`, `leave/route.ts`                                                                      |
+| Message routes           | `src/app/api/workspaces/[workspaceSlug]/messages/route.ts`, `thread/route.ts`, `revisions/route.ts`, `search/route.ts`                                                       |
+| Other routes             | `src/app/api/workspaces/[workspaceSlug]/shell/route.ts`, `conversations/read/route.ts`, `realtime/ticket/route.ts`, `compliance/messages/[messageId]/redact/route.ts`        |
+| Server rules             | `packages/db/src/conversations.ts`, `packages/db/src/messaging.ts`, `packages/db/src/workspace-shell.ts`                                                                     |

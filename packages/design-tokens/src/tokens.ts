@@ -78,6 +78,7 @@ export const designTokens = {
     notice: "2rem",
     paneFoot: "3rem",
     pane: "26.25rem",
+    tabs: "3.25rem",
   },
   shadow: {
     card: "0 1px 2px rgba(29, 19, 17, 0.08)",
@@ -91,7 +92,7 @@ export const TOUCH_MEDIA_QUERY = "(width < 48rem), (pointer: coarse)";
 export const TALL_WINDOW_MEDIA_QUERY = "(height >= 30rem)";
 
 export const touchSizeTokens: Readonly<
-  Record<Exclude<keyof DesignTokens["size"], "pane">, string>
+  Record<Exclude<keyof DesignTokens["size"], "pane" | "tabs">, string>
 > = {
   control: "2.5rem",
   form: "2.75rem",

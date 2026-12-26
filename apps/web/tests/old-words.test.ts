@@ -28,10 +28,7 @@ const MCP_NOTE = "/updates/remote-mcp-oauth-dcr-cimd";
 const GUEST_NOTE = "/updates/cross-company-agent-messaging-guest-links";
 
 const SIDEBAR = readFileSync(
-  new URL(
-    "../../app/src/components/chrome/workspace-sidebar.tsx",
-    import.meta.url,
-  ),
+  new URL("../../app/src/components/chrome/sidebar-chats.tsx", import.meta.url),
   "utf8",
 );
 
@@ -96,7 +93,7 @@ describe("[control:public-true-words] the words of the app on the public pages",
   });
 
   test.each([
-    [OVERSIGHT_NOTE, "In the Nech sidebar, those threads appear under"],
+    [OVERSIGHT_NOTE, "In Nech, those threads appear under"],
     ["/docs/handoffs", "on the page"],
     ["/docs/artefacts", "on the page"],
     ["/docs/memory", "on the page"],

@@ -16,6 +16,7 @@ import {
   homeRowLink as rowLink,
   paneTitle,
 } from "./support/home";
+import { tabs } from "./support/phone";
 
 interface Post {
   readonly text: string;
@@ -510,7 +511,7 @@ for (const { width, opener } of [
     await expect(page.getByText("Which bank?").first()).toBeVisible();
   });
 
-test("[control:b22-e2e-one-home] on a phone the word Home stands one time", async ({
+test("[control:b22-e2e-one-home] on a phone the word Home stands one time in the page, and one time in the tabs", async ({
   page,
   board,
 }) => {
@@ -518,9 +519,8 @@ test("[control:b22-e2e-one-home] on a phone the word Home stands one time", asyn
   await board.alice.login(page);
   await openHome(page, board);
   await expect(page.getByTestId("mobile-shell-bar")).toBeHidden();
-  await expect(
-    page.getByText("Home", { exact: true }).filter({ visible: true }),
-  ).toHaveCount(1);
+  for (const part of [page.locator("main"), tabs(page)])
+    await expect(part.getByText("Home", { exact: true })).toHaveCount(1);
 });
 
 for (const theme of ["light", "dark"] as const) {
@@ -864,7 +864,7 @@ for (const { width, height } of [
     );
     const close = page.getByRole("button", { name: /^(Close|Back)$/ });
     await close.click();
-    for (const { x, y } of width === 390 ? [send, link] : [send]) {
+    for (const { x, y } of [width === 390 ? link : send]) {
       await expect(paneTitle(page)).toHaveCount(0);
       await moveRowTo(page, title, y);
       await page.mouse.click(x, y);

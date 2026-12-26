@@ -1,22 +1,9 @@
-import type { WorkspaceShellDirectMessageDto } from "@nech/contracts";
+import { formatDirectMessageLabel } from "../../lib/chats-model";
 import {
   formatOversightConversationLabel,
   type OversightConversationSummary,
 } from "../../lib/oversight-model";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
-
-export function formatDirectMessageLabel(
-  dm: WorkspaceShellDirectMessageDto,
-  viewerParticipantId: string,
-): string {
-  const others = dm.participants.filter(
-    (member) => member.participantId !== viewerParticipantId,
-  );
-  if (others.length === 0) {
-    return dm.participants.map((member) => member.displayName).join(", ");
-  }
-  return others.map((member) => member.displayName).join(", ");
-}
 
 export const DESKTOP_MEDIA_QUERY = "(min-width: 48rem)";
 export const SIDEBAR_MODE_STORAGE_KEY = "nech.sidebar.mode";
@@ -54,8 +41,6 @@ export type MobileNavEvent =
   | { readonly type: "quick_toggled" }
   | { readonly type: "route_changed" }
   | { readonly type: "nav_link_tapped" }
-  | { readonly type: "channel_join_succeeded" }
-  | { readonly type: "channel_join_failed" }
   | { readonly type: "desktop_sidebar_set"; readonly mode: DesktopSidebarMode }
   | { readonly type: "desktop_sidebar_toggle_collapse" }
   | { readonly type: "desktop_sidebar_toggle_minimize" };
@@ -142,10 +127,7 @@ export function reduceMobileNavState(
       };
     case "route_changed":
     case "nav_link_tapped":
-    case "channel_join_succeeded":
       return state.drawerOpen ? { ...state, drawerOpen: false } : state;
-    case "channel_join_failed":
-      return state;
     case "desktop_sidebar_set":
       if (event.mode === "collapsed") {
         return {
@@ -222,6 +204,7 @@ const WORKSPACE_VIEW_LABELS: Readonly<Record<string, string>> = {
   artefacts: "Artefacts",
   handoffs: "Handoffs",
   billing: "Billing",
+  chats: "Chats",
   connections: "Connections and keys",
   activity: "Activity",
 };

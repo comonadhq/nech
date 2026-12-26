@@ -39,7 +39,8 @@ import { WorkspaceChromeShell } from "./chrome/mobile-shell-bar";
 import { fetchOversightSidebarData } from "./chrome/workspace-data-hooks";
 import { NeedsYouProvider } from "./home/needs-you";
 import { useSignOutQuestion } from "./chrome/sign-out-question";
-import { useClearUnsent, WorkspaceIdentityProvider } from "./providers";
+import { useSession } from "./chrome/use-session";
+import { WorkspaceIdentityProvider } from "./providers";
 
 export {
   Check,
@@ -51,7 +52,6 @@ export {
   conversationOptions,
   createWorkspaceReadController,
   createWorkspaceWriteState,
-  formatDirectMessageLabel,
   sendWorkspaceWrite,
   syncWorkspaceReadPath,
   useWorkspaceList,
@@ -89,6 +89,7 @@ export type WorkspaceChromeValue = { readonly workspaceSlug: string } & (
       readonly viewer: WorkspaceShellView["viewer"];
       readonly workspace: WorkspaceShellView["workspace"];
       readonly realtimeStatus: RealtimeConnectionStatus;
+      readonly retryOversight?: (() => Promise<unknown>) | undefined;
       readonly refreshSidebar: () => Promise<void>;
       readonly listeners: Set<RefreshConsumer>;
     })
@@ -172,13 +173,11 @@ function LiveWorkspace({
   const queryClient = useQueryClient();
   const workspaceId = initial.sidebar.workspace.id;
   const [listeners] = React.useState(() => new Set<RefreshConsumer>());
-  const [signingOut, setSigningOut] = React.useState(false);
   const [realtimeStatus, setStatus] =
     React.useState<RealtimeConnectionStatus>("connecting");
   const loop = React.useRef<RealtimeStreamLoopHandle | null>(null);
-  const clearUnsent = useClearUnsent();
-  const clearPending = React.useRef(clearUnsent);
-  clearPending.current = clearUnsent;
+  const { session, streamTurn, end, signOut: endSession } = useSession(loop);
+  const signingOut = session !== "open";
 
   React.useEffect(() => {
     writeBrowserActiveWorkspaceCookie({ workspaceId });
@@ -314,10 +313,7 @@ function LiveWorkspace({
       onUnauthorized: () => {
         if (live) {
           stop();
-          setSigningOut(true);
-          clearPending.current();
-          queryClient.clear();
-          window.location.assign("/login");
+          end();
         }
       },
     });
@@ -334,24 +330,13 @@ function LiveWorkspace({
     router,
     refreshSidebar,
     listeners,
+    streamTurn,
+    end,
   ]);
 
-  async function handleSignOut(): Promise<void> {
-    loop.current?.stop();
-    setSigningOut(true);
-    try {
-      await queryClient.cancelQueries();
-      await fetch("/api/auth/logout", { method: "POST" });
-    } finally {
-      clearUnsent();
-      queryClient.removeQueries();
-      window.location.assign("/login");
-    }
-  }
+  const signOut = useSignOutQuestion(endSession);
 
-  const signOut = useSignOutQuestion(handleSignOut);
-
-  if (signingOut) return <main>Signing out…</main>;
+  if (session === "ended") return <main>Signing out…</main>;
   return (
     <WorkspaceIdentityProvider value={workspaceId}>
       <WorkspaceChromeProvider
@@ -363,6 +348,11 @@ function LiveWorkspace({
           sidebar: view,
           viewerRole: initial.viewerRole,
           initialOversight: oversightSidebarQuery.data,
+          retryOversight:
+            oversightSidebarQuery.data === undefined &&
+            oversightSidebarQuery.errorUpdateCount > 0
+              ? () => oversightSidebarQuery.refetch()
+              : undefined,
           realtimeStatus,
           refreshSidebar,
           listeners,

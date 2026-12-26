@@ -63,6 +63,7 @@ function createHarness(outcomes: readonly SendOutcome[]) {
       );
     },
     dropFiles: async () => undefined,
+    keepFilesAfterAll: () => undefined,
     nameFiles: () => undefined,
     tellRefused: () => undefined,
     forgetFiles: () => undefined,

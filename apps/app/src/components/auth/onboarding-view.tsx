@@ -20,10 +20,10 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import { ArrowRight, Building2, LogOut, RefreshCw } from "lucide-react";
 import Link from "next/link";
-import type * as React from "react";
+import * as React from "react";
 import { BrandIcon } from "../brand-mark";
 import { useOptionalQueryClient } from "../providers";
-import { submitSignOut } from "./auth-api";
+import { NOT_SIGNED_OUT, submitSignOut } from "./auth-api";
 import { CreateWorkspaceForm } from "./create-workspace-form";
 
 export interface OnboardingViewProps {
@@ -38,16 +38,28 @@ export function OnboardingView({
   discoveryError,
 }: OnboardingViewProps): React.JSX.Element {
   const queryClient = useOptionalQueryClient();
+  const [failure, setFailure] = React.useState<
+    keyof typeof NOT_SIGNED_OUT | null
+  >(null);
   const logoutMutation = useMutation(
     {
+      networkMode: "always",
       mutationFn: submitSignOut,
-      onSettled: () => {
+      onSuccess: (outcome) => {
+        if (outcome !== "out") {
+          setFailure(outcome);
+          return;
+        }
         queryClient.clear();
         window.location.assign("/login");
       },
     },
     queryClient,
   );
+
+  const signOut = () => {
+    if (!logoutMutation.isPending) logoutMutation.mutate();
+  };
 
   return (
     <div className="min-h-screen bg-canvas">
@@ -68,9 +80,7 @@ export function OnboardingView({
             variant="secondary"
             size="sm"
             className="shrink-0"
-            onClick={() => {
-              if (!logoutMutation.isPending) logoutMutation.mutate();
-            }}
+            onClick={signOut}
             disabled={logoutMutation.isPending}
           >
             <LogOut className="h-4 w-4" aria-hidden="true" />
@@ -82,6 +92,21 @@ export function OnboardingView({
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
+        {failure !== null ? (
+          <Alert tone="danger" className="mb-6">
+            <AlertTitle>{NOT_SIGNED_OUT[failure].title}</AlertTitle>
+            <AlertDescription>{NOT_SIGNED_OUT[failure].text}</AlertDescription>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="mt-3"
+              onClick={signOut}
+            >
+              Try again
+            </Button>
+          </Alert>
+        ) : null}
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
           <section className="space-y-6">
             <div>

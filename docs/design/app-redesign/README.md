@@ -114,7 +114,7 @@ Four destinations and Settings replace 14 views. The sidebar also keeps three li
 
 - Each current URL continues to work. Old paths redirect to the new place and keep their query parameters.
 - A Channel has two links in its header, Work and About. Work opens the Work view with that Channel as its filter. About opens a side pane with purpose, Channel Instructions, participants, pinned Memory Records and settings.
-- On a phone, five tabs at the bottom replace the drawer: Home, Chats, People, Library and More.
+- On a phone, five tabs stand at the bottom: Home, Chats, Work, People and More. More has Library, Settings, the Workspace and the account.
 
 ## Screens
 

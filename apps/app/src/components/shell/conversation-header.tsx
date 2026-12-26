@@ -115,6 +115,7 @@ export function ConversationHeader({
         title={isPrivate ? channel.slug : activeLabel}
         titleMark={isPrivate ? <PrivateMark /> : null}
         isTitleFirst
+        wayOut="chats"
         keptFact={
           person === null ? (
             guests.map(({ value, label }) => (

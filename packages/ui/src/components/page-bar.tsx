@@ -40,7 +40,9 @@ export function PageBar({
       data-slot="page-bar"
       className="flex h-(--nech-size-page-bar) shrink-0 items-center gap-2 pr-2 pl-4 @max-[22rem]/page:gap-1"
     >
-      <div className="-ml-3 shrink-0 empty:hidden md:hidden">{navigation}</div>
+      <div className="-ml-3 shrink-0 empty:hidden md:hidden tall:has-[>[data-low-window]]:hidden">
+        {navigation}
+      </div>
       <div className="-ml-3 hidden shrink-0 @max-[40rem]/page:block @max-[40rem]/page:empty:hidden">
         {back}
       </div>

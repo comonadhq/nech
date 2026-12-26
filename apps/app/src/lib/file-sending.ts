@@ -67,6 +67,7 @@ export interface FileSending {
     scope: ChatScope,
     files: readonly ChosenFile[],
   ) => Promise<void>;
+  readonly keepAfterAll: (files: readonly ChosenFile[]) => void;
   readonly name: (scope: ChatScope, files: readonly ChosenFile[]) => void;
   readonly release: (files: readonly ChosenFile[]) => void;
   readonly isHeld: (versionId: string) => boolean;
@@ -113,6 +114,7 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
   const refusedCounts = new Map<string, number>();
   const running = new Map<string, Promise<UploadOutcome>>();
   const unwanted = new Set<string>();
+  const tookBack = new Set<string>();
   const released = new Set<string>();
   const unanswered = new Set<string>();
   let person = new AbortController();
@@ -132,23 +134,25 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
 
   async function takeBackOne(
     scope: ChatScope,
-    name: string,
+    { id, name }: ChosenFile,
     stored: StoredFile,
   ): Promise<void> {
+    tookBack.add(id);
     if (!(await effects.takeBack(scope, stored)))
       effects.tellNotTakenBack(scope, name);
   }
 
   async function settleUpload(
     scope: ChatScope,
-    { id, name }: ChosenFile,
+    file: ChosenFile,
     outcome: UploadOutcome,
   ): Promise<void> {
+    const { id, name } = file;
     const isUnwanted = unwanted.delete(id);
     if (outcome.kind === "stored") {
       const { stored } = outcome;
       unanswered.delete(id);
-      if (isUnwanted) await takeBackOne(scope, name, stored);
+      if (isUnwanted) await takeBackOne(scope, file, stored);
       else set(id, { kind: "checking", stored });
       return;
     }
@@ -321,17 +325,26 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
     },
     takeBack: async (scope, files) => {
       await Promise.all(
-        files.map(async ({ id, name }) => {
+        files.map(async (file) => {
+          const { id, name } = file;
           const item = getProgress(id);
           const upload = running.get(id);
           if (upload !== undefined) {
             unwanted.add(id);
             await upload;
           } else if ("stored" in item && item.stored !== null)
-            await takeBackOne(scope, name, item.stored);
+            await takeBackOne(scope, file, item.stored);
           else if (unanswered.has(id)) effects.tellNotTakenBack(scope, name);
         }),
       );
+    },
+    keepAfterAll: (files) => {
+      for (const { id } of files) {
+        unwanted.delete(id);
+        if (!tookBack.delete(id)) continue;
+        refusedCounts.set(id, (refusedCounts.get(id) ?? 0) + 1);
+        set(id, WAITING);
+      }
     },
     name: (scope, files) => {
       for (const { id, name } of files) {
@@ -359,6 +372,7 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
       released.clear();
       unanswered.clear();
       refusedCounts.clear();
+      tookBack.clear();
       progress = new Map();
       announce();
     },

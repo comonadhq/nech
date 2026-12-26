@@ -5,7 +5,7 @@ import type { WorkNames } from "../../lib/work-address";
 import { formatWorkParty } from "../../lib/work-row";
 import type { WorkGroupDto } from "../../lib/work-words";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
-import { formatDirectMessageLabel } from "../chrome/mobile-shell-model";
+import { formatDirectMessageLabel } from "../../lib/chats-model";
 import { useKnownParties } from "./use-parties";
 
 export function useWorkNames(

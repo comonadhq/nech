@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   isActiveGroup,
   listPeopleShortcuts,
+  phoneNavigation,
   workspaceNavigation,
 } from "../src/lib/navigation-model";
 import type { WorkspaceShellView } from "../src/lib/workspace-shell-model";
@@ -156,5 +157,26 @@ describe("workspace navigation", () => {
       expect(activeAt(`/w/team/${path}-of-old`)).toEqual([]);
     }
     expect(activeAt("/w/team/channels/general")).toEqual([]);
+  });
+
+  test("a phone has Chats after Home, and it is active in a channel and in a direct message", () => {
+    const groups = phoneNavigation({
+      view: viewFor({ canManageWorkspace: false, ownsChannel: false }),
+      hasOwnedAgents: false,
+    });
+    expect(groups.map(({ name }) => name)).toEqual([
+      "Home",
+      "Chats",
+      "Work",
+      "People and AI",
+      "Library",
+      "Settings",
+    ]);
+    for (const path of ["chats", "channels/general", `dm/${id}`])
+      expect(
+        groups
+          .filter((group) => isActiveGroup(group, "/w/team/" + path))
+          .map(({ name }) => name),
+      ).toEqual(["Chats"]);
   });
 });

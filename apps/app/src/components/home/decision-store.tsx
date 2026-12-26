@@ -11,10 +11,12 @@ import {
   type NotDecidedItem,
 } from "../../lib/decision-news";
 import type { HeldDraft } from "../../lib/held-draft";
+import type { MessageEditDraft } from "../../lib/message-edit-draft";
 import type { ItemDraft } from "../../lib/item-draft";
 import { createItemMemory, type ItemMemory } from "../../lib/item-memory";
 import { hasQuestionText, type QuestionDraft } from "../../lib/new-question";
 import type { NewWorkDrafts, NewWorkState } from "../../lib/new-work-state";
+import type { InstructionsDraft } from "../conversations/channel-instructions-panel";
 import type { KnowledgeDraft } from "../knowledge/knowledge-answer-form";
 import { hasUnsavedText, type ProfileDraft } from "../people/profile-draft";
 import { useAskBeforeLoss } from "../use-ask-before-loss";
@@ -26,6 +28,8 @@ export interface DecisionStore {
   readonly questions: ItemMemory<KnowledgeDraft>;
   readonly heldTexts: ItemMemory<HeldDraft>;
   readonly replies: ItemMemory<string>;
+  readonly edits: ItemMemory<MessageEditDraft | null>;
+  readonly instructions: ItemMemory<InstructionsDraft | null>;
   readonly newRequests: ItemMemory<NewWorkDrafts["request"]>;
   readonly newHandoffs: ItemMemory<NewWorkDrafts["handoff"]>;
   readonly profiles: ItemMemory<ProfileDraft>;
@@ -57,6 +61,8 @@ export function createDecisionStore(): DecisionStore {
     questions: createItemMemory(),
     heldTexts: createItemMemory(),
     replies: createItemMemory(),
+    edits: createItemMemory(),
+    instructions: createItemMemory(),
     newRequests: createItemMemory(),
     newHandoffs: createItemMemory(),
     profiles: createItemMemory(),

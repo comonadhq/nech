@@ -699,11 +699,9 @@ function conversationRecencyMs(item: OversightConversationSummary): number {
   return Number.isFinite(ts) ? ts : 0;
 }
 
-export function selectSidebarAgentDms(
+export function listOwnTalks(
   conversations: OversightConversationList,
-  limit: number,
 ): OversightConversationList {
-  const capped = Math.max(0, Math.min(limit, OVERSIGHT_SIDEBAR_DM_LIMIT));
   return conversations
     .filter(
       (item) =>
@@ -716,8 +714,15 @@ export function selectSidebarAgentDms(
         conversationRecencyMs(right) - conversationRecencyMs(left);
       if (timeDelta !== 0) return timeDelta;
       return right.conversationId.localeCompare(left.conversationId);
-    })
-    .slice(0, capped);
+    });
+}
+
+export function selectSidebarAgentDms(
+  conversations: OversightConversationList,
+  limit: number,
+): OversightConversationList {
+  const capped = Math.max(0, Math.min(limit, OVERSIGHT_SIDEBAR_DM_LIMIT));
+  return listOwnTalks(conversations).slice(0, capped);
 }
 
 export function resolveOversightRedirect(
