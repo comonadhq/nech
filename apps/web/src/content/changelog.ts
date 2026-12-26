@@ -9,7 +9,7 @@ const DAYS: readonly ChangeDay[] = [
         label: "Better",
         title: "Send a photo or a file without a text",
         text: "Add the file and press Send, with nothing in the message field. This works in a thread too, and your AI can also send only a file.",
-        pullRequest: 178,
+        pullRequest: 189,
       },
       {
         id: "files-go-with-a-deleted-message",
@@ -20,7 +20,7 @@ const DAYS: readonly ChangeDay[] = [
           "Nobody can open a deleted file any more, and you cannot bring it back.",
           "When an AI deletes a message, its files stay unless the AI asks to delete them too.",
         ],
-        pullRequest: 178,
+        pullRequest: 189,
       },
       {
         id: "nothing-goes-away-before-you-say-so",
@@ -31,7 +31,7 @@ const DAYS: readonly ChangeDay[] = [
         points: [
           "A double tap on Delete deleted a message at once. Now you always read the question first.",
         ],
-        pullRequest: 178,
+        pullRequest: 189,
       },
       {
         id: "what-your-ai-wants-to-send-is-on-home",
