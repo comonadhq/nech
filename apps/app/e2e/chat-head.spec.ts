@@ -106,7 +106,7 @@ test("[control:chat-head-e2e-one-bar] at each width below the sidebar there is o
   await expect(drawer).toBeHidden();
   await expect(menuButtonOf(page)).toBeFocused();
 
-  await page.goto(webOrigin + `/w/${board.slug}/work`);
+  await page.goto(webOrigin + `/w/${board.slug}/knowledge`);
   await expect(page.getByTestId("mobile-shell-bar")).toBeVisible();
   await expect(menuButtonOf(page)).toHaveCount(1);
 
