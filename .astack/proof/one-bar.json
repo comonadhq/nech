@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "one-bar",
-  "base": "06f39aec492e2f8277252a640d2b875b58d86d8b",
+  "base": "58f554203e7b9d825ccef25579f6aae38bde8283",
   "scope": [
     {
-      "path": ".astack/archive/guest-own-limit.json",
+      "path": ".astack/archive/held-files.json",
       "obligation": "PHONE-BAR-01"
     },
     {
@@ -12,7 +12,7 @@
       "obligation": "PHONE-BAR-01"
     },
     {
-      "path": ".astack/proof/guest-own-limit.json",
+      "path": ".astack/proof/held-files.json",
       "obligation": "PHONE-BAR-01"
     },
     {
