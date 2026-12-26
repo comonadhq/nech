@@ -200,9 +200,9 @@ test("[control:retention-held-key] a held key and a quick second press do not co
   await board.alice.login(page, "activity?tab=retention");
   const messages = days(page, "deletedMessage");
   const save = page.getByRole("button", { name: "Save retention" });
-  const warning = page.getByText(
-    "deletedMessageRetentionDays changed to 45 days after you opened this page. You wrote 60.",
-  );
+  const words =
+    "deletedMessageRetentionDays changed to 45 days after you opened this page. You wrote 60.";
+  const warning = page.getByText(words);
   await messages.fill("60");
   const elsewhere = await page.request.patch(
     `${webOrigin}${board.base}compliance/retention`,
@@ -215,12 +215,24 @@ test("[control:retention-held-key] a held key and a quick second press do not co
     },
   );
   expect(elsewhere.status()).toBe(200);
+  await save.evaluate((button, seen) => {
+    if (!(button instanceof HTMLElement)) return;
+    const watch = new MutationObserver(() => {
+      if (document.body.textContent?.includes(seen) !== true) return;
+      watch.disconnect();
+      setTimeout(() => {
+        button.click();
+        button.dataset.quickPress = "done";
+      }, 100);
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+  }, words);
   await save.focus();
   await page.keyboard.down("Enter");
   await expect(warning).toBeVisible();
   await page.keyboard.down("Enter");
   await page.keyboard.up("Enter");
-  await save.click();
+  await expect(save).toHaveAttribute("data-quick-press", "done");
   await page.waitForTimeout(PLACE_IS_STEADY_MS);
   await expect(warning).toBeVisible();
   expect(await keptDays(board)).toEqual({ files: 30, messages: 45 });
