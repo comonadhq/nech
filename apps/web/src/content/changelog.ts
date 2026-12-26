@@ -5,6 +5,13 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-26",
     changes: [
       {
+        id: "a-guest-link-leads-back",
+        label: "Fixed",
+        title: "The link of a guest leads back into their chat",
+        text: "When you joined a chat as a guest and open your link again in the same browser, Nech leads you back to the chat. Before a second link closes that chat, the page now names it.",
+        pullRequest: 199,
+      },
+      {
         id: "larger-buttons-for-a-finger",
         label: "Better",
         title: "The main button is larger for your finger",

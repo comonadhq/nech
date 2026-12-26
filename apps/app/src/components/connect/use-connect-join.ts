@@ -24,6 +24,7 @@ export interface JoinDetails {
 }
 
 export interface JoinOutcome {
+  readonly wanted: JoinResult;
   readonly status: ContactRow["status"];
   readonly replay: boolean;
   readonly chatOpen: boolean;
@@ -73,6 +74,7 @@ export function useConnectJoin(manifest: ConnectPageManifest) {
             ok: true as const,
             showedSecret: false,
             outcome: {
+              wanted: pending.result,
               status: joined.contactStatus,
               replay: true,
               chatOpen: false,
@@ -106,6 +108,7 @@ export function useConnectJoin(manifest: ConnectPageManifest) {
           ok: true as const,
           showedSecret: token !== null || joined.domainVerification !== null,
           outcome: {
+            wanted: pending.result,
             status: joined.contact.status,
             replay: false,
             chatOpen: joined.guestSessionEstablished === true,
