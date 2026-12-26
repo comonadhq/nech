@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import { assertZeroAxeViolations, test, webOrigin } from "./support/harness";
+import { choosePageAction } from "./support/people";
 
 async function assertNoHorizontalOverflow(
   page: Page,
@@ -66,14 +67,11 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
 
     const viewsToCheck = [
       ["Library", "Artefacts", `/w/${board.slug}/artefacts`],
-      ["People and AI", "Agents", `/w/${board.slug}/agents`],
       ["Library", "Knowledge", `/w/${board.slug}/knowledge`],
       ["Library", "Memory", `/w/${board.slug}/memory`],
-      ["People and AI", "Connections", `/w/${board.slug}/connections`],
       ["Settings", "Governance", `/w/${board.slug}/governance`],
       ["Settings", "Adapters", `/w/${board.slug}/adapters`],
       ["Settings", "Billing", `/w/${board.slug}/billing`],
-      ["People and AI", "Contacts", `/w/${board.slug}/contacts`],
       ["Settings", "Activity", `/w/${board.slug}/activity`],
     ] as const;
 
@@ -105,6 +103,16 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
         .click();
       await checkView(label, expectedPath);
     }
+
+    const peoplePath = `/w/${board.slug}/agents`;
+    await openDestination("People and AI");
+    await expect(page.getByTestId("people-row").first()).toBeVisible();
+    await checkView("People and AI", peoplePath);
+    await choosePageAction(page, "Connections and keys");
+    await checkView("Connections and keys", `/w/${board.slug}/connections`);
+    await page.goto(`${webOrigin}/w/${board.slug}/contacts`);
+    await expect(page.getByTestId("people-empty")).toBeVisible();
+    await checkView("Contacts", peoplePath);
 
     await openDestination("Home");
     await checkView("Home", `/w/${board.slug}`);
@@ -190,7 +198,7 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
 
     await page.goto(webOrigin + `/w/${board.slug}/connections`);
     await expect(
-      page.getByRole("heading", { name: "My Agent Connections", level: 1 }),
+      page.getByRole("heading", { name: "Connections and keys", level: 1 }),
     ).toBeVisible();
     await assertNoHorizontalOverflow(page, "member /connections");
     await assertZeroAxeViolations(page, "member /connections (390x844)");
@@ -274,7 +282,7 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
 
     await page.goto(webOrigin + `/w/${board.slug}/connections`);
     await expect(
-      page.getByRole("heading", { name: "My Agent Connections", level: 1 }),
+      page.getByRole("heading", { name: "Connections and keys", level: 1 }),
     ).toBeVisible();
     await page.getByTestId("agent-preset-claude-code").click();
     await page.getByLabel("Display name").fill("Mobile Claude Bot");
@@ -293,7 +301,9 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
     );
 
     await page.goto(webOrigin + `/w/${board.slug}/agents`);
-    await page.getByTestId("agents-connect-button").click();
+    await page
+      .getByRole("button", { name: "Add your AI", exact: true })
+      .click();
     const addAiDialog = page.getByRole("dialog", { name: "Add your AI" });
     await expect(addAiDialog).toBeVisible();
     await assertNoHorizontalOverflow(page, "add your AI dialog (390x844)");

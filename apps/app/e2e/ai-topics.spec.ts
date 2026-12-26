@@ -10,6 +10,13 @@ import {
   test,
   type Board,
 } from "./support/harness";
+import {
+  peopleRow,
+  peopleRowLink,
+  peopleRows,
+  searchPeople,
+} from "./support/people";
+import { pane, paneButton } from "./support/work";
 
 const apiOrigin = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
 
@@ -111,10 +118,13 @@ test("[control:ai-topics-journey] a member asks the own AI, corrects its answer 
   try {
     const alice = await other.newPage();
     await board.alice.login(alice, "agents");
-    const row = alice.getByTestId("ai-row").filter({ hasText: "Alpha Bot" });
-    await expect(row).toContainText("I read the school mail of Bob.");
-    await alice.getByLabel("Find a person or an AI").fill("term dates");
-    await expect(row).toBeVisible();
+    await expect(peopleRow(alice, "Alpha Bot")).toContainText(
+      "school mail, term dates",
+    );
+    await searchPeople(alice).fill("term dates");
+    await expect(peopleRows(alice)).toHaveText(["Bob Member", "Alpha Bot"]);
+    await peopleRowLink(alice, "Alpha Bot").click();
+    await expect(pane(alice)).toContainText("I read the school mail of Bob.");
     await expect(alice.getByText("salary")).toHaveCount(0);
   } finally {
     await closeContext(other);
@@ -153,10 +163,7 @@ test("[control:ai-topics-typed-text] Enter saves nothing, and the typed text sta
     "guests in a shared channel",
   );
 
-  await page
-    .getByTestId("people-directory")
-    .getByRole("button", { name: /^Alice/ })
-    .click();
+  await peopleRowLink(page, "Alice Owner").click();
   await expect(sentence).toHaveCount(0);
   await page.route(`**/participants/${board.bot}`, (route) =>
     route.fulfill({
@@ -164,10 +171,12 @@ test("[control:ai-topics-typed-text] Enter saves nothing, and the typed text sta
       json: { error: { code: "UNAVAILABLE", message: "Try again soon." } },
     }),
   );
-  await page.getByTestId("ai-row").filter({ hasText: "Alpha Bot" }).click();
-  await expect(page.getByText("Try again soon.")).toBeVisible();
+  await peopleRowLink(page, "Alpha Bot").click();
+  await expect(pane(page)).toContainText("Unable to refresh. Try again.");
+  await expect(sentence).toHaveValue(typed);
   await page.unroute(`**/participants/${board.bot}`);
-  await page.getByRole("button", { name: "Try again", exact: true }).click();
+  await paneButton(page, "Try again").click();
+  await expect(pane(page)).not.toContainText("Unable to refresh.");
   await expect(sentence).toHaveValue(typed);
   await expect(topics).toHaveValue("mail, term dates, ");
   expect(saves).toEqual([]);

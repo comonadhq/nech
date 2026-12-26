@@ -16,6 +16,7 @@ import {
   webOrigin,
   type Board,
 } from "./support/harness";
+import { peopleRow } from "./support/people";
 
 const apiOrigin = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
 const ANSWER =
@@ -261,7 +262,7 @@ test("[control:b18-setup-journey] a person chooses their AI, copies one prompt, 
     await assertAccessible(page, "app that does not connect");
     await chooseAgain(dialog, "I build my own");
     await expect(
-      dialog.getByRole("link", { name: "Open Connections" }),
+      dialog.getByRole("link", { name: "Open Connections and keys" }),
     ).toHaveAttribute("href", `/w/${board.slug}/connections`);
     await assertAccessible(page, "own program");
     await chooseAgain(dialog, "A coding tool");
@@ -327,9 +328,10 @@ test("[control:b18-setup-journey] a person chooses their AI, copies one prompt, 
     await dialog.getByRole("button", { name: "Done" }).click();
     await expect(dialog).not.toBeVisible();
     await expect(page).toHaveURL(/participantId=/);
-    await expect(
-      page.getByTestId("ai-row").filter({ hasText: "Claude Code" }),
-    ).toContainText(SAVED);
+    await expect(peopleRow(page, "Claude Code")).toContainText(
+      "deploys, shop tests",
+    );
+    await expect(page.getByTestId("participant-pane")).toContainText(SAVED);
 
     await addAi.click();
     await choose(dialog, "Claude");

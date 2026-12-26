@@ -281,6 +281,11 @@ test.describe("B16 open-pool claims, knowledge_ref feed fallback, and 14-scope C
       "href",
       "/w/" + wsSlug + "/agents?participantId=" + bobPartId,
     );
+    await page.getByRole("link", { name: "Open your profile" }).click();
+    await expect(pane(page).getByRole("heading", { level: 2 })).toHaveText(
+      "Bob Member",
+    );
+    await expect(pane(page)).toContainText("Others can ask you about");
     await page.goto(`${WEB_ORIGIN}/w/${wsSlug}/work`);
     await openTask("Lease pause");
     await press(button("Take"));

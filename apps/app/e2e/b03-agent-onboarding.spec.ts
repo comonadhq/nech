@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { AGENT_PRESET_SLUGS } from "@nech/contracts";
 import { expect } from "@playwright/test";
 import { assertZeroAxeViolations, test, webOrigin } from "./support/harness";
+import { peopleRowLink } from "./support/people";
 
 const apiOrigin = process.env.NECH_API_URL ?? "http://127.0.0.1:3701";
 
@@ -80,7 +81,7 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
 
     await page.goto(webOrigin + `/w/${board.slug}/connections`);
     await expect(
-      page.getByRole("heading", { name: "My Agent Connections", level: 1 }),
+      page.getByRole("heading", { name: "Connections and keys", level: 1 }),
     ).toBeVisible();
 
     for (const slug of AGENT_PRESET_SLUGS) {
@@ -249,7 +250,9 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
     ).toBeVisible();
     await assertZeroAxeViolations(page, "project-agent-instructions");
     await page.goto(webOrigin + `/w/${board.slug}/agents`);
-    await page.getByTestId("agents-connect-button").click();
+    await page
+      .getByRole("button", { name: "Add your AI", exact: true })
+      .click();
     const dialog = page.getByRole("dialog", { name: "Add your AI" });
     await dialog.getByRole("button", { name: "A coding tool" }).click();
     await expect(dialog.getByTestId("ai-setup-prompt")).toContainText(
@@ -257,9 +260,7 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
     );
     await dialog.getByRole("button", { name: "Close" }).click();
     await expect(dialog).not.toBeVisible();
-    await expect(
-      page.getByRole("button", { name: /Claude Code macbook/ }),
-    ).toBeVisible();
+    await expect(peopleRowLink(page, "Claude Code macbook")).toBeVisible();
   });
 
   test("[control:ce-e2e-provider-edit] edits an existing custom connection provider to cocode without dropping credentials and updates feed avatar and badge", async ({

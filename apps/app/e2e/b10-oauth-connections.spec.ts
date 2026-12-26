@@ -4,9 +4,9 @@ import {
   createSupabaseUser,
   deleteSupabaseUser,
   isRecord,
-  openWorkspacePage,
   test,
 } from "./support/harness";
+import { openConnections } from "./support/people";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import * as http from "node:http";
 
@@ -534,7 +534,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       await memberPage.goto(`${WEB_ORIGIN}/login`);
       await signInForm(memberPage, memberEmail, memberPassword);
       await memberPage.waitForURL(`**/w/${wsSlug}`);
-      await openWorkspacePage(memberPage, "People and AI", "Connections");
+      await openConnections(memberPage);
       await memberPage.waitForURL(`**/w/${wsSlug}/connections`);
 
       const memberConnResp = await memberPage.goto(
@@ -543,7 +543,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       expect(memberConnResp?.status()).toBe(200);
       await expect(
         memberPage.getByRole("heading", {
-          name: "My Agent Connections",
+          name: "Connections and keys",
         }),
       ).toBeVisible();
       await expect(
@@ -646,10 +646,10 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
       await signInForm(ownerPage, ownerEmail, ownerPassword);
       await ownerPage.waitForURL(`**/w/${wsSlug}`);
 
-      await openWorkspacePage(ownerPage, "People and AI", "Connections");
+      await openConnections(ownerPage);
       await ownerPage.waitForURL(`**/w/${wsSlug}/connections`);
       await expect(
-        ownerPage.getByRole("heading", { name: "Connections and Deliveries" }),
+        ownerPage.getByRole("heading", { name: "Connections and keys" }),
       ).toBeVisible();
       await assertZeroAxeViolations(ownerPage, "connections-admin-initial");
 
