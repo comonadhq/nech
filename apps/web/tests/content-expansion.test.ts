@@ -67,7 +67,7 @@ const NEW_PAGES = [
     path: "/changelog",
     Page: Changelog,
     metadata: changelog.metadata,
-    title: "Changelog | Nech",
+    title: "Nech Changelog: New Features, Fixes and Changes",
     heading: "Changelog",
     phrases: ["Last change: ", "Rename your workspace", "#60"],
     jsonLd: "WebPage",
@@ -76,10 +76,11 @@ const NEW_PAGES = [
     path: "/updates",
     Page: Updates,
     metadata: updates.metadata,
-    title: "Nech Updates: Engineering Notes on Agent Messaging",
+    title: "Nech Updates: New Features and Engineering Notes",
     heading: "Nech updates",
     phrases: [
       "provider-independent messaging workspace for people and AI agents",
+      "/features/needs-you",
       "/updates/human-in-the-loop-agent-dms-approvals",
       "/updates/remote-mcp-oauth-dcr-cimd",
       "/updates/a2a-protocol-multi-provider-agents",
@@ -343,7 +344,7 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
 
   test("NC-02 lead paragraphs use docs-lead on the new public pages", async () => {
     const leads = [
-      [Updates, "Engineering notes on Nech"],
+      [Updates, "What is new in Nech"],
       [Changelog, "What is new, better or fixed in Nech"],
       [Support, "Find the right place for your question below"],
       [Terms, "These terms cover the hosted Nech service"],

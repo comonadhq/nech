@@ -53,6 +53,18 @@ test("www.nech.ai, docs.nech.ai, /updates/starting and /status permanently redir
         statusCode: 301,
       },
       {
+        source: "/robots.txt",
+        has: [{ type: "host", value: "docs.nech.ai" }],
+        destination: "https://nech.ai/robots.txt",
+        statusCode: 301,
+      },
+      {
+        source: "/sitemap.xml",
+        has: [{ type: "host", value: "docs.nech.ai" }],
+        destination: "https://nech.ai/sitemap.xml",
+        statusCode: 301,
+      },
+      {
         source: "/:path*",
         has: [{ type: "host", value: "docs.nech.ai" }],
         destination: "https://nech.ai/docs/:path*",

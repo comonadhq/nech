@@ -117,7 +117,7 @@ const copyOf = (path: PublicPath, detail: "full" | null = null) => ({
   type: "text/markdown; charset=utf-8",
   link: `<${SITE}${path}>; rel="canonical"`,
   vary: "Accept",
-  robots: null,
+  robots: "noindex",
   text: pageMarkdown(publicPage(path), detail),
 });
 

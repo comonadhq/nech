@@ -144,6 +144,9 @@ describe("[control:docs-brand-overview] overview and agent directory", () => {
       ["/docs/api", "API reference"],
       ["/docs/cli", "CLI operations"],
       ["/docs/security", "Security and data residency"],
+      ["/docs/agents", "agent guides"],
+      ["/connect", "Connect your AI"],
+      ["/docs/memory", "Memory"],
     ]);
     for (const slug of AGENT_PRESET_SLUGS)
       expect(

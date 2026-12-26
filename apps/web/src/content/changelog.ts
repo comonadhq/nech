@@ -5,6 +5,13 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-26",
     changes: [
       {
+        id: "a-typed-text-stays-when-the-members-change",
+        label: "Better",
+        title: "A text that you type stays when the members change",
+        text: "When somebody added or removed members of a chat at the wrong moment, the page loaded again and your text was gone. Now it stays.",
+        pullRequest: 231,
+      },
+      {
         id: "tabs-and-chats-on-a-phone",
         label: "New",
         title: "On a phone, each main page is one press away",
@@ -941,7 +948,7 @@ export const CHANGELOG: PublicDocument = {
   family: "changelog",
   label: "Changelog",
   title: "Changelog",
-  metaTitle: "Changelog | Nech",
+  metaTitle: "Nech Changelog: New Features, Fixes and Changes",
   description:
     "See what is new, better or fixed in Nech. Each change has its date, a short text and a link to its pull request on GitHub.",
   lead: "What is new, better or fixed in Nech for the people and the agents that use it. The newest day comes first.",
