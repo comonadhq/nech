@@ -1,0 +1,295 @@
+{
+  "version": 1,
+  "change": "setup-asks-again",
+  "base": "699308b7502300aa583552ce30b8ace315703dc3",
+  "scope": [
+    {
+      "path": ".astack/app-redesign-b18-links.json",
+      "obligation": "SETUP-LATE-01"
+    },
+    {
+      "path": ".astack/archive/reply-is-answer.json",
+      "obligation": "SETUP-LATE-01"
+    },
+    {
+      "path": ".astack/proof/reply-is-answer.json",
+      "obligation": "SETUP-LATE-01"
+    },
+    {
+      "path": ".astack/proof/setup-asks-again.json",
+      "obligation": "SETUP-LATE-01"
+    },
+    {
+      "path": "apps/api/tests/server-keys.test.ts",
+      "obligation": "MESSAGE-KEY-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-model.ts",
+      "obligation": "SETUP-LATE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-progress.tsx",
+      "obligation": "SETUP-AGAIN-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-session.ts",
+      "obligation": "SETUP-LATE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-view.tsx",
+      "obligation": "SETUP-AGAIN-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-topics/ai-topics-api.ts",
+      "obligation": "SETUP-EARLIER-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/knowledge-api.ts",
+      "obligation": "SETUP-AGAIN-01"
+    },
+    {
+      "path": "apps/app/src/lib/early-topics-reply.ts",
+      "obligation": "SETUP-EARLIER-01"
+    },
+    {
+      "path": "apps/app/tests/ai-apps.test.ts",
+      "obligation": "SETUP-AGAIN-02"
+    },
+    {
+      "path": "apps/app/tests/ai-topics.test.ts",
+      "obligation": "SETUP-EARLIER-01"
+    },
+    {
+      "path": "apps/app/tests/b18-ai-setup.test.ts",
+      "obligation": "SETUP-LATE-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "SETUP-LATE-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "SETUP-LATE-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "SETUP-LATE-01"
+    },
+    {
+      "path": "docs/adr/0011-request-state-machine-and-correlated-messages.md",
+      "obligation": "MESSAGE-KEY-01"
+    },
+    {
+      "path": "docs/adr/0040-one-prompt-setup-and-identity-at-consent.md",
+      "obligation": "SETUP-LATE-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/B18.md",
+      "obligation": "SETUP-LATE-01"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "SETUP-LATE-01"
+    },
+    {
+      "path": "formal/SetupAsksAgain.cfg",
+      "obligation": "SETUP-LATE-01"
+    },
+    {
+      "path": "formal/SetupAsksAgain.tla",
+      "obligation": "SETUP-LATE-01"
+    },
+    {
+      "path": "packages/contracts/src/ai-setup.ts",
+      "obligation": "SETUP-AGAIN-02"
+    },
+    {
+      "path": "packages/contracts/tests/ai-setup.test.ts",
+      "obligation": "SETUP-AGAIN-02"
+    },
+    {
+      "path": "packages/db/src/agent-connect.ts",
+      "obligation": "MESSAGE-KEY-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways/steps.ts",
+      "obligation": "SETUP-LATE-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways/wrong-versions.ts",
+      "obligation": "SETUP-LATE-01"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "MESSAGE-KEY-01"
+    },
+    {
+      "path": "packages/domain/src/message-keys.ts",
+      "obligation": "MESSAGE-KEY-01"
+    },
+    {
+      "path": "packages/domain/src/messaging.ts",
+      "obligation": "MESSAGE-KEY-01"
+    },
+    {
+      "path": "packages/domain/tests/messaging.test.ts",
+      "obligation": "MESSAGE-KEY-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "SETUP-LATE-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/app-redesign/B18.md",
+    "aggregate": {
+      "path": "packages/contracts/src/ai-setup.ts",
+      "symbol": "AiSetupProgress"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Connection",
+      "Agent Owner",
+      "Knowledge Request"
+    ],
+    "invariants": [
+      {
+        "name": "A page that opens again knows the last question",
+        "modelRef": "AnOpenDialogKnowsTheLastQuestion"
+      },
+      {
+        "name": "Topics that come late count for each of the last two questions",
+        "modelRef": "LateTopicsCount"
+      },
+      {
+        "name": "No question goes out when the topics are there",
+        "modelRef": "NoQuestionWhenTheTopicsAreThere"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/app-redesign-b18-links.json",
+      "criteria": [
+        "SETUP-AGAIN-01",
+        "SETUP-AGAIN-02",
+        "SETUP-LATE-01",
+        "SETUP-OPEN-01",
+        "SETUP-EARLIER-01",
+        "MESSAGE-KEY-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0040-one-prompt-setup-and-identity-at-consent.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0011-request-state-machine-and-correlated-messages.md",
+        "decision": "D3"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Which question of the setup is the last one, which one has topics, and when a new one goes out.",
+    "callersKnow": [
+      "advanceAiSetup gives one snapshot, and the page shows it.",
+      "sendTestQuestionAgain marks the press, and the next read sends."
+    ],
+    "deletionTest": "Without advanceAiSetup, the page must order the reads and the one question itself, also after a reload and in a second window.",
+    "alternatives": [
+      {
+        "name": "A copy of the last question in the browser",
+        "rejectedBecause": "A second window and the page of the AI do not know it, and it can lead back to an older question."
+      },
+      {
+        "name": "Each answer to the first question ends the setup",
+        "rejectedBecause": "An answer with no topics then hides the topics of the second question."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/components/ai-setup/ai-setup-session.ts",
+          "symbol": "advanceAiSetup"
+        },
+        "modelAction": "Read"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/ai-setup/ai-setup-session.ts",
+          "symbol": "sendTestQuestionAgain"
+        },
+        "modelAction": "SendAgain"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/ai-setup/ai-setup-session.ts",
+          "symbol": "findLastQuestion"
+        },
+        "modelAction": "Open"
+      }
+    ],
+    "omitted": [
+      "Two windows at the same time. Both read the questions of the server.",
+      "The time of a question. Two tests hold the minute and the 30 seconds.",
+      "The keys of messages. The tests of the parser and of the doors hold this rule."
+    ]
+  },
+  "model": {
+    "module": "formal/SetupAsksAgain.tla",
+    "config": "formal/SetupAsksAgain.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One AI, three questions, and each order of open, close, reply, read and send again."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "AnOpenDialogKnowsTheLastQuestion",
+      "LateTopicsCount",
+      "NoQuestionWhenTheTopicsAreThere"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/SetupAsksAgain.tla",
+      "action": "Open",
+      "original": "  /\\ knows' = sent\n",
+      "replacement": "  /\\ knows' = IF sent = 0 THEN Unknown ELSE 1\n",
+      "defect": "N01: A page that opens again with the first question",
+      "expect": {
+        "kind": "invariant",
+        "name": "AnOpenDialogKnowsTheLastQuestion"
+      }
+    },
+    {
+      "file": "formal/SetupAsksAgain.tla",
+      "action": "Read",
+      "original": "  /\\ isReady' = HasTopicsNow\n",
+      "replacement": "  /\\ isReady' = (text[knows] = \"topics\")\n",
+      "defect": "N02: A read that looks only at the last question",
+      "expect": {
+        "kind": "invariant",
+        "name": "LateTopicsCount"
+      }
+    },
+    {
+      "file": "formal/SetupAsksAgain.tla",
+      "action": "SendAgain",
+      "original": "  /\\ ~HasTopicsNow\n",
+      "replacement": "",
+      "defect": "N03: A press that sends with no look at the answer",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoQuestionWhenTheTopicsAreThere"
+      }
+    }
+  ],
+  "limits": [
+    "The model does not hold the network. The tests hold a failed and a hanging request.",
+    "The browser controls ran in Chromium only."
+  ]
+}

@@ -20,6 +20,7 @@ export type AiSetupQuestionState =
       readonly knowledgeRequestId: string;
       readonly question: AiSetupQuestion;
       readonly sendAgain?: boolean;
+      readonly earlierQuestionId?: string;
     };
 
 export interface AiSetupSnapshot {
@@ -113,9 +114,20 @@ export function buildAiSetupSteps(
   ];
 }
 
+export function resolveSendAgain(
+  progress: AiSetupProgress["kind"],
+  question: AiSetupQuestionState | null,
+): "hidden" | "ready" | "sending" {
+  if (question === null || question.kind === "unsent") return "hidden";
+  const maySend =
+    progress === "no_topics" ||
+    (progress === "signed_in" && question.kind === "failed");
+  if (!maySend) return "hidden";
+  return question.sendAgain === true ? "sending" : "ready";
+}
+
 export function resolveAiSetupFailure(
   progress: AiSetupProgress,
-  question: AiSetupQuestionState["kind"],
 ): AiSetupFailureId | null {
   switch (progress.kind) {
     case "waiting":
@@ -125,7 +137,7 @@ export function resolveAiSetupFailure(
     case "cannot_answer":
       return "rights_missing";
     case "signed_in":
-      return progress.quiet && question === "sent" ? "tools_missing" : null;
+      return progress.quiet ? "tools_missing" : null;
     case "no_topics":
       return "topics_missing";
     case "question_closed":

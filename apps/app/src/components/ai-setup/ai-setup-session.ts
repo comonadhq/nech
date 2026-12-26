@@ -1,12 +1,12 @@
 import {
   buildAiSetupQuestionKey,
   type AiSetupQuestion,
+  type AskKnowledgeResponseDto,
   type ClientApproval,
-  type GetKnowledgeRequestResponseDto,
 } from "@nech/contracts";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
-import { askForTopics } from "../ai-topics/ai-topics-api";
-import { isEarlyTopicsReply } from "../../lib/early-topics-reply";
+import { askForTopics, fetchQuestionsSince } from "../ai-topics/ai-topics-api";
+import { hasTopics, isEarlyTopicsReply } from "../../lib/early-topics-reply";
 import { fetchKnowledgeDetail } from "../knowledge/knowledge-api";
 import { fetchConnectionApprovals } from "./ai-setup-api";
 import { forgetSetupStart, rememberSetupStart } from "./ai-setup-memory";
@@ -18,6 +18,7 @@ import {
 } from "./ai-setup-model";
 
 export const AI_SETUP_POLL_MS = 2_000;
+const READ_LIMIT_MS = 30_000;
 
 export interface AiSetupSession {
   readonly workspaceSlug: string;
@@ -27,15 +28,22 @@ export interface AiSetupSession {
 }
 
 function toSetupQuestion(
-  detail: GetKnowledgeRequestResponseDto,
-  observedAt: string,
+  { status, createdAt }: AskKnowledgeResponseDto["request"],
+  answer: string | null,
 ): AiSetupQuestion {
-  const { request, response } = detail;
-  if (isEarlyTopicsReply(detail, Date.parse(observedAt)))
-    return { status: "no_topics" };
-  return request.status === "responded"
-    ? { status: "responded", answer: response?.answer ?? null }
-    : { status: request.status };
+  switch (status) {
+    case "open":
+      return { status, askedAt: createdAt };
+    case "responded":
+      return { status, answer };
+    case "cancelled":
+    case "expired":
+      return { status };
+    default: {
+      const unreachable: never = status;
+      return unreachable;
+    }
+  }
 }
 
 function carryQuestion(
@@ -76,19 +84,22 @@ async function sendTestQuestion(
   approval: ClientApproval,
   earlierQuestionId: string | undefined,
   signal: AbortSignal,
+  limit: AbortSignal,
 ): Promise<AiSetupQuestionState> {
   const asked = await askForTopics({
     workspaceSlug,
     participantId: approval.participantId,
     idempotencyKey: buildAiSetupQuestionKey(approval, earlierQuestionId),
     signal,
+    limit,
   });
+  const earlier = earlierQuestionId === undefined ? {} : { earlierQuestionId };
   if (!asked.ok) {
     return {
       kind: "failed",
       message: asked.message,
       sendAgain: false,
-      ...(earlierQuestionId === undefined ? {} : { earlierQuestionId }),
+      ...earlier,
     };
   }
   const { conversationId, request } = asked;
@@ -96,17 +107,61 @@ async function sendTestQuestion(
     kind: "sent",
     conversationId,
     knowledgeRequestId: request.id,
-    question:
-      request.status === "responded"
-        ? { status: "responded", answer: null }
-        : { status: request.status },
+    question: toSetupQuestion(request, null),
+    ...earlier,
   };
+}
+
+type SentQuestion = Extract<AiSetupQuestionState, { readonly kind: "sent" }>;
+
+async function findLastQuestion(
+  workspaceSlug: string,
+  { participantId, approvedAt }: ClientApproval,
+  signal: AbortSignal,
+): Promise<SentQuestion | null> {
+  const [last, earlier] = await fetchQuestionsSince({
+    workspaceSlug,
+    participantId,
+    since: approvedAt,
+    signal,
+  });
+  return last === undefined
+    ? null
+    : {
+        kind: "sent",
+        conversationId: last.conversationId,
+        knowledgeRequestId: last.id,
+        question: toSetupQuestion(last, null),
+        ...(earlier === undefined ? {} : { earlierQuestionId: earlier.id }),
+      };
+}
+
+async function readTopicsOfEarlier(
+  workspaceSlug: string,
+  earlierQuestionId: string | undefined,
+  signal: AbortSignal,
+): Promise<SentQuestion | null> {
+  if (earlierQuestionId === undefined) return null;
+  const { request, response } = await fetchKnowledgeDetail({
+    workspaceSlug,
+    knowledgeRequestId: earlierQuestionId,
+    signal,
+  });
+  const answer = response?.answer ?? null;
+  return hasTopics(answer)
+    ? {
+        kind: "sent",
+        conversationId: request.conversationId,
+        knowledgeRequestId: request.id,
+        question: toSetupQuestion(request, answer),
+      }
+    : null;
 }
 
 async function readAnswer(
   workspaceSlug: string,
   snapshot: AiSetupSnapshot,
-  sent: Extract<AiSetupQuestionState, { readonly kind: "sent" }>,
+  sent: SentQuestion,
   signal: AbortSignal,
 ): Promise<AiSetupSnapshot> {
   const detail = await fetchKnowledgeDetail({
@@ -114,15 +169,32 @@ async function readAnswer(
     knowledgeRequestId: sent.knowledgeRequestId,
     signal,
   });
-  const read: AiSetupSnapshot = {
+  const question: AiSetupQuestion = isEarlyTopicsReply(
+    detail,
+    Date.parse(snapshot.observedAt),
+  )
+    ? { status: "no_topics" }
+    : toSetupQuestion(detail.request, detail.response?.answer ?? null);
+  const late =
+    question.status === "responded"
+      ? null
+      : await readTopicsOfEarlier(
+          workspaceSlug,
+          sent.earlierQuestionId,
+          signal,
+        );
+  return endWhenAnswered(workspaceSlug, {
     ...snapshot,
-    question: {
-      ...sent,
-      question: toSetupQuestion(detail, snapshot.observedAt),
-    },
-  };
-  if (isAnswered(read)) forgetSetupStart(workspaceSlug);
-  return read;
+    question: late ?? { ...sent, question },
+  });
+}
+
+function endWhenAnswered(
+  workspaceSlug: string,
+  snapshot: AiSetupSnapshot,
+): AiSetupSnapshot {
+  if (isAnswered(snapshot)) forgetSetupStart(workspaceSlug);
+  return snapshot;
 }
 
 export async function advanceAiSetup({
@@ -130,11 +202,13 @@ export async function advanceAiSetup({
   openedAtMs,
   previous,
   signal,
+  limit,
 }: {
   readonly workspaceSlug: string;
   readonly openedAtMs: number;
   readonly previous: AiSetupSnapshot | undefined;
   readonly signal: AbortSignal;
+  readonly limit: AbortSignal;
 }): Promise<AiSetupSnapshot> {
   const view = await fetchConnectionApprovals({ workspaceSlug, signal });
   const openForMs = Math.max(0, Date.now() - openedAtMs);
@@ -155,17 +229,33 @@ export async function advanceAiSetup({
   if (question.kind === "sent" && question.sendAgain !== true) {
     return readAnswer(workspaceSlug, snapshot, question, signal);
   }
+  const earlierQuestionId = findEarlierQuestion(question);
+  const late = await readTopicsOfEarlier(
+    workspaceSlug,
+    earlierQuestionId,
+    signal,
+  );
+  if (late !== null)
+    return endWhenAnswered(workspaceSlug, { ...snapshot, question: late });
   if (question.kind === "failed" && !question.sendAgain) return snapshot;
   const progress = resolveSnapshotProgress(snapshot);
   if (progress.kind !== "signed_in" && progress.kind !== "no_topics")
     return snapshot;
-  const sent = await sendTestQuestion(
-    workspaceSlug,
-    progress.approval,
-    findEarlierQuestion(question),
-    signal,
-  );
-  if (sent.kind !== "sent" || sent.question.status !== "responded") {
+  const sent =
+    (previous === undefined
+      ? await findLastQuestion(workspaceSlug, progress.approval, signal)
+      : null) ??
+    (await sendTestQuestion(
+      workspaceSlug,
+      progress.approval,
+      earlierQuestionId,
+      signal,
+      limit,
+    ));
+  if (
+    sent.kind !== "sent" ||
+    (previous !== undefined && sent.question.status !== "responded")
+  ) {
     return { ...snapshot, question: sent };
   }
   const read = await readAnswer(workspaceSlug, snapshot, sent, signal);
@@ -188,6 +278,29 @@ function isAnswered(snapshot: AiSetupSnapshot | undefined): boolean {
   );
 }
 
+async function withinLimit<Value>(
+  closed: AbortSignal,
+  run: (signals: {
+    readonly signal: AbortSignal;
+    readonly limit: AbortSignal;
+  }) => Promise<Value>,
+): Promise<Value> {
+  const limit = new AbortController();
+  const read = new AbortController();
+  const stopRead = () => read.abort();
+  closed.addEventListener("abort", stopRead);
+  const timer = setTimeout(() => {
+    limit.abort();
+    stopRead();
+  }, READ_LIMIT_MS);
+  try {
+    return await run({ signal: read.signal, limit: limit.signal });
+  } finally {
+    clearTimeout(timer);
+    closed.removeEventListener("abort", stopRead);
+  }
+}
+
 export function aiSetupQueryOptions({
   workspaceSlug,
   session,
@@ -198,12 +311,14 @@ export function aiSetupQueryOptions({
   return queryOptions({
     queryKey,
     queryFn: ({ client, signal }) =>
-      advanceAiSetup({
-        workspaceSlug,
-        openedAtMs: readOpenedAtMs(),
-        previous: client.getQueryData<AiSetupSnapshot>(queryKey),
-        signal,
-      }),
+      withinLimit(signal, (signals) =>
+        advanceAiSetup({
+          workspaceSlug,
+          openedAtMs: readOpenedAtMs(),
+          previous: client.getQueryData<AiSetupSnapshot>(queryKey),
+          ...signals,
+        }),
+      ),
     enabled: open,
     gcTime: 0,
     retry: false,

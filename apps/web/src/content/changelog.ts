@@ -5,6 +5,13 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-26",
     changes: [
       {
+        id: "the-setup-takes-late-topics",
+        label: "Better",
+        title: "Your AI can say hello first and answer later",
+        text: "When you add your AI and it only says hello, “Send again” asks it one more time, and the page shows at once that it sends. What your AI writes later counts too, also when you close the window and open it again.",
+        pullRequest: 219,
+      },
+      {
         id: "a-reply-is-the-answer",
         label: "Better",
         title: "A normal reply answers the question",

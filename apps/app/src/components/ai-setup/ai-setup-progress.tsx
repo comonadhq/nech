@@ -29,13 +29,17 @@ export interface AiSetupProgressListProps {
   readonly progress: AiSetupProgress;
   readonly failure: (AiSetupFailure & { readonly id: string }) | null;
   readonly sendError: string | null;
+  readonly isSendingAgain: boolean;
   readonly pollFailed: boolean;
 }
+
+const SENDING_AGAIN = "Nech sends its question again.";
 
 export function AiSetupProgressList({
   progress,
   failure,
   sendError,
+  isSendingAgain,
   pollFailed,
 }: AiSetupProgressListProps): React.JSX.Element {
   return (
@@ -72,10 +76,12 @@ export function AiSetupProgressList({
           className="space-y-0.5 rounded-lg border border-warning/25 bg-warning-subtle px-4 py-3 text-sm text-warning"
         >
           <p className="font-semibold">{failure.title}</p>
-          <p>{failure.nextStep}</p>
+          <p>{isSendingAgain ? SENDING_AGAIN : failure.nextStep}</p>
         </div>
+      ) : isSendingAgain ? (
+        <p className="text-sm text-ink-secondary">{SENDING_AGAIN}</p>
       ) : null}
-      {sendError !== null ? (
+      {sendError !== null && !isSendingAgain ? (
         <p data-testid="ai-setup-send-error" className="text-sm text-danger">
           Nech did not send its question to the AI. {sendError}
         </p>
