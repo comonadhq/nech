@@ -23,6 +23,14 @@ const DAYS: readonly ChangeDay[] = [
         pullRequest: 164,
       },
       {
+        id: "a-chat-stays-open-on-a-phone",
+        label: "Fixed",
+        title:
+          "A chat stays open on a phone while your message waits for its answer",
+        text: "With a slow connection, a long message on a small screen could close the whole page. The page now stays, and your message goes out as usual.",
+        pullRequest: 164,
+      },
+      {
         id: "a-long-chat-opens-at-its-place",
         label: "Better",
         title: "A long chat opens at the right message at once",
