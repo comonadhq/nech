@@ -110,8 +110,8 @@ const STILL_CHECKED_REASON =
 
 function failedFilesReason(count: number): string {
   return count === 1
-    ? "Nech cannot send one of the files."
-    : `Nech cannot send ${count} of the files.`;
+    ? "One of the files did not go out. The reason stands at the file."
+    : `${count} of the files did not go out. The reason stands at each file.`;
 }
 
 function isOnItsWay({ kind }: FileProgress): boolean {
@@ -224,7 +224,9 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
     const inParts: UploadInParts = {
       stop: signal,
       tell: (step) => {
-        if (!signal.aborted && !personSignal.aborted) set(file.id, step);
+        if (signal.aborted || personSignal.aborted) return;
+        if (step.kind === "uploading") unanswered.delete(file.id);
+        set(file.id, step);
       },
     };
     for (const waitMs of BUSY_WAITS_MS) {

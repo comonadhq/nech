@@ -298,7 +298,9 @@ describe("A file above 4 MB", () => {
     const film = phone.begin();
     await settle();
     for (const _ of [1, 2, 3]) {
+      await phone.sent(SIZE);
       await phone.answer({ kind: "busy", waitMs: 7_000 });
+      expect(phone.steps["film.mp4"]?.at(-1)).toEqual({ kind: "waiting" });
       await phone.pass(6);
       await phone.pass(1);
     }
@@ -360,6 +362,51 @@ describe("A person who leaves the page during a large file", () => {
     expect(film.outcome()).toBeNull();
     await phone.answer(STORED);
     expect(film.outcome()).toEqual(STORED);
+  });
+
+  test("[control:large-page-away-refused] a line that the API gave up while the person was away starts again, also when the answer comes after the last byte", async () => {
+    const tooSlow: BytesAnswer = {
+      kind: "refused",
+      reason: "The connection is too slow",
+    };
+    for (const isLate of [false, true]) {
+      const phone = createPhone();
+      const film = phone.begin();
+      await settle();
+      await phone.sent(80);
+      await phone.hide();
+      await phone.show();
+      if (isLate) await phone.sent(SIZE);
+      await phone.answer(tooSlow);
+      await phone.pass(5);
+      expect(film.outcome()).toBeNull();
+      expect(phone.calls.at(-1)).toBe("send film.mp4");
+      await phone.answer(tooSlow);
+      expect(film.outcome()).toEqual(tooSlow);
+    }
+  });
+
+  test("[control:large-page-away-early] a page that hides before the first byte costs no try", async () => {
+    const phone = createPhone();
+    const film = phone.begin();
+    for (const _ of [1, 2, 3, 4]) {
+      await phone.hide();
+      await settle();
+      await phone.answer({ kind: "broken" });
+      await phone.show();
+    }
+    expect(film.outcome()).toBeNull();
+    expect(phone.calls.at(-1)).toBe("send film.mp4");
+  });
+
+  test("[control:large-page-hidden-row] the next file of the row goes out while the person looks at a different tab", async () => {
+    const phone = createPhone();
+    phone.begin("first.mp4");
+    phone.begin("second.mp4");
+    await settle();
+    await phone.hide();
+    await phone.answer(STORED);
+    expect(phone.calls.at(-1)).toBe("send second.mp4");
   });
 
   test("[control:large-page-away-limit] six sends of one file are the end, also for a person who comes and goes", async () => {

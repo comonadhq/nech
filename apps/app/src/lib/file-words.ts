@@ -4,6 +4,8 @@ import type { ArtefactScanStatus } from "./m4-client-model";
 export const APP_UPLOAD_MAX_BYTES = 4_000_000;
 export const CHAT_FILE_MAX_BYTES = 26_214_400;
 const CHAT_FILE_MAX_WORDS = "25 MB";
+export const NO_SPACE_WORDS = "This workspace has no space left for files";
+export const NOT_TAKEN_WORDS = "Nech did not take this file";
 
 function megabytes(bytes: number): string {
   return `${Math.ceil(bytes / 100_000) / 10} MB`;

@@ -241,6 +241,8 @@ export type ApiCallResult<T> =
       readonly retryAfter?: string | undefined;
     };
 
+const NO_ERROR_BODY = "not found";
+
 function parseErrorPayload(raw: unknown, fallbackStatus: number): ApiErrorView {
   const parsed = readApiErrorDto(raw);
   if (parsed !== null) return parsed;
@@ -254,7 +256,7 @@ function parseErrorPayload(raw: unknown, fallbackStatus: number): ApiErrorView {
     return { code: "FORBIDDEN", message: "access denied" };
   }
   if (fallbackStatus === 404) {
-    return { code: "CONVERSATION_UNAVAILABLE", message: "not found" };
+    return { code: "CONVERSATION_UNAVAILABLE", message: NO_ERROR_BODY };
   }
   if (fallbackStatus === 409) {
     return { code: "CONFLICT", message: "request conflict" };
@@ -2220,7 +2222,7 @@ export async function startUpload(
   input: StartUploadInputDto,
   options?: { readonly signal?: AbortSignal | undefined },
 ): Promise<ApiCallResult<StartUploadResponseDto>> {
-  return callApi({
+  const result = await callApi({
     method: "POST",
     path: "/v1/artefacts/uploads",
     accessToken,
@@ -2230,6 +2232,16 @@ export async function startUpload(
     malformedMessage: "malformed start upload response",
     signal: options?.signal,
   });
+  const hasNoDoor =
+    !result.ok && result.status === 404 && result.message === NO_ERROR_BODY;
+  return hasNoDoor
+    ? {
+        ok: false,
+        status: 503,
+        code: "STORAGE_UNAVAILABLE",
+        message: "the API has no door for a large file",
+      }
+    : result;
 }
 
 export async function closeUpload(

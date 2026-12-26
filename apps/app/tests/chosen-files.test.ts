@@ -123,6 +123,8 @@ describe("Files for one message", () => {
       ["DSC_1.dng", "image/x-adobe-dng"],
       ["DSC_1.CR3", "application/octet-stream"],
       ["DSC_1.arw", ""],
+      ["GOPR0123.GPR", ""],
+      ["studio.fff", ""],
     ] as const)
       expect([name, refusalOf(name, type)]).toEqual([
         name,
@@ -132,6 +134,13 @@ describe("Files for one message", () => {
     expect(refusalOf("IMG_1.HEIC", "image/heic", 26_214_401)).toBe(
       "26.3 MB. The limit is 25 MB",
     );
+  });
+
+  test("[control:large-page-drawn] a BMP above 4 MB joins, because the browser makes a JPEG of it", () => {
+    const paint = new File([new Uint8Array(5_200_000)], "paint.bmp", {
+      type: "image/bmp",
+    });
+    expect(add([paint]).files[0]?.refusal).toBeNull();
   });
 
   test("[control:chat-files-said] a screen reader hears which files joined, and the reason for each one that did not", () => {

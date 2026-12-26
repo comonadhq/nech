@@ -2,7 +2,7 @@
 
 import { CompactButton } from "@nech/ui";
 import * as React from "react";
-import { goesInParts, type ChosenFile } from "../../lib/chosen-files";
+import { needsOpenApp, type ChosenFile } from "../../lib/chosen-files";
 import { hasContentWithout, withoutStoredFiles } from "../../lib/outbox";
 import type { PendingSubmission } from "../../lib/pending-send";
 import { useFilesProgress } from "../chat-memory-provider";
@@ -37,15 +37,7 @@ export function KeepAppOpen({
   readonly files: readonly ChosenFile[];
 }): React.JSX.Element | null {
   const isTouch = useIsTouchScreen();
-  const progress = useFilesProgress(files);
-  const isLarge = files.some((file, index) => {
-    const state = progress[index];
-    return (
-      goesInParts(file) ||
-      (state?.kind === "uploading" && state.percent !== null)
-    );
-  });
-  return isTouch && isLarge ? (
+  return isTouch && needsOpenApp(files) ? (
     <p className="mt-1 text-xs text-ink-muted">
       Keep the app open until the message is out.
     </p>

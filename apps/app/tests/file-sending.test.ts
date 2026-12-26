@@ -283,7 +283,7 @@ describe("A message with files", () => {
     expect(run.messages).toEqual([]);
     expect(run.status()).toEqual({
       kind: "failed",
-      reason: "Nech cannot send one of the files.",
+      reason: "One of the files did not go out. The reason stands at the file.",
     });
     expect(run.memory.getOutbox(office)[0]?.submission.text).toBe(
       "The window of today",
@@ -803,6 +803,29 @@ describe("A message with files", () => {
     closed.resolve();
     await settle();
     expect(run.calls).toEqual(["upload a:0", "upload a:0", "message"]);
+  });
+
+  test("[control:large-page-known-again] a new start that found no file ends the doubt about it, and Delete names nothing", async () => {
+    let tries = 0;
+    const run = createHarness({
+      upload: async (_scope, _file, _key, _person, { stop, tell }) => {
+        tries += 1;
+        if (tries > 1) tell({ kind: "uploading", percent: 0, isAgain: false });
+        await new Promise((resolve) => stop.addEventListener("abort", resolve));
+        return { kind: tries > 1 ? "stopped" : "no-answer" };
+      },
+    });
+    run.write("a");
+    await settle();
+    run.memory.stop(office, "key");
+    await settle();
+    run.memory.retry(office, "key");
+    await settle();
+    run.memory.stop(office, "key");
+    await settle();
+    run.memory.remove(office, "key");
+    await settle();
+    expect(run.calls).toEqual(["upload a:0", "upload a:0"]);
   });
 
   test("[control:large-page-delete] Delete after Stop takes back a large file that was there already, and names one with an unknown end", async () => {

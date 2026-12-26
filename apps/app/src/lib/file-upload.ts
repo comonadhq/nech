@@ -18,7 +18,12 @@ import {
   TITLE_MAX_CHARACTERS,
   wait,
 } from "./file-calls";
-import { APP_UPLOAD_MAX_BYTES, type FileScan } from "./file-words";
+import {
+  APP_UPLOAD_MAX_BYTES,
+  NO_SPACE_WORDS,
+  NOT_TAKEN_WORDS,
+  type FileScan,
+} from "./file-words";
 import { createLargeUploads } from "./large-upload";
 import { browserLargeUploadEffects } from "./large-upload-client";
 import {
@@ -27,17 +32,18 @@ import {
 } from "./m4-client-model";
 import type { PendingSubmission } from "./pending-send";
 import { readApiErrorDto } from "./shared";
-import { refusalAsItIs, toShownPicture } from "./shown-picture";
+import {
+  refusalAsItIs,
+  refusalOfContent,
+  toShownPicture,
+} from "./shown-picture";
 
 const UPLOAD_TIMEOUT_MS = 120_000;
 
 function refusalWords(payload: unknown): string {
-  switch (readApiErrorDto(payload)?.code) {
-    case "QUOTA_EXCEEDED":
-      return "This workspace has no space left for files";
-    default:
-      return "Nech did not take this file";
-  }
+  return readApiErrorDto(payload)?.code === "QUOTA_EXCEEDED"
+    ? NO_SPACE_WORDS
+    : NOT_TAKEN_WORDS;
 }
 
 const sendLarge = createLargeUploads(browserLargeUploadEffects);
@@ -65,7 +71,7 @@ async function upload(
     };
   const shown = await toShownPicture(chosen);
   const { file, name } = shown;
-  const reason = refusalAsItIs(shown);
+  const reason = refusalAsItIs(shown) ?? (await refusalOfContent(file));
   if (reason !== null) return { kind: "refused", reason };
   if (file.size > APP_UPLOAD_MAX_BYTES)
     return sendLarge(

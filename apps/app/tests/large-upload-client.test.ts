@@ -4,6 +4,7 @@ import {
   FileTile,
   type FileTileState,
 } from "../src/components/files/file-tile";
+import { needsOpenApp } from "../src/lib/chosen-files";
 import { answerOfBytes, answerOfStart } from "../src/lib/large-upload-client";
 import type { UploadAnswer } from "../src/lib/upload-address";
 import { createElement } from "react";
@@ -66,6 +67,48 @@ describe("The answers to a large file", () => {
       reason:
         "You reached the limit of one day for files above 4 MB. Send a smaller file, or try again tomorrow",
     });
+  });
+
+  test("[control:large-page-start-words] a refusal of the start gives words for people and never the words for a log", () => {
+    const wordsOf = (status: number, code: string, message: string) =>
+      answerOfStart(status, refusal(code, message));
+    for (const [status, code, message, reason] of [
+      [
+        409,
+        "CONFLICT",
+        "somebody took this file back",
+        "Nech did not take this file. Add it again",
+      ],
+      [
+        409,
+        "CONFLICT",
+        "cannot publish artefact to archived conversation",
+        "Nech did not take this file. Add it again",
+      ],
+      [
+        402,
+        "QUOTA_EXCEEDED",
+        "workspace is read-only (deletion_scheduled)",
+        "Nech did not take this file",
+      ],
+      [
+        402,
+        "QUOTA_EXCEEDED",
+        "workspace storage quota exceeded (2 of 1)",
+        "This workspace has no space left for files",
+      ],
+      [
+        402,
+        "QUOTA_EXCEEDED",
+        "10 of your files are on their way. Wait until one is there.",
+        "10 of your files are on their way. Wait until one is there",
+      ],
+      [400, "INVALID_INPUT", "invalid mimeType", "Nech did not take this file"],
+    ] as const)
+      expect(wordsOf(status, code, message)).toEqual({
+        kind: "refused",
+        reason,
+      });
   });
 
   test("[control:large-page-bytes-answers] each answer to the bytes leads to one step, and no words name a link", () => {
@@ -156,4 +199,17 @@ test("[control:large-page-words] the tile says each step, and it says ready only
     [{ kind: "ready", stored }, "18.2 MB, ready", null],
   ] as const)
     expect(wordsOf(state)).toEqual({ words, width });
+});
+
+test("[control:large-page-open-app] the line about the open app stands for a large file until the message is out, and never for a small one", () => {
+  const withSize = (size: number, name: string) => ({
+    id: name,
+    name,
+    file: new File([new Uint8Array(size)], name),
+    refusal: null,
+  });
+  const small = withSize(4_000_000, "small.pdf");
+  const photo = withSize(4_000_001, "IMG_1.HEIC");
+  expect(needsOpenApp([small])).toBe(false);
+  expect(needsOpenApp([small, photo])).toBe(true);
 });

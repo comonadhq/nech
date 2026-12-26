@@ -58,10 +58,8 @@ function refusalOf(chosen: NamedFile): string | null {
   return jpegReasonOf(chosen) === null ? refusalAsItIs(chosen) : null;
 }
 
-export function goesInParts(chosen: NamedFile): boolean {
-  return (
-    chosen.file.size > APP_UPLOAD_MAX_BYTES && jpegReasonOf(chosen) === null
-  );
+export function needsOpenApp(files: readonly ChosenFile[]): boolean {
+  return files.some(({ file }) => file.size > APP_UPLOAD_MAX_BYTES);
 }
 
 export function refuseUnreadable(

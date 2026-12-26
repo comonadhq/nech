@@ -4,6 +4,7 @@ import {
   TITLE_MAX_CHARACTERS,
   wait,
 } from "./file-calls";
+import { NO_SPACE_WORDS, NOT_TAKEN_WORDS } from "./file-words";
 import type {
   BytesAnswer,
   CloseAnswer,
@@ -17,18 +18,27 @@ import { isRecord, readApiErrorDto } from "./shared";
 import type { UploadAnswer } from "./upload-address";
 import { putFile } from "./upload-address-client";
 
-const PLAIN_TYPE = /^[\w.+-]+\/[\w.+-]+$/;
+const TYPE_OF_THE_API =
+  /^[a-z0-9][a-z0-9.+-]{0,63}\/[a-z0-9][a-z0-9.+-]{0,63}$/i;
 const OTHER_FILE_WORDS =
   "Nech has a different file from this upload. Choose the file again";
 const SHORTEST_BUSY_WAIT_MS = 1_000;
 const USUAL_BUSY_WAIT_MS = 5_000;
 const LONGEST_BUSY_WAIT_MS = 60_000;
 
-export function wordsOfDoor(payload: unknown): string {
+function wordsOfBytes(payload: unknown): string {
   const message = readApiErrorDto(payload)?.message ?? "";
-  return message === ""
-    ? "Nech did not take this file"
-    : message.replace(/\.$/, "");
+  return message === "" ? NOT_TAKEN_WORDS : message.replace(/\.$/, "");
+}
+
+function wordsOfStart(payload: unknown): string {
+  const error = readApiErrorDto(payload);
+  if (error?.code === "CONFLICT") return `${NOT_TAKEN_WORDS}. Add it again`;
+  if (error?.code !== "QUOTA_EXCEEDED") return NOT_TAKEN_WORDS;
+  if (error.message.startsWith("workspace storage")) return NO_SPACE_WORDS;
+  return error.message.startsWith("workspace ")
+    ? NOT_TAKEN_WORDS
+    : wordsOfBytes(payload);
 }
 
 function parseStored(
@@ -49,7 +59,7 @@ export function answerOfStart(status: number, payload: unknown): StartAnswer {
   if (NO_ACCESS.has(status)) return { kind: "no-access" };
   if (status === 429 || status === 503) return { kind: "busy" };
   if (status >= 500) return { kind: "no-answer" };
-  if (status >= 400) return { kind: "refused", reason: wordsOfDoor(payload) };
+  if (status >= 400) return { kind: "refused", reason: wordsOfStart(payload) };
   if (!isRecord(payload)) return { kind: "no-answer" };
   const { state, secret, uploadUrl } = payload;
   if (state === "stored") return parseStored(payload) ?? { kind: "no-answer" };
@@ -78,7 +88,7 @@ export function answerOfBytes(answer: UploadAnswer): BytesAnswer {
   if (status === 429 || status === 503)
     return { kind: "busy", waitMs: busyWaitOf(retryAfter) };
   if (status >= 400 && status < 500)
-    return { kind: "refused", reason: wordsOfDoor(body) };
+    return { kind: "refused", reason: wordsOfBytes(body) };
   return { kind: "broken" };
 }
 
@@ -96,7 +106,7 @@ async function start(
         title: [...name].slice(0, TITLE_MAX_CHARACTERS).join(""),
         filename: name,
         sizeBytes: file.size,
-        ...(PLAIN_TYPE.test(file.type) ? { mimeType: file.type } : {}),
+        ...(TYPE_OF_THE_API.test(file.type) ? { mimeType: file.type } : {}),
       },
       signal,
     );

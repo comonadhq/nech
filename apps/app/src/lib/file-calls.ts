@@ -31,17 +31,24 @@ export async function fetchInTime(
   timeoutMs: number,
 ): Promise<FullAnswer> {
   const control = new AbortController();
-  const stop = () => control.abort();
-  const timer = setTimeout(stop, timeoutMs);
-  signal.addEventListener("abort", stop, { once: true });
-  if (signal.aborted) stop();
-  try {
+  const over = Promise.withResolvers<never>();
+  const stop = () => {
+    control.abort();
+    over.reject(new Error("no answer in time"));
+  };
+  const call = async (): Promise<FullAnswer> => {
     const response = await fetchWorkspaceApi(path, {
       ...init,
       signal: control.signal,
     });
     const payload = await readJsonSafe(response);
     return { status: response.status, ok: response.ok, payload };
+  };
+  const timer = setTimeout(stop, timeoutMs);
+  signal.addEventListener("abort", stop, { once: true });
+  if (signal.aborted) stop();
+  try {
+    return await Promise.race([call(), over.promise]);
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", stop);

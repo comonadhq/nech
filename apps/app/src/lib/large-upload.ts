@@ -91,9 +91,19 @@ const BUSY_WORDS =
   "Nech takes no more files at this moment. Send the file again in one minute";
 const BROKEN_WORDS = "The connection broke. Send the file again";
 
-function wordsAfter(answer: BytesAnswer["kind"]): string {
-  if (answer === "ended") return ENDED_WORDS;
-  return answer === "busy" ? BUSY_WORDS : BROKEN_WORDS;
+function wordsAfter(
+  answer: Exclude<BytesAnswer, { readonly kind: "stored" }>,
+): string {
+  switch (answer.kind) {
+    case "refused":
+      return answer.reason;
+    case "ended":
+      return ENDED_WORDS;
+    case "busy":
+      return BUSY_WORDS;
+    case "broken":
+      return BROKEN_WORDS;
+  }
 }
 
 function firstOf({ stop, person }: EndsOfUpload): AbortSignal {
@@ -146,7 +156,7 @@ export function createLargeUploads({
     const endCall = () => call.abort();
     let silence = new AbortController();
     let areBytesOut = false;
-    let wasAway = false;
+    let wasAway = !page.isVisible() || !page.isOnline();
     let percent = 0;
     const listenAgain = () => {
       silence.abort();
@@ -219,7 +229,10 @@ export function createLargeUploads({
     let lastWords: string | null = null;
     while (true) {
       if (!page.isOnline()) tell({ kind: "no-connection" });
-      await untilPage(() => page.isOnline() && page.isVisible(), signal);
+      await untilPage(
+        () => page.isOnline() && (sends === 0 || page.isVisible()),
+        signal,
+      );
       if (signal.aborted && sends === 0) return { kind: "stopped" };
       const begun = signal.aborted ? null : await start(large, signal);
       if (begun === null || signal.aborted) return endAfterStop(large, person);
@@ -245,7 +258,7 @@ export function createLargeUploads({
       );
       if (answer.kind === "stored") return answer;
       if (signal.aborted) return endAfterStop(large, person);
-      if (answer.kind === "refused") {
+      if (answer.kind === "refused" && !wasAway) {
         await close(large);
         return answer;
       }
@@ -257,10 +270,13 @@ export function createLargeUploads({
         sends >= LARGE_UPLOAD_LIMITS.longestSends ||
         page.savesData()
       )
-        lastWords = wordsAfter(answer.kind);
-      if (answer.kind === "busy") await wait(answer.waitMs, signal);
-      else if (areBytesOut)
+        lastWords = wordsAfter(answer);
+      if (answer.kind === "busy") {
+        tell({ kind: "waiting" });
+        await wait(answer.waitMs, signal);
+      } else if (areBytesOut) {
         await wait(LARGE_UPLOAD_LIMITS.waitAfterLastByteMs, signal);
+      }
     }
   }
 

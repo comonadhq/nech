@@ -11,7 +11,7 @@ const KEPT_TYPES = /^image\/(gif|svg\+xml)$/i;
 const ENDING_OF_IPHONE = /\.hei[cf]$/i;
 const TYPES_THAT_LOSE_THE_PLACE = /^image\/(jpe?g|png|webp|hei[cf]|avif)$/i;
 const ENDINGS_THAT_KEEP_THE_PLACE =
-  /\.(gif|tiff?|bmp|jxl|dng|cr[23]|crw|nef|nrw|arw|srf|sr2|raf|orf|rw2|rwl|pef|srw|x3f|3fr|iiq|erf|kdc|dcr|mrw|raw)$/i;
+  /\.(gif|tiff?|bmp|jxl|dng|cr[23]|crw|nef|nrw|arw|srf|sr2|raf|orf|rw2|rwl|pef|srw|x3f|3fr|iiq|erf|kdc|dcr|mrw|raw|gpr|fff|mef|mos)$/i;
 const LARGEST_DRAWN_BYTES = 60_000_000;
 const LONGEST_SIDE = 3_000;
 const JPEG_QUALITY = 0.85;
@@ -36,6 +36,21 @@ function keepsThePlace({ file, name }: NamedFile): boolean {
   return file.type.startsWith("image/")
     ? !TYPES_THAT_LOSE_THE_PLACE.test(file.type)
     : ENDINGS_THAT_KEEP_THE_PLACE.test(name);
+}
+
+const STARTS_OF_A_TIFF: ReadonlySet<string> = new Set([
+  "II*\0",
+  "MM\0*",
+  "II+\0",
+  "MM\0+",
+]);
+
+export async function refusalOfContent(file: File): Promise<string | null> {
+  if (file.size <= APP_UPLOAD_MAX_BYTES) return null;
+  const start = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+  return STARTS_OF_A_TIFF.has(String.fromCharCode(...start))
+    ? keptPlaceWords(file.size)
+    : null;
 }
 
 export function refusalAsItIs(chosen: NamedFile): string | null {
