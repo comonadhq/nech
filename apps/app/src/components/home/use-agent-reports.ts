@@ -21,7 +21,8 @@ import type { KnownItem } from "../../lib/approval-talk";
 import { parseListAgentReportsResponse } from "../../lib/m5-client-model";
 import { useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceChrome } from "../workspace-chrome";
-import { AccessLostError, readWorkspace } from "./read-workspace";
+import { AccessLostError, readWorkspace } from "../list-page/read-workspace";
+import { useIsTabVisible } from "../list-page/use-is-tab-visible";
 
 const REFRESH_INTERVAL_MS = 5 * 60_000;
 const FRESH_MS = 30_000;
@@ -47,19 +48,6 @@ async function fetchReportsPage(
     signal,
   });
   return { ...page, receivedAtMs: Date.now() };
-}
-
-function subscribeToVisibility(listener: () => void): () => void {
-  document.addEventListener("visibilitychange", listener);
-  return () => document.removeEventListener("visibilitychange", listener);
-}
-
-function useIsTabVisible(): boolean {
-  return React.useSyncExternalStore(
-    subscribeToVisibility,
-    () => document.visibilityState === "visible",
-    () => true,
-  );
 }
 
 function reportsQuery(

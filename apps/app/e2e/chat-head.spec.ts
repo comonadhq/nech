@@ -106,7 +106,7 @@ test("[control:chat-head-e2e-one-bar] at each width below the sidebar there is o
   await expect(drawer).toBeHidden();
   await expect(menuButtonOf(page)).toBeFocused();
 
-  await page.goto(webOrigin + `/w/${board.slug}/requests`);
+  await page.goto(webOrigin + `/w/${board.slug}/work`);
   await expect(page.getByTestId("mobile-shell-bar")).toBeVisible();
   await expect(menuButtonOf(page)).toHaveCount(1);
 
@@ -166,7 +166,15 @@ test("[control:chat-head-e2e-menu] on a phone, Share and the settings open from 
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await board.alice.login(page);
+  await expect(barOf(page).getByRole("link", { name: "Work" })).toBeHidden();
   await moreOf(page).click();
+  await expect(page.getByRole("menuitem")).toHaveText([
+    "Work",
+    "Share #general",
+    "Channel settings",
+    "Policy",
+    "Refresh",
+  ]);
   await page.getByRole("menuitem", { name: "Share #general" }).click();
   const share = page.getByTestId("share-dialog");
   await expect(share).toBeVisible();
@@ -195,6 +203,11 @@ test("[control:chat-head-e2e-roles] a member gets no Share and no settings, and 
 }) => {
   await board.bob.login(page);
   await expect(page.getByTestId("share-trigger")).toHaveCount(0);
+  await expect(barOf(page).getByRole("link", { name: "Work" })).toHaveAttribute(
+    "href",
+    `/w/${board.slug}/work?in=${board.general}`,
+  );
+  await expect(page.getByRole("tab", { name: "Tasks" })).toHaveCount(0);
   await moreOf(page).click();
   await expect(page.getByRole("menuitem")).toHaveText(["Policy", "Refresh"]);
   await page.keyboard.press("Escape");
@@ -255,7 +268,7 @@ test("[control:chat-head-e2e-direct] a direct message with an AI names the AI, a
   await expect(page.getByRole("menu")).toContainText(
     "Direct message with the AI of Bob Member",
   );
-  await expect(page.getByRole("menuitem")).toHaveText(["Refresh"]);
+  await expect(page.getByRole("menuitem")).toHaveText(["Work", "Refresh"]);
 });
 
 test("[control:chat-head-e2e-first-message] before the first message, a direct message with an AI says who else can read it", async ({
@@ -343,7 +356,7 @@ for (const browser of ["today", "without a list of its steps"] as const)
     await board.alice.message("The invoice of the printer");
     const chat = `${webOrigin}/w/${board.slug}/channels/general`;
     await board.alice.message(`Look at ${chat}?thread=${offer}`);
-    await board.alice.login(page, "requests");
+    await board.alice.login(page, "work");
     await page.goto(chat);
     const inFeed = page.getByTestId("message-feed").getByTestId("message-item");
     const reply = inFeed
@@ -370,7 +383,7 @@ for (const browser of ["today", "without a list of its steps"] as const)
     await expect(page).toHaveURL(chat);
     if (browser !== "today") return;
     await page.goBack();
-    await expect(page).toHaveURL(/\/requests$/);
+    await expect(page).toHaveURL(/\/work$/);
   });
 
 test("[control:chat-head-e2e-same-load] Close of a thread from the address bar keeps the text that is not sent", async ({

@@ -38,7 +38,7 @@ export interface ApprovalContentProps {
   readonly nameOf: (participantId: string) => string;
   readonly nowMs: number | null;
   readonly workspaceSlug: string;
-  readonly place: "home" | "page" | "chat";
+  readonly place: "home" | "work" | "chat";
   readonly talk: ApprovalTalk | null;
   readonly threadHref: string | null;
   readonly guard: DecisionGuard;
@@ -147,7 +147,8 @@ export function ApprovalContent({
   const isOpenState =
     card.status === "pending" || card.status === "clarification_requested";
   const isOpen = isOpenState && !isClosed;
-  const Frame = place === "home" ? "div" : Card;
+  const isInPane = place !== "chat";
+  const Frame = isInPane ? "div" : Card;
 
   const decision = (
     <ApprovalDecision
@@ -180,11 +181,11 @@ export function ApprovalContent({
     hasReadFailed;
   const body = (
     <Frame
-      className={`space-y-4 text-ink [overflow-wrap:anywhere] ${place === "home" ? "" : "p-4"}`}
+      className={`space-y-4 text-ink [overflow-wrap:anywhere] ${isInPane ? "" : "p-4"}`}
       onFocus={() => setHasFocus(true)}
     >
-      {place === "home" ? (
-        isOpen ? null : (
+      {isInPane ? (
+        isOpen || place === "work" ? null : (
           <p className="flex items-center gap-2 text-sm text-ink-secondary">
             {isOpenState ? null : <Badge tone={words.tone}>{words.text}</Badge>}{" "}
             This Approval no longer waits for you.
@@ -250,7 +251,8 @@ export function ApprovalContent({
           workspaceSlug={workspaceSlug}
           requester={requester}
           endRef={endRef}
-          headingLevel={place === "home" ? "h3" : "h4"}
+          hasActionInTitle={!isInPane}
+          headingLevel={isInPane ? "h3" : "h4"}
           title={
             controls.approve
               ? "You approve exactly this"
@@ -289,7 +291,7 @@ export function ApprovalContent({
         />
       ) : null}
       {frame === undefined ? decision : null}
-      {place === "home" && controls.decline ? (
+      {isInPane && controls.decline ? (
         <KeysHint first={controls.approve ? "Approve" : null} hasDecline />
       ) : null}
     </Frame>

@@ -204,7 +204,7 @@ export function OversightConversationClient({
     conversation.kind === "private_channel";
 
   if (accessLost) {
-    return <OversightAccessLostView encodedSlug={encodedSlug} />;
+    return <OversightAccessLostView />;
   }
 
   const messagesFeedContent = (

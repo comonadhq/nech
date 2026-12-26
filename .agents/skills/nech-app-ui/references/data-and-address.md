@@ -2,10 +2,10 @@
 
 ## From the server to the view
 
-1. The page in `apps/app/src/app/w/[workspaceSlug]/<name>/page.tsx` runs on the server. `apps/app/src/app/w/[workspaceSlug]/requests/page.tsx` is a good example.
+1. The page in `apps/app/src/app/w/[workspaceSlug]/<name>/page.tsx` runs on the server. `apps/app/src/app/w/[workspaceSlug]/work/page.tsx` is a good example.
 2. It loads the frame with `loadWorkspaceChrome` or `loadM4WorkspaceContext`. The layout shares this read, so it costs nothing more.
 3. It answers each outcome: sign-in, not found, not available and no access. The `switch` ends with a `never` check.
-4. It gives the first data as props to a client view in `apps/app/src/components/`.
+4. It gives the first data as props to a client view in `apps/app/src/components/`. Work gives only the frame, and its client reads the list for the filters of the address.
 5. The view uses `useQuery` with `initialData`, or `useServerSeededQuery` from `apps/app/src/components/providers.tsx`.
 
 The app has no Server Action, and it must not get one. The proxy examines the person of the tab only on `/api/` routes, so a Server Action writes without this check (ADR 0045 D2).

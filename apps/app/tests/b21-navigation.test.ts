@@ -66,7 +66,7 @@ test("[control:b21-web-nav] all members see governance and Connections while adm
       nextBeforeSequence: null,
     };
     const links = navigationViews(view).map((v) => v.href);
-    for (const path of ["approvals", "governance", "adapters", "connections"])
+    for (const path of ["governance", "adapters", "connections"])
       expect(links).toContain("/w/team/" + path);
     expect(links.includes("/w/team/activity")).toBe(canManageWorkspace);
   }

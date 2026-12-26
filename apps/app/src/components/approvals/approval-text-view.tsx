@@ -9,7 +9,10 @@ import {
 import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
-import type { ApprovalText } from "../../lib/approval-text";
+import {
+  showHiddenCharacters,
+  type ApprovalText,
+} from "../../lib/approval-text";
 import type { ApprovalCardState } from "../../lib/approvals-model";
 import { formatUtcDateTime } from "../../lib/shared";
 import { PlainParameters, PlainText } from "../plain-parameters";
@@ -44,6 +47,7 @@ export function ApprovalTextView({
   workspaceSlug,
   requester,
   title,
+  hasActionInTitle,
   headingLevel: Heading,
   endRef,
 }: {
@@ -54,6 +58,7 @@ export function ApprovalTextView({
   readonly workspaceSlug: string;
   readonly requester: string;
   readonly title: string;
+  readonly hasActionInTitle: boolean;
   readonly headingLevel: "h3" | "h4";
   readonly endRef: React.Ref<HTMLSpanElement>;
 }): React.JSX.Element {
@@ -72,6 +77,11 @@ export function ApprovalTextView({
         <Fact label={`What happens, in ${nameWordsOf(requester)}`}>
           <PlainText text={text.consequences} isOpen={isOpen} />
         </Fact>
+        {hasActionInTitle ? null : (
+          <Fact label="Exact action">
+            <Code text={showHiddenCharacters(card.action)} />
+          </Fact>
+        )}
         <Fact
           label={
             parameters.length === 0
@@ -96,8 +106,8 @@ export function ApprovalTextView({
               className="text-accent underline"
               href={
                 card.anchor.kind === "request"
-                  ? `/w/${workspaceSlug}/requests?requestId=${card.anchor.requestId}`
-                  : `/w/${workspaceSlug}/handoffs?handoffId=${card.anchor.handoffId}`
+                  ? `/w/${workspaceSlug}/work?requestId=${card.anchor.requestId}`
+                  : `/w/${workspaceSlug}/work?handoffId=${card.anchor.handoffId}`
               }
             >
               {card.anchor.kind === "request" ? "The Request" : "The Handoff"}

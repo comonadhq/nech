@@ -3,6 +3,8 @@
   "specs": ["docs/plans/admin-dms-ui-sdk/B04.md"],
   "tests": [
     "apps/app/tests/b04-workflow-feed-web.test.ts",
+    "apps/app/tests/new-work.test.ts",
+    "apps/app/tests/work-actions.test.ts",
     "apps/app/e2e/m4-workflows.spec.ts",
     "apps/app/e2e/b11-requests-feed.spec.ts",
     "apps/app/e2e/b15-handoff-memories.spec.ts",
@@ -15,11 +17,11 @@
   "links": [
     {
       "criterion": "B04-REQUESTS-01",
-      "controls": ["b04-requests-model"]
+      "controls": ["b06-item-lease"]
     },
     {
       "criterion": "B04-HANDOFFS-01",
-      "controls": ["b04-handoffs-model"]
+      "controls": ["b06-pass-on-problem"]
     },
     {
       "criterion": "B04-ARTEFACTS-01",

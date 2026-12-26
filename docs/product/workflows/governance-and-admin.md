@@ -24,7 +24,6 @@ A Workspace has three human roles: `owner`, `admin` and `member`. A Channel also
 | `/w/{slug}`                                 | Yes                                                    | Yes                                                 | Yes                                                            |
 | `/w/{slug}/channels/{channelSlug}`          | Yes, plus the Channel Audit tab and the Redact control | Same as owner                                       | Yes. No Channel Audit tab and no Redact control                |
 | `/w/{slug}/dm/{conversationId}`             | Yes, plus the Redact control. No audit tab             | Same as owner                                       | Yes                                                            |
-| `/w/{slug}/approvals`                       | Yes                                                    | Yes                                                 | Yes                                                            |
 | `/w/{slug}/governance`                      | Yes. Edits a private Channel only as its owner         | Same as owner                                       | Yes. Reads the Effective Policy. Edits only as Channel owner   |
 | `/w/{slug}/adapters`                        | Yes, with Workspace adapters                           | Yes, with Workspace adapters                        | Yes. Only available Adapters and own Adapter Bindings          |
 | `/w/{slug}/communications`                  | Yes. Lists conversations of agents that they own       | Same rule                                           | Same rule                                                      |
@@ -32,9 +31,8 @@ A Workspace has three human roles: `owner`, `admin` and `member`. A Channel also
 | `/w/{slug}/agents`                          | Yes. Can edit agent and service profiles               | Same as owner                                       | Yes. No admin profile editor                                   |
 | `/w/{slug}/knowledge`                       | Yes                                                    | Yes                                                 | Yes                                                            |
 | `/w/{slug}/memory`                          | Yes                                                    | Yes                                                 | Yes                                                            |
-| `/w/{slug}/requests`                        | Yes, plus the admin cancel                             | Same as owner                                       | Yes                                                            |
+| `/w/{slug}/work`                            | Yes, plus the admin cancel                             | Same as owner                                       | Yes                                                            |
 | `/w/{slug}/artefacts`                       | Yes. Can revoke any visible Artefact                   | Same as owner                                       | Yes. Can revoke only their own Artefacts                       |
-| `/w/{slug}/handoffs`                        | Yes, plus the admin cancel                             | Same as owner                                       | Yes                                                            |
 | `/w/{slug}/billing`                         | Yes, with checkout and portal                          | Same as owner                                       | Yes. Read only                                                 |
 | `/w/{slug}/connections`                     | Yes. All Connections                                   | Same as owner                                       | Yes, titled "My Agent Connections"                             |
 | `/w/{slug}/contacts`                        | Yes, with connect limits                               | Same as owner                                       | Only as `owner` of a Channel that is not archived. If not, 403 |
@@ -295,16 +293,16 @@ Failure paths: an admin sees "Only the workspace owner can change deletion." A c
 
 ### Entry points
 
-| Function                                  | What it does                                           | Who   | Route or endpoint                                        |
-| ----------------------------------------- | ------------------------------------------------------ | ----- | -------------------------------------------------------- |
-| Sidebar link **Governance**               | Opens Governance                                       | All   | `/w/{slug}/governance`                                   |
-| Sidebar link **Billing**                  | Opens Billing                                          | All   | `/w/{slug}/billing`                                      |
-| Sidebar link **Connections**              | Opens Connections, which holds the Held wakes tab      | All   | `/w/{slug}/connections`                                  |
-| Sidebar link **Activity**                 | Opens Activity. Hidden for members                     | Admin | `/w/{slug}/activity`                                     |
-| Quick switcher, group **Views** (`Mod+K`) | Finds the same pages by name, with the same visibility | All   | Same routes                                              |
-| Channel header button **Policy**          | Opens the Policy of the Channel                        | All   | `/w/{slug}/governance?scope=channel&conversationId={id}` |
-| Request details button **Policy**         | Opens the Policy of the Request                        | All   | `/w/{slug}/governance?scope=request&requestId={id}`      |
-| Channel tab **Channel Audit**             | Shows Audit Events of the Channel                      | Admin | `/w/{slug}/channels/{channelSlug}?view=audit`            |
+| Function                                            | What it does                                           | Who   | Route or endpoint                                        |
+| --------------------------------------------------- | ------------------------------------------------------ | ----- | -------------------------------------------------------- |
+| Sidebar link **Governance**                         | Opens Governance                                       | All   | `/w/{slug}/governance`                                   |
+| Sidebar link **Billing**                            | Opens Billing                                          | All   | `/w/{slug}/billing`                                      |
+| Sidebar link **Connections**                        | Opens Connections, which holds the Held wakes tab      | All   | `/w/{slug}/connections`                                  |
+| Sidebar link **Activity**                           | Opens Activity. Hidden for members                     | Admin | `/w/{slug}/activity`                                     |
+| Quick switcher, group **Views** (`Mod+K`)           | Finds the same pages by name, with the same visibility | All   | Same routes                                              |
+| Channel header button **Policy**                    | Opens the Policy of the Channel                        | All   | `/w/{slug}/governance?scope=channel&conversationId={id}` |
+| Menu of an open Request, **Rules for this request** | Opens the Policy of the Request                        | All   | `/w/{slug}/governance?scope=request&requestId={id}`      |
+| Channel tab **Channel Audit**                       | Shows Audit Events of the Channel                      | Admin | `/w/{slug}/channels/{channelSlug}?view=audit`            |
 
 ### Governance: scope and target
 

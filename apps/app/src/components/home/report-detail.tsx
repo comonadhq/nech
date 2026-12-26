@@ -23,9 +23,9 @@ import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { indexMentionParticipants } from "../rich-message/rich-inline";
 import { RichTextView } from "../rich-message/rich-text-view";
 import { GROUP_MARKS } from "./home-rows";
-import { PaneFrame } from "./pane-frame";
-import { PaneParty } from "./pane-party";
-import { formatReportConversation } from "./report-conversation";
+import { PaneFrame } from "../list-page/pane-frame";
+import { PaneParty } from "../list-page/pane-party";
+import { formatConversationName } from "../list-page/conversation-name";
 import { ReportReply } from "./report-reply";
 import { useReportThread } from "./use-report-thread";
 
@@ -138,7 +138,7 @@ export function ReportDetail({
             harness={root?.senderHarness ?? null}
           />
           <span className="[overflow-wrap:anywhere]">
-            {formatReportConversation(report.conversation, view)}
+            {formatConversationName(report.conversation, view)}
           </span>
           {report.pullRequest === null ? null : (
             <a

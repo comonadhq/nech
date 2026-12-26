@@ -8,15 +8,18 @@ import {
   describeNotDecided,
   type NotDecidedItem,
 } from "../../lib/decision-news";
+import type { ItemDraft } from "../../lib/item-draft";
 import { createItemMemory, type ItemMemory } from "../../lib/item-memory";
+import type { NewWorkDrafts } from "../../lib/new-work-state";
 import type { KnowledgeDraft } from "../knowledge/knowledge-answer-form";
-import type { ItemDraft } from "./item-decision";
 
 export interface DecisionStore {
   readonly approvals: ItemMemory<DecisionDraft>;
   readonly items: ItemMemory<ItemDraft>;
   readonly questions: ItemMemory<KnowledgeDraft>;
   readonly replies: ItemMemory<string>;
+  readonly newRequests: ItemMemory<NewWorkDrafts["request"]>;
+  readonly newHandoffs: ItemMemory<NewWorkDrafts["handoff"]>;
 }
 
 interface OpenHome {
@@ -38,6 +41,8 @@ export function createDecisionStore(): DecisionStore {
     items: createItemMemory(),
     questions: createItemMemory(),
     replies: createItemMemory(),
+    newRequests: createItemMemory(),
+    newHandoffs: createItemMemory(),
   };
 }
 

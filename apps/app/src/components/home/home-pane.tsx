@@ -6,7 +6,7 @@ import type { HomeRow } from "../../lib/agent-reports-model";
 import type { NotDecided } from "../../lib/decision-news";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import type { DecisionStore } from "./decision-store";
-import { PaneFrame } from "./pane-frame";
+import { PaneFrame } from "../list-page/pane-frame";
 import { ReportDetail } from "./report-detail";
 import { WaitingDetail } from "./waiting-detail";
 

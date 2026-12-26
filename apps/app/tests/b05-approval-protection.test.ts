@@ -449,8 +449,9 @@ describe("the row of an item that waits", () => {
         item("d", { about: null }),
         item("e", { about: null }),
         item("f", { about, kind: "request" }),
+        item("g", { about: `${about}\nCommit 1a2b3c on the shop.` }),
       ]),
-    ]).toEqual(["a", "b"]);
+    ]).toEqual(["a", "b", "g"]);
   });
 
   test("[control:b05-row-is-true] the row names only what the person can do now", () => {
@@ -492,10 +493,10 @@ describe("the row of an item that waits", () => {
       "Answer the question about your Approval",
       "Codex left. Cancel the Approval",
       "Answer the question",
-      "Codex left. Cancel the Request",
+      "Codex left. Cancel it",
       "Codex left. Say that it failed",
       "Codex left. Decline",
-      "Codex left. Accept the Handoff or decline",
+      "Codex left. Accept or decline",
       "Codex left. Decline",
     ]);
   });

@@ -519,6 +519,9 @@ test.describe("[control:b03-oversight-e2e]", () => {
         timeout: 15_000,
       });
       await expect(bobPage.getByText(postTransferToken)).toHaveCount(0);
+      const reloaded = await bobPage.reload();
+      expect(reloaded?.status()).toBe(404);
+      await expect(bobPage.getByTestId("oversight-access-lost")).toBeVisible();
       const postTransferBff = await bobPage.request.get(
         `${webOrigin}/api/workspaces/${board.slug}/oversight/conversations/${dmId}`,
       );
