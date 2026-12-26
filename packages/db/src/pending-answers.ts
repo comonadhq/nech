@@ -460,6 +460,62 @@ function readPendingMessage(row: unknown): PendingMessageRecord | undefined {
   };
 }
 
+export interface HeldMessageExtrasRecord {
+  readonly senderHarness: string | null;
+  readonly mentionParticipantIds: readonly ParticipantId[];
+  readonly mentionCount: number;
+  readonly mentionParticipantIdsAfterChange: readonly ParticipantId[];
+  readonly isAlsoInChannel: boolean;
+}
+
+function readHeldMessageExtras(
+  row: unknown,
+): readonly [string, HeldMessageExtrasRecord] | undefined {
+  if (!isRecord(row)) return undefined;
+  const readIds = (ids: unknown) =>
+    readAll(ids, (id) => readId(id, parseParticipantId));
+  const mentionParticipantIds = readIds(row.mention_participant_ids);
+  const mentionParticipantIdsAfterChange = readIds(
+    row.mention_participant_ids_after_change,
+  );
+  return typeof row.pending_answer_id !== "string" ||
+    !isTextOrNull(row.sender_harness) ||
+    mentionParticipantIds === undefined ||
+    typeof row.mention_count !== "number" ||
+    mentionParticipantIdsAfterChange === undefined ||
+    typeof row.is_also_in_channel !== "boolean"
+    ? undefined
+    : [
+        row.pending_answer_id,
+        {
+          senderHarness: row.sender_harness,
+          mentionParticipantIds,
+          mentionCount: row.mention_count,
+          mentionParticipantIdsAfterChange,
+          isAlsoInChannel: row.is_also_in_channel,
+        },
+      ];
+}
+
+export async function readHeldMessageExtrasInTx(
+  tx: RlsTx,
+  pendingAnswerIds: readonly string[],
+): Promise<DbResult<ReadonlyMap<string, HeldMessageExtrasRecord>>> {
+  if (pendingAnswerIds.length === 0) return { ok: true, value: new Map() };
+  let rows: Iterable<unknown>;
+  try {
+    rows = await tx.execute(
+      sql`select * from private.read_held_message_extras(${toPgUuidArrayLiteral(pendingAnswerIds)}::uuid[])`,
+    );
+  } catch (error) {
+    return toFailure(error);
+  }
+  const extras = readAll(Array.from(rows), readHeldMessageExtras);
+  return extras === undefined
+    ? corrupt("what goes out with a pending message")
+    : { ok: true, value: new Map(extras) };
+}
+
 export async function listPendingMessagesInTx(
   tx: RlsTx,
   limit: number,
@@ -667,7 +723,7 @@ export async function loadAnswerPartiesInTx(
   try {
     rows = await tx.execute(
       sql`select p.id, p.display_name, p.kind, owner.display_name as owner_display_name,
-          case when p.kind = 'agent' then (
+          case when p.kind in ('agent', 'service') then (
             select c.provider from public.connections c
              where c.workspace_id = p.workspace_id and c.participant_id = p.id
                and c.status = 'active' and c.revoked_at is null

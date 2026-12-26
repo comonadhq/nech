@@ -87,6 +87,16 @@ The old web app refuses unknown rows. The list therefore gives Messages only whe
 - The files of a Message wait with it. If a file is gone, the Message cannot go out. After `Do not send`, the AI can send the same words with a new file.
 - A Message below a deleted first Message cannot go out. A Mention of somebody who left goes away.
 
+The card shows all that goes out with the text, because a person can say yes only to what they see:
+
+- who gets a Mention, also from a name inside the text. After a change of the text, the card shows only the people who stay.
+- that a reply in a Thread also stands in the Channel
+- the label of the sender (`ADR 0033`), as the members read it. A free text of the AI stands in quotes, and the card says who wrote it.
+
+`private.read_held_message_extras` reads this for all cards in one call, with the conditions of the decision.
+The list gives it only when the caller sets `includeWhatGoesOut`. A repeated call never changes the label of a text that waits.
+The person cannot remove a Mention. They can select `Do not send` and write the Message themselves.
+
 The person sends, changes or refuses the text. A refusal sends nothing to the guest.
 `Send, and do not ask me again here` sends the text and permits the AI for the guests who read this chat now.
 The live event `pending_message.updated` goes only to the person who can decide. The guest does not learn that a text waits.

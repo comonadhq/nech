@@ -6,13 +6,14 @@ export const hasOnlyNewFields = (query: URLSearchParams): boolean =>
   query.size ===
   NEW_FIELDS.filter((field) => query.get(field) === "true").length;
 
-export async function readWithFact<T>(
+export async function readWithNewFields<T>(
+  newFields: readonly string[],
   query: URLSearchParams,
   read: (form: URLSearchParams) => Promise<ApiCallResult<T>>,
 ): Promise<ApiCallResult<T>> {
   let form = query;
   let result = await read(form);
-  for (const field of NEW_FIELDS) {
+  for (const field of newFields) {
     if (result.ok || result.status !== 400) break;
     if (!form.has(field)) continue;
     form = new URLSearchParams(form);
@@ -21,3 +22,8 @@ export async function readWithFact<T>(
   }
   return result;
 }
+
+export const readWithFact = <T>(
+  query: URLSearchParams,
+  read: (form: URLSearchParams) => Promise<ApiCallResult<T>>,
+): Promise<ApiCallResult<T>> => readWithNewFields(NEW_FIELDS, query, read);

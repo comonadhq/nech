@@ -1,14 +1,17 @@
 import type * as React from "react";
 import { showHiddenCharacters } from "../../lib/approval-text";
 import { formatUtcDateTime } from "../../lib/shared";
+import { describeGoesOut } from "../../lib/what-goes-out";
 import {
   agentOf,
+  chatOf,
   hiddenSourcesOf,
+  nameOf,
   readersOf,
   sourceTitle,
   type PendingAnswer,
 } from "./pending-answer-text";
-import type { PendingItem } from "./pending-item";
+import type { PendingItem, PendingMessage } from "./pending-item";
 
 function Fact({
   label,
@@ -58,6 +61,32 @@ function SourceFacts({
   );
 }
 
+function GoesOutFacts({
+  item,
+  isChanged,
+}: {
+  readonly item: PendingMessage;
+  readonly isChanged: boolean;
+}): React.JSX.Element | null {
+  if (item.goesOut === undefined) return null;
+  const words = describeGoesOut({
+    message: item,
+    goesOut: item.goesOut,
+    chatName: chatOf(item.chat),
+    nameOf,
+    isChanged,
+  });
+  return (
+    <>
+      {words.notice === null ? null : (
+        <Fact label="Notice">{words.notice}</Fact>
+      )}
+      {words.place === null ? null : <Fact label="Place">{words.place}</Fact>}
+      {words.label === null ? null : <Fact label="Label">{words.label}</Fact>}
+    </>
+  );
+}
+
 export function PendingAnswerFacts({
   pending,
   filenames,
@@ -78,6 +107,9 @@ export function PendingAnswerFacts({
           ))}
         </ul>
       </Fact>
+      {pending.kind === "message" ? (
+        <GoesOutFacts item={pending.item} isChanged={isChanged} />
+      ) : null}
       {pending.kind === "answer" ? (
         <SourceFacts item={pending.item} isChanged={isChanged} />
       ) : filenames.length === 0 ? null : (

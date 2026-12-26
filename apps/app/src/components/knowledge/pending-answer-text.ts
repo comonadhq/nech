@@ -8,6 +8,7 @@ import type {
 import { showHiddenCharacters } from "../../lib/approval-text";
 import { describeRefusal } from "../../lib/item-actions";
 import { formatUtcDateTime } from "../../lib/shared";
+import { andMore } from "../../lib/what-goes-out";
 
 export type PendingAnswer = ListPendingAnswersResponseDto["items"][number];
 export type AnswerPermission =
@@ -52,10 +53,15 @@ const thisChat = (chat: PendingAnswer["chat"]): string => {
 
 export function readersOf({
   readers,
+  moreReaderCount = 0,
   chat,
-}: Pick<PendingAnswer, "readers" | "chat">): readonly string[] {
+}: Pick<
+  PendingAnswer,
+  "readers" | "moreReaderCount" | "chat"
+>): readonly string[] {
   return [
     ...readers.map(nameOf),
+    ...andMore(moreReaderCount),
     ...(chat.kind === "dm" ? [] : [`Everybody who joins ${thisChat(chat)}`]),
   ];
 }
@@ -79,7 +85,12 @@ export function whyItWaits({
 }
 
 export function reachInChat(
-  { asker, readers, chat }: Pick<PendingAnswer, "asker" | "readers" | "chat">,
+  {
+    asker,
+    readers,
+    moreReaderCount = 0,
+    chat,
+  }: Pick<PendingAnswer, "asker" | "readers" | "moreReaderCount" | "chat">,
   workspaceName: string,
 ): string | null {
   const colleagues =
@@ -89,6 +100,7 @@ export function reachInChat(
   const people = [
     ...guestsWho(readers),
     ...(asker.side === "member" ? colleagues : []),
+    ...andMore(moreReaderCount),
   ];
   return people.length === 0 ? null : `${listOf(people)} in ${thisChat(chat)}`;
 }

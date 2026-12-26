@@ -51574,7 +51574,7 @@ export const REFERENCE = {
       "/v1/knowledge/pending-answers": {
         "get": {
           "operationId": "knowledge.listPendingAnswers",
-          "description": "List the answers of your AIs that wait for your yes, oldest first. Each item has the full text, its readers and its sources. An owner or admin also sees the answers of a service to a guest",
+          "description": "List the answers of your AIs that wait for your yes, oldest first. Each item has the full text, its readers and its sources. With includeWhatGoesOut, each message also has its label, its mentions and its place. An owner or admin also sees the answers of a service to a guest",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -51593,6 +51593,14 @@ export const REFERENCE = {
             },
             {
               "name": "includeMessages",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "boolean"
+              }
+            },
+            {
+              "name": "includeWhatGoesOut",
               "in": "query",
               "required": false,
               "schema": {
@@ -52018,6 +52026,11 @@ export const REFERENCE = {
                                 "additionalProperties": false
                               }
                             },
+                            "moreReaderCount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
                             "mayPermitWorkspace": {
                               "type": "boolean"
                             },
@@ -52351,6 +52364,192 @@ export const REFERENCE = {
                                 ],
                                 "additionalProperties": false
                               }
+                            },
+                            "moreReaderCount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "goesOut": {
+                              "type": "object",
+                              "properties": {
+                                "senderHarness": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 40
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "mentions": {
+                                  "type": "object",
+                                  "properties": {
+                                    "people": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "participantId": {
+                                            "type": "string",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                            "format": "uuid"
+                                          },
+                                          "displayName": {
+                                            "type": "string"
+                                          },
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "human",
+                                              "agent",
+                                              "service",
+                                              "external_contact"
+                                            ]
+                                          },
+                                          "primaryProvider": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "ownerDisplayName": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "side": {
+                                            "type": "string",
+                                            "enum": [
+                                              "mine",
+                                              "member",
+                                              "outside"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "participantId",
+                                          "displayName",
+                                          "kind",
+                                          "primaryProvider",
+                                          "ownerDisplayName",
+                                          "side"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "moreCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "people",
+                                    "moreCount"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "mentionsAfterChange": {
+                                  "type": "object",
+                                  "properties": {
+                                    "people": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "participantId": {
+                                            "type": "string",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                            "format": "uuid"
+                                          },
+                                          "displayName": {
+                                            "type": "string"
+                                          },
+                                          "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                              "human",
+                                              "agent",
+                                              "service",
+                                              "external_contact"
+                                            ]
+                                          },
+                                          "primaryProvider": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "ownerDisplayName": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "side": {
+                                            "type": "string",
+                                            "enum": [
+                                              "mine",
+                                              "member",
+                                              "outside"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "participantId",
+                                          "displayName",
+                                          "kind",
+                                          "primaryProvider",
+                                          "ownerDisplayName",
+                                          "side"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "moreCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "people",
+                                    "moreCount"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "isAlsoInChannel": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "senderHarness",
+                                "mentions",
+                                "mentionsAfterChange",
+                                "isAlsoInChannel"
+                              ],
+                              "additionalProperties": false
                             },
                             "mayPermitWorkspace": {
                               "type": "boolean"

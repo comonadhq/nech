@@ -4287,7 +4287,7 @@ export function createAppRouter() {
             status: 200,
           },
           description:
-            "List the answers of your AIs that wait for your yes, oldest first. Each item has the full text, its readers and its sources. An owner or admin also sees the answers of a service to a guest",
+            "List the answers of your AIs that wait for your yes, oldest first. Each item has the full text, its readers and its sources. With includeWhatGoesOut, each message also has its label, its mentions and its place. An owner or admin also sees the answers of a service to a guest",
           contract: {
             inputJsonSchema: listPendingAnswersContract.inputJsonSchema,
             outputJsonSchema: listPendingAnswersContract.outputJsonSchema,

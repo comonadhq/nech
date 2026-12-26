@@ -124,6 +124,22 @@ function messageBlockerText({
   }
 }
 
+function afterTheChangeOf(item: PendingMessage): string {
+  const { filenames, goesOut } = item;
+  const staysWithTheText =
+    goesOut !== undefined &&
+    (goesOut.senderHarness !== null ||
+      goesOut.isAlsoInChannel ||
+      goesOut.mentionsAfterChange.people.length +
+        goesOut.mentionsAfterChange.moreCount >
+        0);
+  if (staysWithTheText)
+    return `This text goes out in place of the text of ${agentOf(item)}. What stands below goes with it.`;
+  return filenames.length === 0
+    ? "Only this text goes out."
+    : "This text goes out with the files below.";
+}
+
 function messageWords(item: PendingMessage): PendingWords {
   const agent = agentOf(item);
   const blocker = messageBlockerText(item);
@@ -153,10 +169,7 @@ function messageWords(item: PendingMessage): PendingWords {
     askerText:
       item.askerText === null ? null : showHiddenCharacters(item.askerText),
     text: item.answer,
-    afterTheChange:
-      item.filenames.length === 0
-        ? "Only this text goes out."
-        : "This text goes out with the files below.",
+    afterTheChange: afterTheChangeOf(item),
     sendLabel: "Send message",
     newerText: newerTextOf(item),
     blocker,
