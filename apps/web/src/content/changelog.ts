@@ -5,10 +5,10 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-26",
     changes: [
       {
-        id: "each-guest-has-a-limit-of-their-own",
+        id: "a-guest-reads-what-to-do-with-a-refused-file",
         label: "Better",
-        title: "Many guests can open their links at the same time",
-        text: "Each guest now has a limit of their own when they open a link or join a chat. One person with too many tries does not stop the others.",
+        title: "A guest reads what to do when Nech does not take a file",
+        text: "The page of a guest now says it in plain words when Nech does not take a file. It also says what to do next, such as choosing a different file or asking the person who invited them.",
         pullRequest: 206,
       },
       {
