@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "held-texts-on-home",
-  "base": "b005df28ea682a1df4d25c3e4955753a0b556d17",
+  "base": "5ae701708758b6758d6086ed90ed025b29b72fe2",
   "scope": [
     {
-      "path": ".astack/archive/work-page.json",
+      "path": ".astack/archive/early-text.json",
       "obligation": "HELD-LIST-01"
     },
     {
@@ -12,11 +12,11 @@
       "obligation": "HELD-LIST-01"
     },
     {
-      "path": ".astack/proof/held-texts-on-home.json",
+      "path": ".astack/proof/early-text.json",
       "obligation": "HELD-LIST-01"
     },
     {
-      "path": ".astack/proof/work-page.json",
+      "path": ".astack/proof/held-texts-on-home.json",
       "obligation": "HELD-LIST-01"
     },
     {
