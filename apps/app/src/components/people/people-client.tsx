@@ -3,7 +3,6 @@
 import { CompactButton, ListPage, NoticeLine, useShortcut } from "@nech/ui";
 import * as React from "react";
 import type { AiSetupLinks } from "../../lib/env";
-import { createItemMemory } from "../../lib/item-memory";
 import type { PeoplePlace } from "../../lib/people-address";
 import {
   findPeopleRow,
@@ -13,6 +12,7 @@ import {
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { AiSetupDialog } from "../ai-setup/ai-setup-dialog";
 import { OpenShareDialog } from "../contacts/share-dialog";
+import { useDecisionStores } from "../home/decision-store";
 import { useListFocus } from "../list-page/use-list-focus";
 import { useMayUseKeys } from "../list-page/use-may-use-keys";
 import { useRowKeys } from "../list-page/use-row-keys";
@@ -26,7 +26,7 @@ import { ParticipantPane } from "./participant-pane";
 import { PeopleBar, PeopleFilterLine } from "./people-header";
 import { PeopleRows } from "./people-rows";
 import { NobodyMatches, PeopleFailed, PeopleLoading } from "./people-states";
-import { startProfileDraft, type ProfileDraft } from "./profile-draft";
+import { startProfileDraft } from "./profile-draft";
 import { usePageWidth } from "../list-page/use-page-width";
 import { usePeopleAddress } from "./use-people-address";
 import { usePeopleList } from "./use-people-list";
@@ -50,7 +50,7 @@ export function PeopleClient({
   const address = usePeopleAddress();
   const { filters, open: place, openKey } = address;
   const [news, setNews] = React.useState<PeopleNews | null>(null);
-  const [drafts] = React.useState(createItemMemory<ProfileDraft>);
+  const drafts = useDecisionStores().find(view.workspace.id, viewerId).profiles;
   const [isAddingAi, setIsAddingAi] = React.useState(false);
   const [isInviting, setIsInviting] = React.useState(false);
   const inviteRef = React.useRef<HTMLButtonElement>(null);
@@ -185,6 +185,11 @@ export function PeopleClient({
         {...common}
         participantId={participantId}
         drafts={drafts}
+        onRetryGuests={
+          guests.mayManage && guests.readError !== ""
+            ? () => void guests.refresh()
+            : null
+        }
         person={row?.type === "person" ? row.person : null}
         ai={row?.type === "ai" ? row.ai : null}
         trouble={row?.type === "ai" ? row.trouble : null}

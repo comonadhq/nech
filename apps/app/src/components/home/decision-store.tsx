@@ -6,12 +6,14 @@ import * as React from "react";
 import type { DecisionDraft } from "../../lib/approvals-model";
 import {
   describeNotDecided,
+  type NotDecided,
   type NotDecidedItem,
 } from "../../lib/decision-news";
 import type { ItemDraft } from "../../lib/item-draft";
 import { createItemMemory, type ItemMemory } from "../../lib/item-memory";
 import type { NewWorkDrafts } from "../../lib/new-work-state";
 import type { KnowledgeDraft } from "../knowledge/knowledge-answer-form";
+import type { ProfileDraft } from "../people/profile-draft";
 
 export interface DecisionStore {
   readonly approvals: ItemMemory<DecisionDraft>;
@@ -20,6 +22,7 @@ export interface DecisionStore {
   readonly replies: ItemMemory<string>;
   readonly newRequests: ItemMemory<NewWorkDrafts["request"]>;
   readonly newHandoffs: ItemMemory<NewWorkDrafts["handoff"]>;
+  readonly profiles: ItemMemory<ProfileDraft>;
 }
 
 interface OpenHome {
@@ -33,6 +36,7 @@ interface DecisionStores {
   readonly tellNotDecided: (item: NotDecidedItem) => void;
   readonly tellOnHome: (home: OpenHome) => () => void;
   readonly forgetNotDecided: (itemId: string) => void;
+  readonly showItem: (itemId: string) => () => void;
 }
 
 export function createDecisionStore(): DecisionStore {
@@ -43,6 +47,7 @@ export function createDecisionStore(): DecisionStore {
     replies: createItemMemory(),
     newRequests: createItemMemory(),
     newHandoffs: createItemMemory(),
+    profiles: createItemMemory(),
   };
 }
 
@@ -60,6 +65,7 @@ export function DecisionStoresProvider({
     const byPerson = new Map<string, DecisionStore>();
     const toastId = (itemId: string) => `not-decided:${itemId}`;
     const inToasts = new Map<string, NotDecidedItem>();
+    const shownItems = new Set<string>();
     let openHome: OpenHome | null = null;
     return {
       find: (workspaceId, participantId) => {
@@ -71,6 +77,7 @@ export function DecisionStoresProvider({
       clear: () => byPerson.clear(),
       tellNotDecided: (item) => {
         const { itemId, href } = item;
+        if (shownItems.has(itemId)) return;
         if (openHome?.workspaceId === item.workspaceId) {
           openHome.show(item);
           return;
@@ -104,6 +111,13 @@ export function DecisionStoresProvider({
       forgetNotDecided: (itemId) => {
         toast.dismiss(toastId(itemId));
       },
+      showItem: (itemId) => {
+        shownItems.add(itemId);
+        toast.dismiss(toastId(itemId));
+        return () => {
+          shownItems.delete(itemId);
+        };
+      },
     };
   });
   return (
@@ -113,10 +127,32 @@ export function DecisionStoresProvider({
   );
 }
 
-export function useDecisionStores(): DecisionStores {
-  const stores = React.useContext(DecisionStoresContext);
+function requireStores(stores: DecisionStores | null): DecisionStores {
   if (stores === null) throw new Error("DecisionStoresProvider is missing");
   return stores;
+}
+
+export function useDecisionStores(): DecisionStores {
+  return requireStores(React.useContext(DecisionStoresContext));
+}
+
+export function useShownItem({
+  workspaceId,
+  itemId,
+  href,
+}: Omit<NotDecidedItem, keyof NotDecided>): (news: NotDecided) => void {
+  const stores = React.useContext(DecisionStoresContext);
+  React.useEffect(
+    () => requireStores(stores).showItem(itemId),
+    [stores, itemId],
+  );
+  return (news) =>
+    requireStores(stores).tellNotDecided({
+      ...news,
+      workspaceId,
+      itemId,
+      href,
+    });
 }
 
 export function useUnknownResults(store: DecisionStore): ReadonlySet<string> {

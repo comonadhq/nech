@@ -2,15 +2,39 @@
 
 import type { ParticipantProfileDto } from "@nech/contracts";
 import { toast } from "@nech/ui";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { fetchParticipantDetail, fetchSelfProfile } from "../agents/agents-api";
 import { useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceEvent } from "../workspace-chrome";
 
-export const profileKey = (workspaceScope: string, participantId: string) =>
+const REFRESH_INTERVAL_MS = 60_000;
+
+const profileKey = (workspaceScope: string, participantId: string) =>
   ["agent-detail", workspaceScope, participantId] as const;
+
+export const readNewestProfile = (place: {
+  readonly workspaceSlug: string;
+  readonly participantId: string;
+}): Promise<ParticipantProfileDto | null> =>
+  fetchParticipantDetail(place).then(
+    ({ participant }) => participant,
+    () => null,
+  );
+
+export function useKeepProfile(
+  workspaceSlug: string,
+  participantId: string,
+): (newest: ParticipantProfileDto) => void {
+  const queryClient = useQueryClient();
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
+  const queryKey = profileKey(workspaceScope, participantId);
+  return (participant) => {
+    queryClient.setQueryData(queryKey, { participant });
+    void queryClient.invalidateQueries({ queryKey });
+  };
+}
 
 export function useParticipantProfile(
   workspaceSlug: string,
@@ -20,6 +44,7 @@ export function useParticipantProfile(
   const query = useQuery({
     queryKey: profileKey(workspaceScope, participantId),
     retry: false,
+    refetchInterval: REFRESH_INTERVAL_MS,
     queryFn: ({ signal }) =>
       fetchParticipantDetail({ workspaceSlug, participantId, signal }),
   });

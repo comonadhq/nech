@@ -1,4 +1,8 @@
-import { topicLabel, type ParticipantProfileDto } from "@nech/contracts";
+import {
+  readTopicList,
+  topicLabel,
+  type ParticipantProfileDto,
+} from "@nech/contracts";
 import { handle as isHandle } from "../../lib/dto-guards";
 import { findLimitProblem } from "../../lib/item-actions";
 import { findFirst, type FieldProblem } from "../../lib/new-work";
@@ -15,10 +19,12 @@ const FIELDS = [
   "ownerParticipantId",
 ] as const satisfies readonly (keyof ParticipantProfileDto)[];
 export type ProfileField = (typeof FIELDS)[number];
+export type TagName = "capabilities" | "knowledgeDomains";
 
 export type SaveState =
   | { readonly kind: "typing" }
   | { readonly kind: "saving" }
+  | { readonly kind: "checking" }
   | { readonly kind: "unknown" }
   | { readonly kind: "changed"; readonly text: string }
   | { readonly kind: "refused"; readonly text: string };
@@ -28,6 +34,7 @@ export interface ProfileFormDraft {
   readonly form: ProfileForm;
   readonly observed: ParticipantProfileDto;
   readonly edited: ParticipantProfileDto;
+  readonly typed: Readonly<Record<TagName, string>>;
   readonly undecided: readonly ProfileField[];
   readonly save: SaveState;
 }
@@ -44,6 +51,7 @@ export type ProfileDraft = ProfileFormDraft | AskDraft;
 
 const MAX_NAME = 120;
 const MAX_DESCRIPTION = 500;
+export const MAX_TAGS = 32;
 export const SOMEBODY_CHANGED_IT =
   "Somebody changed this profile. Your text is still here.";
 const NAME_IS_TAKEN =
@@ -68,6 +76,7 @@ export const startProfileDraft = (
   form,
   observed: profile,
   edited: profile,
+  typed: { capabilities: "", knowledgeDomains: "" },
   undecided: [],
   save: { kind: "typing" },
 });
@@ -88,11 +97,16 @@ function isSame(
 export const hasTyped = ({
   observed,
   edited,
-}: Pick<ProfileFormDraft, "observed" | "edited">): boolean =>
-  FIELDS.some((field) => !isSame(observed[field], edited[field]));
+  typed,
+}: ProfileFormDraft): boolean =>
+  FIELDS.some((field) => !isSame(observed[field], edited[field])) ||
+  `${typed.capabilities}${typed.knowledgeDomains}`.trim() !== "";
 
-export const isLocked = ({ save }: ProfileFormDraft): boolean =>
-  save.kind === "saving" || save.kind === "unknown";
+export const isBusy = ({ save }: ProfileFormDraft): boolean =>
+  save.kind === "saving" || save.kind === "checking";
+
+export const isLocked = (draft: ProfileFormDraft): boolean =>
+  isBusy(draft) || draft.save.kind === "unknown";
 
 export function changeProfileDraft(
   draft: ProfileFormDraft,
@@ -104,6 +118,54 @@ export function changeProfileDraft(
     edited: { ...draft.edited, ...change },
     save: draft.save.kind === "changed" ? draft.save : { kind: "typing" },
   };
+}
+
+interface AddedTags {
+  readonly tags: readonly string[];
+  readonly rest: string;
+  readonly problem: string | null;
+}
+
+export function addTypedTags(
+  known: readonly string[],
+  typed: string,
+): AddedTags {
+  const { topics, dropped } = readTopicList(typed);
+  const all = [...new Set([...known, ...topics])];
+  const rest = [...all.slice(MAX_TAGS), ...dropped].join(", ");
+  const isFull = all.length > MAX_TAGS || topics.length === MAX_TAGS;
+  return {
+    tags: all.slice(0, MAX_TAGS),
+    rest,
+    problem:
+      rest === ""
+        ? null
+        : isFull
+          ? `Nech keeps ${MAX_TAGS} here at most. Remove one before you add ${rest}.`
+          : `Nech cannot save ${rest}. Use only the letters a to z, digits and hyphens, and 64 characters at most.`,
+  };
+}
+
+export function typeTags(
+  draft: ProfileFormDraft,
+  field: TagName,
+  text: string,
+): ProfileFormDraft {
+  return isLocked(draft)
+    ? draft
+    : {
+        ...changeProfileDraft(draft, {}),
+        typed: { ...draft.typed, [field]: text },
+      };
+}
+
+export function takeTypedTags(
+  draft: ProfileFormDraft,
+  field: TagName,
+): ProfileFormDraft {
+  if (draft.typed[field].trim() === "") return draft;
+  const { tags, rest } = addTypedTags(draft.edited[field], draft.typed[field]);
+  return typeTags(changeProfileDraft(draft, { [field]: tags }), field, rest);
 }
 
 export function takeSavedValue(
@@ -149,11 +211,16 @@ export function loadNewerProfile(
   };
 }
 
+export const isSavedIn = (
+  draft: ProfileFormDraft,
+  newer: ParticipantProfileDto,
+): boolean => !hasTyped(loadNewerProfile(draft, newer));
+
 export function settleConflict(
   draft: ProfileFormDraft,
   newer: ParticipantProfileDto,
 ): ProfileFormDraft | "already_saved" {
-  if (!hasTyped(loadNewerProfile(draft, newer))) return "already_saved";
+  if (isSavedIn(draft, newer)) return "already_saved";
   const { observed, edited } = draft;
   const isNameTaken =
     newer.profileRevision === observed.profileRevision &&
@@ -167,10 +234,13 @@ export function settleConflict(
 }
 
 export function cleanProfileDraft(draft: ProfileFormDraft): ProfileFormDraft {
-  const { observed, edited } = draft;
+  const { observed, edited, typed } = draft;
   const description = edited.description?.trim() ?? "";
+  const topics = addTypedTags(edited.knowledgeDomains, typed.knowledgeDomains);
+  const skills = addTypedTags(edited.capabilities, typed.capabilities);
   return {
     ...draft,
+    typed: { capabilities: skills.rest, knowledgeDomains: topics.rest },
     edited: {
       ...edited,
       displayName: edited.displayName.trim(),
@@ -181,6 +251,8 @@ export function cleanProfileDraft(draft: ProfileFormDraft): ProfileFormDraft {
           : description === ""
             ? null
             : description,
+      capabilities: skills.tags,
+      knowledgeDomains: topics.tags,
     },
   };
 }
@@ -196,7 +268,7 @@ export function findProfileProblem(
   draft: ProfileFormDraft,
   isSelf: boolean,
 ): FieldProblem<ProfileField | null> | null {
-  const { form, observed, edited } = draft;
+  const { form, observed, edited, typed } = draft;
   if (!hasTyped(draft)) return { field: null, text: "You changed nothing." };
   if (form === "name")
     return findFirst<ProfileField>([
@@ -212,6 +284,14 @@ export function findProfileProblem(
     [
       "description",
       findLimitProblem(edited.description ?? "", MAX_DESCRIPTION),
+    ],
+    [
+      "knowledgeDomains",
+      addTypedTags(edited.knowledgeDomains, typed.knowledgeDomains).problem,
+    ],
+    [
+      "capabilities",
+      addTypedTags(edited.capabilities, typed.capabilities).problem,
     ],
   ]);
   if (problem !== null) return problem;

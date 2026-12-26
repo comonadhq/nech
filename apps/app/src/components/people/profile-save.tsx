@@ -1,7 +1,6 @@
 "use client";
 
 import type { ParticipantProfileDto } from "@nech/contracts";
-import { useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import { isAmbiguousSubmissionStatus } from "../../lib/m4-client-model";
 import {
@@ -9,45 +8,52 @@ import {
   type SavedProfileResponse,
 } from "../../lib/m5-client-model";
 import type { FieldProblem } from "../../lib/new-work";
+import { buildPeopleHref } from "../../lib/people-address";
 import { readJsonSafe } from "../../lib/shared";
 import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
-import {
-  fetchParticipantDetail,
-  submitProfilePatch,
-} from "../agents/agents-api";
+import { submitProfilePatch } from "../agents/agents-api";
 import {
   describeUnsentOwnerMessages,
   previewOwnerChange,
   resolveProfileSavePatch,
 } from "../agents/agents-model";
-import { useOptionalWorkspaceId } from "../providers";
+import { useShownItem } from "../home/decision-store";
 import { useItemDraft } from "../use-item-draft";
 import { useWorkspaceChrome } from "../workspace-chrome";
 import type { ParticipantPaneProps } from "./pane-props";
 import {
+  addTypedTags,
   changeProfileDraft,
   cleanProfileDraft,
   EMPTY_ASK,
   findProfileProblem,
   hasTyped,
+  isBusy,
   isLocked,
+  isSavedIn,
   loadNewerProfile,
   settleConflict,
   SOMEBODY_CHANGED_IT,
   startProfileDraft,
   takeSavedValue,
+  takeTypedTags,
+  typeTags,
   type ProfileDraft,
   type ProfileField,
   type ProfileForm,
   type ProfileFormDraft,
+  type TagName,
 } from "./profile-draft";
-import { profileKey } from "./use-profile";
+import { readNewestProfile, useKeepProfile } from "./use-profile";
 
 export type SaveOutcome =
   | ({ readonly kind: "saved" } & SavedProfileResponse)
   | { readonly kind: "conflict" }
   | { readonly kind: "unknown" }
   | { readonly kind: "refused"; readonly text: string };
+
+const SAVED_ALREADY =
+  "Nech saved your changes already, so it could not discard them.";
 
 const readForm = (draft: ProfileDraft): ProfileFormDraft | null =>
   draft.kind === "profile" ? draft : null;
@@ -145,12 +151,8 @@ export function useProfileForm({
 >) {
   const workspaceSlug = view.workspace.slug;
   const isSelf = participantId === view.viewer.participantId;
-  const queryClient = useQueryClient();
   const chrome = useWorkspaceChrome();
-  const key = profileKey(
-    useOptionalWorkspaceId() ?? workspaceSlug,
-    participantId,
-  );
+  const keepProfile = useKeepProfile(workspaceSlug, participantId);
   const {
     draft: kept,
     read,
@@ -158,6 +160,27 @@ export function useProfileForm({
     forget,
   } = useItemDraft<ProfileDraft>(drafts, participantId, EMPTY_ASK);
   const draft = readForm(kept);
+  const tellNotSaved = useShownItem({
+    workspaceId: view.workspace.id,
+    itemId: participantId,
+    href: buildPeopleHref(workspaceSlug, {
+      open: { kind: "participant", participantId },
+    }),
+  });
+  const tellRefusal = (
+    { observed }: ProfileFormDraft,
+    refusal: string | null,
+  ) =>
+    tellNotSaved({
+      itemName: isSelf
+        ? "Your profile"
+        : `The profile of ${observed.displayName}`,
+      refusal,
+    });
+  function keepNotSaved(next: ProfileFormDraft) {
+    write(next);
+    tellRefusal(next, "text" in next.save ? next.save.text : null);
+  }
   const [problem, setProblem] =
     React.useState<FieldProblem<ProfileField | null> | null>(null);
   const ownerChange =
@@ -173,29 +196,23 @@ export function useProfileForm({
   async function finish(
     saved: ProfileFormDraft,
     { participant, unsentOwnerMessages = [] }: SavedProfileResponse,
+    done = describeSaved(saved, participant, isSelf),
   ) {
     forget();
-    queryClient.setQueryData(key, { participant });
-    void queryClient.invalidateQueries({ queryKey: key });
+    keepProfile(participant);
     const { displayName } = participant;
     const unsent = describeUnsentOwnerMessages(
       { agentName: displayName, recipientIds: unsentOwnerMessages },
       view.participants,
     );
-    onNews({
-      text: unsent === "" ? describeSaved(saved, participant, isSelf) : unsent,
-    });
+    onNews({ text: unsent === "" ? done : unsent });
     await Promise.all([
       onChanged(),
       chrome.status === "ready" ? chrome.refreshSidebar() : null,
     ]);
   }
 
-  const readNewest = () =>
-    fetchParticipantDetail({ workspaceSlug, participantId }).then(
-      ({ participant }) => participant,
-      () => null,
-    );
+  const readNewest = () => readNewestProfile({ workspaceSlug, participantId });
 
   async function settle(sent: ProfileFormDraft, outcome: SaveOutcome) {
     switch (outcome.kind) {
@@ -203,10 +220,10 @@ export function useProfileForm({
         await finish(sent, outcome);
         return;
       case "refused":
-        write({ ...sent, save: outcome });
+        keepNotSaved({ ...sent, save: outcome });
         return;
       case "unknown":
-        write({ ...sent, save: { kind: "unknown" } });
+        keepNotSaved({ ...sent, save: { kind: "unknown" } });
         return;
       case "conflict": {
         const newest = await readNewest();
@@ -217,7 +234,7 @@ export function useProfileForm({
                 save: { kind: "changed" as const, text: SOMEBODY_CHANGED_IT },
               }
             : settleConflict(sent, newest);
-        if (settled !== "already_saved") write(settled);
+        if (settled !== "already_saved") keepNotSaved(settled);
         else if (newest !== null) await finish(sent, { participant: newest });
         return;
       }
@@ -230,7 +247,7 @@ export function useProfileForm({
 
   function prepare(): ProfileFormDraft | null {
     const now = readForm(read());
-    if (now === null || now.save.kind === "saving") return null;
+    if (now === null || isBusy(now)) return null;
     const clean = cleanProfileDraft(now);
     const found = findProfileProblem(clean, isSelf);
     setProblem(found);
@@ -261,6 +278,52 @@ export function useProfileForm({
     );
   }
 
+  function bringBack(discarded: ProfileFormDraft) {
+    const now = readForm(read());
+    if (now !== null && hasTyped(cleanProfileDraft(now)))
+      onNews({
+        text: "You have a newer text here. Nech did not replace it.",
+        action: { label: "Bring back", onPress: () => bringBack(discarded) },
+      });
+    else {
+      write(discarded);
+      onNews({ text: "Your changes are back." });
+    }
+  }
+
+  function throwAway(discarded: ProfileFormDraft) {
+    forget();
+    if (hasTyped(cleanProfileDraft(discarded)))
+      onNews({
+        text: "Your changes are gone.",
+        action: { label: "Bring back", onPress: () => bringBack(discarded) },
+      });
+  }
+
+  async function discard() {
+    const discarded = readForm(read());
+    if (discarded === null || isBusy(discarded)) return;
+    setProblem(null);
+    if (discarded.save.kind !== "unknown") {
+      throwAway(discarded);
+      return;
+    }
+    write({ ...discarded, save: { kind: "checking" } });
+    const newest = await readNewest();
+    if (newest === null) {
+      keepNotSaved(discarded);
+      onNews({
+        text: "Nech does not know if your changes are saved. Check your connection and try again.",
+      });
+    } else if (isSavedIn(discarded, newest)) {
+      tellRefusal(discarded, SAVED_ALREADY);
+      await finish(discarded, { participant: newest }, SAVED_ALREADY);
+    } else {
+      keepProfile(newest);
+      throwAway({ ...discarded, save: { kind: "typing" } });
+    }
+  }
+
   return {
     draft,
     isSelf,
@@ -273,6 +336,18 @@ export function useProfileForm({
       setProblem(null);
       if (now !== null) write(changeProfileDraft(now, change));
     },
+    type: (field: TagName, text: string) => {
+      const now = readForm(read());
+      setProblem(null);
+      if (now !== null) write(typeTags(now, field, text));
+    },
+    endTyping: (field: TagName) => {
+      const now = readForm(read());
+      if (now === null || now.typed[field].trim() === "") return;
+      const text = addTypedTags(now.edited[field], now.typed[field]).problem;
+      write(takeTypedTags(now, field));
+      setProblem(text === null ? null : { field, text });
+    },
     takeSaved: (field: ProfileField) => {
       const now = readForm(read());
       if (now !== null) write(takeSavedValue(now, field));
@@ -280,17 +355,7 @@ export function useProfileForm({
     isReady: () => prepare() !== null,
     save,
     loadNew,
-    discard: () => {
-      const discarded = readForm(read());
-      if (discarded === null || discarded.save.kind === "saving") return;
-      setProblem(null);
-      forget();
-      if (hasTyped(cleanProfileDraft(discarded)))
-        onNews({
-          text: "Your changes are gone.",
-          action: { label: "Bring back", onPress: () => write(discarded) },
-        });
-    },
+    discard,
   };
 }
 

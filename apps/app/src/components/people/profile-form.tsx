@@ -1,5 +1,6 @@
 "use client";
 
+import { topicLabel } from "@nech/contracts";
 import { Alert, AlertDescription, CompactButton } from "@nech/ui";
 import * as React from "react";
 import { showStoredText } from "../../lib/approval-text";
@@ -7,23 +8,25 @@ import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { OwnerChangeDialog } from "../agents/owner-change-dialog";
 import { DecisionNotice } from "../decision-notice";
 import { FormText } from "../work/new-work-fields";
-import { Choice, MultiChoice } from "../workspace-chrome";
+import { Choice } from "../workspace-chrome";
 import {
   describeSavedValue,
+  isBusy,
   isLocked,
   type ProfileField,
   type ProfileFormDraft,
+  type TagName,
 } from "./profile-draft";
 import type { ProfileFormState } from "./profile-save";
+import { TagField } from "./tag-field";
 
 export const FIRST_FIELD = "input:not([type=hidden]), textarea";
-const MAX_TAGS = 32;
 const NOBODY = "nobody";
 const SOMEBODY_WHO_LEFT = "Somebody who left";
 
 type FormProps = Pick<
   ProfileFormState,
-  "isSelf" | "problem" | "change" | "takeSaved"
+  "isSelf" | "problem" | "change" | "type" | "endTyping" | "takeSaved"
 > & {
   readonly draft: ProfileFormDraft;
   readonly view: WorkspaceShellView;
@@ -75,6 +78,14 @@ export function ProfileForm({
   const name = observed.displayName;
   const problemOf = (field: ProfileField) =>
     problem?.field === field ? problem.text : null;
+  const tagsOf = (field: TagName) => ({
+    tags: edited[field],
+    typed: draft.typed[field],
+    problem: problemOf(field),
+    onChange: (tags: readonly string[]) => change({ [field]: tags }),
+    onType: (text: string) => form.type(field, text),
+    onEndTyping: () => form.endTyping(field),
+  });
   const nameOf = (id: string) =>
     view.participants.find(({ participantId }) => participantId === id)
       ?.displayName ?? SOMEBODY_WHO_LEFT;
@@ -152,18 +163,18 @@ export function ProfileForm({
           />
           {savedNow("description")}
           <fieldset disabled={isReadOnly} className="grid min-w-0 gap-4">
-            <MultiChoice
+            <TagField
+              {...tagsOf("knowledgeDomains")}
               label="Topics"
-              limit={MAX_TAGS}
-              values={edited.knowledgeDomains}
-              onChange={(knowledgeDomains) => change({ knowledgeDomains })}
+              placeholder="Type a topic and press Enter"
+              nameOf={topicLabel}
             />
             {savedNow("knowledgeDomains")}
-            <MultiChoice
+            <TagField
+              {...tagsOf("capabilities")}
               label="Skills that a task can ask for"
-              limit={MAX_TAGS}
-              values={edited.capabilities}
-              onChange={(capabilities) => change({ capabilities })}
+              placeholder="Type a skill and press Enter"
+              nameOf={(skill) => skill}
             />
             {savedNow("capabilities")}
           </fieldset>
@@ -186,6 +197,8 @@ function describeProgress({ save }: ProfileFormDraft): string {
   switch (save.kind) {
     case "saving":
       return "This is on its way.";
+    case "checking":
+      return "Nech checks if your changes are saved.";
     case "unknown":
       return "Save again first.";
     case "changed":
@@ -227,7 +240,7 @@ export function ProfileFormFoot({
   readonly onStopConfirming: () => void;
 }): React.JSX.Element {
   const readinessId = React.useId();
-  const isSaving = draft.save.kind === "saving";
+  const isWaiting = isBusy(draft);
   const mayLoad = draft.save.kind === "changed";
   useFocusInForm(formId, [draft.save.kind, ...draft.undecided].join(" "));
   return (
@@ -253,8 +266,8 @@ export function ProfileFormFoot({
           type="button"
           variant="ghost"
           size="form"
-          disabled={isSaving}
-          onClick={discard}
+          disabled={isWaiting}
+          onClick={() => void discard()}
         >
           Discard
         </CompactButton>
@@ -262,7 +275,7 @@ export function ProfileFormFoot({
       <DecisionNotice
         isUnknown={draft.save.kind === "unknown"}
         refusal={draft.save.kind === "refused" ? draft.save.text : null}
-        canSend={!isSaving}
+        canSend={!isWaiting}
         again="Save again"
         otherNews={draft.save.kind === "changed" ? draft.save.text : null}
         onSendAgain={() => void save()}
@@ -283,7 +296,7 @@ export function ProfileFormFoot({
       </DecisionNotice>
       <OwnerChangeDialog
         preview={isConfirming ? ownerChange : null}
-        busy={isSaving}
+        busy={isWaiting}
         onCancel={onStopConfirming}
         onConfirm={() => {
           onStopConfirming();

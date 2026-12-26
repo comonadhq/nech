@@ -17,6 +17,7 @@ export interface DirectoryRow {
   readonly primaryProvider: string | null;
   readonly handle: string;
   readonly name: string;
+  readonly ownerParticipantId: string | null;
   readonly personName: string | null;
   readonly description: string | null;
   readonly topics: readonly string[];
@@ -134,6 +135,7 @@ export function groupPeopleDirectory({
       primaryProvider,
       handle: item.handle,
       name: item.displayName,
+      ownerParticipantId: facts.ownerParticipantId,
       personName: facts.ownerDisplayName,
       description: facts.description,
       topics,

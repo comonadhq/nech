@@ -8,18 +8,23 @@ import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { DetailFailure, RefreshFailure } from "../list-page/detail-states";
 import { PaneFrame } from "../list-page/pane-frame";
 import { AiPaneContent, nameWorksThrough } from "./ai-pane-content";
+import { describeTrouble } from "./ai-pane-trouble";
 import { AskField } from "./ask-field";
 import type { ParticipantPaneProps } from "./pane-props";
 import { PersonPaneContent } from "./person-pane-content";
 import { FIRST_FIELD, ProfileForm, ProfileFormFoot } from "./profile-form";
 import {
+  findNewestOwner,
+  findPersonName,
   findProfileRights,
   LastMessage,
+  nameRole,
   OpenInChat,
   ProfileMenu,
   ProfileSign,
   type PaneKind,
 } from "./profile-head";
+import { PartFailed } from "./profile-parts";
 import { useProfileForm } from "./profile-save";
 import { useParticipantProfile } from "./use-profile";
 
@@ -32,18 +37,39 @@ const KIND_WORDS = {
 } as const satisfies Readonly<Record<PaneKind, string>>;
 
 function findOwnerName(
-  { ownerParticipantId }: ParticipantProfileDto,
+  profile: ParticipantProfileDto,
   view: WorkspaceShellView,
   ai: ParticipantPaneProps["ai"],
 ): string | null | undefined {
+  const { ownerParticipantId } = profile;
   if (ownerParticipantId === null) return null;
+  const inRow =
+    ai?.ownerParticipantId === ownerParticipantId ? ai.personName : null;
+  return inRow ?? findPersonName(view, profile);
+}
+
+function GuestNotShown({
+  onRetry,
+}: {
+  readonly onRetry: (() => void) | null;
+}): React.JSX.Element {
   return (
-    ai?.personName ??
-    view.participants.find(
-      ({ participantId }) => participantId === ownerParticipantId,
-    )?.displayName
+    <div className="mt-4">
+      {onRetry === null ? (
+        <p className="text-ink-secondary">
+          The person who manages its channel sees more.
+        </p>
+      ) : (
+        <PartFailed text="Nech could not read this guest." onRetry={onRetry} />
+      )}
+    </div>
   );
 }
+
+const hasNoAccess = (
+  { kind }: ParticipantProfileDto,
+  ai: ParticipantPaneProps["ai"],
+): boolean => kind === "agent" && ai?.worksThrough.length === 0;
 
 function useFocusOfForm(
   isOpen: boolean,
@@ -67,22 +93,26 @@ function useFocusOfForm(
   return contentRef;
 }
 
-export function ParticipantPane(
-  props: ParticipantPaneProps,
-): React.JSX.Element {
+export function ParticipantPane({
+  onRetryGuests = null,
+  ...props
+}: ParticipantPaneProps & {
+  readonly onRetryGuests?: (() => void) | null;
+}): React.JSX.Element {
   const { view, participantId, drafts, person, ai, nowMs, onNews } = props;
   const viewerId = view.viewer.participantId;
   const workspaceSlug = view.workspace.slug;
-  const { profile, hasFailed, refresh } = useParticipantProfile(
-    workspaceSlug,
-    participantId,
-  );
+  const {
+    profile: read,
+    hasFailed,
+    refresh,
+  } = useParticipantProfile(workspaceSlug, participantId);
   const form = useProfileForm(props);
   const formId = React.useId();
   const [isConfirming, setIsConfirming] = React.useState(false);
   const { draft } = form;
   const contentRef = useFocusOfForm(
-    draft !== null && profile !== undefined,
+    draft !== null && read !== undefined,
     draft !== null && draft.edited === draft.observed,
   );
   const frame = {
@@ -91,7 +121,7 @@ export function ParticipantPane(
     onClose: props.onClose,
   };
 
-  if (profile === undefined) {
+  if (read === undefined) {
     const isPerson = person !== null || participantId === viewerId;
     return (
       <PaneFrame
@@ -118,13 +148,23 @@ export function ParticipantPane(
     );
   }
 
+  const profile = {
+    ...read,
+    ownerParticipantId: findNewestOwner(read, ai, viewerId),
+  };
   const { displayName, active } = profile;
   const rights = findProfileRights(profile, view.viewer);
   const isAi = rights.kind === "own_ai" || rights.kind === "other_ai";
   const ownerDisplayName = isAi ? findOwnerName(profile, view, ai) : null;
   const through = isAi ? nameWorksThrough(profile, ai) : null;
+  const role = nameRole(profile);
   const { mayWrite } = rights;
-  const canAnswer = props.trouble === null || props.trouble.kind === "not_sent";
+  const canAnswer =
+    (props.trouble === null || props.trouble.kind === "not_sent") &&
+    !hasNoAccess(profile, ai);
+  const isToldAbove =
+    rights.actsForIt &&
+    describeTrouble(props.trouble, props.connections ?? []) !== null;
 
   return (
     <PaneFrame
@@ -152,13 +192,14 @@ export function ParticipantPane(
             participantId={participantId}
             rights={rights}
             isFormOpen={draft !== null}
-            onEdit={(kind) => form.start(kind, profile)}
+            onEdit={(kind) => form.start(kind, read)}
           />
         </>
       }
       facts={
         <>
           <span className="[overflow-wrap:anywhere]">@{profile.handle}</span>
+          {role === null ? null : <span>{role}</span>}
           {through === null ? null : <span>{through}</span>}
           <LastMessage at={ai?.lastMessageAt ?? null} nowMs={nowMs} />
         </>
@@ -172,19 +213,19 @@ export function ParticipantPane(
             isConfirming={isConfirming}
             onStopConfirming={() => setIsConfirming(false)}
           />
-        ) : mayWrite && canAnswer ? (
+        ) : !mayWrite ? null : canAnswer ? (
           <AskField
             view={view}
             profile={profile}
-            personOfOther={
-              profile.ownerParticipantId === viewerId
-                ? null
-                : (ownerDisplayName ?? null)
-            }
+            kind={rights.kind}
             drafts={drafts}
             onNews={onNews}
           />
-        ) : null
+        ) : isToldAbove ? null : (
+          <p className="text-ink-secondary">
+            It has no access now, so it cannot read a question.
+          </p>
+        )
       }
     >
       <div
@@ -209,6 +250,8 @@ export function ParticipantPane(
             isSelf={form.isSelf}
             problem={form.problem}
             change={form.change}
+            type={form.type}
+            endTyping={form.endTyping}
             takeSaved={form.takeSaved}
             onSubmit={() => {
               if (!form.isReady()) return;
@@ -231,7 +274,9 @@ export function ParticipantPane(
             onFocusLost={() => contentRef.current?.focus()}
             onChanged={props.onChanged}
           />
-        ) : rights.kind === "guest" ? null : (
+        ) : rights.kind === "guest" ? (
+          <GuestNotShown onRetry={onRetryGuests} />
+        ) : (
           <PersonPaneContent
             view={view}
             profile={profile}
@@ -239,7 +284,7 @@ export function ParticipantPane(
             nowMs={nowMs}
             hrefOf={props.hrefOf}
             onOpen={props.onOpen}
-            onEdit={() => form.start("details", profile)}
+            onEdit={() => form.start("details", read)}
           />
         )}
       </div>

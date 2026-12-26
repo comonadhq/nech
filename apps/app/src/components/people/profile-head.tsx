@@ -17,7 +17,10 @@ import { MessageSquare, MoreHorizontal, Store } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type * as React from "react";
-import { formatLastContact } from "../../lib/people-directory-model";
+import {
+  formatLastContact,
+  type DirectoryRow,
+} from "../../lib/people-directory-model";
 import { formatUtcDateTime } from "../../lib/shared";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import {
@@ -84,6 +87,33 @@ export function findProfileRights(
         ownerParticipantId: profile.ownerParticipantId,
       }),
   };
+}
+
+export function findNewestOwner(
+  { ownerParticipantId }: ParticipantProfileDto,
+  row: Pick<DirectoryRow, "ownerParticipantId"> | null,
+  viewerId: string,
+): string | null {
+  return row === null || row.ownerParticipantId === viewerId
+    ? ownerParticipantId
+    : row.ownerParticipantId;
+}
+
+export const findPersonName = (
+  { participants }: WorkspaceShellView,
+  { ownerParticipantId }: ParticipantProfileDto,
+): string | undefined =>
+  participants.find(({ participantId }) => participantId === ownerParticipantId)
+    ?.displayName;
+
+export function nameRole({
+  kind,
+  role,
+  active,
+}: Pick<ParticipantProfileDto, "kind" | "role" | "active">): string | null {
+  return kind === "human" && active && (role === "owner" || role === "admin")
+    ? `${role} of this Workspace`
+    : null;
 }
 
 export function ProfileSign({

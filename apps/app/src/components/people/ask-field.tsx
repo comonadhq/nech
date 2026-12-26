@@ -1,7 +1,13 @@
 "use client";
 
 import type { ParticipantProfileDto } from "@nech/contracts";
-import { CompactButton, Textarea, useSendKey } from "@nech/ui";
+import {
+  Alert,
+  AlertDescription,
+  CompactButton,
+  Textarea,
+  useSendKey,
+} from "@nech/ui";
 import { ArrowUp } from "lucide-react";
 import * as React from "react";
 import type { ItemMemory } from "../../lib/item-memory";
@@ -13,26 +19,32 @@ import { AskQuestion } from "../knowledge/ask-question-dialog";
 import { useAsk } from "./ask-send";
 import type { PeopleNews } from "./pane-props";
 import type { ProfileDraft } from "./profile-draft";
+import { findPersonName, type PaneKind } from "./profile-head";
 
-export function describeAskReaders(
+const UNDER_THE_FIELD =
+  "min-w-0 flex-1 text-xs text-ink-muted [overflow-wrap:anywhere]";
+
+function describeAskReaders(
+  kind: PaneKind,
   name: string,
-  personOfOther: string | null,
+  personName: string | undefined,
 ): string {
-  return personOfOther === null
-    ? `Only you and ${name} read this.`
-    : `${name} and ${personOfOther} can read this.`;
+  if (kind !== "other_ai") return `This goes into your chat with ${name}.`;
+  return personName === undefined
+    ? `${name} can read this.`
+    : `${name} and ${personName} can read this.`;
 }
 
 export function AskField({
   view,
   profile,
-  personOfOther,
+  kind,
   drafts,
   onNews,
 }: {
   readonly view: WorkspaceShellView;
   readonly profile: ParticipantProfileDto;
-  readonly personOfOther: string | null;
+  readonly kind: PaneKind;
   readonly drafts: ItemMemory<ProfileDraft>;
   readonly onNews: (news: PeopleNews) => void;
 }): React.JSX.Element {
@@ -43,8 +55,9 @@ export function AskField({
   const isTouch = useIsTouchScreen();
   const [hasOptions, setHasOptions] = React.useState(false);
   const { ask, send, tellSent, change, discard } = useAsk({
-    workspaceSlug: view.workspace.slug,
+    view,
     recipient: profile,
+    kind,
     drafts,
     onNews,
   });
@@ -102,19 +115,19 @@ export function AskField({
         </CompactButton>
       </form>
       <div className="flex items-center gap-2">
+        <p id={readersId} className={isSending ? "sr-only" : UNDER_THE_FIELD}>
+          {describeAskReaders(kind, name, findPersonName(view, profile))}
+        </p>
         <p
-          id={readersId}
-          className="min-w-0 flex-1 text-xs text-ink-muted [overflow-wrap:anywhere]"
+          aria-live="polite"
+          className={isSending ? UNDER_THE_FIELD : "sr-only"}
         >
-          {describeAskReaders(name, personOfOther)}
+          {isSending ? "Your question is on its way." : ""}
         </p>
         <CompactButton variant="ghost" onClick={() => setHasOptions(true)}>
           More options
         </CompactButton>
       </div>
-      <p aria-live="polite" className="sr-only">
-        {isSending ? "Your question is on its way." : ""}
-      </p>
       <DecisionNotice
         isUnknown={isUnknown}
         refusal={ask.refusal}
@@ -125,7 +138,13 @@ export function AskField({
           </CompactButton>
         }
         onSendAgain={() => void send()}
-      />
+      >
+        {isUnknown && ask.refusal !== null ? (
+          <Alert tone="danger">
+            <AlertDescription>{ask.refusal}</AlertDescription>
+          </Alert>
+        ) : null}
+      </DecisionNotice>
       {hasOptions ? (
         <AskQuestion
           view={view}

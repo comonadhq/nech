@@ -6,6 +6,7 @@ import type {
   WorkspaceShellParticipantDto,
 } from "@nech/contracts";
 import { QueryClient } from "@tanstack/react-query";
+import type * as React from "react";
 import {
   listReadChats,
   nameTalk,
@@ -13,9 +14,7 @@ import {
 } from "../src/components/people/ai-pane-chats";
 import { nameWorksThrough } from "../src/components/people/ai-pane-content";
 import { describeTrouble } from "../src/components/people/ai-pane-trouble";
-import { describeAskReaders } from "../src/components/people/ask-field";
 import { ASK_PURPOSE, sendQuestion } from "../src/components/people/ask-send";
-import type { ParticipantPaneProps } from "../src/components/people/pane-props";
 import { ParticipantPane } from "../src/components/people/participant-pane";
 import {
   askKeyOf,
@@ -49,6 +48,7 @@ const id = (part: number) =>
 const [ALICE, MAYA, CLAUDE, GEMINI, SHOP] = [id(1), id(2), id(3), id(4), id(5)];
 const [OFFICE, WAGES, TALK, DIRECT] = [id(20), id(21), id(22), id(23)];
 const QUESTION = id(40);
+const LEFT = id(6);
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -246,7 +246,7 @@ const NO_WORK: WorkPageDto = {
 
 function showPane(
   shown: ParticipantProfileDto,
-  over: Partial<ParticipantPaneProps> = {},
+  over: Partial<React.ComponentProps<typeof ParticipantPane>> = {},
 ): string {
   const client = new QueryClient();
   const { participantId } = shown;
@@ -339,7 +339,7 @@ describe("what the pane shows", () => {
       "|Talks with other AIs|",
       "|Reads|",
       "|Stop its access|",
-      "|Only you and Claude read this.|",
+      "|This goes into your chat with Claude.|",
     ].map((part) => text.indexOf(part));
     expect(places).not.toContain(-1);
     expect(places).toEqual([...places].sort((a, b) => a - b));
@@ -416,6 +416,105 @@ describe("what the pane shows", () => {
     expect(unknown).not.toContain("Stop its access");
   });
 
+  const row = (over: Partial<DirectoryRow> = {}): DirectoryRow => ({
+    participantId: CLAUDE,
+    participantKind: "agent",
+    primaryProvider: "claude",
+    handle: "claude",
+    name: "Claude",
+    ownerParticipantId: ALICE,
+    personName: "Alice Morgan",
+    description: null,
+    topics: [],
+    kind: "App",
+    worksThrough: [],
+    state: "quiet",
+    openRequestCount: 0,
+    lastMessageAt: null,
+    invitedById: null,
+    invitedByName: null,
+    searchText: "",
+    ...over,
+  });
+  const NO_ACCESS = "It has no access now, so it cannot read a question.";
+
+  test("[control:people-ask-nobody] nobody can send a question to an AI that has no access, and one sentence says why", () => {
+    const ofMaya = profile({ ownerParticipantId: MAYA });
+    const ofRow = { ownerParticipantId: MAYA, personName: "Maya Ortiz" };
+    const stopped = showPane(ofMaya, { ai: row(ofRow) });
+    expect(textOf(stopped)).toContain(`|${NO_ACCESS}|`);
+    expect(stopped).not.toContain("ask-field");
+    for (const canRead of [
+      { ai: row({ ...ofRow, worksThrough: ["Codex"] }) },
+      { ai: null },
+    ]) {
+      const html = showPane(ofMaya, canRead);
+      expect(html).toContain("ask-field");
+      expect(html).not.toContain(NO_ACCESS);
+    }
+    const service = showPane(profile({ kind: "service" }), {
+      ai: row({ participantKind: "service", kind: "Service" }),
+    });
+    expect(service).toContain("ask-field");
+    expect(service).not.toContain(NO_ACCESS);
+  });
+
+  test("[control:people-ask-nobody] the person of the AI reads one time that it has no access", () => {
+    const stopped = showPane(profile(), {
+      ai: row(),
+      trouble: { kind: "stopped", text: "no access" },
+      connections: [connection(30, { status: "revoked" })],
+    });
+    expect(stopped.split("It has no access now").length - 1).toBe(1);
+    expect(stopped).not.toContain("ask-field");
+    const neverConnected = showPane(profile(), { ai: row() });
+    expect(textOf(neverConnected)).toContain(`|${NO_ACCESS}|`);
+  });
+
+  test("[control:people-role] the head of a person says who is an owner or an admin of the Workspace", () => {
+    const headOf = (over: Partial<ParticipantProfileDto>) =>
+      textOf(
+        showPane(
+          profile({
+            participantId: MAYA,
+            handle: "maya",
+            kind: "human",
+            displayName: "Maya Ortiz",
+            ownerParticipantId: null,
+            ...over,
+          }),
+        ),
+      );
+    expect(headOf({ role: "owner" })).toContain(
+      "|@maya|owner of this Workspace|",
+    );
+    expect(headOf({ role: "admin" })).toContain(
+      "|@maya|admin of this Workspace|",
+    );
+    for (const nothing of [
+      headOf({ role: "member" }),
+      headOf({ role: "owner", active: false }),
+      textOf(showPane(profile({ role: "admin" }))),
+    ])
+      expect(nothing).not.toContain("of this Workspace|");
+  });
+
+  test("[control:people-guest-unseen] the pane of a guest that the list does not have says who sees more, or that Nech could not read it", () => {
+    const guest = profile({
+      participantId: SHOP,
+      kind: "external_contact",
+      role: "contact",
+      displayName: "Northwind Bot",
+      ownerParticipantId: null,
+    });
+    const unseen = textOf(showPane(guest));
+    expect(unseen).toContain("|The person who manages its channel sees more.|");
+    expect(unseen).not.toContain("Try again");
+    const failed = textOf(showPane(guest, { onRetryGuests: () => undefined }));
+    expect(failed).toContain("|Nech could not read this guest.|Try again|");
+    expect(failed).not.toContain("sees more");
+  });
+
   test("[control:people-draft-stays] a half-written text is there again when the person comes back", () => {
     const drafts = createItemMemory<ProfileDraft>();
     drafts.write(askKeyOf(CLAUDE), {
@@ -469,13 +568,30 @@ describe("who can do what", () => {
     ).toBe(expected);
   });
 
-  test("[control:people-ask-readers] the line names the person who can read with their AI", () => {
-    expect(describeAskReaders("Gemini", "Maya Ortiz")).toBe(
-      "Gemini and Maya Ortiz can read this.",
+  test("[control:people-ask-readers] the line names the chat, or the person who can read with their AI", () => {
+    const gemini = {
+      ...profile({ participantId: GEMINI, displayName: "Gemini" }),
+      ownerParticipantId: MAYA,
+    };
+    const lineOf = (shown: ParticipantProfileDto) =>
+      />([^<]*(?:read this|your chat with)[^<]*)</.exec(showPane(shown))?.[1];
+    expect(lineOf(gemini)).toBe("Gemini and Maya Ortiz can read this.");
+    expect(lineOf({ ...gemini, ownerParticipantId: LEFT })).toBe(
+      "Gemini can read this.",
     );
-    expect(describeAskReaders("Maya Ortiz", null)).toBe(
-      "Only you and Maya Ortiz read this.",
+    expect(lineOf({ ...gemini, ownerParticipantId: ALICE })).toBe(
+      "This goes into your chat with Gemini.",
     );
+    expect(
+      lineOf(
+        profile({
+          participantId: MAYA,
+          kind: "human",
+          displayName: "Maya Ortiz",
+          ownerParticipantId: null,
+        }),
+      ),
+    ).toBe("This goes into your chat with Maya Ortiz.");
   });
 });
 
