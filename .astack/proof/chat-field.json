@@ -20,6 +20,10 @@
       "obligation": "FIELD-FAIL-01"
     },
     {
+      "path": "apps/app/e2e/b18-ai-setup.spec.ts",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
       "path": "apps/app/e2e/chat-feed.spec.ts",
       "obligation": "FIELD-FILES-01"
     },
@@ -28,11 +32,23 @@
       "obligation": "FIELD-FILES-01"
     },
     {
+      "path": "apps/app/e2e/end-of-motion.spec.ts",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
       "path": "apps/app/e2e/first-paint.spec.ts",
       "obligation": "FIELD-PAINT-01"
     },
     {
+      "path": "apps/app/e2e/home-reports.spec.ts",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
       "path": "apps/app/e2e/m4-workflows.spec.ts",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
+      "path": "apps/app/e2e/support/harness.ts",
       "obligation": "FIELD-FILES-01"
     },
     {

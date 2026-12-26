@@ -788,6 +788,52 @@ test("[control:chat-files-e2e-photo] a photo above the limit goes out smaller an
   }
 });
 
+test("[control:chat-files-e2e-sign-out-upload] a file that Nech has, and whose answer is still on its way, goes back at a sign-out", async ({
+  board,
+  page,
+}) => {
+  await board.bob.login(page);
+  await page.evaluate(() => {
+    const send = window.fetch;
+    window.fetch = Object.assign(
+      async (...request: Parameters<typeof fetch>) => {
+        const response = await send(...request);
+        if (response.url.endsWith("/artefacts") && response.status === 201)
+          await new Promise((resolve) => {
+            window.addEventListener("let-answer-in", resolve, { once: true });
+          });
+        return response;
+      },
+      send,
+    );
+  });
+  await give(page, "drop", [
+    { name: "salaries.csv", type: "text/csv", text: "Bob,1" },
+  ]);
+  await composerOf(page).fill("Not yet");
+  await sendOf(page).click();
+  await expect
+    .poll(async () => {
+      const rows =
+        await board.sql`select id from public.artefacts where workspace_id = ${board.id}`;
+      return rows.length;
+    })
+    .toBe(1);
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await page
+    .getByTestId("sign-out-question")
+    .getByRole("button", { name: "Sign out" })
+    .click();
+  await page.waitForTimeout(700);
+  expect(page.url()).not.toContain("/login");
+  await page.evaluate(() => window.dispatchEvent(new Event("let-answer-in")));
+  await page.waitForURL(/\/login/);
+  const [file] = await board.sql<{ isBack: boolean }[]>`
+    select revoked_at is not null as "isBack" from public.artefacts where workspace_id = ${board.id}`;
+  expect(file).toEqual({ isBack: true });
+});
+
 test("[control:chat-files-e2e-sign-out-dead] a dead connection does not hold the sign-out", async ({
   board,
   page,

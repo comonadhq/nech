@@ -85,6 +85,8 @@
         "chat-files-e2e-sign-out",
         "chat-files-e2e-sign-out-dead",
         "chat-files-sign-out",
+        "chat-files-sign-out-table",
+        "chat-files-e2e-sign-out-upload",
         "chat-files-sign-out-message",
         "chat-files-sign-out-next",
         "chat-files-signed-out"

@@ -129,7 +129,8 @@ Delete also revokes each stored file of the Message, unless the server gave no a
 Safari can give the original HEIC photo when a field asks for each file or for `image/*`. The browser therefore draws a photo that Nech cannot show and sends the JPEG. A photo above the limit of D3 goes the same way, because many phones make photos of 4 to 7 MB. An encoder on the server needs a new package, and the browser of an iPhone opens the photo already.
 The upload key is the ID of the choice, so a lost answer stores the file one time. After a refused check, the next try has a new key.
 The app asks for the check of each file by the number of this file. The list of the chat has only its newest files, so a clean file can be missing there.
-A sign-out takes back the files of a message that did not go out. When the message is on its way, the app waits for its answer. It keeps the files when the message arrived or no answer came, because a message with closed files is worse than a file with no message.
+A sign-out takes back the files of a message that did not go out. When the message is on its way, the app waits for its answer. It keeps the files when the message arrived or no answer came. A message with closed files is worse than a file with no message.
+The sign-out also waits for each upload that runs, and then takes its file back. It waits 5 seconds at most for all of this. After that, a file can stay in the Conversation, and the person does not read it, because the app is closed for them. The same is true for a file whose upload got no answer. A member can revoke such a file in the Library.
 
 ## Domain and effects
 

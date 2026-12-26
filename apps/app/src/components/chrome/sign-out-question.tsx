@@ -72,21 +72,19 @@ export function useSignOutQuestion(signOut: () => Promise<void>): {
 } {
   const memory = useChatMemory();
   const [isAsking, setIsAsking] = React.useState(false);
+  const leave = (): Promise<void> =>
+    Promise.race([memory.takeAllFilesBack(), endOfWait()]).finally(signOut);
   return {
     ask: async () => {
       if (memory.hasUnsentWork()) setIsAsking(true);
-      else await signOut();
+      else await leave();
     },
     question: (
       <SignOutQuestion
         isOpen={isAsking}
         unsentCount={memory.countUnsent()}
         onStay={() => setIsAsking(false)}
-        onSignOut={() =>
-          void Promise.race([memory.takeAllFilesBack(), endOfWait()]).finally(
-            signOut,
-          )
-        }
+        onSignOut={() => void leave()}
       />
     ),
   };
