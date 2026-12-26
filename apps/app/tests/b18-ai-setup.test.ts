@@ -90,6 +90,7 @@ function makeServer() {
     questionStatus: number;
     held: Promise<void> | null;
     hangsAt: string | null;
+    firstAskedAt: string | null;
     secondAskedAt: string | null;
   } = {
     now: 0,
@@ -102,6 +103,7 @@ function makeServer() {
     questionStatus: 201,
     held: null,
     hangsAt: null,
+    firstAskedAt: null,
     secondAskedAt: null,
   };
   const calls: Recorded[] = [];
@@ -141,8 +143,14 @@ function makeServer() {
     const isSecond =
       path.endsWith(SECOND_REQUEST_ID) ||
       JSON.stringify(body).includes(`:after:${REQUEST_ID}"`);
-    if (isSecond && method === "POST" && state.questionStatus === 201)
-      state.secondAskedAt ??= at(state.now);
+    if (
+      path.endsWith("/knowledge") &&
+      method === "POST" &&
+      state.questionStatus === 201
+    ) {
+      if (isSecond) state.secondAskedAt ??= at(state.now);
+      else state.firstAskedAt ??= at(10);
+    }
     const asked = isSecond
       ? request(
           SECOND_REQUEST_ID,
@@ -161,6 +169,24 @@ function makeServer() {
     }
     if (path === "/api/workspaces/team/direct-messages") {
       return Response.json({ conversationId: CHAT_ID });
+    }
+    if (path.startsWith("/api/workspaces/team/knowledge?")) {
+      const first = state.firstAskedAt === null ? [] : [request()];
+      const second =
+        state.secondAskedAt === null
+          ? []
+          : [
+              request(
+                SECOND_REQUEST_ID,
+                state.secondAnswer,
+                state.secondAskedAt,
+              ),
+            ];
+      return Response.json({
+        requests: [...second, ...first],
+        hasMore: false,
+        nextCursor: null,
+      });
     }
     if (path === "/api/workspaces/team/knowledge" && method === "POST") {
       return state.questionStatus === 201
@@ -837,6 +863,80 @@ describe("B18 Add your AI dialog", () => {
     expect(progressOf(other).kind).toBe("answered");
     expect(server.questions()).toHaveLength(1);
     other.close();
+  });
+
+  test("[control:b18-opened-after-send-again] a dialog that opens again shows the last question and sends nothing", async () => {
+    const restoreWindow = installStoredWindow();
+    try {
+      const first = await openWithHello();
+      await pressSendAgain(first);
+      first.close();
+      const sent = server.questions().length;
+
+      server.state.now = 200;
+      const again = openDialog(1);
+      await settle();
+      expect(again.data()).toMatchObject({
+        startedAt: at(0),
+        question: {
+          kind: "sent",
+          knowledgeRequestId: SECOND_REQUEST_ID,
+          question: { status: "open", askedAt: at(100) },
+        },
+      });
+      server.state.answer = TOPICS;
+      await nextPoll();
+      expect(progressOf(again).kind).toBe("answered");
+      expect(server.questions()).toHaveLength(sent);
+      again.close();
+    } finally {
+      restoreWindow();
+    }
+  });
+
+  test.each(["first", "second"])(
+    "[control:b18-topics-while-closed] when the %s question got its topics while the dialog was closed, a new setup starts for the next AI",
+    async (which) => {
+      const restoreWindow = installStoredWindow();
+      try {
+        const first = await openWithHello();
+        if (which === "first") server.state.questionStatus = 503;
+        await pressSendAgain(first);
+        first.close();
+        server.state.questionStatus = 201;
+        if (which === "first") server.state.answer = TOPICS;
+        else server.state.secondAnswer = TOPICS;
+        const sent = server.questions().length;
+
+        server.state.now = 200;
+        const again = openDialog(1);
+        await settle();
+        expect(again.data()).toMatchObject({
+          startedAt: at(200),
+          approval: null,
+        });
+        expect(server.questions()).toHaveLength(sent);
+        again.close();
+      } finally {
+        restoreWindow();
+      }
+    },
+  );
+
+  test("[control:b18-question-of-this-allow] after a new Allow of the same AI, an old question does not count and a new one goes out", async () => {
+    const first = await openWithHello();
+    first.close();
+    server.state.now = 300;
+    server.state.approvals = [
+      makeApproval({ approvedAt: at(290), signedInAt: at(291) }),
+    ];
+    const again = openDialog(1, () => Date.now() - 100_000);
+    await settle();
+    expect(server.questions()).toHaveLength(2);
+    expect(JSON.stringify(server.questions()[1])).toContain(
+      buildAiSetupQuestionKey(makeApproval({ approvedAt: at(290) })),
+    );
+    again.close();
   });
 
   test("[control:b18-answered-while-closed] an answer that came while the dialog was closed starts a new setup for the next AI", async () => {

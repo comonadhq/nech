@@ -5,7 +5,7 @@ import {
   type ClientApproval,
 } from "@nech/contracts";
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
-import { askForTopics } from "../ai-topics/ai-topics-api";
+import { askForTopics, fetchQuestionsSince } from "../ai-topics/ai-topics-api";
 import { hasTopics, isEarlyTopicsReply } from "../../lib/early-topics-reply";
 import { fetchKnowledgeDetail } from "../knowledge/knowledge-api";
 import { fetchConnectionApprovals } from "./ai-setup-api";
@@ -114,6 +114,28 @@ async function sendTestQuestion(
 
 type SentQuestion = Extract<AiSetupQuestionState, { readonly kind: "sent" }>;
 
+async function findLastQuestion(
+  workspaceSlug: string,
+  { participantId, approvedAt }: ClientApproval,
+  signal: AbortSignal,
+): Promise<SentQuestion | null> {
+  const [last, earlier] = await fetchQuestionsSince({
+    workspaceSlug,
+    participantId,
+    since: approvedAt,
+    signal,
+  });
+  return last === undefined
+    ? null
+    : {
+        kind: "sent",
+        conversationId: last.conversationId,
+        knowledgeRequestId: last.id,
+        question: toSetupQuestion(last, null),
+        ...(earlier === undefined ? {} : { earlierQuestionId: earlier.id }),
+      };
+}
+
 async function readTopicsOfEarlier(
   workspaceSlug: string,
   earlierQuestionId: string | undefined,
@@ -219,14 +241,21 @@ export async function advanceAiSetup({
   const progress = resolveSnapshotProgress(snapshot);
   if (progress.kind !== "signed_in" && progress.kind !== "no_topics")
     return snapshot;
-  const sent = await sendTestQuestion(
-    workspaceSlug,
-    progress.approval,
-    earlierQuestionId,
-    signal,
-    limit,
-  );
-  if (sent.kind !== "sent" || sent.question.status !== "responded") {
+  const sent =
+    (previous === undefined
+      ? await findLastQuestion(workspaceSlug, progress.approval, signal)
+      : null) ??
+    (await sendTestQuestion(
+      workspaceSlug,
+      progress.approval,
+      earlierQuestionId,
+      signal,
+      limit,
+    ));
+  if (
+    sent.kind !== "sent" ||
+    (previous !== undefined && sent.question.status !== "responded")
+  ) {
     return { ...snapshot, question: sent };
   }
   const read = await readAnswer(workspaceSlug, snapshot, sent, signal);

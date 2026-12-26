@@ -73,8 +73,59 @@ export type TopicsQuestion =
     }
   | { readonly status: "answered"; readonly answer: string };
 
+type TopicsRequest = AskKnowledgeResponseDto["request"];
+
 const QUESTION_PAGES = 8;
 const EARLIER_QUESTIONS = 3;
+
+async function readQuestionPage({
+  workspaceSlug,
+  participantId,
+  cursor,
+  signal,
+}: {
+  readonly workspaceSlug: string;
+  readonly participantId: string;
+  readonly cursor?: string | undefined;
+  readonly signal: AbortSignal;
+}): Promise<{
+  readonly questions: readonly TopicsRequest[];
+  readonly nextCursor: string | null;
+}> {
+  const { requests, nextCursor } = await fetchKnowledgeList({
+    workspaceSlug,
+    role: "requester",
+    status: "all",
+    conversationId: "all",
+    cursor,
+    signal,
+  });
+  return {
+    questions: requests
+      .filter(
+        (request) =>
+          request.recipientParticipantId === participantId &&
+          request.question === AI_SETUP_QUESTION,
+      )
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    nextCursor,
+  };
+}
+
+export async function fetchQuestionsSince({
+  since,
+  ...page
+}: {
+  readonly workspaceSlug: string;
+  readonly participantId: string;
+  readonly since: string;
+  readonly signal: AbortSignal;
+}): Promise<readonly TopicsRequest[]> {
+  const { questions } = await readQuestionPage(page);
+  return questions.filter(
+    ({ createdAt }) => Date.parse(createdAt) >= Date.parse(since),
+  );
+}
 
 export async function fetchTopicsQuestion({
   workspaceSlug,
@@ -87,21 +138,13 @@ export async function fetchTopicsQuestion({
 }): Promise<TopicsQuestion> {
   let cursor: string | undefined;
   for (let page = 0; page < QUESTION_PAGES; page += 1) {
-    const { requests, nextCursor } = await fetchKnowledgeList({
+    const { questions, nextCursor } = await readQuestionPage({
       workspaceSlug,
-      role: "requester",
-      status: "all",
-      conversationId: "all",
+      participantId,
       cursor,
       signal,
     });
-    const [newest, ...older] = requests
-      .filter(
-        (request) =>
-          request.recipientParticipantId === participantId &&
-          request.question === AI_SETUP_QUESTION,
-      )
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const [newest, ...older] = questions;
     if (newest !== undefined) {
       return readTopicsQuestion(workspaceSlug, newest, older, signal);
     }
@@ -110,8 +153,6 @@ export async function fetchTopicsQuestion({
   }
   return { status: "not_asked" };
 }
-
-type TopicsRequest = AskKnowledgeResponseDto["request"];
 
 async function readTopicsQuestion(
   workspaceSlug: string,
