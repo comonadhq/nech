@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/back-shows-its-chat.md"],
+  "tests": [
+    "apps/app/e2e/open-item-history.spec.ts",
+    "apps/app/tests/one-page-for-its-steps.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "BACK-CHAT-01",
+      "controls": ["router-tree-next-chat", "chat-link-back"]
+    },
+    {
+      "criterion": "BACK-CHAT-02",
+      "controls": ["router-tree-unknown", "chat-own-step-back"]
+    },
+    {
+      "criterion": "BACK-CHAT-03",
+      "controls": [
+        "list-e2e-other-item-pushed",
+        "list-e2e-same-item-pushed",
+        "people-e2e-quick-switch",
+        "router-tree-forgotten",
+        "router-tree-name",
+        "router-tree-same-chat"
+      ]
+    },
+    {
+      "criterion": "BACK-CHAT-04",
+      "controls": ["chat-new-route-back"]
+    }
+  ],
+  "exemptions": []
+}
