@@ -26,6 +26,7 @@ import {
   redactSecrets,
   redactUnknown,
   type SharedRateLimitPort,
+  drawFirstPicture,
 } from "@nech/runtime";
 import {
   admitRequest,
@@ -36,6 +37,7 @@ import {
   healthResponse,
   startDrain,
   type ReadinessProbes,
+  firstPictureProbe,
 } from "./readiness";
 import {
   deriveMcpSessionKeys,
@@ -482,6 +484,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     db: async () => false,
     realtime: () => false,
     storage: async () => true,
+    pictures: async () => true,
   };
   app.get("/health", healthResponse);
   app.get("/ready", () => evaluateReadiness(probes, drain));
@@ -2035,6 +2038,9 @@ export function createApiServerFromEnv(
         return stats.listenerReady && !stats.shuttingDown;
       },
       storage: probeStorage,
+      pictures: firstPictureProbe(drawFirstPicture, (reason) =>
+        logger.error("This machine is not ready", { reason }),
+      ),
     },
     billingProvider: billing.provider,
     waitlist,

@@ -114,7 +114,7 @@ The `Dockerfile` holds no secret and builds `apps/api`. The file `infrastructure
 
 ### D7. Answer readiness without secrets and log through one redacted logger
 
-`GET /health` answers 200 with `{ ok: true }`. `GET /ready` answers `{ ok, checks: { db, realtime, storage, draining } }` with 200 or 503. Both send `Cache-Control: no-store`.
+`GET /health` answers 200 with `{ ok: true }`. `GET /ready` answers `{ ok, checks: { db, realtime, storage, pictures, draining } }` with 200 or 503. Both send `Cache-Control: no-store`.
 `SIGTERM` or `SIGINT` sets `draining`. New requests then get 503 with `Retry-After: 1`, and the process stops after the in-flight requests end or 10 s pass.
 `apps/app` and `apps/web` add `/api/health` and `/api/ready`.
 
