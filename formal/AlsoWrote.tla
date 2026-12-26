@@ -2,9 +2,9 @@
 EXTENDS Naturals
 CONSTANTS Texts, Chats, LastTime
 
-VARIABLES now, askedAt, place, posted, edited, isDeleted, hasYes, readChats, news
+VARIABLES now, askedAt, place, posted, edited, isDeleted, hasYes, readChats, newsAt
 
-vars == <<now, askedAt, place, posted, edited, isDeleted, hasYes, readChats, news>>
+vars == <<now, askedAt, place, posted, edited, isDeleted, hasYes, readChats, newsAt>>
 
 Written(text) == IF edited[text] > posted[text] THEN edited[text] ELSE posted[text]
 
@@ -29,14 +29,14 @@ Init ==
   /\ isDeleted = [text \in Texts |-> FALSE]
   /\ hasYes = [text \in Texts |-> FALSE]
   /\ readChats \in SUBSET Chats
-  /\ news = {}
+  /\ newsAt = [text \in Texts |-> 0]
 
 Ask ==
   /\ askedAt = 0
   /\ now < LastTime
   /\ askedAt' = now
   /\ now' = now + 1
-  /\ UNCHANGED <<place, posted, edited, isDeleted, hasYes, readChats, news>>
+  /\ UNCHANGED <<place, posted, edited, isDeleted, hasYes, readChats, newsAt>>
 
 Write(text, chat, yes) ==
   /\ place[text] = "nowhere"
@@ -45,7 +45,7 @@ Write(text, chat, yes) ==
   /\ place' = [place EXCEPT ![text] = chat]
   /\ posted' = [posted EXCEPT ![text] = now]
   /\ hasYes' = [hasYes EXCEPT ![text] = yes]
-  /\ news' = IF askedAt > 0 /\ ~yes THEN news \cup {text} ELSE news
+  /\ newsAt' = [newsAt EXCEPT ![text] = IF askedAt > 0 /\ ~yes THEN now ELSE 0]
   /\ UNCHANGED <<askedAt, edited, isDeleted, readChats>>
 
 Change(text) ==
@@ -55,21 +55,21 @@ Change(text) ==
   /\ now' = now + 1
   /\ edited' = [edited EXCEPT ![text] = now]
   /\ hasYes' = [hasYes EXCEPT ![text] = FALSE]
-  /\ news' = IF askedAt > 0 THEN news \cup {text} ELSE news
+  /\ newsAt' = [newsAt EXCEPT ![text] = IF askedAt > 0 THEN now ELSE 0]
   /\ UNCHANGED <<askedAt, place, posted, isDeleted, readChats>>
 
 Delete(text) ==
   /\ place[text] # "nowhere"
   /\ ~isDeleted[text]
   /\ isDeleted' = [isDeleted EXCEPT ![text] = TRUE]
-  /\ news' = news \ {text}
+  /\ newsAt' = [newsAt EXCEPT ![text] = 0]
   /\ UNCHANGED <<now, askedAt, place, posted, edited, hasYes, readChats>>
 
 ComeOrGo(chat) ==
   /\ now < LastTime
   /\ now' = now + 1
   /\ readChats' = IF chat \in readChats THEN readChats \ {chat} ELSE readChats \cup {chat}
-  /\ UNCHANGED <<askedAt, place, posted, edited, isDeleted, hasYes, news>>
+  /\ UNCHANGED <<askedAt, place, posted, edited, isDeleted, hasYes, newsAt>>
 
 Rests == now = LastTime /\ UNCHANGED vars
 
@@ -90,13 +90,13 @@ TypeOK ==
   /\ isDeleted \in [Texts -> BOOLEAN]
   /\ hasYes \in [Texts -> BOOLEAN]
   /\ readChats \subseteq Chats
-  /\ news \subseteq Texts
+  /\ newsAt \in [Texts -> 0..LastTime]
 
-IsNewsForThem(text) == text \in news /\ place[text] \in readChats
+IsNewsForThem(text) == newsAt[text] > 0 /\ place[text] \in readChats
 
 TheLineIsTrue == Line # "none" => IsNewsForThem(Line)
 
 NoNewsIsSilent == (\E text \in Texts : IsNewsForThem(text)) => Line # "none"
 
-TheLineIsTheFirst == \A text \in Texts : IsNewsForThem(text) /\ Line # "none" => Written(Line) <= Written(text)
+TheLineIsTheFirst == \A text \in Texts : IsNewsForThem(text) /\ Line # "none" => newsAt[Line] <= newsAt[text]
 ====
