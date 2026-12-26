@@ -78,11 +78,14 @@ function ChooseFile({
 }): React.JSX.Element {
   const [file, setFile] = React.useState<File | null>(chosen);
   const isTooLarge = file !== null && file.size > address.maxBytes;
-  const words = isTooLarge ? TOO_LARGE : problem;
+  const words = isTooLarge ? TOO_LARGE : file === chosen ? problem : null;
   return (
     <>
       <AddressLine address={address} />
       <p className="text-sm text-ink-secondary">
+        {address.isChatNamed
+          ? null
+          : "This page cannot show who is in this chat. Ask your AI who gets the file. "}
         Others in this chat can open the file. Continue only if your own AI gave
         you this link just now. Nech does not check these names.
       </p>
@@ -100,7 +103,7 @@ function ChooseFile({
           if (file !== null && !isTooLarge) onSend(file);
         }}
       >
-        <Field>
+        <Field className="grid-cols-1">
           <FieldLabel>Choose a file of up to 25 MB</FieldLabel>
           <FileInput
             id="upload-address-file"
@@ -146,19 +149,31 @@ function ChooseFile({
 function Stored({
   address,
   isStillWatched,
+  isSentHere,
 }: {
   readonly address: UploadAddress;
   readonly isStillWatched: boolean;
+  readonly isSentHere: boolean;
 }): React.JSX.Element {
   const file = <Name>{address.filename}</Name>;
+  const chat = <Name>{address.chatName}</Name>;
+  const fromSomebody = (
+    <Alert tone="info">
+      <AlertTitle>This link has a file already</AlertTitle>
+      <AlertDescription>
+        {file} came through this link to {chat}. If you did not send it, tell
+        your AI.
+      </AlertDescription>
+    </Alert>
+  );
   switch (address.state) {
     case "ready":
+      if (!isSentHere) return fromSomebody;
       return (
         <Alert tone="success">
           <AlertTitle>Your file is ready</AlertTitle>
           <AlertDescription>
-            {file} is in <Name>{address.chatName}</Name>. Tell your AI that you
-            sent it.
+            {file} is in {chat}. Tell your AI that you sent it.
           </AlertDescription>
         </Alert>
       );
@@ -184,6 +199,7 @@ function Stored({
       );
     case "checking":
     case "open":
+      if (!isSentHere) return fromSomebody;
       return (
         <Alert tone="info">
           <AlertTitle>Nech has your file</AlertTitle>
@@ -274,7 +290,7 @@ export function UploadAddressContent({
         <>
           <AddressLine address={state.address} />
           <Progress value={state.percent}>
-            <ProgressLabel>
+            <ProgressLabel className="[overflow-wrap:anywhere]">
               {state.percent < 100
                 ? `Sending ${nameWords(state.filename)}, ${state.percent} %`
                 : `Nech saves ${nameWords(state.filename)}`}
@@ -290,7 +306,11 @@ export function UploadAddressContent({
       );
     case "stored":
       return (
-        <Stored address={state.address} isStillWatched={state.isStillWatched} />
+        <Stored
+          address={state.address}
+          isStillWatched={state.isStillWatched}
+          isSentHere={state.isSentHere}
+        />
       );
     default: {
       const unhandled: never = state;

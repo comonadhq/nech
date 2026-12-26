@@ -18,11 +18,20 @@ export interface UploadAddress {
   readonly senderWords: string;
   readonly senderName: string;
   readonly chatName: string;
+  readonly isChatNamed: boolean;
   readonly workspaceName: string;
   readonly filename: string;
   readonly state: UploadAddressState;
   readonly expiresAt: string;
   readonly maxBytes: number;
+}
+
+export interface OpenUploadPage {
+  readonly kind: "open";
+  readonly address: UploadAddress;
+  readonly problem: string | null;
+  readonly file: File | null;
+  readonly mayBeSaved: boolean;
 }
 
 export type UploadPageState =
@@ -31,12 +40,7 @@ export type UploadPageState =
   | { readonly kind: "sent_before" }
   | { readonly kind: "ended"; readonly wasSent: boolean }
   | { readonly kind: "unreachable"; readonly words: string }
-  | {
-      readonly kind: "open";
-      readonly address: UploadAddress;
-      readonly problem: string | null;
-      readonly file: File | null;
-    }
+  | OpenUploadPage
   | {
       readonly kind: "sending";
       readonly address: UploadAddress;
@@ -47,6 +51,7 @@ export type UploadPageState =
       readonly kind: "stored";
       readonly address: UploadAddress;
       readonly isStillWatched: boolean;
+      readonly isSentHere: boolean;
     };
 
 export type UploadAnswer =
@@ -124,6 +129,7 @@ export function parseUploadAddress(body: unknown): UploadAddress | null {
     senderWords,
     senderName: nameWords(body.senderName),
     chatName,
+    isChatNamed: chatName.startsWith("#"),
     workspaceName: nameWords(body.workspaceName),
     filename: nameWords(body.filename),
     state,
@@ -150,7 +156,7 @@ export function uploadProblem(answer: UploadAnswer): string {
       : "The connection broke. Send the file again. Nech never saves it two times.";
   switch (answer.status) {
     case 409:
-      return "A different file came already through this link. Ask your AI for a new link.";
+      return "This link has a file already. Ask your AI to look at it. Your AI can also give you a new link.";
     case 413:
       return "This file is too large. Choose a file of up to 25 MB.";
     case 429:
@@ -172,8 +178,14 @@ export function stateAfterLook(answer: UploadAnswer): UploadPageState {
       answer.status === 200 ? parseUploadAddress(answer.body) : null;
     if (address !== null)
       return address.state === "open"
-        ? { kind: "open", address, problem: null, file: null }
-        : { kind: "stored", address, isStillWatched: true };
+        ? {
+            kind: "open",
+            address,
+            problem: null,
+            file: null,
+            mayBeSaved: false,
+          }
+        : { kind: "stored", address, isStillWatched: true, isSentHere: false };
   }
   return {
     kind: "unreachable",
@@ -185,12 +197,12 @@ export function stateAfterLook(answer: UploadAnswer): UploadPageState {
 }
 
 export function stateAfterUpload(
-  address: UploadAddress,
+  { address, mayBeSaved }: OpenUploadPage,
   file: File,
   answer: UploadAnswer,
 ): UploadPageState {
   if (answer.kind === "answer") {
-    if (answer.status === 404) return { kind: "ended", wasSent: true };
+    if (answer.status === 404) return { kind: "ended", wasSent: mayBeSaved };
     if (answer.status === 200 || answer.status === 201) {
       const filename = isRecord(answer.body) ? answer.body.filename : null;
       return {
@@ -204,8 +216,16 @@ export function stateAfterUpload(
           state: "checking",
         },
         isStillWatched: true,
+        isSentHere: true,
       };
     }
   }
-  return { kind: "open", address, problem: uploadProblem(answer), file };
+  return {
+    kind: "open",
+    address,
+    problem: uploadProblem(answer),
+    file,
+    mayBeSaved:
+      mayBeSaved || answer.kind === "no_answer" || answer.status >= 500,
+  };
 }

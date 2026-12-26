@@ -33,6 +33,7 @@ export function useUploadAddress(apiOrigin: string): UploadAddressPage {
     () => null,
   );
   const secret = React.useRef<string | null>(null);
+  const sentSecret = React.useRef<string | null>(null);
   const work = React.useRef(new AbortController());
   const [state, setState] = React.useState<UploadPageState>(START);
 
@@ -47,13 +48,19 @@ export function useUploadAddress(apiOrigin: string): UploadAddressPage {
   React.useEffect(() => {
     if (hash === null) return;
     const token = uploadTokenOf(hash);
-    if (hash === SENT_HASH) {
-      if (secret.current === null) setState({ kind: "sent_before" });
+    if (
+      hash === SENT_HASH &&
+      secret.current !== null &&
+      secret.current === sentSecret.current
+    )
       return;
-    }
     work.current.abort();
     work.current = new AbortController();
     secret.current = token;
+    if (hash === SENT_HASH) {
+      setState({ kind: "sent_before" });
+      return;
+    }
     if (token === null) {
       setState({ kind: "no_link" });
       return;
@@ -80,7 +87,10 @@ export function useUploadAddress(apiOrigin: string): UploadAddressPage {
       );
       if (signal.aborted) return;
       if (next.kind === "stored" && next.address.state !== "checking")
-        setState(next);
+        setState((now) => ({
+          ...next,
+          isSentHere: now.kind === "stored" && now.isSentHere,
+        }));
       else if (performance.now() >= end || next.kind === "ended")
         setState((now) =>
           now.kind === "stored" ? { ...now, isStillWatched: false } : now,
@@ -99,13 +109,15 @@ export function useUploadAddress(apiOrigin: string): UploadAddressPage {
     showPercent(0);
     const answer = await sendFile(apiOrigin, token, file, showPercent, signal);
     if (signal.aborted) return;
-    const next = stateAfterUpload(address, file, answer);
-    if (next.kind === "stored")
+    const next = stateAfterUpload(state, file, answer);
+    if (next.kind === "stored") {
+      sentSecret.current = token;
       window.history.replaceState(
         null,
         "",
         window.location.pathname + SENT_HASH,
       );
+    }
     setState(next);
   };
 

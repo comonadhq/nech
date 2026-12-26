@@ -38,6 +38,13 @@ const address = () => {
   if (parsed === null) throw new Error("expected an address");
   return parsed;
 };
+const opened = (mayBeSaved = false) => ({
+  kind: "open" as const,
+  address: address(),
+  problem: null,
+  file: null,
+  mayBeSaved,
+});
 const FILE = new File(["chair;240"], "offer.pdf");
 const show = (state: UploadPageState) =>
   renderPage(
@@ -95,18 +102,60 @@ describe("[control:upload-address-page] the page behind an upload link", () => {
       "unreachable",
     );
     expect(
-      stateAfterUpload(address(), FILE, answer(201, { filename: "IMG_1.jpg" })),
+      stateAfterUpload(opened(), FILE, answer(201, { filename: "IMG_1.jpg" })),
     ).toMatchObject({
       kind: "stored",
       address: { filename: "IMG_1.jpg", state: "checking" },
     });
-    expect(stateAfterUpload(address(), FILE, answer(404)).kind).toBe("ended");
+    expect(stateAfterUpload(opened(), FILE, answer(404)).kind).toBe("ended");
     for (const status of [400, 402, 409, 413, 429, 500, 503])
-      expect(stateAfterUpload(address(), FILE, answer(status))).toMatchObject({
+      expect(stateAfterUpload(opened(), FILE, answer(status))).toMatchObject({
         kind: "open",
         problem: expect.stringMatching(/\.$/),
         file: FILE,
       });
+  });
+
+  test("only a page that sent the file calls it the file of this person", () => {
+    expect(
+      stateAfterLook(answer(200, { ...BODY, state: "ready" })),
+    ).toMatchObject({ kind: "stored", isSentHere: false });
+    expect(stateAfterUpload(opened(), FILE, answer(201))).toMatchObject({
+      kind: "stored",
+      isSentHere: true,
+    });
+  });
+
+  test("an ended link says that the file can be there only after a try with no clear answer", () => {
+    const after = (answers: readonly UploadAnswer[]) =>
+      answers.reduce<UploadPageState>(
+        (state, next) =>
+          state.kind === "open" ? stateAfterUpload(state, FILE, next) : state,
+        opened(),
+      );
+    const broken: UploadAnswer = { kind: "no_answer", afterMs: 10 };
+    expect(after([answer(404)])).toEqual({ kind: "ended", wasSent: false });
+    expect(after([answer(400), answer(404)])).toEqual({
+      kind: "ended",
+      wasSent: false,
+    });
+    for (const unclear of [broken, answer(500), answer(503)])
+      expect(after([unclear, answer(400), answer(404)])).toEqual({
+        kind: "ended",
+        wasSent: true,
+      });
+  });
+
+  test("for a chat with no name, the page says that it cannot show who gets the file", () => {
+    const words = (conversationKind: string) => {
+      const parsed = parseUploadAddress({ ...BODY, conversationKind });
+      if (parsed === null) throw new Error("expected an address");
+      return show({ ...opened(), address: parsed }).replace(/<[^>]*>/g, "");
+    };
+    const hint =
+      "This page cannot show who is in this chat. Ask your AI who gets the file.";
+    for (const kind of ["dm", "group_dm"]) expect(words(kind)).toContain(hint);
+    expect(words("private_channel")).not.toContain(hint);
   });
 
   test("a slow connection and a broken one get different advice", () => {
@@ -116,6 +165,9 @@ describe("[control:upload-address-page] the page behind an upload link", () => {
     expect(uploadProblem({ kind: "no_answer", afterMs: 99_999 })).toContain(
       "Send the file again",
     );
+    expect(uploadProblem(answer(409))).toBe(
+      "This link has a file already. Ask your AI to look at it. Your AI can also give you a new link.",
+    );
     expect(
       uploadProblem(
         answer(402, { error: { message: "This Workspace has no space." } }),
@@ -124,12 +176,7 @@ describe("[control:upload-address-page] the page behind an upload link", () => {
   });
 
   test("the page says who, where and until when, and who can open the file", () => {
-    const page = show({
-      kind: "open",
-      address: address(),
-      problem: null,
-      file: null,
-    });
+    const page = show(opened());
     for (const words of [
       "Codex",
       "#Partners",
@@ -145,7 +192,7 @@ describe("[control:upload-address-page] the page behind an upload link", () => {
   test("an AI or a guest with the name of a person does not look like the person", () => {
     const line = (senderKind: string) =>
       show({
-        kind: "open",
+        ...opened(),
         address: (() => {
           const parsed = parseUploadAddress({
             ...BODY,
@@ -155,8 +202,6 @@ describe("[control:upload-address-page] the page behind an upload link", () => {
           if (parsed === null) throw new Error("expected an address");
           return parsed;
         })(),
-        problem: null,
-        file: null,
       }).replace(/<[^>]*>/g, "");
     expect(line("person")).toContain(
       "The file goes from Ada to #Partners in Northwind.",
@@ -168,8 +213,7 @@ describe("[control:upload-address-page] the page behind an upload link", () => {
 
   test("after a failure the chosen file is still there, and the person sends it with one press", () => {
     const page = show({
-      kind: "open",
-      address: address(),
+      ...opened(),
       problem: "The connection broke. Send the file again.",
       file: FILE,
     });
@@ -186,11 +230,15 @@ describe("[control:upload-address-page] the page behind an upload link", () => {
   });
 
   test("each end state gives the next step", () => {
-    const stored = (state: "checking" | "ready" | "refused" | "removed") =>
+    const stored = (
+      state: "checking" | "ready" | "refused" | "removed",
+      isSentHere = true,
+    ) =>
       show({
         kind: "stored",
         address: { ...address(), state },
         isStillWatched: true,
+        isSentHere,
       });
     expect(show({ kind: "no_link" })).toContain("Copy the full link");
     expect(show({ kind: "ended", wasSent: false })).toContain(
@@ -201,6 +249,14 @@ describe("[control:upload-address-page] the page behind an upload link", () => {
     );
     expect(stored("checking")).toContain("Nech has your file");
     expect(stored("ready")).toContain("Tell your AI that you sent it");
+    for (const state of ["checking", "ready"] as const) {
+      const words = stored(state, false).replace(/<[^>]*>/g, "");
+      expect(words).toContain(
+        "offer.pdf came through this link to #Partners. If you did not send it, tell your AI.",
+      );
+      expect(words).not.toContain("your file");
+      expect(words).not.toContain("you sent it");
+    }
     expect(stored("refused")).toContain("Ask your AI for a new link");
     expect(stored("removed")).toContain("Somebody took this file back");
     expect(show({ kind: "sent_before" })).toContain(

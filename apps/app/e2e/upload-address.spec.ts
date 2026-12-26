@@ -76,6 +76,10 @@ test.describe("The page behind an upload link", () => {
         mimeType: "text/plain",
         buffer: Buffer.from(text),
       });
+  const isAsWideAsThePhone = (page: Page) =>
+    page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    );
   const send = (page: Page) =>
     page.getByRole("button", { name: "Send the file", exact: true });
 
@@ -110,7 +114,11 @@ test.describe("The page behind an upload link", () => {
         await page.emulateMedia({ colorScheme });
         await assertZeroAxeViolations(page, `upload link in ${colorScheme}`);
       }
-      await chooseFile(page, "first.txt", "first");
+      await chooseFile(page, `${"Screenshot_20261226".repeat(4)}.txt`, "first");
+      await expect(
+        page.getByRole("button", { name: /^Remove/ }),
+      ).toBeInViewport();
+      expect(await isAsWideAsThePhone(page)).toBe(true);
       await page.reload();
       await chooseFile(page, "Räume und Preise.txt", "chair;240");
       await expect(page.getByText("Räume und Preise.txt")).toBeVisible();
@@ -130,15 +138,11 @@ test.describe("The page behind an upload link", () => {
       ).toEqual([API_ORIGIN, webOrigin].sort());
       const files =
         await admin`select filename, scan_status from public.artefact_versions
-        where workspace_id = ${workspaceId} and filename in ('first.txt', 'Räume und Preise.txt')`;
+        where workspace_id = ${workspaceId} and filename like any (array['Screenshot%', 'Räume und Preise.txt'])`;
       expect([...files]).toEqual([
         { filename: "Räume und Preise.txt", scan_status: "clean" },
       ]);
-      expect(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= window.innerWidth,
-        ),
-      ).toBe(true);
+      expect(await isAsWideAsThePhone(page)).toBe(true);
     } finally {
       await closeContext(context);
     }
@@ -148,6 +152,11 @@ test.describe("The page behind an upload link", () => {
     page,
   }) => {
     await page.goto(await makeLink());
+    await chooseFile(page, "empty.txt", "");
+    await send(page).click();
+    await expect(page.getByText("This file is empty.")).toBeVisible();
+    await chooseFile(page, "offer.txt", "chair;240");
+    await expect(page.getByText("This file is empty.")).toBeHidden();
     await page.route("**/v1/artefacts/upload-address", (route) =>
       route.request().method() === "PUT" ? route.abort() : route.fallback(),
     );
@@ -173,6 +182,13 @@ test.describe("The page behind an upload link", () => {
     await page.evaluate((address) => {
       window.location.href = address;
     }, next);
+    await expect(send(page)).toBeVisible();
+    await page.goBack();
+    await expect(
+      page.getByText("You sent a file with this link"),
+    ).toBeVisible();
+    await expect(send(page)).toBeHidden();
+    await page.goForward();
     await expect(send(page)).toBeVisible();
     await admin`update private.upload_addresses set created_at = now() - interval '1 hour', expires_at = now() - interval '1 minute'
       where workspace_id = ${workspaceId} and used_at is null`;
