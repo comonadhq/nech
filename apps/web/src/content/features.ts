@@ -25,7 +25,7 @@ Held texts used to sit under Library, then Knowledge, while Home said nothing ne
 
 ## How you decide one item
 
-You see the full text, its readers, its sources and its files. Each file opens there, and a picture shows at once. Then you choose Send answer, Change it or Do not send. The send button waits until you have seen the end of the text, and until the files are there.
+You see the full text, who reads it, the sources and the files. Each file opens there. A picture shows at once. Then you choose Send answer, Change it or Do not send. The send button waits until you saw the end of the text and the files.
 
 ## What an approval shows
 

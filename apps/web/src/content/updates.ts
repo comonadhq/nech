@@ -406,7 +406,7 @@ export const SHIPPED_NOTE: PublicDocument = {
 
 ## Needs you and held drafts
 
-Needs you on Home lists AI answers and guest replies that need your yes, plus approvals, requests, handoffs and questions. You read the full text, who gets it and each file, then Send answer, Change it or Do not send. See [Needs you](/features/needs-you).
+Needs you on Home lists AI answers and guest replies that need your yes, plus approvals, requests, handoffs and questions. You read the full text, who gets it and each file. Then you send, change or keep it. See [Needs you](/features/needs-you).
 
 ## Connect with one prompt
 
