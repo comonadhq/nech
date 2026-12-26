@@ -1,18 +1,10 @@
 {
   "version": 1,
   "change": "guest-way-back",
-  "base": "7dc3df3ee211056874e989221e90e86272b59d50",
+  "base": "e7cc0779a3c845af5d1f94d87120d467b82d834e",
   "scope": [
     {
-      "path": ".agents/skills/nech-app-ui/references/parts-and-tokens.md",
-      "obligation": "GUEST-BACK-01"
-    },
-    {
       "path": ".astack/archive/main-button.json",
-      "obligation": "GUEST-BACK-01"
-    },
-    {
-      "path": ".astack/archive/people-page.json",
       "obligation": "GUEST-BACK-01"
     },
     {
@@ -20,27 +12,15 @@
       "obligation": "GUEST-BACK-01"
     },
     {
-      "path": ".astack/phone-tabs-links.json",
-      "obligation": "GUEST-BACK-01"
-    },
-    {
       "path": ".astack/proof/guest-way-back.json",
       "obligation": "GUEST-BACK-01"
     },
     {
-      "path": ".astack/proof/people-page.json",
+      "path": ".astack/proof/main-button.json",
       "obligation": "GUEST-BACK-01"
     },
     {
       "path": "apps/app/e2e/guest-way-back.spec.ts",
-      "obligation": "GUEST-BACK-01"
-    },
-    {
-      "path": "apps/app/e2e/main-button.spec.ts",
-      "obligation": "GUEST-BACK-01"
-    },
-    {
-      "path": "apps/app/e2e/needs-you.spec.ts",
       "obligation": "GUEST-BACK-01"
     },
     {
@@ -68,44 +48,8 @@
       "obligation": "GUEST-BACK-03"
     },
     {
-      "path": "apps/app/src/components/governance/guest-limits-card.tsx",
-      "obligation": "GUEST-BACK-01"
-    },
-    {
-      "path": "apps/app/src/components/governance/use-guest-limits.ts",
-      "obligation": "GUEST-BACK-01"
-    },
-    {
-      "path": "apps/app/src/components/home/held-text-detail.tsx",
-      "obligation": "GUEST-BACK-01"
-    },
-    {
-      "path": "apps/app/src/components/home/waiting-detail.tsx",
-      "obligation": "GUEST-BACK-01"
-    },
-    {
-      "path": "apps/app/src/components/people/profile-form.tsx",
-      "obligation": "GUEST-BACK-01"
-    },
-    {
-      "path": "apps/app/src/components/people/use-guests.tsx",
-      "obligation": "GUEST-BACK-01"
-    },
-    {
       "path": "apps/app/src/components/reload-button.tsx",
       "obligation": "GUEST-BACK-03"
-    },
-    {
-      "path": "apps/app/src/components/work/approval-pane.tsx",
-      "obligation": "GUEST-BACK-01"
-    },
-    {
-      "path": "apps/app/src/components/work/new-work-pane.tsx",
-      "obligation": "GUEST-BACK-01"
-    },
-    {
-      "path": "apps/app/src/components/work/work-item-foot.tsx",
-      "obligation": "GUEST-BACK-01"
     },
     {
       "path": "apps/app/src/lib/find-guest-chat-here.ts",
@@ -128,31 +72,11 @@
       "obligation": "GUEST-BACK-01"
     },
     {
-      "path": "apps/app/tests/guest-limits.test.tsx",
-      "obligation": "GUEST-BACK-01"
-    },
-    {
-      "path": "apps/app/tests/people-guest-results.test.tsx",
-      "obligation": "GUEST-BACK-01"
-    },
-    {
       "path": "apps/app/tests/share-images.test.ts",
       "obligation": "GUEST-BACK-01"
     },
     {
-      "path": "apps/web/src/content/changelog.ts",
-      "obligation": "GUEST-BACK-01"
-    },
-    {
-      "path": "apps/web/src/content/page-dates.generated.ts",
-      "obligation": "GUEST-BACK-01"
-    },
-    {
       "path": "apps/web/tests/merged-pull-requests.generated.ts",
-      "obligation": "GUEST-BACK-01"
-    },
-    {
-      "path": "docs/plans/app-redesign/B21.md",
       "obligation": "GUEST-BACK-01"
     },
     {
@@ -161,10 +85,6 @@
     },
     {
       "path": "docs/plans/app-redesign/index.md",
-      "obligation": "GUEST-BACK-01"
-    },
-    {
-      "path": "docs/product/workflows/governance-and-admin.md",
       "obligation": "GUEST-BACK-01"
     },
     {
@@ -177,18 +97,6 @@
     },
     {
       "path": "formal/GuestWayBack.tla",
-      "obligation": "GUEST-BACK-01"
-    },
-    {
-      "path": "formal/SecondRead.cfg",
-      "obligation": "GUEST-BACK-01"
-    },
-    {
-      "path": "formal/SecondRead.tla",
-      "obligation": "GUEST-BACK-01"
-    },
-    {
-      "path": "packages/ui/src/components/button.tsx",
       "obligation": "GUEST-BACK-01"
     },
     {
