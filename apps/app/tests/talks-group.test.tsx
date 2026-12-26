@@ -11,7 +11,7 @@ const FAILED = "Nech cannot show the talks of your AIs.";
 
 async function openGroup(
   read: InitialOversightSidebarData | undefined,
-  onRetry?: () => void,
+  onRetry?: () => Promise<unknown>,
 ) {
   return openRoot(
     <TalksGroup
@@ -33,14 +33,16 @@ test("[control:chats-talks-loading] while Nech reads the talks, the group does n
 });
 
 test("[control:chats-talks-failed] after a failed read, the group says so and offers to try again", async () => {
-  let retries = 0;
-  const app = await openGroup(undefined, () => {
-    retries += 1;
-  });
+  const answer = Promise.withResolvers<void>();
+  const app = await openGroup(undefined, () => answer.promise);
   expect(app.text()).toContain(FAILED);
   expect(app.text()).not.toContain(NOTHING);
   await app.press("Try again");
-  expect(retries).toBe(1);
+  expect(app.text()).toContain("Loading the talks of your AIs");
+  expect(app.text()).not.toContain(FAILED);
+  answer.resolve();
+  await app.settle();
+  expect(app.text()).toContain(FAILED);
 });
 
 test("[control:chats-talks-none] only a read with no talks says what will stand there", async () => {

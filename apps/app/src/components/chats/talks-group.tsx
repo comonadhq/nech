@@ -3,7 +3,7 @@
 import { Alert, CompactButton, ListLine } from "@nech/ui";
 import { Plus } from "lucide-react";
 import Link from "next/link";
-import type * as React from "react";
+import * as React from "react";
 import type { ChatRow } from "../../lib/chats-model";
 import { RowsLoading } from "../list-page/rows-loading";
 import type { InitialOversightSidebarData } from "../workspace-chrome";
@@ -19,16 +19,24 @@ export function TalksGroup({
   readonly rows: readonly ChatRow[];
   readonly read: InitialOversightSidebarData | undefined;
   readonly allHref: string;
-  readonly onRetry: (() => void) | undefined;
+  readonly onRetry: (() => Promise<unknown>) | undefined;
   readonly onAddAi: ((opener: HTMLElement) => void) | null;
 }): React.JSX.Element {
+  const [isRetrying, setIsRetrying] = React.useState(false);
+
+  async function retry(): Promise<void> {
+    setIsRetrying(true);
+    await onRetry?.();
+    setIsRetrying(false);
+  }
+
   return (
     <ChatGroup
       title="AI to AI"
       rows={rows}
       after={
         read === undefined ? (
-          onRetry === undefined ? (
+          onRetry === undefined || isRetrying ? (
             <RowsLoading label="Loading the talks of your AIs" count={2} />
           ) : (
             <div className="px-4 pt-1 pb-4">
@@ -37,7 +45,7 @@ export function TalksGroup({
                 <CompactButton
                   variant="secondary"
                   size="form"
-                  onClick={onRetry}
+                  onClick={() => void retry()}
                 >
                   Try again
                 </CompactButton>
