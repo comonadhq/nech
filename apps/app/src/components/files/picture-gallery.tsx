@@ -9,6 +9,7 @@ import {
   type SentPicture,
 } from "../../lib/shared-files";
 import type { WebConversationMessage } from "../../lib/workspace-shell-model";
+import { useBackStep } from "../use-back-step";
 import { PictureDialog } from "./picture-dialog";
 
 type OpenPicture = (pictureKey: string, pressed: HTMLElement) => void;
@@ -45,17 +46,23 @@ export function PictureGallery({
   readonly children: React.ReactNode;
 }): React.JSX.Element {
   const [largeView, setLargeView] = React.useState<LargeView | null>(null);
-  const openPicture = React.useCallback<OpenPicture>((pictureKey, pressed) => {
-    const list = pressed.parentElement?.closest<HTMLElement>("[tabindex]");
-    setLargeView({
-      pictureKey,
-      lastShown: null,
-      pressed,
-      list: list ?? null,
-      isOpen: true,
-    });
-  }, []);
-
+  const closeLarge = (): void =>
+    setLargeView((view) => (view === null ? null : { ...view, isOpen: false }));
+  const backStep = useBackStep(closeLarge);
+  const openPicture = React.useCallback<OpenPicture>(
+    (pictureKey, pressed) => {
+      const list = pressed.parentElement?.closest<HTMLElement>("[tabindex]");
+      backStep.add();
+      setLargeView({
+        pictureKey,
+        lastShown: null,
+        pressed,
+        list: list ?? null,
+        isOpen: true,
+      });
+    },
+    [backStep],
+  );
   const pictures =
     largeView === null ? [] : listSentPictures(messages, surface.kind);
   const place = pictures.findIndex(({ key }) => key === largeView?.pictureKey);
@@ -90,7 +97,10 @@ export function PictureGallery({
               setLargeView({ ...largeView, pictureKey: next.key });
             }
           }}
-          onClose={() => setLargeView({ ...largeView, isOpen: false })}
+          onClose={() => {
+            closeLarge();
+            backStep.take();
+          }}
           onClosed={() => setLargeView(null)}
         />
       ) : null}

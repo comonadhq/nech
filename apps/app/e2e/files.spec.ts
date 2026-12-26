@@ -306,6 +306,61 @@ test.describe("Pictures inside a message", () => {
     await closeContext(desktop);
   });
 
+  test("[control:files-picture-back] the back button of a phone closes the large picture, then the thread, and only then leaves the chat", async ({
+    browser,
+  }) => {
+    await send("The sign for the fair", [
+      await share("fair.png", drawPicture(1200, 900, [90, 80, 40])),
+    ]);
+    const phone = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    const page = await phone.newPage();
+    await signIn(page, people.alice);
+    const field = page.getByRole("textbox", { name: "Message #office" });
+    await field.fill("A text that is not sent");
+    const inChat = page
+      .getByTestId("message-item")
+      .filter({ hasText: "The sign for the fair" });
+    const large = page.getByTestId("picture-dialog");
+    const thread = page.getByTestId("thread-drawer");
+    const address = page.url();
+
+    await inChat.getByTestId("artefact-card").tap();
+    await expect(large).toContainText("fair.png");
+    await page.goBack();
+    await expect(large).toBeHidden();
+    expect(page.url()).toBe(address);
+    await expect(field).toHaveValue("A text that is not sent");
+
+    await inChat.getByRole("button", { name: "Reply in thread" }).tap();
+    await expect(thread).toBeVisible();
+    await thread.getByTestId("artefact-card").tap();
+    await expect(large).toContainText("fair.png");
+    await page.goBack();
+    await expect(large).toBeHidden();
+    await expect(thread).toBeVisible();
+    await page.goBack();
+    await expect(thread).toBeHidden();
+    await expect(field).toHaveValue("A text that is not sent");
+    expect(page.url()).toBe(address);
+
+    await inChat.getByTestId("artefact-card").tap();
+    await large.getByRole("button", { name: "Close" }).tap();
+    await expect(large).toBeHidden();
+    await inChat.getByRole("button", { name: "Reply in thread" }).tap();
+    await thread.getByRole("button", { name: "Close thread" }).tap();
+    await expect(thread).toBeHidden();
+    await expect
+      .poll(() => page.evaluate(() => Object.keys(window.history.state)))
+      .not.toContain("nechBackStep");
+    await page.goBack();
+    await expect(field).toBeHidden();
+    await closeContext(phone);
+  });
+
   test("[control:files-picture-failure] a picture that does not load keeps its place, and one that goes away says so", async ({
     browser,
   }) => {

@@ -201,8 +201,8 @@ Failure paths: when the sidebar data does not load, a warning shows "Workspace n
 
 Trigger: a member opens a Workspace page on a screen narrower than 48rem.
 
-1. A top bar shows the menu button, the page title, the Workspace name and the quick switch button.
-2. The menu button opens a drawer with the full sidebar content.
+1. A top bar shows the menu button, the page title, the Workspace name and the quick switch button. A chat has its own bar with the menu button in place of this bar.
+2. The menu button opens a drawer with the full sidebar content. The drawer also has Quick switch.
 3. A link closes the drawer and opens the page.
 
 Result: the page opens at full width. A failed Channel join keeps the drawer open and shows the error.
@@ -234,7 +234,7 @@ Failure path: a failed group shows "Agents unavailable", "Messages unavailable" 
 
 ### Search Messages
 
-Trigger: the person selects Search in a Conversation header, or "Search messages for" in the quick switcher.
+Trigger: the person selects the search button in a Conversation header, or "Search messages for" in the quick switcher.
 
 1. The dialog opens. From the quick switcher, the field already holds the query.
 2. The person selects Search or presses Enter. The dialog does not run a prefilled query by itself.

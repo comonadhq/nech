@@ -68,6 +68,12 @@ A failure stops the texts that wait behind it. Retry sends the failed texts up t
 A text that the person writes after a failure goes out at once. A failure in a Conversation that is not open shows a message with a link to it.
 When the server gave no answer, the text says "Not confirmed", because the Message can be in the chat already. The feed then shows the failed text at its place, with Retry and Delete.
 
+### D10. The back button of a phone closes the layer on top
+
+On a phone, a large picture and a Thread cover the chat. A person then presses the back button to close them, and before this decision they left the chat.
+Each such layer adds one step to the history when it opens. The back button takes this step, and the layer closes. When a button closes the layer, the app takes the step away, so the next press leaves the chat.
+A picture can stand above a Thread. One press closes only the picture. On a desktop, a Thread stands beside the chat and adds no step.
+
 ## Domain and effects
 
 Terms. Workspace, Participant, Conversation, Channel, Message, Thread, Mention

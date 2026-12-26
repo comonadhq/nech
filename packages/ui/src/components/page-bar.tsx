@@ -7,8 +7,12 @@ import { ScrollStrip } from "./scroll-strip";
 
 export interface PageBarProps {
   readonly title: string;
+  readonly titleMark?: React.ReactNode;
+  readonly isTitleFirst?: boolean | undefined;
   readonly titleRef?: React.Ref<HTMLHeadingElement> | undefined;
+  readonly navigation?: React.ReactNode;
   readonly back?: React.ReactNode;
+  readonly keptFact?: React.ReactNode;
   readonly facts?: React.ReactNode;
   readonly actions?: React.ReactNode;
   readonly narrowActions?: React.ReactNode;
@@ -18,8 +22,12 @@ const ACTIONS_CLASS = "flex shrink-0 items-center gap-1 touch:gap-2";
 
 export function PageBar({
   title,
+  titleMark,
+  isTitleFirst = false,
   titleRef,
+  navigation,
   back,
+  keptFact,
   facts,
   actions,
   narrowActions,
@@ -31,6 +39,7 @@ export function PageBar({
       data-slot="page-bar"
       className="flex h-(--nech-size-page-bar) shrink-0 items-center gap-2 pr-2 pl-4"
     >
+      <div className="-ml-3 shrink-0 empty:hidden md:hidden">{navigation}</div>
       <div className="-ml-3 hidden shrink-0 @max-[40rem]/page:block @max-[40rem]/page:empty:hidden">
         {back}
       </div>
@@ -39,22 +48,42 @@ export function PageBar({
         ref={titleRef}
         tabIndex={-1}
         className={cn(
-          "visible mb-0.5 max-w-[60%] min-w-0 truncate text-sm font-semibold text-ink outline-none touch:text-lg",
+          "visible mb-0.5 min-w-0 truncate text-sm font-semibold text-ink outline-none touch:text-lg",
+          isTitleFirst ? null : "max-w-[60%]",
           ANY_DIRECTION,
         )}
       >
+        {titleMark}
         {title}
       </h1>
-      <ScrollStrip
-        slot="page-facts"
-        labelledBy={titleId}
-        className={cn(
-          "gap-1 whitespace-nowrap text-ink-muted touch:gap-2",
-          CONTROL_TEXT,
-        )}
+      <div
+        data-slot="page-kept-fact"
+        className={cn("shrink-0 empty:hidden", CONTROL_TEXT)}
       >
-        {facts}
-      </ScrollStrip>
+        {keptFact}
+      </div>
+      {isTitleFirst ? (
+        <div
+          data-slot="page-facts"
+          className={cn(
+            "flex h-[1lh] min-w-0 flex-1 flex-wrap gap-x-2.5 overflow-hidden whitespace-nowrap text-ink-muted before:h-full before:w-0",
+            CONTROL_TEXT,
+          )}
+        >
+          {facts}
+        </div>
+      ) : (
+        <ScrollStrip
+          slot="page-facts"
+          labelledBy={titleId}
+          className={cn(
+            "gap-1 whitespace-nowrap text-ink-muted touch:gap-2",
+            CONTROL_TEXT,
+          )}
+        >
+          {facts}
+        </ScrollStrip>
+      )}
       <div
         data-slot="page-actions"
         className={cn(
