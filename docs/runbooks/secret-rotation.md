@@ -15,6 +15,7 @@ Use this procedure before a credential expires or when a provider replaces a cre
 7. Replace `AI_GATEWAY_API_KEY` and `UPSTASH_REDIS_REST_TOKEN` through their providers. Deploy each replacement before you revoke its predecessor.
 8. Put both Stripe endpoint secrets in `NECH_STRIPE_WEBHOOK_SECRETS`, separated by a comma. Remove the old entry after Stripe stops its use.
 9. Replace `NECH_RESEND_API_KEY` in Resend and deploy it before you revoke the old key. Keep an old `NECH_SECRET_KEYS` entry for at least 24 hours, because waiting list links use it.
+10. Set `NECH_INTERNAL_CLIENT_IP_SECRET` to the same new value on `nech-api` and in the project `comonad/nech-app`. It needs 32 characters or more. Deploy both. The app signs the address of a person with it, and the API uses this address for its limits. Until both have the new value, the API uses the address of the caller.
 
 ## Verify
 
