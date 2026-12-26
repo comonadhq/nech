@@ -296,8 +296,10 @@ test("[control:chats-back-behind] a kept text says when somebody changed the mes
   await message.getByRole("button", { name: "Edit" }).click();
   await expect(field).toBeVisible();
   await editElsewhere("The van comes on Friday.", 2);
+  await expect(field).toHaveValue("The van comes on Friday.");
+  await expect(save).toBeEnabled();
+  await message.getByRole("button", { name: "Cancel" }).click();
   await expect(message).toContainText("The van comes on Friday.");
-  await expect(field).toHaveCount(0);
 
   const publish = (body: string) =>
     alice.api("channel-instructions", {

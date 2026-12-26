@@ -1,6 +1,5 @@
 "use client";
 
-import type { TextBlockDto } from "@nech/contracts";
 import { Alert, AlertDescription } from "@nech/ui";
 import * as React from "react";
 import {
@@ -9,14 +8,14 @@ import {
   type ClientTimeContext,
 } from "../../lib/message-feed-model";
 import {
-  hasChangedText,
+  readMessageEdit,
+  startMessageEdit,
   type MessageEditDraft,
 } from "../../lib/message-edit-draft";
 import {
   buildEditedMessageBlocks,
   canRedactCorrelatedMessage,
   canViewerDeleteMessage,
-  selectExplicitEditMentions,
   type WebConversationMessage,
   type WorkspaceShellView,
 } from "../../lib/workspace-shell-model";
@@ -93,14 +92,14 @@ export function MessageCard({
     null,
   );
   const [busy, setBusy] = React.useState(false);
+  const edit = busy ? keptEdit : readMessageEdit(keptEdit, message);
   const isBehind =
-    keptEdit !== null && !busy && keptEdit.revision !== message.revisionCount;
-  const isEditGone =
-    message.status === "deleted" || (isBehind && !hasChangedText(keptEdit));
-  const edit = isEditGone ? null : keptEdit;
+    edit !== null && !busy && edit.revision !== message.revisionCount;
   React.useEffect(() => {
-    if (isEditGone) forgetEdit();
-  }, [isEditGone, forgetEdit]);
+    if (edit === keptEdit) return;
+    if (edit === null) forgetEdit();
+    else writeEdit(edit);
+  }, [edit, keptEdit, forgetEdit, writeEdit]);
   const [actionError, setActionError] = React.useState<string | null>(null);
   const deletion = useMessageDeletion({
     workspaceSlug,
@@ -142,21 +141,9 @@ export function MessageCard({
 
   function startEdit(): void {
     if (!canEdit) return;
-    const textBlocks: TextBlockDto[] = [];
-    for (const block of message.blocks) {
-      if (block.type === "text") {
-        textBlocks.push(block);
-      }
-    }
-    const [firstText, ...restText] = textBlocks;
     setActionError(null);
     deletion.cancel();
-    writeEdit({
-      text: textBlocks.map((block) => block.text).join("\n"),
-      mentions: selectExplicitEditMentions(message.mentions),
-      blocks: firstText === undefined ? null : [firstText, ...restText],
-      revision: message.revisionCount,
-    });
+    writeEdit(startMessageEdit(message));
   }
 
   async function handleSaveEdit(

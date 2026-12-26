@@ -2020,6 +2020,9 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         { times: 1 },
       );
 
+      await expect(alicePage.getByLabel("Edit message")).toHaveValue(
+        `Launch plan concurrent ${rootToken} v1`,
+      );
       await alicePage
         .getByLabel("Edit message")
         .fill(`Stale draft overwrite ${editedToken}`);
@@ -2027,7 +2030,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(
         alicePage.getByText("Received an invalid edit response."),
       ).toBeVisible();
-      expect(capturedStaleExpectedRev).toBe(0);
+      expect(capturedStaleExpectedRev).toBe(1);
 
       await alicePage.getByRole("button", { name: "Cancel" }).click();
       const refreshedRootCardAlice = alicePage
