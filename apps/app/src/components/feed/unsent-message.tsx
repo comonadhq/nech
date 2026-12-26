@@ -5,7 +5,12 @@ import { RotateCcw, Trash2 } from "lucide-react";
 import type * as React from "react";
 import type { ChosenFile } from "../../lib/chosen-files";
 import type { OutboxEntry } from "../../lib/outbox";
-import { SendWithoutFiles, StopSend, UnsentFiles } from "./unsent-files";
+import {
+  SendWithoutFiles,
+  SendWithoutStoredFiles,
+  StopSend,
+  UnsentFiles,
+} from "./unsent-files";
 
 export function UnsentMessage({
   entry,
@@ -84,7 +89,12 @@ export function UnsentMessage({
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Delete</span>
             </CompactButton>
-            {files.length > 0 ? (
+            {status.isFileGone === true ? (
+              <SendWithoutStoredFiles
+                submission={submission}
+                onSendWithout={() => onSendWithout([])}
+              />
+            ) : files.length > 0 ? (
               <SendWithoutFiles
                 submission={submission}
                 onSendWithout={onSendWithout}

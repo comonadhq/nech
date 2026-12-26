@@ -19,11 +19,14 @@ import { describeThreadMessage } from "../src/components/memory/memory-model";
 import { HandoffPackage } from "../src/components/work/handoff-package";
 import { WorkspaceChromeProvider } from "../src/components/workspace-chrome";
 import * as api from "../src/lib/api-client";
-import type {
-  ChatMemory,
-  ChatScope,
-  SendOutcome,
+import {
+  createChatMemory,
+  type ChatMemory,
+  type ChatScope,
+  type SendOutcome,
 } from "../src/lib/chat-memory";
+import { createFileSending } from "../src/lib/file-sending";
+import { sendWithFiles } from "../src/lib/file-upload";
 import { createItemMemory } from "../src/lib/item-memory";
 import { parseGetHandoffResponse } from "../src/lib/m4-client-model";
 import { getCanonicalWebOrigin } from "../src/lib/origin";
@@ -295,6 +298,136 @@ describe("the API of the last release", () => {
       reason: "machine words",
       mayHaveArrived: false,
     });
+  });
+});
+
+describe("a file of the chat that is gone", () => {
+  const NEW_VERSION = id(10);
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+  test("[control:message-files-gone] the message and its new file stay, and the message can go without the files of the chat", async () => {
+    const calls: unknown[] = [];
+    const files = createFileSending({
+      upload: async (_scope, { name }) => ({
+        kind: "stored",
+        stored: { artefactId: name, versionId: NEW_VERSION },
+      }),
+      readScans: async () => ({
+        kind: "read",
+        scans: new Map([
+          [
+            NEW_VERSION,
+            { scanStatus: "clean", scanVerdict: null, revoked: false },
+          ],
+        ]),
+      }),
+      takeBack: async (_scope, { artefactId }) => {
+        calls.push(`take back ${artefactId}`);
+        return true;
+      },
+      tellNotTakenBack: () => undefined,
+      wait: async () => undefined,
+    });
+    const memory = createChatMemory({
+      send: sendWithFiles(files, sendChatMessage),
+      dropFiles: files.takeBack,
+      nameFiles: files.name,
+      forgetFiles: files.clear,
+      refreshFeed: () => undefined,
+      tellRefused: () => calls.push("no access"),
+      tellFailedElsewhere: () => undefined,
+      forgetFailedElsewhere: () => undefined,
+      leave: () => undefined,
+    });
+    const show = () =>
+      memory.getOutbox(OFFICE).map((entry) =>
+        renderPage(
+          <ChatMemoryProvider>
+            <UnsentMessage
+              entry={entry}
+              retriedCount={1}
+              isBehindFiles={false}
+              onRetry={() => {}}
+              onDelete={() => {}}
+              onStop={() => {}}
+              onStopLeaves={() => {}}
+              onSendWithout={() => {}}
+            />
+          </ChatMemoryProvider>,
+        ),
+      )[0] ?? "";
+    const sendAndLeave = async (change: Parameters<typeof pendingWith>[0]) => {
+      const close = memory.openChat(OFFICE);
+      memory.write(OFFICE, pendingWith(change), "1");
+      await settle();
+      close();
+      await settle();
+    };
+    await withFetch(
+      (_url, body) => {
+        calls.push(body);
+        return JSON.stringify(body).includes(VERSION)
+          ? Response.json(
+              {
+                error: {
+                  code: "ARTEFACT_UNAVAILABLE",
+                  message: "machine words",
+                },
+              },
+              { status: 404 },
+            )
+          : Response.json(
+              {
+                id: ROOT,
+                conversationId: CHAT,
+                sequence: "8",
+                postedAt: AT,
+                inboxCount: 0,
+                replayed: false,
+                threadRootMessageId: null,
+                broadcastToChannel: false,
+                mentionParticipantIds: [],
+              },
+              { status: 201 },
+            );
+      },
+      async () => {
+        await sendAndLeave({
+          text: "Look at both",
+          artefactVersionIds: [VERSION],
+          files: [chosen("photo.csv")],
+        });
+        expect(calls.slice(1)).toEqual([]);
+        expect(show()).toContain(
+          "A file of this message is not here any more. Nech can send the message only without that file.",
+        );
+        expect(show()).toContain("Send without the file from this chat");
+        memory.sendWithout(OFFICE, "key", []);
+        await settle();
+        expect(memory.getOutbox(OFFICE)[0]?.status.kind).toBe("sent");
+        expect(calls.slice(1)).toEqual([
+          {
+            conversationId: CHAT,
+            idempotencyKey: "key",
+            blocks: [{ type: "text", text: "Look at both" }],
+            artefactVersionIds: [NEW_VERSION],
+          },
+        ]);
+
+        memory.clear();
+        await sendAndLeave({ artefactVersionIds: [VERSION, id(11)] });
+        expect(show()).toContain(
+          "A file of this message is not here any more.",
+        );
+        expect(show()).not.toContain("Send without");
+        memory.clear();
+        await sendAndLeave({
+          text: "Look",
+          artefactVersionIds: [VERSION, id(11)],
+        });
+        expect(show()).toContain("Send without the 2 files from this chat");
+      },
+    );
   });
 });
 

@@ -38,6 +38,7 @@ export type SendOutcome =
       readonly reason: string;
       readonly mayHaveArrived: boolean;
       readonly isRefused?: true;
+      readonly isFileGone?: true;
     }
   | { readonly kind: "stopped" }
   | { readonly kind: "signed-out" };
@@ -268,6 +269,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
             key,
             reason: outcome.reason,
             mayHaveArrived: outcome.mayHaveArrived,
+            isFileGone: outcome.isFileGone,
           });
           moveRefusedIntoToast(scope);
           if (!openChats.has(keyOf(scope)) && outcome.isRefused !== true) {

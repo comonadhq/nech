@@ -3,7 +3,7 @@
 import { CompactButton } from "@nech/ui";
 import * as React from "react";
 import type { ChosenFile } from "../../lib/chosen-files";
-import { hasContentWithout } from "../../lib/outbox";
+import { hasContentWithout, withoutStoredFiles } from "../../lib/outbox";
 import type { PendingSubmission } from "../../lib/pending-send";
 import { useFilesProgress } from "../chat-memory-provider";
 import { FileTile } from "../files/file-tile";
@@ -73,6 +73,31 @@ function StopButton({
   );
 }
 
+const SEND_WITHOUT_CLASS =
+  "h-auto min-h-(--nech-size-control) shrink whitespace-normal [overflow-wrap:anywhere]";
+
+export function SendWithoutStoredFiles({
+  submission,
+  onSendWithout,
+}: {
+  readonly submission: PendingSubmission;
+  readonly onSendWithout: () => void;
+}): React.JSX.Element | null {
+  const count = submission.artefactVersionIds?.length ?? 0;
+  if (count === 0 || !hasContentWithout(withoutStoredFiles(submission), []))
+    return null;
+  return (
+    <CompactButton
+      type="button"
+      variant="secondary"
+      className={SEND_WITHOUT_CLASS}
+      onClick={onSendWithout}
+    >
+      Send without the {count === 1 ? "file" : `${count} files`} from this chat
+    </CompactButton>
+  );
+}
+
 export function SendWithoutFiles({
   submission,
   onSendWithout,
@@ -90,7 +115,7 @@ export function SendWithoutFiles({
     <CompactButton
       type="button"
       variant="secondary"
-      className="h-auto min-h-(--nech-size-control) shrink whitespace-normal [overflow-wrap:anywhere]"
+      className={SEND_WITHOUT_CLASS}
       onClick={() => onSendWithout(failed)}
     >
       Send without{" "}

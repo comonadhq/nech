@@ -274,6 +274,63 @@ test("[control:message-files-e2e-refused] a refused message with only a file say
   await expect(unsent.getByRole("button")).toHaveText(["Retry", "Delete"]);
 });
 
+test("[control:message-files-e2e-gone] a message with a closed file of the chat waits also while the person looks at a different page, and it can go without that file", async ({
+  board,
+  page,
+}) => {
+  await board.bob.login(page);
+  await give(page, "drop", [
+    { name: "prices.csv", type: "text/csv", text: "Chair,120" },
+  ]);
+  await sendOf(page).click();
+  const messages = page.getByTestId("message-item");
+  await expect(messages.getByTestId("artefact-card")).toHaveCount(1, {
+    timeout: 30_000,
+  });
+  const [prices] = await board.sql<{ id: string }[]>`
+    select id from public.artefacts where workspace_id = ${board.id}`;
+
+  await give(page, "drop", [
+    { name: "offer.csv", type: "text/csv", text: "Table,300" },
+  ]);
+  await page.getByRole("button", { name: "Attach files" }).click();
+  await page.getByRole("menuitem", { name: "From this chat" }).click();
+  await page.getByTestId("attach-artefact-chip").click();
+  await board.bob.api("artefacts/revoke", { artefactId: prices?.id });
+  await sendOf(page).click();
+  const unsent = unsentOf(page);
+  await expect(unsent).toHaveAttribute("data-status", "failed", {
+    timeout: 30_000,
+  });
+  await expect(unsent).toContainText(
+    "A file of this message is not here any more. Nech can send the message only without that file.",
+  );
+  await assertZeroAxeViolations(page, "a closed file of the chat");
+
+  await page.getByRole("link", { name: "Library" }).click();
+  await page.waitForURL(/\/memory/);
+  await page.goBack();
+  await expect(unsent.getByRole("button")).toHaveText([
+    "Retry",
+    "Delete",
+    "Send without the file from this chat",
+  ]);
+  await unsent.getByRole("button", { name: /^Send without/ }).click();
+  await expect(messages.filter({ hasText: "offer.csv" })).toHaveCount(1, {
+    timeout: 30_000,
+  });
+  await expect(unsent).toHaveCount(0);
+  const files = await board.sql<{ filename: string; isBack: boolean }[]>`
+    select version.filename, artefact.revoked_at is not null as "isBack"
+    from public.artefacts artefact
+    join public.artefact_versions version on version.artefact_id = artefact.id
+    where artefact.workspace_id = ${board.id} order by version.filename`;
+  expect([...files]).toEqual([
+    { filename: "offer.csv", isBack: false },
+    { filename: "prices.csv", isBack: true },
+  ]);
+});
+
 test("[control:chat-files-e2e-phone] the empty field has one line, and a phone opens the camera with one press", async ({
   board,
   browser,
