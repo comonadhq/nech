@@ -803,6 +803,11 @@ test.describe("on a phone", () => {
       page.getByRole("button", { name: "Send message" }),
     ).toBeInViewport({ ratio: 1 });
     await expect(inFeed(page, "Board note 1")).toBeInViewport();
+    const answer = Promise.withResolvers<void>();
+    await page.route("**/api/workspaces/*/messages", async (route) => {
+      if (route.request().method() === "POST") await answer.promise;
+      await route.continue();
+    });
     await page.keyboard.type("One");
     await page.keyboard.press("Enter");
     await page.keyboard.type("Two");
@@ -811,6 +816,11 @@ test.describe("on a phone", () => {
     await expect(composer).toHaveValue("");
     await expect(composer).toBeFocused();
     await expect(feedOf(page).getByText("Two")).toBeInViewport();
+    await expect(page.getByTestId("unread-notice")).toBeVisible();
+    answer.resolve();
+    await expect(
+      feedOf(page).locator("[data-message-id]", { hasText: "Two" }),
+    ).toBeInViewport();
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth,
