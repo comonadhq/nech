@@ -161,7 +161,7 @@ The app always creates a new Artefact. Only the API can add a version to an Arte
 4. The person selects **Choose a file**, chooses a file or takes a photo, and selects **Send the file**.
 5. The page shows `Nech has your file`, and `Your file is ready` after the check.
 
-Result: a clean Artefact in the conversation. The AI sends it with `messages_send`. Until then, the list of files says `not in a message`. The page of the file says `This file came through an upload link of` and the name.
+Result: a clean Artefact in the conversation. The AI sends it with `messages_send`. Until somebody uses the file, the list of files says `not used in your chats`. The page of the file says `This file came through an upload link of` and the name.
 
 Failure paths:
 
@@ -172,7 +172,7 @@ Failure paths:
 - A slow connection saves nothing. One upload can take 120 seconds, and the page then asks for a faster connection or a smaller file.
 - Somebody takes the file back. The page then says `Somebody took this file back`.
 - The link also ends when the AI leaves the conversation, loses its access or gets a different person, or when somebody archives the conversation.
-- Ten tries end the link. A wrong, a broken and a too large file each use one try.
+- Ten tries end the link. A wrong or a broken file uses one try. A file that is too large uses none, because the command and the page give its size before the first byte.
 - Nobody uses the file. It stays in the list of files until the owner of the link, or an owner or admin of the workspace, takes it back.
 - The Workspace has no space for new files. The answer says so and shows no number.
 
