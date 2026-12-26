@@ -61,7 +61,8 @@ On a touch screen `Enter` adds a line, because the screen keyboard has no `Shift
 
 They live in the memory of the page. The key is the Workspace, the Participant, the Conversation and the Thread. A reply therefore stays when the panel of the Thread closes or changes its form. A sign-out, an ended session or a different person on the same browser clears them.
 The app stores no Message text in the browser, so a reload removes them.
-Each text field also tells the browser to keep no copy of its text, with `autocomplete="off"`. This is the default of the UI kit. Only a name, an email and a password ask the browser for help, and a test knows each of these fields.
+A text field shows only what this person typed in this load of the page. Each field of the UI kit tells the browser to keep no copy, with `autocomplete="off"`. Some browsers bring a text back all the same, and they send no event for it. So each page notes the input events before all other scripts, and a field gives up a text with no such event. A text that a person types before the page is live stays.
+Only a name, an email and a password ask the browser for help, and a test knows each of these fields.
 
 ### D9. One send runs at a time, in the order written
 

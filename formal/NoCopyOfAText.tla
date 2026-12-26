@@ -1,64 +1,52 @@
 ---- MODULE NoCopyOfAText ----
+EXTENDS Naturals
 
-CONSTANTS Alice, Bob, Nobody
+CONSTANT Loads
 
-VARIABLES person, page, field, browserCopy
+VARIABLES load, isLive, field, typedIn, browserCopy
 
-vars == <<person, page, field, browserCopy>>
+vars == <<load, isLive, field, typedIn, browserCopy>>
 
-People == {Alice, Bob}
+Empty == 0
 
 TypeOK ==
-  /\ person \in People \cup {Nobody}
-  /\ page \in {"sign-in form", "chat"}
-  /\ field \in People \cup {Nobody}
-  /\ browserCopy \in People \cup {Nobody}
+  /\ load \in 1..Loads
+  /\ isLive \in BOOLEAN
+  /\ field \in 0..Loads
+  /\ typedIn \in 0..Loads
+  /\ browserCopy \in 0..Loads
 
 Init ==
-  /\ person = Nobody
-  /\ page = "sign-in form"
-  /\ field = Nobody
-  /\ browserCopy = Nobody
-
-SignIn(one) ==
-  /\ person = Nobody
-  /\ person' = one
-  /\ UNCHANGED <<page, field, browserCopy>>
-
-OpenChat ==
-  /\ person # Nobody
-  /\ page = "sign-in form"
-  /\ page' = "chat"
-  /\ field' = Nobody
-  /\ UNCHANGED <<person, browserCopy>>
+  /\ load = 1
+  /\ isLive = FALSE
+  /\ field = Empty
+  /\ typedIn = Empty
+  /\ browserCopy = Empty
 
 Write ==
-  /\ page = "chat"
-  /\ field' = person
-  /\ UNCHANGED <<person, page, browserCopy>>
+  /\ field' = load
+  /\ typedIn' = load
+  /\ UNCHANGED <<load, isLive, browserCopy>>
 
-EndSession ==
-  /\ page = "chat"
-  /\ person' = Nobody
-  /\ page' = "sign-in form"
-  /\ field' = Nobody
-  /\ browserCopy' = Nobody
+GoLive ==
+  /\ ~isLive
+  /\ isLive' = TRUE
+  /\ field' = IF typedIn = load THEN field ELSE Empty
+  /\ UNCHANGED <<load, typedIn, browserCopy>>
 
-GoBack ==
-  /\ person # Nobody
-  /\ page = "sign-in form"
-  /\ page' = "chat"
-  /\ field' = browserCopy
-  /\ UNCHANGED <<person, browserCopy>>
+LoadAPage ==
+  /\ load < Loads
+  /\ load' = load + 1
+  /\ isLive' = FALSE
+  /\ browserCopy' = field
+  /\ field' \in {Empty, field, browserCopy}
+  /\ UNCHANGED typedIn
 
-Next ==
-  \/ \E one \in People : SignIn(one)
-  \/ OpenChat
-  \/ Write
-  \/ EndSession
-  \/ GoBack
+Next == Write \/ GoLive \/ LoadAPage
 
 Spec == Init /\ [][Next]_vars
 
-AFieldHasOnlyTheTextOfItsPerson == field \in {Nobody, person}
+ALiveFieldHasOnlyTheTextOfThisLoad == isLive => field \in {Empty, load}
+
+TheTypedTextStays == typedIn = load => field = load
 ====
