@@ -21,6 +21,8 @@ import { describeLostTexts, type LostText } from "../home/texts-to-lose";
 const LONGEST_WAIT_MS = 5_000;
 const MESSAGE: LostText = "a message";
 const TOPICS: LostText = "the topics of an AI";
+const CHOSEN_FILES =
+  "Files that you chose for a message did not go out yet. Nech forgets them when you sign out.";
 
 function endOfWait(): Promise<void> {
   return new Promise((resolve) => {
@@ -31,11 +33,8 @@ function endOfWait(): Promise<void> {
 export function lossWords({
   notOut,
   unconfirmed,
+  hasChosenFiles,
 }: UnsentCount): readonly string[] {
-  if (notOut + unconfirmed === 0)
-    return [
-      "Files that you chose for a message did not go out yet. Nech forgets them when you sign out.",
-    ];
   return [
     ...(notOut === 0
       ? []
@@ -51,6 +50,7 @@ export function lossWords({
             ? "Nech does not know if 1 message arrived. After a sign-out, you cannot retry it."
             : `Nech does not know if ${unconfirmed} messages arrived. After a sign-out, you cannot retry them.`,
         ]),
+    ...(hasChosenFiles ? [CHOSEN_FILES] : []),
   ];
 }
 
@@ -137,7 +137,7 @@ export function useSignOutQuestion(signOut: () => Promise<SignOutOutcome>): {
       ...(hasTypedAiTopics() ? [TOPICS] : []),
     ];
     return [
-      ...(memory.hasUnsentWork() ? lossWords(memory.countUnsent()) : []),
+      ...lossWords(memory.countUnsent()),
       ...(texts.length > 0 ? [describeLostTexts(texts)] : []),
     ];
   };

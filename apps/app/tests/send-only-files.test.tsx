@@ -519,14 +519,23 @@ describe("the question before a sign-out", () => {
       "Nech does not know if 1 message arrived. After a sign-out, you cannot retry it.",
       "Nech does not know if 2 messages arrived. After a sign-out, you cannot retry them.",
     ];
+    const CHOSEN =
+      "Files that you chose for a message did not go out yet. Nech forgets them when you sign out.";
     for (const count of [1, 2]) {
       const deleted = DELETED.slice(count - 1, count);
       const unknown = UNKNOWN.slice(count - 1, count);
-      expect(lossWords({ notOut: count, unconfirmed: 0 })).toEqual(deleted);
-      expect(lossWords({ notOut: 0, unconfirmed: count })).toEqual(unknown);
-      expect(lossWords({ notOut: count, unconfirmed: count })).toEqual([
+      const wordsOf = (
+        notOut: number,
+        unconfirmed: number,
+        hasChosenFiles = false,
+      ) => lossWords({ notOut, unconfirmed, hasChosenFiles });
+      expect(wordsOf(count, 0)).toEqual(deleted);
+      expect(wordsOf(0, count)).toEqual(unknown);
+      expect(wordsOf(count, 0, true)).toEqual([...deleted, CHOSEN]);
+      expect(wordsOf(count, count, true)).toEqual([
         ...deleted,
         ...unknown,
+        CHOSEN,
       ]);
     }
   });

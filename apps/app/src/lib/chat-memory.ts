@@ -70,6 +70,7 @@ export interface ChatMemoryEffects {
 export interface UnsentCount {
   readonly notOut: number;
   readonly unconfirmed: number;
+  readonly hasChosenFiles: boolean;
 }
 
 export interface ChatMemory {
@@ -335,6 +336,9 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     );
   }
 
+  const hasChosenFiles = (): boolean =>
+    [...drafts.values()].some(({ files }) => filesToSend(files).length > 0);
+
   return {
     subscribe: (listener) => {
       listeners.add(listener);
@@ -385,7 +389,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
           text.trim() !== "" || artefactVersionIds.length > 0,
       ),
     hasUnsentWork: () =>
-      [...drafts.values()].some(({ files }) => filesToSend(files).length > 0) ||
+      hasChosenFiles() ||
       [...outboxes.values()].some((outbox) =>
         outbox.some(({ status }) => status.kind !== "sent"),
       ),
@@ -398,7 +402,11 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
           mayHaveArrived ||
           sending.get(submission.idempotencyKey)?.isMessageOut === true,
       ).length;
-      return { notOut: unsent.length - unconfirmed, unconfirmed };
+      return {
+        notOut: unsent.length - unconfirmed,
+        unconfirmed,
+        hasChosenFiles: hasChosenFiles(),
+      };
     },
     takeAllFilesBack: async () => {
       isSigningOut = true;

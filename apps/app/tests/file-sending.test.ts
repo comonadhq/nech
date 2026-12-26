@@ -887,7 +887,11 @@ describe("A message with files", () => {
     });
     run.write("a", "b");
     await settle();
-    expect(run.memory.countUnsent()).toEqual({ notOut: 1, unconfirmed: 0 });
+    expect(run.memory.countUnsent()).toEqual({
+      notOut: 1,
+      unconfirmed: 0,
+      hasChosenFiles: false,
+    });
     const end = run.memory.takeAllFilesBack();
     gate.resolve();
     await end;
@@ -1278,7 +1282,11 @@ describe("A message with files", () => {
       const run = createHarness({ answers: [gate.promise] });
       run.write("a");
       await settle();
-      expect(run.memory.countUnsent()).toEqual({ notOut: 0, unconfirmed: 1 });
+      expect(run.memory.countUnsent()).toEqual({
+        notOut: 0,
+        unconfirmed: 1,
+        hasChosenFiles: false,
+      });
       const end = run.memory.takeAllFilesBack();
       await settle();
       expect(run.calls).toEqual(["upload a:0", "message"]);
@@ -1356,7 +1364,10 @@ describe("A message with files", () => {
       });
       run.write("a");
       await settle();
-      expect(run.memory.countUnsent()).toEqual({ notOut: 0, unconfirmed: 1 });
+      expect(run.memory.countUnsent()).toMatchObject({
+        notOut: 0,
+        unconfirmed: 1,
+      });
       await stayAfterNoAnswer(run);
       await stayAfterNoAnswer(run);
       expect(run.calls).toEqual(["upload a:0", "message"]);
@@ -1741,7 +1752,11 @@ describe("A message with files", () => {
     run.memory.setDraft(office, { files: [fileOf("draft")] });
     run.write("a", "b");
     await settle();
-    expect(run.memory.hasUnsentWork()).toBe(true);
+    expect(run.memory.countUnsent()).toEqual({
+      notOut: 1,
+      unconfirmed: 0,
+      hasChosenFiles: true,
+    });
     run.memory.clear();
     expect(signals.map(({ aborted }) => aborted)).toEqual([true]);
     expect(run.memory.hasUnsentWork()).toBe(false);
