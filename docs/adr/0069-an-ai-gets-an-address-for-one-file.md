@@ -71,6 +71,8 @@ A guest pays from its own budget when it makes an address, and again for each up
 
 A sender that is slower than 32 KiB each second after 15 seconds loses its place. No upload can take longer than 120 seconds, so 25 MiB need approximately 1.8 Mbit each second. Without this rule, one call with one byte holds a place for 120 seconds.
 
+The check of the space for all Workspaces holds one lock for a moment. PostgreSQL ends a caller that stops for five seconds with this lock. So a lost machine cannot stop the uploads of others.
+
 The limit for all Workspaces is valid for each upload, also with no address. The transaction that stores a file examines it, so two files cannot both take the last space.
 A refusal tells a guest or an AI no number of used bytes. Above 80 percent, and at each refusal of this kind, the API writes a warning into its log. Each machine writes one line a day, and one more after a start. It names no Workspace.
 
@@ -83,37 +85,40 @@ Uploads through addresses hold two of the three places for complete files that e
 The row of the address names each place in the storage before the first byte goes there. The API deletes the bytes of a failed try at once. After 25 hours, the worker deletes the other unfinished bytes, and then the row.
 The row of a used address stays as long as its file has content, because the limit for one Workspace counts it. A file that somebody takes back keeps its content for 30 days by default (`ADR 0023`), and it counts until then.
 
-Nothing removes a file that no message shows, also after many days. It stays in the list of files, and it counts for the space of the Workspace. The list tells members that no message has it, so a person can use it or take it back.
+Nothing removes a file that no message shows, also after many days. It stays in the list of files, and it counts for the space of the Workspace. The list tells members that no message has it, so a person can use it. The owner of the address, or an owner or admin of the Workspace, can take it back.
 Nech cannot know if somebody still wants the file, so it does not delete it without a question. A later step can add such a question (`docs/plans/files-and-mockups.md` S7).
 
 ### D6. The page and the file say whose address it was
 
-The page names the sender with its kind, such as "the AI Codex" or "the guest Ada", the chat, the Workspace and the end. A name alone is not enough, because an AI can have the name of a person.
+The page names the sender with its kind, such as "the AI Codex" or "the guest Ada", the Channel, the Workspace and the end. A name alone is not enough, because an AI can have the name of a person, and a guest chooses their own name.
 
-`get_artefact`, `view_artefact` and the list of files say that a file came through an upload address, and of whom. The page of the file says it to people too. The words are only about version 1, because an address always makes a new file.
+A direct message and a group chat have no name. The page then says that it cannot show who is in the chat. It does not name the members, because each holder of the link can read the page.
+A person who opens a used link reads that a file came through it. The page asks them to tell their AI when they did not send it.
+
+`get_artefact`, `view_artefact` and the list of files say that a file came through an upload address, and of whom, with the kind of the sender. The page of the file says it to people too. The words are only about version 1, because an address always makes a new file.
 A guest reads the name only when they can open version 1, and "Former Member" for a person whom they cannot see. A later version that waits for its Message changes nothing for the guest (`ADR 0076`). The mark for a file without a message is only for members, because it can tell a guest that a text waits.
 The owner of the address stays the sender in the audit, because Nech cannot know who held the link.
 
 ## The attack cases
 
-| Attack                                                     | What happens                                                                                                                                            |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Somebody steals an open address                            | They can put one file into this one chat, with the name of the owner. The file passes the same check as each other one, and the audit names the address |
-| Somebody steals a used address                             | They see the names, the file name and the state until its end. They can test if a file is the same one, ten times at most. They can store nothing       |
-| Somebody sends 25 MiB again and again with an open address | Ten tries end the address, and the storage keeps no byte of them                                                                                        |
-| A text in a chat tells an AI to make an address            | The tool tells the AI to refuse. An address made in this way can only add one file to one chat of this AI                                               |
-| Somebody sends a person the link of a different chat       | The page names the AI and the chat. It says to continue only when the own AI gave the link just now                                                     |
-| A name has hidden characters or a false direction          | The page removes them, and each name stands alone                                                                                                       |
-| A guest or an AI has the name of a person                  | The page says "the guest" or "the AI" before the name                                                                                                   |
-| Many wrong secrets come from one network                   | The network gets `429`. A right secret still works                                                                                                      |
-| Many uploads come at the same moment                       | One file goes in. The others get the same answer or a refusal                                                                                           |
-| The owner loses the access while the bytes arrive          | Nech stores nothing and deletes the bytes. The same is true when the owner leaves the chat, or when the AI gets a different person                      |
-| A guest looks for a sign of a text that waits              | The name, the time and the refusals are the same with and without this text                                                                             |
-| The body has a false length, or the line breaks            | Nech stores nothing, and the address works again                                                                                                        |
-| A different website calls the address                      | The API refuses its origin                                                                                                                              |
-| Somebody fills the storage through links                   | The limits of `D4` stop one caller and one Workspace. Files from links of several Workspaces can still take the last space of all, as in the next row   |
-| One Workspace fills the space of all with normal uploads   | All uploads of all Workspaces stop. One Workspace has 1 GiB by its plan, and only more space closes this gap                                            |
-| The secret goes into a log or an error                     | A test searches for it in the logs, the traces, the answers, the audit and the database                                                                 |
+| Attack                                                     | What happens                                                                                                                                                                                                                                         |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Somebody steals an open address                            | They can put one file into this one chat, with the name of the owner. The file passes the same check as each other one, and the audit names the address                                                                                              |
+| Somebody steals a used address                             | They see the names, the file name and the state until its end. They can test if a file is the same one, ten times at most. They can store nothing                                                                                                    |
+| Somebody sends 25 MiB again and again with an open address | Ten tries end the address, and the storage keeps no byte of them                                                                                                                                                                                     |
+| A text in a chat tells an AI to make an address            | The tool tells the AI to refuse. An address made in this way can only add one file to one chat of this AI                                                                                                                                            |
+| Somebody sends a person the link of a different chat       | The page names the AI and the Channel. For a direct message or a group chat, it says that it cannot show who is there. It says to continue only when the own AI gave the link just now                                                               |
+| A name has hidden characters or a false direction          | The page removes them, and each name stands alone                                                                                                                                                                                                    |
+| A guest or an AI has the name of a person                  | The page says "the guest" or "the AI" before the name                                                                                                                                                                                                |
+| Many wrong secrets come from one network                   | The network gets `429`. A right secret still works                                                                                                                                                                                                   |
+| Many uploads come at the same moment                       | One file goes in. The others get the same answer or a refusal                                                                                                                                                                                        |
+| The owner loses the access while the bytes arrive          | Nech stores nothing and deletes the bytes. The same is true when the owner leaves the chat, or when the AI gets a different person                                                                                                                   |
+| A guest looks for a sign of a text that waits              | The name and the time are the same with and without this text. The limits for space count each file. So a Workspace that is nearly full can refuse a guest because of a file that they cannot see. This refusal names no file, no chat and no number |
+| The body has a false length, or the line breaks            | Nech stores nothing, and the address works again                                                                                                                                                                                                     |
+| A different website calls the address                      | The API refuses its origin                                                                                                                                                                                                                           |
+| Somebody fills the storage through links                   | The limits of `D4` stop one caller and one Workspace. Files from links of several Workspaces can still take the last space of all, as in the next row                                                                                                |
+| One Workspace fills the space of all with normal uploads   | All uploads of all Workspaces stop. One Workspace has 1 GiB by its plan, and only more space closes this gap                                                                                                                                         |
+| The secret goes into a log or an error                     | A test searches for it in the logs, the traces, the answers, the audit and the database                                                                                                                                                              |
 
 ## Domain and effects
 
