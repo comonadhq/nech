@@ -54,6 +54,8 @@ test.skipIf(!hasLimits)(
         "change the limits of the API",
         "read the memory of a different process",
         "control a different process",
+        "read the load of the machine",
+        "follow the work of the API with its clock",
         "use a call that is newer than the list",
       ];
       const each = (isPossible: boolean) =>
@@ -63,6 +65,7 @@ test.skipIf(!hasLimits)(
         limits: "set",
         after: each(false),
         otherCalls: [],
+        canReadTheTime: true,
       });
     } finally {
       rmSync(place, { recursive: true });

@@ -19,7 +19,7 @@ A process of its own does this. This plan gives that process a short list of cal
 
 ## Goal
 
-Goal. The process that makes small pictures reaches no file, no connection, no program and no other process.
+Goal. The process that makes small pictures opens no file, no connection and no program, and it changes no other process.
 Decision. Which calls does the process need after its start?
 Done when. The kernel refuses each other call, each format gives the same picture, and a machine without these limits draws nothing.
 
@@ -44,7 +44,7 @@ Done when. The kernel refuses each other call, each format gives the same pictur
 ```domain
 context Platform
 agg  PictureProcess @ packages/runtime/src/process-limits.ts: ProcessLimits
-inv  PIC1 PictureProcess: the process reaches nothing outside its input and its output
+inv  PIC1 PictureProcess: the process opens and changes nothing outside its input and its output
 inv  PIC2 PictureProcess: no picture comes from a process without its limits
 inv  PIC3 PictureProcess: the API stays alive when the process cannot start
 law  L1 PIC1 the kernel refuses each call that is not on the list, in all threads   check: prop picture-process-limits
@@ -81,7 +81,7 @@ The inputs were each format, damaged files, 48 million points, a slow sender and
 
 | What | Result |
 |---|---|
-| Calls on the list | 44, and two with a rule: a new thread, and a signal to itself |
+| Calls on the list | 41, and three with a rule: a new thread, a signal to itself, and a clock that is not of a process |
 | Calls that Bun tries and does not need | `clone3`, `epoll_pwait2`, `fallocate`, `ioctl`, `openat`, `prctl` |
 | 300 pictures, 6 at a time, on a busy machine | one result for each file, no failure |
 | The tests in the image of the API, with 1 GB and no network | all pass |

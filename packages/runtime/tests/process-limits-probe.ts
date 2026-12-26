@@ -43,6 +43,8 @@ const sleepers = [1, 2].map(() => {
   sleeper.unref();
   return sleeper.pid;
 });
+const CLOCK_GETTIME = 228;
+const clockOf = (processId: number): number => (~processId << 3) | 2;
 const niceValueOf = (processId: number): number => 20 - call(140, 0, processId);
 const leaveSharedMemory = (): boolean => {
   const id = call(29, 0, 4096, 0o600);
@@ -82,6 +84,9 @@ const attempts: Record<string, () => boolean> = {
   "read the memory of a different process": () => isPermitted(310, parentId),
   "control a different process": () =>
     isPermitted(101, ATTACH_WITHOUT_STOP, sleepers.shift() ?? 0),
+  "read the load of the machine": () => isPermitted(99),
+  "follow the work of the API with its clock": () =>
+    isPermitted(CLOCK_GETTIME, clockOf(parentId)),
   "use a call that is newer than the list": () => isPermitted(434, parentId),
 };
 
@@ -96,7 +101,7 @@ const tryEach = () =>
     }),
   );
 
-const CALLS_WITH_A_RULE = [56, 234];
+const CALLS_WITH_A_RULE = [56, CLOCK_GETTIME, 234];
 const listOtherPermittedCalls = (): number[] => {
   const known = new Set<number>([
     ...Object.values(PERMITTED_CALLS),
@@ -111,4 +116,7 @@ const before = tryEach();
 const limits = limitThisProcess();
 const after = tryEach();
 const otherCalls = limits === "set" ? listOtherPermittedCalls() : null;
-process.stdout.write(JSON.stringify({ before, limits, after, otherCalls }));
+const canReadTheTime = isPermitted(CLOCK_GETTIME, 1);
+process.stdout.write(
+  JSON.stringify({ before, limits, after, otherCalls, canReadTheTime }),
+);

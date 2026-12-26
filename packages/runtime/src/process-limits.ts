@@ -38,12 +38,9 @@ export const PERMITTED_CALLS = {
   membarrier: 324,
   rseq: 334,
   getpid: 39,
-  getrusage: 98,
-  sysinfo: 99,
   getrandom: 318,
   nanosleep: 35,
   restart_syscall: 219,
-  clock_gettime: 228,
   clock_getres: 229,
   clock_nanosleep: 230,
   exit: 60,
@@ -51,6 +48,8 @@ export const PERMITTED_CALLS = {
 } as const;
 const CLONE = 56;
 const TGKILL = 234;
+const CLOCK_GETTIME = 228;
+const FIRST_CLOCK_OF_A_PROCESS = 0x80000000;
 const FIRST_NEW_CALL = 424;
 const FIRST_CALL_OF_X32 = 0x40000000;
 
@@ -104,6 +103,11 @@ const filterFor = (processId: number): Buffer =>
     step(STEP.hasBit, CLONE_THREAD, 0, 1),
     step(STEP.answer, ANSWER.allow),
     step(STEP.answer, ANSWER.notPermitted),
+    step(STEP.isEqual, CLOCK_GETTIME, 0, 4),
+    step(STEP.load, OFFSET.firstArgument),
+    step(STEP.isAtLeast, FIRST_CLOCK_OF_A_PROCESS, 0, 1),
+    step(STEP.answer, ANSWER.notPermitted),
+    step(STEP.answer, ANSWER.allow),
     step(STEP.isEqual, TGKILL, 0, 3),
     step(STEP.load, OFFSET.firstArgument),
     step(STEP.isEqual, processId, 0, 1),
