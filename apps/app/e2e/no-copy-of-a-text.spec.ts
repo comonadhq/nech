@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import { TYPED_TEXT_SCRIPT } from "@nech/ui";
 import { expect, type Locator, type Page } from "@playwright/test";
 import { joinChat, makeBrowserLink, openBrowserOfGuest } from "./support/guest";
 import {
@@ -153,4 +155,59 @@ test("[control:no-copy-early] a text that the person types before the page is li
   await expect(page.getByTestId("realtime-status")).toHaveText("Live");
   await page.waitForTimeout(PLACE_IS_STEADY_MS);
   await expect(composerOf(page)).toHaveValue(TEXT);
+});
+
+async function onAPageThatStillLoads(
+  page: Page,
+  field: string,
+  act: (field: Locator) => Promise<void>,
+): Promise<void> {
+  const isDone = Promise.withResolvers<void>();
+  const site = createServer(async (_request, answer) => {
+    answer.writeHead(200, { "content-type": "text/html" });
+    answer.write(
+      `<!doctype html><head><script>${TYPED_TEXT_SCRIPT}</script></head><body>${field}`,
+    );
+    await isDone.promise;
+    answer.end("</body>");
+  });
+  await new Promise<void>((ready) => site.listen(0, "127.0.0.1", ready));
+  try {
+    const place = site.address();
+    if (place === null || typeof place === "string")
+      throw new Error("The slow site has no port");
+    await page.goto(`http://127.0.0.1:${place.port}/`, { waitUntil: "commit" });
+    await act(page.getByRole("textbox"));
+    isDone.resolve();
+    await page.waitForLoadState("load");
+    await page.waitForTimeout(PLACE_IS_STEADY_MS);
+  } finally {
+    isDone.resolve();
+    site.closeAllConnections();
+    site.close();
+  }
+}
+
+test.describe("[control:no-copy-while-loading] while the page still loads", () => {
+  test("a typed letter stands alone in a field that got an old text back", async ({
+    page,
+  }) => {
+    await page.addInitScript((text) => {
+      new MutationObserver((_changes, observer) => {
+        const field = document.querySelector("textarea");
+        if (field === null) return;
+        field.value = text;
+        observer.disconnect();
+      }).observe(document, { childList: true, subtree: true });
+    }, TEXT);
+    await onAPageThatStillLoads(
+      page,
+      '<textarea autocomplete="off"></textarea>',
+      async (field) => {
+        await field.press("b");
+        await expect(field).toHaveValue("b");
+      },
+    );
+    await expect(page.getByRole("textbox")).toHaveValue("b");
+  });
 });

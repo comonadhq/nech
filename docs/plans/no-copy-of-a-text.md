@@ -37,7 +37,7 @@ Done when. The fields are empty after Back in Chromium, WebKit and Firefox, also
 | # | Kind | Decision | Rejected | Door | Settled | Record |
 |---|---|---|---|---|---|---|
 | D1 | tech | The UI kit gives each text field `autocomplete="off"`, and a field says when it wants the opposite | A mark at each field of the app, because a new field then forgets it | two-way | delegated | ADR 0043 D8 |
-| D2 | tech | Each page notes the input events before all other scripts. A field of the kit gives up a text with no such event | Only the attribute, because some browsers bring the text back without a look at it | two-way | delegated | ADR 0043 D8 |
+| D2 | tech | Each page notes the input events before all other scripts. A field of the kit gives up a text with no such event, also while the HTML still arrives | Only the attribute, because some browsers bring the text back without a look at it | two-way | delegated | ADR 0043 D8 |
 
 ## Domain and effects
 
@@ -45,7 +45,7 @@ Done when. The fields are empty after Back in Chromium, WebKit and Firefox, also
 context Surface
 agg  InputProps @ packages/ui/src/components/input.tsx: InputProps
 inv  NCT1 InputProps: a live field has only a text of this load of the page
-inv  NCT2 InputProps: a text that the person types before the page is live stays
+inv  NCT2 InputProps: a text that the person types before the page is live stands alone in the field
 law  L1 NCT1 each field that a person types into gives up a text that nobody typed   check: prop no-copy-wall
 law  L2 NCT2 each page notes what a person types before all other scripts   check: prop no-copy-script
 rung R4
@@ -60,7 +60,7 @@ Depends on. None.
 Exit.
 - `[criterion:NO-COPY-01]` Given a text field of the kit, when the page shows it, then it has `autocomplete="off"`.
 - `[criterion:NO-COPY-02]` Given a new sign-in in the same tab, when the person goes back to a page, then its fields are empty.
-- `[criterion:NO-COPY-03]` Given a text that the person types before the page is live, when the page is live, then the text is there.
+- `[criterion:NO-COPY-03]` Given a text that the person types before the page is live, when it is live, then only this text stands in the field.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
 Baseline. The kit gives this mark to 2 of 7 kinds of fields.
 
@@ -76,7 +76,8 @@ Baseline. The kit gives this mark to 2 of 7 kinds of fields.
 
 ## Premises
 
-- A browser sends no input event for a text that it brings back. Measured in Chromium 159, WebKit 27.2 and Firefox 159. Falsified if `no-copy-back` fails after an upgrade of the browser.
+- On Back, a browser sends no input event for a text that it brings back. Measured in Chromium 159, WebKit 27.2 and Firefox 159. Falsified if `no-copy-back` fails after an upgrade of the browser.
+- Firefox sends an input event when a person opens a closed tab again. It does this only for a field with no `autocomplete="off"`, so the attribute holds this case. Measured in Firefox 159.
 
 ## Risks
 

@@ -3,50 +3,64 @@ EXTENDS Naturals
 
 CONSTANT Loads
 
-VARIABLES load, isLive, field, typedIn, browserCopy
+VARIABLES load, isLive, isLookedAt, isTyped, field, browserCopy
 
-vars == <<load, isLive, field, typedIn, browserCopy>>
-
-Empty == 0
+vars == <<load, isLive, isLookedAt, isTyped, field, browserCopy>>
 
 TypeOK ==
   /\ load \in 1..Loads
   /\ isLive \in BOOLEAN
-  /\ field \in 0..Loads
-  /\ typedIn \in 0..Loads
-  /\ browserCopy \in 0..Loads
+  /\ isLookedAt \in BOOLEAN
+  /\ isTyped \in BOOLEAN
+  /\ field \in SUBSET (1..Loads)
+  /\ browserCopy \in SUBSET (1..Loads)
 
 Init ==
   /\ load = 1
   /\ isLive = FALSE
-  /\ field = Empty
-  /\ typedIn = Empty
-  /\ browserCopy = Empty
+  /\ isLookedAt = FALSE
+  /\ isTyped = FALSE
+  /\ field = {}
+  /\ browserCopy = {}
+
+BringBack ==
+  /\ ~isLive
+  /\ ~isTyped
+  /\ field' = browserCopy
+  /\ isLookedAt' = FALSE
+  /\ UNCHANGED <<load, isLive, isTyped, browserCopy>>
+
+Look ==
+  /\ isLookedAt' = TRUE
+  /\ field' = IF isTyped THEN field ELSE {}
+  /\ UNCHANGED <<load, isLive, isTyped, browserCopy>>
 
 Write ==
-  /\ field' = load
-  /\ typedIn' = load
-  /\ UNCHANGED <<load, isLive, browserCopy>>
+  /\ isLookedAt
+  /\ field' = field \cup {load}
+  /\ isTyped' = TRUE
+  /\ UNCHANGED <<load, isLive, isLookedAt, browserCopy>>
 
 GoLive ==
   /\ ~isLive
+  /\ isLookedAt
   /\ isLive' = TRUE
-  /\ field' = IF typedIn = load THEN field ELSE Empty
-  /\ UNCHANGED <<load, typedIn, browserCopy>>
+  /\ UNCHANGED <<load, isLookedAt, isTyped, field, browserCopy>>
 
 LoadAPage ==
   /\ load < Loads
   /\ load' = load + 1
   /\ isLive' = FALSE
+  /\ isLookedAt' = FALSE
+  /\ isTyped' = FALSE
+  /\ field' = {}
   /\ browserCopy' = field
-  /\ field' \in {Empty, field, browserCopy}
-  /\ UNCHANGED typedIn
 
-Next == Write \/ GoLive \/ LoadAPage
+Next == BringBack \/ Look \/ Write \/ GoLive \/ LoadAPage
 
 Spec == Init /\ [][Next]_vars
 
-ALiveFieldHasOnlyTheTextOfThisLoad == isLive => field \in {Empty, load}
+ALiveFieldHasOnlyTheTextOfThisLoad == isLive => field \subseteq {load}
 
-TheTypedTextStays == typedIn = load => field = load
+TheTypedTextStandsAlone == isTyped => field = {load}
 ====
