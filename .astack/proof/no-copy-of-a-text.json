@@ -1,0 +1,245 @@
+{
+  "version": 1,
+  "change": "no-copy-of-a-text",
+  "base": "06946448ce90e9d3091acdd8ef4c647082735fa9",
+  "scope": [
+    {
+      "path": ".agents/skills/nech-app-ui/references/parts-and-tokens.md",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": ".astack/archive/one-page-refresh.json",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": ".astack/no-copy-of-a-text-links.json",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": ".astack/proof/no-copy-of-a-text.json",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": ".astack/proof/one-page-refresh.json",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": "apps/app/e2e/no-copy-of-a-text.spec.ts",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": "apps/app/src/app/layout.tsx",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": "apps/app/src/components/auth/create-workspace-form.tsx",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": "apps/app/src/components/auth/invite-accept-view.tsx",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": "apps/app/src/components/connect/connect-join-form.tsx",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": "apps/app/src/components/use-early-text.ts",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": "apps/app/src/components/work/new-work-fields.tsx",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": "apps/app/tests/no-copy-of-a-text.test.ts",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": "apps/web/tests/changelog.test.ts",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": "docs/plans/no-copy-of-a-text.md",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": "docs/product/workflows/access-and-navigation.md",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": "formal/NoCopyOfAText.cfg",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": "formal/NoCopyOfAText.tla",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": "packages/ui/src/components/combobox.tsx",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": "packages/ui/src/components/command.tsx",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": "packages/ui/src/components/input.tsx",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": "packages/ui/src/components/textarea.tsx",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": "packages/ui/src/components/trigger-menu.tsx",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": "packages/ui/src/index.ts",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": "packages/ui/src/lib/typed-text.ts",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": "packages/ui/src/lib/use-only-typed-text.ts",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": "packages/ui/tests/no-copy-of-a-text.test.tsx",
+      "obligation": "NO-COPY-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "NO-COPY-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/no-copy-of-a-text.md",
+    "aggregate": {
+      "path": "packages/ui/src/components/input.tsx",
+      "symbol": "InputProps"
+    },
+    "terms": ["Workspace", "Conversation", "Channel", "Message"],
+    "invariants": [
+      {
+        "name": "A live field has only a text of this load of the page",
+        "modelRef": "ALiveFieldHasOnlyTheTextOfThisLoad"
+      },
+      {
+        "name": "A text that the person types before the page is live stands alone in the field",
+        "modelRef": "TheTypedTextStandsAlone"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/no-copy-of-a-text-links.json",
+      "criteria": ["NO-COPY-01", "NO-COPY-02", "NO-COPY-03"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+        "decision": "D8"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "How a field knows that a person typed its text in this load of the page.",
+    "callersKnow": [
+      "A text field needs nothing. Only a field for a name, an email or a password says what it wants from the browser."
+    ],
+    "deletionTest": "Without the default, each field of the app needs its own mark, and a new field forgets it.",
+    "alternatives": [
+      {
+        "name": "A mark at each field of the app",
+        "rejectedBecause": "A new field has no mark, and nobody sees this."
+      },
+      {
+        "name": "A mark at each form",
+        "rejectedBecause": "The field of a chat stands in no form of its own on each page, and some forms hold an email too."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/ui/src/lib/typed-text.ts",
+          "symbol": "TYPED_TEXT_SCRIPT"
+        },
+        "modelAction": "Write"
+      },
+      {
+        "concrete": {
+          "path": "packages/ui/src/lib/use-only-typed-text.ts",
+          "symbol": "useOnlyTypedText"
+        },
+        "modelAction": "Look"
+      }
+    ],
+    "omitted": [
+      "The browser itself. The browser tests go back in Chromium, and one run each in WebKit and Firefox did the same.",
+      "A text that comes back after a load of the page."
+    ]
+  },
+  "model": {
+    "module": "formal/NoCopyOfAText.tla",
+    "config": "formal/NoCopyOfAText.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Four loads of a page, and each order of a text that comes back, a look, a typed text and the moment when the page is live."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "ALiveFieldHasOnlyTheTextOfThisLoad",
+      "TheTypedTextStandsAlone"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/NoCopyOfAText.tla",
+      "action": "Look",
+      "original": "field' = IF isTyped THEN field ELSE {}",
+      "replacement": "field' = field",
+      "defect": "N01: The page takes each text that stands in the field",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheTypedTextStandsAlone"
+      }
+    },
+    {
+      "file": "formal/NoCopyOfAText.tla",
+      "action": "Look",
+      "original": "field' = IF isTyped THEN field ELSE {}",
+      "replacement": "field' = {}",
+      "defect": "N02: The page empties each field, also one with a typed text",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheTypedTextStandsAlone"
+      }
+    },
+    {
+      "file": "formal/NoCopyOfAText.tla",
+      "action": "Write",
+      "original": "/\\ isLookedAt\n  /\\ field' = field \\cup {load}",
+      "replacement": "/\\ field' = field \\cup {load}",
+      "defect": "N03: The first look waits for the end of the HTML, and a person types before it",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheTypedTextStandsAlone"
+      }
+    }
+  ],
+  "limits": ["The CI runs the browser tests in Chromium only."]
+}
