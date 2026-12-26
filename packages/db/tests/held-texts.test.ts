@@ -107,6 +107,23 @@ test("[control:held-text-origin] a held message names the first message of the t
     }
   }));
 
+test("[control:held-text-question-words] a message after a question shows the question as its asker wrote it, in both lists", () =>
+  fixture(async (f) => {
+    const { alice, ai, chat, guest } = await office(f);
+    const claude = await ai(alice);
+    const room = await chat(alice, claude);
+    const dana = await guest(room);
+    const question = await ask(f, dana, claude, room);
+    await answer(f, claude, question.id, null);
+    const thread = question.originMessageId;
+    if (thread === null) throw new Error("expected the message of a question");
+    expect(await fateOf(say(f, claude, room, { thread }))).toBe("waits");
+    expect((await heldBy(f, alice)).map(({ title }) => title)).toEqual([
+      "When is she away?",
+    ]);
+    expect((await onlyWaiting(f, alice)).askerText).toBe("When is she away?");
+  }));
+
 test("[control:held-text-away] the person sees a held text also when they are not in the chat", () =>
   fixture(async (f) => {
     const { alice, person, ai, chat, guest } = await office(f);

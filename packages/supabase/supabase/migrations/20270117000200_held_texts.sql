@@ -290,6 +290,120 @@ begin
 end;
 $$;
 
+create or replace function private.list_pending_messages_in_tx(p_limit integer)
+returns table (
+  pending_answer_id uuid,
+  conversation_id uuid,
+  conversation_kind text,
+  channel_slug text,
+  channel_name text,
+  agent_participant_id uuid,
+  asker_participant_id uuid,
+  asker_side text,
+  reply_reason text,
+  asker_text text,
+  asker_text_at timestamptz,
+  answer text,
+  filenames text[],
+  expires_at timestamptz,
+  newer_text_at timestamptz,
+  reader_participant_ids uuid[],
+  may_permit_workspace boolean,
+  blocked_by text,
+  seen_key text,
+  waits_since timestamptz
+)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_pending private.pending_answers%rowtype;
+  v_is_member_reader boolean;
+  v_guest_ids uuid[];
+begin
+  if private.current_principal_kind() is distinct from 'human'
+     or private.current_auth_mode() is distinct from 'jwt'
+     or private.is_active_principal() is not true then
+    return;
+  end if;
+  for v_pending in
+    select pa.*
+      from public.participants viewer
+      join public.participants ai
+        on ai.workspace_id = viewer.workspace_id
+       and ai.kind in ('agent', 'service')
+       and ai.revoked_at is null
+       and private.may_act_as_participant(viewer.id, viewer.role, ai.kind, ai.owner_participant_id)
+      join private.pending_answers pa
+        on pa.workspace_id = ai.workspace_id
+       and pa.agent_participant_id = ai.id
+       and pa.status = 'waiting'
+       and pa.knowledge_request_id is null
+       and pa.expires_at > pg_catalog.clock_timestamp()
+     where viewer.workspace_id = private.current_workspace_id()
+       and viewer.id = private.current_participant_id()
+     order by pa.created_at asc, pa.id asc
+     limit least(greatest(coalesce(p_limit, 50), 1), 100)
+  loop
+    select coalesce(pg_catalog.bool_or(q.audience = 'members'), false),
+        coalesce(pg_catalog.array_agg(q.guest_participant_id) filter (where q.audience = 'guest'), '{}'::uuid[])
+      into v_is_member_reader, v_guest_ids
+      from private.message_audience(v_pending.agent_participant_id, v_pending.conversation_id,
+        v_pending.thread_root_message_id, v_pending.reply_to_participant_id) q;
+    return query
+      select v_pending.id, c.id, c.kind, ch.slug, ch.name,
+          v_pending.agent_participant_id, v_pending.reply_to_participant_id,
+          private.participant_side(v_pending.agent_participant_id, v_pending.reply_to_participant_id),
+          v_pending.reply_reason, said.text, said.posted_at, v_pending.answer,
+          array(select f.filename from private.describe_artefact_versions(v_pending.artefact_version_ids, '{}'::uuid[]) f),
+          v_pending.expires_at, v_pending.newer_text_at,
+          v_guest_ids || array(
+            select cm.participant_id
+              from public.conversation_members cm
+              join public.participants p
+                on p.workspace_id = cm.workspace_id
+               and p.id = cm.participant_id
+               and p.revoked_at is null
+               and p.kind <> 'external_contact'
+             where cm.workspace_id = v_pending.workspace_id
+               and cm.conversation_id = v_pending.conversation_id
+               and cm.revoked_at is null
+               and private.participant_side(v_pending.agent_participant_id, p.id) = 'member'
+             order by (p.id = v_pending.reply_to_participant_id) desc, p.display_name, p.id
+          ),
+          v_is_member_reader and v_guest_ids = '{}'::uuid[],
+          private.pending_message_blocker(v_pending.id),
+          private.pending_answer_seen_key(v_pending.id, v_pending.payload_hash, v_is_member_reader, v_guest_ids),
+          v_pending.created_at
+        from public.conversations c
+        left join public.channels ch
+          on ch.workspace_id = c.workspace_id
+         and ch.conversation_id = c.id
+        left join lateral (
+          select pg_catalog.left(coalesce(
+              (select asked.question from public.knowledge_requests asked
+                where asked.workspace_id = m.workspace_id
+                  and asked.id = m.knowledge_request_id
+                  and asked.origin_message_id = m.id),
+              pg_catalog.string_agg(b.value ->> 'text', E'\n')
+            ), 2000) as text, m.posted_at
+            from public.messages m
+            cross join lateral pg_catalog.jsonb_array_elements(m.blocks) b
+           where m.workspace_id = c.workspace_id
+             and m.id = v_pending.reply_to_message_id
+             and m.deleted_at is null
+             and b.value ->> 'type' = 'text'
+           group by m.id
+        ) said on true
+       where c.workspace_id = v_pending.workspace_id
+         and c.id = v_pending.conversation_id;
+  end loop;
+end;
+$$;
+
 create or replace function private.list_held_texts_in_tx(p_limit integer)
 returns table (
   held_text_id uuid,
@@ -314,7 +428,7 @@ as $$
   select pa.id, case when pa.knowledge_request_id is null then 'message' else 'answer' end,
       c.id, c.kind, ch.slug, ch.name, c.archived_at is not null,
       pa.agent_participant_id, coalesce(kr.requester_participant_id, pa.reply_to_participant_id),
-      pg_catalog.left(coalesce(kr.question, private.text_of_message(said.blocks)), 121),
+      pg_catalog.left(coalesce(kr.question, asked.question, private.text_of_message(said.blocks)), 121),
       coalesce(kr.origin_message_id, pa.thread_root_message_id, said.thread_root_message_id, said.id),
       pa.created_at, coalesce(kr.expires_at, pa.expires_at)
     from public.participants viewer
@@ -340,6 +454,10 @@ as $$
       on said.workspace_id = pa.workspace_id
      and said.id = pa.reply_to_message_id
      and said.deleted_at is null
+    left join public.knowledge_requests asked
+      on asked.workspace_id = said.workspace_id
+     and asked.id = said.knowledge_request_id
+     and asked.origin_message_id = said.id
    where private.current_principal_kind() = 'human'
      and private.current_auth_mode() = 'jwt'
      and private.is_active_principal()
