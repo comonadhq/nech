@@ -136,27 +136,29 @@ test("[control:invite-early-text] an early display name stays on the page of an 
   await closeContext(context);
 });
 
-test("[control:new-work-early-text] an early text of a new request or a new handoff stays, and the person goes on in the same field", async ({
-  board,
-  page,
-}) => {
-  await board.alice.login(page);
-  for (const [kind, label] of [
-    ["request", "Task"],
-    ["handoff", "What is done, and what is still open"],
-  ] as const) {
+for (const [kind, label, next] of [
+  ["request", "Task", "Details"],
+  ["handoff", "Name of the work", "What is done, and what is still open"],
+  ["handoff", "What is done, and what is still open", "Name of the work"],
+] as const)
+  test(`[control:new-work-early-text] an early text in "${label}" of a new ${kind} stays, and the person goes on in the same field`, async ({
+    board,
+    page,
+  }) => {
+    await board.alice.login(page);
     const release = await holdScripts(page);
     await page.goto(`${board.url}work?new=${kind}`, { waitUntil: "commit" });
     const text = page.getByLabel(label, { exact: true });
+    const other = page.getByLabel(next, { exact: true });
+    await other.pressSequentially("Twelve tables");
     await text.pressSequentially("The fair");
     release();
     await waitUntilReady(text);
     await expect(page.getByTestId("realtime-status")).toHaveText("Live");
     await page.keyboard.type(" in May");
     await expect(text).toHaveValue("The fair in May");
-    await page.unrouteAll({ behavior: "wait" });
-  }
-});
+    await expect(other).toHaveValue("Twelve tables");
+  });
 
 for (const { form, path, texts } of [
   {

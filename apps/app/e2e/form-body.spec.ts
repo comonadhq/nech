@@ -186,6 +186,14 @@ const OWN_WAYS: Readonly<Record<string, readonly [string, readonly string[]]>> =
       '<form method="post"><button formaction="/there">Go</button></form>',
       ["/there"],
     ],
+    "a form of a dialog closes the dialog": [
+      '<dialog open><form method="dialog"><button>Go</button></form></dialog>',
+      [],
+    ],
+    "a button of a dialog closes the dialog": [
+      '<dialog open><form method="post"><button formmethod="dialog">Go</button></form></dialog>',
+      [],
+    ],
   };
 
 for (const [name, [form, addresses]] of Object.entries(OWN_WAYS))
@@ -204,4 +212,5 @@ for (const [name, [form, addresses]] of Object.entries(OWN_WAYS))
     await page.getByRole("button", { name: "Go" }).click();
     await page.waitForTimeout(PLACE_IS_STEADY_MS);
     expect(posts).toEqual(addresses);
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
   });
