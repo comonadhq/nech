@@ -26,6 +26,7 @@ Done when. The kernel refuses each other call, each format gives the same pictur
 ## Scope
 
 - In. The start of the process, its list of calls, the first picture of `/ready` and the reason in the log.
+- In. One picture of the new image before a release changes a machine.
 - Out. The decoder and the look of a small picture.
 - Out. A limit for the memory of the process. It ends after 10 seconds, and it ends first when the memory of the machine is low.
 - Out. Systems that are not Linux on x86-64. The process works there without the list.
@@ -38,6 +39,7 @@ Done when. The kernel refuses each other call, each format gives the same pictur
 | D2 | tech | The process sets the list itself, before it reads the first byte | A second user or a second service, which need more rights at the start | two-way | delegated | ADR 0061 D5 |
 | D3 | rule | Without the list, the process draws nothing | A picture with a warning in the log | two-way | delegated | ADR 0061 D5 |
 | D4 | tech | `/ready` waits for one small picture and tells each reason one time | A test in the release only, which sees one machine | two-way | delegated | ADR 0024 D7 |
+| D5 | tech | A temporary machine draws one picture with the new image before a release changes a machine | The strategies `canary` and `bluegreen`, which use new machine IDs and so end MCP sessions with an error | two-way | delegated | ADR 0024 D6 |
 
 ## Domain and effects
 
@@ -51,6 +53,7 @@ law  L1 PIC1 the kernel refuses each call that is not on the list, in all thread
 law  L2 PIC2 a kernel that refuses the limits gives a reason and no picture   check: prop picture-process-kernel
 law  L3 PIC3 a machine without a free descriptor gives a reason   check: prop picture-process-start
 law  L4 PIC2 a machine is ready only after its first picture   check: prop ready-first-picture
+law  L5 PIC2 a release stops when its image cannot draw   check: prop release-first-picture
 rung R4
 ```
 
@@ -65,6 +68,7 @@ Exit.
 - `[criterion:PICTURE-SAME-01]` Given each format that Nech shows, then the picture has the same bytes as without the limits.
 - `[criterion:PICTURE-NONE-01]` Given a process that gets no limits or cannot start, then no picture comes, and the API stays alive.
 - `[criterion:PICTURE-READY-01]` Given a machine that cannot draw, then `/ready` is red, and the log has each reason one time.
+- `[criterion:PICTURE-RELEASE-01]` Given an image that cannot draw in a temporary machine, then its command fails, and `fly.toml` names this command.
 Proof. `bun run check:all`
 Baseline. 11 tests of the picture process pass on the trunk.
 
@@ -72,7 +76,8 @@ Baseline. 11 tests of the picture process pass on the trunk.
 |---|---|---|---|---|---|---|---|---|
 | 1 | Set the list before the first byte | W1 | d | packages/runtime/ | D1, D2, D3 | `[control:picture-process-limits]` passes | `bun test ./packages/runtime/tests` | report |
 | 2 | Draw one picture for `/ready` | W2 | d | apps/api/ | D4 | `[control:ready-first-picture]` passes | `bun test ./apps/api/tests` | report |
-| 3 | Record the model and the proof | W3 | integrator | docs/, formal/, .astack/ | D1, D2, D3, D4 | All gates pass | `bun run check:all` | report |
+| 3 | Draw one picture before a release changes a machine | W3 | d | infrastructure/fly/fly.toml, apps/api/src/check-first-picture.ts, docs/runbooks/ | D5 | `[control:release-first-picture]` passes | `bun test ./tests/b24-ops-assets.test.ts` | report |
+| 4 | Record the model and the proof | W4 | integrator | docs/, formal/, .astack/ | D1, D2, D3, D4, D5 | All gates pass | `bun run check:all` | report |
 
 ## How each step runs
 
@@ -93,7 +98,8 @@ The inputs were each format, damaged files, 48 million points, a slow sender and
 
 ## Premises
 
-- The kernel of the machines at Fly has these filters. Falsified if `/ready` says that the kernel refused the limits.
+- The kernel of the machines at Fly has these filters. Falsified if the release or `/ready` says that the kernel refused the limits.
+- The temporary machine has the same kernel as the machines of the API. Falsified if it draws and `/ready` stays red.
 
 ## Risks
 
