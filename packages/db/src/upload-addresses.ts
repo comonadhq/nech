@@ -110,17 +110,18 @@ function mapUploadAddressFailure(outcome: string): ArtefactDbFailure {
   }
 }
 
-async function callUploadFunction<T>(
+export async function callUploadFunction<T>(
   tx: RlsTx,
   name: string,
   query: SQL,
   parse: (row: Record<string, unknown>) => T | undefined,
+  good: readonly string[] = ["ok"],
 ): Promise<Result<T, ArtefactDbFailure>> {
   try {
     const [row] = await tx.execute(query);
     if (!isRecord(row) || typeof row.outcome !== "string")
       return { ok: false, error: unavailable(`${name} returned no row`) };
-    if (row.outcome !== "ok")
+    if (!good.includes(row.outcome))
       return { ok: false, error: mapUploadAddressFailure(row.outcome) };
     const value = parse(row);
     return value === undefined
@@ -402,8 +403,24 @@ function parseUploadAddressOwner(
   return undefined;
 }
 
+function parseAppUpload(
+  row: Record<string, unknown>,
+): UploadAddressLookupRow["appUpload"] | undefined {
+  if (row.purpose === "link") return null;
+  const sizeBytes = Number(row.declared_size_bytes);
+  const { request_key: requestKey, description } = row;
+  return row.purpose === "app" &&
+    typeof requestKey === "string" &&
+    Number.isSafeInteger(sizeBytes) &&
+    sizeBytes > 0 &&
+    (description === null || typeof description === "string")
+    ? { requestKey, sizeBytes, description }
+    : undefined;
+}
+
 function parseUploadAddress(row: unknown): UploadAddressLookupRow | undefined {
   if (!isRecord(row)) return undefined;
+  const appUpload = parseAppUpload(row);
   const owner = parseUploadAddressOwner(row);
   const expiresAt = parseOptionalDate(row.expires_at);
   const state = UPLOAD_ADDRESS_STATES.find((known) => known === row.state);
@@ -414,6 +431,7 @@ function parseUploadAddress(row: unknown): UploadAddressLookupRow | undefined {
     (known) => known === row.conversation_kind,
   );
   if (
+    appUpload === undefined ||
     owner === undefined ||
     state === undefined ||
     !expiresAt.ok ||
@@ -453,6 +471,7 @@ function parseUploadAddress(row: unknown): UploadAddressLookupRow | undefined {
     expiresAt: expiresAt.value,
     state,
     hasTriesLeft: row.has_tries_left,
+    appUpload,
   };
 }
 
@@ -469,7 +488,7 @@ export async function lookupUploadAddress(
     const [row] = await client.begin(async (tx) => {
       await tx`set local statement_timeout = '5s'`;
       await tx`set local lock_timeout = '2s'`;
-      return tx`select * from private.read_upload_address(${tokenHash}::text, ${graceSeconds}::integer)`;
+      return tx`select * from private.find_upload_address(${tokenHash}::text, ${graceSeconds}::integer)`;
     });
     if (row === undefined) return { ok: true, value: undefined };
     const parsed = parseUploadAddress(row);
