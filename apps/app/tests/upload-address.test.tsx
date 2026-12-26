@@ -170,6 +170,9 @@ describe("[control:upload-address-page] the page behind an upload link", () => {
     expect(uploadProblem({ kind: "no_answer", afterMs: 14_999 })).toBe(
       "The connection broke. Send the file again. Nech never saves it two times.",
     );
+    expect(uploadProblem(answer(503))).toBe(
+      "Nech takes no more files at this moment. Send the file again in one minute. Nech never saves it two times.",
+    );
     expect(uploadProblem(answer(409))).toBe(
       "This link has a file already. Ask your AI to look at it. Your AI can also give you a new link.",
     );

@@ -1,14 +1,12 @@
 import { memoryOfUpload, memoryShares, type MemoryShares } from "@nech/runtime";
 import { readPart } from "./body-parts";
+import { createTurns, type Caller } from "./turns";
 
 export const MAX_JSON_BODY_BYTES = 4_194_304;
 export const JSON_BYTES_WITHOUT_PLACE = 262_144;
 export const MAX_SMALL_JSON_BYTES = 65_536;
 
-export interface FileCaller {
-  readonly workspaceId: string;
-  readonly callerId: string;
-}
+export type FileCaller = Caller;
 
 export interface FilePlace {
   readonly ended: AbortSignal;
@@ -52,78 +50,33 @@ export const NO_FREE_FILE_PLACE = {
   retryAfterSeconds: 5,
 } as const;
 
-interface Waiting {
-  readonly caller: FileCaller;
-  readonly serve: () => void;
-}
-
 export function createFilePlaces(
   limits: FilePlaceLimits = FILE_PLACE_LIMITS,
 ): FilePlaces {
-  const held = new Set<FileCaller>();
-  const queue = new Set<Waiting>();
-
-  const isFreeFor = (caller: FileCaller): boolean => {
-    const sameWorkspace = [...held].filter(
-      ({ workspaceId }) => workspaceId === caller.workspaceId,
-    );
-    const sameCaller = sameWorkspace.filter(
-      ({ callerId }) => callerId === caller.callerId,
-    );
-    return (
-      held.size < limits.places &&
-      sameWorkspace.length < limits.placesOfOneWorkspace &&
-      sameCaller.length < limits.placesOfOneCaller
-    );
-  };
-
-  const hold = (caller: FileCaller): FilePlace => {
-    const holder = { ...caller };
-    const end = new AbortController();
-    held.add(holder);
-    const release = (): void => {
-      if (!held.delete(holder)) return;
-      clearTimeout(timer);
-      for (const waiting of queue) {
-        if (isFreeFor(waiting.caller)) waiting.serve();
-      }
-    };
-    const timer = setTimeout(() => {
-      end.abort();
-      release();
-    }, limits.longestHoldMs);
-    return {
-      ended: end.signal,
-      startWork: () => Promise.resolve(true),
-      release,
-    };
-  };
-
+  const turns = createTurns<FileCaller>({
+    ...limits,
+    isFree: (_caller, held) =>
+      held.all < limits.places &&
+      held.ofWorkspace < limits.placesOfOneWorkspace &&
+      held.ofCaller < limits.placesOfOneCaller,
+  });
   return {
-    take: (caller, signal) => {
-      if (signal?.aborted === true) return Promise.resolve(null);
-      if (isFreeFor(caller)) return Promise.resolve(hold(caller));
-      const ownWaiting = [...queue].filter(
-        (waiting) =>
-          waiting.caller.workspaceId === caller.workspaceId &&
-          waiting.caller.callerId === caller.callerId,
-      );
-      if (ownWaiting.length >= limits.waitingOfOneCaller) {
-        return Promise.resolve(null);
-      }
-      return new Promise((resolve) => {
-        const leave = (place: FilePlace | null): void => {
-          queue.delete(waiting);
+    take: async (caller, signal) => {
+      const giveBack = await turns.take(caller, signal);
+      if (giveBack === null) return null;
+      const end = new AbortController();
+      const timer = setTimeout(() => {
+        end.abort();
+        giveBack();
+      }, limits.longestHoldMs);
+      return {
+        ended: end.signal,
+        startWork: () => Promise.resolve(true),
+        release: () => {
           clearTimeout(timer);
-          signal?.removeEventListener("abort", giveUp);
-          resolve(place);
-        };
-        const giveUp = (): void => leave(null);
-        const waiting: Waiting = { caller, serve: () => leave(hold(caller)) };
-        const timer = setTimeout(giveUp, limits.longestWaitMs);
-        signal?.addEventListener("abort", giveUp, { once: true });
-        queue.add(waiting);
-      });
+          giveBack();
+        },
+      };
     },
   };
 }

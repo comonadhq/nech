@@ -20,10 +20,11 @@ import {
 import {
   NO_FREE_FILE_PLACE,
   fileCallerOf,
+  filePlaces,
   takePlaceAndMemory,
   type FilePlace,
 } from "./file-places";
-import { fileReceiver, type Received } from "./file-receiver";
+import { fileReceiver, reasonOf, type Received } from "./file-receiver";
 import { resolveClientIp, routeLimit } from "./ip-limit";
 import type { ApiAppDeps } from "./main";
 import { jsonApiError } from "./router";
@@ -105,6 +106,11 @@ const NO_DISK: ApiErrorSpec = {
   message:
     "Nech could not take this file. Nothing was saved. Try again in some seconds.",
 };
+const NO_PLACE_AND_NO_TRY: ApiErrorSpec = {
+  ...ENDED,
+  message:
+    "Nech had no place for this file, and this link has no more tries. Nothing was saved. Ask for a new link.",
+};
 const NOT_RECEIVED: Record<
   Exclude<Received["kind"], "received" | "refused">,
   ApiErrorSpec
@@ -120,6 +126,7 @@ const COUNTED: Partial<Record<Received["kind"], string>> = {
   broken: "uploads_broken_total",
   too_slow: "uploads_too_slow_total",
   no_slot: "uploads_without_slot_total",
+  no_disk: "uploads_without_disk_total",
 };
 
 function startUploadTimes() {
@@ -246,6 +253,8 @@ export function mountUploadAddressRoutes(
     | "trustProxy"
     | "now"
     | "fileReceiver"
+    | "filePlaces"
+    | "logger"
     | "uploadMetrics"
   > & { readonly webOrigin: string },
 ): void {
@@ -257,6 +266,8 @@ export function mountUploadAddressRoutes(
   const wrongTokens = limit("upload-address-wrong", WRONG_TOKENS);
   const calls = limit("upload-address-call", CALLS_OF_ONE_ADDRESS);
   const now = () => deps.now?.() ?? new Date();
+  const tellNoDisk = (reason: string) =>
+    deps.logger?.warn("The disk took no file of an upload", { reason });
 
   const open = async (
     token: string,
@@ -378,8 +389,15 @@ export function mountUploadAddressRoutes(
         isGuest: owned.principal.kind === "external-contact",
       },
       maxBytes: MAX_ARTEFACT_UPLOAD_BYTES,
-      lateAt:
-        owned.expiresAt.getTime() + UPLOAD_ADDRESS_LATE_BYTES_SECONDS * 1_000,
+      endsAt: owned.expiresAt.getTime(),
+      askForMoreTime: async () => {
+        const again = await open(token, UPLOAD_ADDRESS_LATE_BYTES_SECONDS);
+        if ("code" in again) return null;
+        const end = again.expiresAt.getTime();
+        return end > Date.now()
+          ? end
+          : end + UPLOAD_ADDRESS_LATE_BYTES_SECONDS * 1_000;
+      },
       mayStart: async () => {
         const taken = await runtime.runTakeUploadTry(owned, {
           signal: request.signal,
@@ -398,6 +416,7 @@ export function mountUploadAddressRoutes(
     if (received.kind !== "received") {
       const counter = COUNTED[received.kind];
       if (counter !== undefined) metrics.increment(counter);
+      if (received.kind === "no_disk") tellNoDisk(received.reason);
       return jsonApiError(
         c,
         received.kind === "refused"
@@ -422,11 +441,27 @@ export function mountUploadAddressRoutes(
         fileCallerOf(address.principal),
         file.sizeBytes,
         request.signal,
+        deps.filePlaces ?? filePlaces,
       );
-      if (place === null || !(await place.startWork(file.sizeBytes)))
-        return jsonApiError(c, NO_FREE_FILE_PLACE);
+      const hasPlace =
+        place !== null && (await place.startWork(file.sizeBytes));
       metrics.observe("upload_place_wait_ms", performance.now() - waitsSince);
-      const bytes = await times.measure("read", file.read()).catch(() => null);
+      if (place === null || !hasPlace) {
+        metrics.increment("uploads_without_place_total");
+        return jsonApiError(
+          c,
+          address.state === "open" && !address.hasTriesLeft
+            ? NO_PLACE_AND_NO_TRY
+            : NO_FREE_FILE_PLACE,
+        );
+      }
+      const bytes = await times
+        .measure("read", file.read())
+        .catch((error: unknown) => {
+          metrics.increment("uploads_without_disk_total");
+          tellNoDisk(reasonOf(error));
+          return null;
+        });
       if (bytes === null) return jsonApiError(c, NO_DISK);
       await file.close();
       const uploaded = await runtime.runUploadToAddress(

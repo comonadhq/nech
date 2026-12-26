@@ -70,7 +70,8 @@ const receive = (
   receiver.receive(request, {
     sender: senderOf("w", "a"),
     maxBytes: MAX_BYTES,
-    lateAt: Date.now() + 60_000,
+    endsAt: Date.now() + 60_000,
+    askForMoreTime: () => Promise.resolve(null),
     mayStart: () => Promise.resolve(true),
     ...options,
   });
@@ -133,7 +134,11 @@ describe("[control:file-receiver-bytes] The receiver of a file", () => {
 });
 
 describe("[control:file-receiver-end] Each end", () => {
-  const oneSlot: ReceiverLimits = { ...RECEIVER_LIMITS, slotsOfOneMember: 1 };
+  const oneSlot: ReceiverLimits = {
+    ...RECEIVER_LIMITS,
+    slotsOfOneMember: 1,
+    longestWaitMs: 20,
+  };
   const brokenDisk = (part: keyof NamelessFile) => async (folder: string) => {
     const file = await openNamelessFile(folder);
     return {
@@ -199,15 +204,24 @@ describe("[control:file-receiver-end] Each end", () => {
       send: (line) => line.enqueue(Buffer.from("x")),
     },
     {
-      name: "the late time of the address",
+      name: "the end of the link",
       kind: "late",
-      options: () => ({ lateAt: Date.now() + 40 }),
+      options: () => ({ endsAt: Date.now() + 40 }),
       send: (line) => line.enqueue(Buffer.from("x")),
     },
     {
-      name: "an address whose late time is over",
+      name: "a link that is over",
       kind: "late",
-      options: () => ({ lateAt: Date.now() - 1 }),
+      options: () => ({ endsAt: Date.now() - 1 }),
+      send: () => undefined,
+    },
+    {
+      name: "a question about more time that fails",
+      kind: "late",
+      options: () => ({
+        endsAt: Date.now() + 20,
+        askForMoreTime: () => Promise.reject(new Error("no database")),
+      }),
       send: () => undefined,
     },
     {
@@ -304,7 +318,10 @@ describe("[control:file-receiver-end] Each end", () => {
 
 test("[control:file-receiver-slots] eight links at the same time, four of one Workspace, two of one member and one of one guest", () =>
   inFolder(async (folder) => {
-    const receiver = createFileReceiver({ folder });
+    const receiver = createFileReceiver({
+      folder,
+      limits: { ...RECEIVER_LIMITS, longestWaitMs: 10 },
+    });
     const lines: ReadableStreamDefaultController<Uint8Array>[] = [];
     const receiving: Promise<unknown>[] = [];
     const kindOf = async (sender: Sender) => {
@@ -356,6 +373,74 @@ test("[control:file-receiver-slots] eight links at the same time, four of one Wo
     expect(receiver.senders()).toBe(0);
     expect(await kindOf(senderOf("three", "a"))).toBe(holds);
     for (const line of lines.slice(-1)) line.error(new Error("reset"));
+  }));
+
+test("[control:file-receiver-wait] a third file of one member waits for a slot, a fifth one does not, and a sender that leaves makes room", () =>
+  inFolder(async (folder) => {
+    const receiver = createFileReceiver({ folder });
+    const send = () => {
+      const { body, line } = senderOfParts();
+      const end = new AbortController();
+      const call = receive(
+        receiver,
+        new Request("https://api.example/file", {
+          method: "PUT",
+          body,
+          signal: end.signal,
+        }),
+      );
+      return { call, line, end };
+    };
+    const [first, second, third, fourth] = [send(), send(), send(), send()];
+    await Bun.sleep(20);
+    expect((await send().call).kind).toBe("no_slot");
+    expect(receiver.senders()).toBe(2);
+    third.end.abort();
+    expect((await third.call).kind).toBe("no_slot");
+    (await first.line).error(new Error("reset"));
+    expect((await first.call).kind).toBe("broken");
+    const line = await fourth.line;
+    line.enqueue(Buffer.from("x"));
+    line.close();
+    const received = await fourth.call;
+    if (received.kind !== "received") throw new Error(received.kind);
+    await received.file.close();
+    (await second.line).error(new Error("reset"));
+    await second.call;
+    expect(receiver.senders()).toBe(0);
+  }));
+
+test("[control:file-receiver-more-time] a link that gets more time goes on, and the bytes do not wait for the answer", () =>
+  inFolder(async (folder) => {
+    const receiver = createFileReceiver({ folder });
+    const { body, line } = senderOfParts();
+    const answers = [
+      Promise.withResolvers<number | null>(),
+      Promise.withResolvers<number | null>(),
+    ];
+    let questions = 0;
+    const receiving = receive(receiver, requestWith(body), {
+      endsAt: Date.now() + 20,
+      askForMoreTime: () =>
+        answers[questions++]?.promise ?? Promise.resolve(null),
+    });
+    const controller = await line;
+    await Bun.sleep(60);
+    expect(questions).toBe(1);
+    controller.enqueue(Buffer.from("while it asks, "));
+    await Bun.sleep(20);
+    answers[0]?.resolve(Date.now() + 40);
+    await Bun.sleep(80);
+    expect(questions).toBe(2);
+    answers[1]?.resolve(Date.now() + 60_000);
+    controller.enqueue(Buffer.from("and after it"));
+    controller.close();
+    const received = await receiving;
+    if (received.kind !== "received") throw new Error(received.kind);
+    expect(Buffer.from(await received.file.read()).toString()).toBe(
+      "while it asks, and after it",
+    );
+    await received.file.close();
   }));
 
 test.skipIf(!isLinux)(

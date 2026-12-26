@@ -162,7 +162,7 @@ export function uploadProblem(answer: UploadAnswer): string {
     case 429:
       return tooManyWords(answer.retryAfter);
     case 503:
-      return "Nech is busy with other files. Send the file again in some seconds. Nech never saves it two times.";
+      return "Nech takes no more files at this moment. Send the file again in one minute. Nech never saves it two times.";
     default:
       return readApiError(
         answer.body,

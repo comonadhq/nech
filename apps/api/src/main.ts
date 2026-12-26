@@ -141,6 +141,7 @@ import {
   readBodyInPlace,
   takePlaceAndMemory,
   type FilePlace,
+  type FilePlaces,
 } from "./file-places";
 import type { FileReceiver } from "./file-receiver";
 import {
@@ -257,6 +258,7 @@ export interface ApiAppDeps extends AdapterRouteDeps {
   readonly connectManifestRateLimit?: ConnectRateLimit | undefined;
   readonly connectRedeemRateLimit?: ConnectRateLimit | undefined;
   readonly fileReceiver?: FileReceiver | undefined;
+  readonly filePlaces?: FilePlaces | undefined;
   readonly uploadMetrics?: UploadMetrics | undefined;
   readonly webOrigin?: string | undefined;
   readonly trustProxy?: boolean | undefined;

@@ -3,10 +3,9 @@ import { open, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readPart } from "./body-parts";
+import { createTurns, type Caller } from "./turns";
 
-export interface Sender {
-  readonly workspaceId: string;
-  readonly callerId: string;
+export interface Sender extends Caller {
   readonly isGuest: boolean;
 }
 
@@ -20,6 +19,8 @@ export interface ReceiverLimits {
   readonly linksOfOneWorkspace: number;
   readonly slotsOfOneMember: number;
   readonly slotsOfOneGuest: number;
+  readonly waitingOfOneCaller: number;
+  readonly longestWaitMs: number;
   readonly longestMs: number;
   readonly slowest: SlowestSpeed;
 }
@@ -29,6 +30,8 @@ export const RECEIVER_LIMITS: ReceiverLimits = {
   linksOfOneWorkspace: 4,
   slotsOfOneMember: 2,
   slotsOfOneGuest: 1,
+  waitingOfOneCaller: 2,
+  longestWaitMs: 30_000,
   longestMs: 600_000,
   slowest: { afterMs: 15_000, bytesInOneSecond: 32_768 },
 };
@@ -47,21 +50,17 @@ export interface ReceivedFile {
 
 export type Received =
   | { readonly kind: "received"; readonly file: ReceivedFile }
+  | { readonly kind: "no_disk"; readonly reason: string }
   | {
       readonly kind:
-        | "too_large"
-        | "no_slot"
-        | "refused"
-        | "no_disk"
-        | "broken"
-        | "too_slow"
-        | "late";
+        "too_large" | "no_slot" | "refused" | "broken" | "too_slow" | "late";
     };
 
 export interface ReceiveOptions {
   readonly sender: Sender;
   readonly maxBytes: number;
-  readonly lateAt: number;
+  readonly endsAt: number;
+  readonly askForMoreTime: () => Promise<number | null>;
   readonly mayStart: () => Promise<boolean>;
 }
 
@@ -114,6 +113,42 @@ export async function openNamelessFile(folder: string): Promise<NamelessFile> {
   };
 }
 
+export const reasonOf = (error: unknown): string =>
+  error instanceof Error && "code" in error && typeof error.code === "string"
+    ? error.code
+    : "unknown";
+
+function startTime(
+  longestMs: number,
+  endsAt: number,
+  askForMoreTime: () => Promise<number | null>,
+) {
+  const end = new AbortController();
+  let reason: "late" | "too_slow" = "too_slow";
+  let untilEnd: ReturnType<typeof setTimeout> | undefined;
+  const longest = setTimeout(() => end.abort(), longestMs);
+  const waitUntil = (moment: number): void => {
+    untilEnd = setTimeout(() => void ask(), Math.max(0, moment - Date.now()));
+  };
+  const ask = async (): Promise<void> => {
+    const moment = await askForMoreTime().catch(() => null);
+    if (end.signal.aborted) return;
+    if (moment !== null && moment > Date.now()) return waitUntil(moment);
+    reason = "late";
+    end.abort();
+  };
+  waitUntil(endsAt);
+  return {
+    isOver: end.signal,
+    reason: () => reason,
+    stop: () => {
+      clearTimeout(longest);
+      clearTimeout(untilEnd);
+      end.abort();
+    },
+  };
+}
+
 export function createFileReceiver({
   limits = RECEIVER_LIMITS,
   folder = tmpdir(),
@@ -123,52 +158,37 @@ export function createFileReceiver({
   readonly folder?: string;
   readonly openFile?: (folder: string) => Promise<NamelessFile>;
 } = {}): FileReceiver {
-  const held = new Set<Sender>();
-
-  const hasSlotFor = (sender: Sender): boolean => {
-    const sameWorkspace = [...held].filter(
-      ({ workspaceId }) => workspaceId === sender.workspaceId,
-    );
-    const sameCaller = sameWorkspace.filter(
-      ({ callerId }) => callerId === sender.callerId,
-    );
-    return (
-      held.size < limits.slotsOfLinks &&
-      sameWorkspace.length < limits.linksOfOneWorkspace &&
-      sameCaller.length <
-        (sender.isGuest ? limits.slotsOfOneGuest : limits.slotsOfOneMember)
-    );
-  };
+  const turns = createTurns<Sender>({
+    ...limits,
+    isFree: ({ isGuest }, held) =>
+      held.all < limits.slotsOfLinks &&
+      held.ofWorkspace < limits.linksOfOneWorkspace &&
+      held.ofCaller <
+        (isGuest ? limits.slotsOfOneGuest : limits.slotsOfOneMember),
+  });
 
   const receiveInto = async (
     file: NamelessFile,
     request: Request,
-    { maxBytes, lateAt }: ReceiveOptions,
-  ): Promise<number | Exclude<Received["kind"], "received">> => {
+    { maxBytes, endsAt, askForMoreTime }: ReceiveOptions,
+  ): Promise<number | Exclude<Received, { readonly kind: "received" }>> => {
     const { slowest } = limits;
     const declared = request.headers.get("content-length");
     const reader = request.body?.getReader();
-    const end = new AbortController();
+    const time = startTime(limits.longestMs, endsAt, askForMoreTime);
     const start = performance.now();
-    const untilLateMs = lateAt - Date.now();
-    const timer = setTimeout(
-      () => end.abort(),
-      Math.min(limits.longestMs, untilLateMs),
-    );
-    const endOfTime = untilLateMs < limits.longestMs ? "late" : "too_slow";
     let length = 0;
     try {
       while (reader !== undefined) {
-        const part = await readPart(reader, end.signal, slowest.afterMs);
+        const part = await readPart(reader, time.isOver, slowest.afterMs);
         if (part === "end") break;
-        if (part === "broken") return "broken";
-        if (part === "too_slow")
-          return end.signal.aborted ? endOfTime : "too_slow";
-        if (length + part.length > maxBytes) return "too_large";
+        if (part === "broken") return { kind: "broken" };
+        if (part === "too_slow") return { kind: time.reason() };
+        if (length + part.length > maxBytes) return { kind: "too_large" };
         try {
           await file.write(part, length);
-        } catch {
-          return "no_disk";
+        } catch (error) {
+          return { kind: "no_disk", reason: reasonOf(error) };
         }
         length += part.length;
         const passedMs = performance.now() - start;
@@ -176,26 +196,24 @@ export function createFileReceiver({
           passedMs >= slowest.afterMs &&
           length < (passedMs / 1_000) * slowest.bytesInOneSecond
         )
-          return "too_slow";
+          return { kind: "too_slow" };
       }
       return declared === null || Number(declared) === length
         ? length
-        : "broken";
+        : { kind: "broken" };
     } finally {
-      clearTimeout(timer);
+      time.stop();
       void reader?.cancel().catch(() => undefined);
     }
   };
 
   return {
-    senders: () => held.size,
+    senders: turns.held,
     receive: async (request, options) => {
       const declared = Number(request.headers.get("content-length") ?? "0");
       if (declared > options.maxBytes) return { kind: "too_large" };
-      if (Date.now() >= options.lateAt) return { kind: "late" };
-      if (!hasSlotFor(options.sender)) return { kind: "no_slot" };
-      const slot = { ...options.sender };
-      held.add(slot);
+      const giveBack = await turns.take(options.sender, request.signal);
+      if (giveBack === null) return { kind: "no_slot" };
       let file: NamelessFile | null = null;
       const close = async (): Promise<void> => {
         const closing = file;
@@ -203,17 +221,20 @@ export function createFileReceiver({
         try {
           await closing?.close();
         } finally {
-          held.delete(slot);
+          giveBack();
         }
       };
       let isKept = false;
       try {
-        const opened = await openFile(folder).catch(() => null);
-        if (opened === null) return { kind: "no_disk" };
-        file = opened;
+        try {
+          file = await openFile(folder);
+        } catch (error) {
+          return { kind: "no_disk", reason: reasonOf(error) };
+        }
+        const opened = file;
         if (!(await options.mayStart())) return { kind: "refused" };
         const length = await receiveInto(opened, request, options);
-        if (typeof length === "string") return { kind: length };
+        if (typeof length !== "number") return length;
         isKept = true;
         return {
           kind: "received",
