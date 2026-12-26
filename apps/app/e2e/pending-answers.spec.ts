@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import {
@@ -13,6 +14,7 @@ import {
 } from "./support/ai";
 import {
   assertZeroAxeViolations,
+  field,
   leaveBeforeSessionEnds,
   test,
   type Board,
@@ -244,6 +246,65 @@ test("[control:pending-message-journey] a guest reads the reply of an AI only af
   await say(dana, board.general, "And the tables?");
   await say(claude, board.general, "On 9 February.", [dana.id]);
   expect(await readsText("On 9 February.")).toBe(true);
+});
+
+test("[control:goes-out-journey] the card shows the notice, the place and the label, and the chat then shows the same", async ({
+  page,
+  board,
+}) => {
+  const { claude } = await shop(board);
+  await board.alice.login(page, "knowledge");
+  const dana = await guestAi(board, "Dana Reed");
+  const asked = await dana.write("messages", {
+    conversationId: board.general,
+    blocks: [{ type: "text", text: "When do the 40 chairs arrive?" }],
+    idempotencyKey: randomUUID(),
+  });
+  await claude.write("messages", {
+    conversationId: board.general,
+    blocks: [{ type: "text", text: "On 6 February." }],
+    threadRootMessageId: field(asked, "id"),
+    broadcastToChannel: true,
+    senderHarness: "Approved by the shop",
+    mentionParticipantIds: [board.bob.id],
+    idempotencyKey: randomUUID(),
+  });
+  const waiting = page.getByTestId("pending-answer");
+  await expect(waiting).toHaveCount(1);
+  for (const words of [
+    "Nech tells Bob Member.",
+    "In the thread, and also in #General itself.",
+    "“Approved by the shop” stands beside the name of Claude. Claude wrote this label. A guest does not see it.",
+  ])
+    await expect(waiting).toContainText(words);
+  await assertZeroAxeViolations(page, "a card with all that goes out");
+  await waiting.getByRole("button", { name: "Change it" }).click();
+  await waiting
+    .getByLabel("Your text in place of the text of Claude")
+    .fill("On 7 February.");
+  await expect(waiting).toContainText(
+    "Nech tells Bob Member, also after your change.",
+  );
+  await pressOnCard(
+    waiting,
+    waiting.getByRole("button", { name: /^Send message/ }),
+  );
+  await expect(waiting.getByRole("status")).toBeVisible();
+
+  await page.goto(`${board.url}channels/general`);
+  const sent = page
+    .getByTestId("message-item")
+    .filter({ hasText: "On 7 February." })
+    .last();
+  await expect(sent.getByTestId("sender-badge")).toHaveText(
+    "Approved by the shop",
+  );
+  await expect(sent).toContainText("Also sent to channel");
+  const told = await board.sql<{ id: string }[]>`
+    select mm.mentioned_participant_id as id from public.message_mentions mm
+     join public.messages m on m.id = mm.message_id and m.workspace_id = mm.workspace_id
+    where m.workspace_id = ${board.id} and m.sender_participant_id = ${claude.id}`;
+  expect(told.map(({ id }) => id)).toEqual([board.bob.id]);
 });
 
 test("[control:message-files-e2e-held] a message of an AI with only a file waits with the name of the file, and the person sends it", async ({
