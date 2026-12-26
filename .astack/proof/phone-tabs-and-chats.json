@@ -292,6 +292,10 @@
       "obligation": "PHONE-TAB-06"
     },
     {
+      "path": "apps/app/tests/message-edit-draft.test.ts",
+      "obligation": "PHONE-TAB-04"
+    },
+    {
       "path": "apps/app/tests/navigation-model.test.ts",
       "obligation": "PHONE-TAB-01"
     },
