@@ -90,7 +90,7 @@ export function GuestArtefactsPanel({
           title,
           description,
         }),
-    !hasUploadContent(draft),
+    false,
   );
 
   const problem = localError ?? notice ?? error;

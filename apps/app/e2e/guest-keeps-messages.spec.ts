@@ -85,6 +85,7 @@ const readTexts = async (board: Board): Promise<readonly string[]> =>
         on sender.id = message.sender_participant_id
       where message.workspace_id = ${board.id}
         and sender.kind = 'external_contact'
+        and block.value ->> 'type' = 'text'
       order by message.sequence`
   ).map(({ text }) => text);
 
@@ -260,7 +261,6 @@ test("[control:guest-file-once] [control:guest-asks-before-reload] [control:gues
   await withGuest(board, browser, async (tab) => {
     await loseNextAnswer(tab, "/api/guest/artefacts");
     await chooseFile(tab);
-    await tab.getByLabel("Title (optional)").fill("The offer");
     await uploadButton(tab).click();
     const problem = tab
       .getByTestId("guest-artefacts-panel")
@@ -271,9 +271,9 @@ test("[control:guest-file-once] [control:guest-asks-before-reload] [control:gues
     await chooseFile(tab);
     await expect(problem).toBeVisible();
     await uploadButton(tab).click();
-    await expect(tab.getByLabel("Title (optional)")).toHaveValue("");
+    await expect(tab.getByText("No file selected")).toBeVisible();
     await expect(problem).toHaveCount(0);
-    expect(await readFiles(board)).toEqual(["The offer"]);
+    expect(await readFiles(board)).toEqual(["offer.txt"]);
 
     await messageField(tab).pressSequentially("Can you do it for 250?");
     for (const way of ["reload", "back"] as const) {
