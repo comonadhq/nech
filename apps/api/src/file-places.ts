@@ -286,7 +286,7 @@ interface BodyReader {
   }>;
 }
 
-async function readPart(
+export async function readPart(
   reader: BodyReader,
   ended: AbortSignal | undefined,
   longestPauseMs: number | undefined,
