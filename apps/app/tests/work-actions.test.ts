@@ -318,6 +318,11 @@ test("[control:b06-item-content] the newest result or question stands last, dire
     },
     nameOf,
   );
+  const cut = readRequestContent(
+    { ...task, transitions: [step(1, "respond", "claude", "North")] },
+    nameOf,
+  );
+  expect(cut.steps.map(({ note }) => note)).toEqual([null]);
   expect(show(answered.newest)).toEqual([
     ["Result", "Northgate"],
     ["Question", "Which month?"],

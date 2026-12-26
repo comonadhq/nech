@@ -135,7 +135,9 @@ const readOtherNote = (
 ): string | null =>
   note === null ||
   note.trim() === "" ||
-  shown.some((section) => section.kind === "text" && section.text === note)
+  shown.some(
+    (section) => section.kind === "text" && section.text.startsWith(note),
+  )
     ? null
     : note;
 
