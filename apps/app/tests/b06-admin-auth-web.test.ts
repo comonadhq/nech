@@ -1907,6 +1907,74 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     });
   }, 20_000);
 
+  test("[control:b06-keep-it] one more hour keeps the result that the person writes, also after a refusal, and a later change by others still shows", async () => {
+    await withMountedDom(async (dom) => {
+      const waiting = makeWaitingRequest(
+        "00000000-0000-4000-8000-0000000000ba",
+      );
+      const client = createAppQueryClient();
+      let request: typeof waiting.request = {
+        ...waiting.request,
+        claimable: true,
+        status: "accepted",
+      };
+      let answer = () => new Response("{}", { status: 402 });
+      const sent: unknown[] = [];
+      dom.setFetch(async (input, init) => {
+        if (init?.method === "POST") {
+          sent.push(JSON.parse(String(init.body)).action);
+          return answer();
+        }
+        const read = answerTask({ ...waiting, request }, input);
+        if (!String(input).includes("/work/request/")) return read;
+        const opened: OpenWorkItemResponseDto = await read.json();
+        const actions = ["respond", "ask_input", "renew_lease"] as const;
+        return Response.json({
+          ...opened,
+          actions: actions.map((action) => ({ action, refusal: null })),
+        });
+      });
+      const page = await dom.mount(
+        wrapProviders(renderTask(waiting.item, createDecisionStore()), {
+          chrome: SAMPLE_CHROME,
+          queryClient: client,
+        }),
+      );
+      const button = (text: string) => findButtonByText(page.container, text);
+      const field = () =>
+        walkNodes(page.container).find((node) => node.tagName === "TEXTAREA");
+      const wait = () =>
+        React.act(
+          () =>
+            new Promise<void>((done) => setTimeout(done, READY_AFTER_MS + 50)),
+        );
+      const press = async (text: string) => {
+        await wait();
+        await clickNode(button(text));
+        await wait();
+      };
+      for (let turn = 0; turn < 40 && field() === undefined; turn += 1)
+        await flushDom();
+      await setInputValue(field(), "Half of my result");
+      await press("Keep it");
+      expect(page.container.textContent).toContain("read-only now");
+      expect(field()?.value).toBe("Half of my result");
+      answer = () => Response.json({ request });
+      await press("Keep it");
+      expect(sent).toEqual(["renew_lease", "renew_lease"]);
+      expect(field()?.value).toBe("Half of my result");
+      request = { ...request, transitionCount: request.transitionCount + 1 };
+      await React.act(() =>
+        client.invalidateQueries({ queryKey: ["work-item"] }),
+      );
+      await wait();
+      expect(page.container.textContent).toContain(
+        "This changed after you opened it.",
+      );
+      await page.unmount();
+    });
+  }, 20_000);
+
   test("[control:b05-answered-task] a task that no longer needs the person says so while its row stays in Needs you", () => {
     const { item } = makeWaitingRequest(CONV_ID);
     const { conversation, from } = item;

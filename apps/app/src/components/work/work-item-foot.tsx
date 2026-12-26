@@ -43,8 +43,8 @@ const EMPTY_DRAFT: ItemDraft = {
 };
 
 function useText(memory: ItemMemory<string>, key: string) {
-  const { draft, write, forget } = useItemDraft(memory, key, "");
-  return { text: draft, write, forget };
+  const { draft, write } = useItemDraft(memory, key, "");
+  return { text: draft, write };
 }
 
 export type ChosenAction = WorkActionId | null | "usual";
@@ -141,9 +141,13 @@ export function WorkItemFoot({
   const { sending, unresolved, refused } = isSettled ? EMPTY_DRAFT : kept;
   const find = (wanted: string | null | undefined) =>
     actions.find(({ action }) => action === wanted) ?? null;
-  const usual = find(refused?.action.action) ?? findFirstField(actions);
+  const findWithText = (wanted: string | undefined) => {
+    const action = find(wanted);
+    return action?.fieldLabel === null ? null : action;
+  };
+  const usual = findWithText(refused?.action.action) ?? findFirstField(actions);
   const active =
-    find((sending ?? unresolved)?.action.action) ??
+    findWithText((sending ?? unresolved)?.action.action) ??
     (chosen === null ? null : (find(chosen) ?? usual));
   const choiceId = [
     item.itemId,
@@ -160,11 +164,10 @@ export function WorkItemFoot({
     wasBusy.current = isBusy;
   }, [isBusy, tellGuard]);
 
-  const {
-    text,
-    write: writeText,
-    forget,
-  } = useText(store.replies, textKeyOf(item.itemId, active?.action ?? ""));
+  const { text, write: writeText } = useText(
+    store.replies,
+    textKeyOf(item.itemId, active?.action ?? ""),
+  );
   const textLeft = useTextLeft(store.replies, item.itemId, actions.length > 0);
   const { hasChanged, expectOwnChange } = useHasChanged(version);
   const press = usePressCheck(actions.length > 0 || unresolved !== null);
@@ -198,9 +201,9 @@ export function WorkItemFoot({
     const result = await sendAction(workspaceSlug, item, unsent);
     tellGuard("answered");
     if (result.ok) {
-      expectOwnChange();
+      if (unsent.action.action !== "renew_lease") expectOwnChange();
       write(EMPTY_DRAFT);
-      forget();
+      store.replies.forget(textKeyOf(item.itemId, unsent.action.action));
       onChoose("usual");
       onDone(`${unsent.action.done}. ${itemName}`);
     } else if (isAmbiguousSubmissionStatus(result.status)) {
