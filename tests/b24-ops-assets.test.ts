@@ -42,7 +42,13 @@ test("[control:b24-deploy-templates] the API image and Fly checks allow time to 
   expect(instructions).toContain(
     "RUN bun install --frozen-lockfile --production",
   );
-  expect(instructions).toContain("COPY --chown=bun:bun . .");
+  const runtime = instructions.slice(
+    instructions.indexOf("FROM oven/bun:1.4.5-slim AS runtime"),
+  );
+  expect(runtime.filter((line) => /^(COPY|ADD|RUN)\s/i.test(line))).toEqual([
+    "COPY --from=deps /workspace/ ./",
+    "COPY . .",
+  ]);
   expect(instructions).toContain("USER bun");
   expect(instructions).toContain("EXPOSE 3701");
   expect(instructions).toContain('CMD ["bun", "apps/api/src/main.ts"]');

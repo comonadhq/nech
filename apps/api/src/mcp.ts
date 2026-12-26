@@ -256,7 +256,7 @@ export async function prepareMcpRequest(
     );
   if (body.kind === "no_place")
     return mcpHttpError(503, -32000, NO_FREE_FILE_PLACE.message);
-  if (body.kind === "broken")
+  if (body.kind === "broken" || body.kind === "too_slow")
     return mcpHttpError(400, -32700, "unable to read request body");
   const text = new TextDecoder().decode(body.bytes);
   const { place } = body;

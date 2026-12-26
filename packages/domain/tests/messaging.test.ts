@@ -267,6 +267,7 @@ describe("packages/domain messaging contracts and aggregate", () => {
         "message_waits_for_person",
         "p",
         "redeem_ws",
+        "upload-address",
       ].sort(),
     );
   });

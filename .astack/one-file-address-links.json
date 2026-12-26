@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/one-file-address.md"],
+  "tests": [
+    "apps/api/tests/closed-process.test.ts",
+    "apps/api/tests/upload-address.test.ts",
+    "apps/app/e2e/upload-address.spec.ts",
+    "apps/app/tests/upload-address.test.tsx",
+    "apps/worker/tests/upload-addresses.test.ts",
+    "packages/db/tests/files-in-use.test.ts",
+    "packages/db/tests/upload-addresses.test.ts",
+    "packages/domain/tests/uploads.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "UPLOAD-ONE-01",
+      "controls": [
+        "upload-address-once",
+        "upload-address-race",
+        "upload-address-repeat",
+        "upload-address-two-machines"
+      ]
+    },
+    {
+      "criterion": "UPLOAD-ACCESS-01",
+      "controls": [
+        "upload-address-owner",
+        "upload-address-refused",
+        "upload-address-access",
+        "upload-address-late-end",
+        "upload-address-time"
+      ]
+    },
+    {
+      "criterion": "UPLOAD-TRIES-01",
+      "controls": [
+        "upload-address-tries",
+        "upload-address-ten-tries",
+        "upload-address-tenth-try",
+        "upload-address-open-count",
+        "upload-address-wrong"
+      ]
+    },
+    {
+      "criterion": "UPLOAD-SECRET-01",
+      "controls": [
+        "upload-address-secret",
+        "upload-address-doors-closed",
+        "upload-address-origin",
+        "upload-address-tool-words",
+        "upload-address-next-steps",
+        "api-closed-process",
+        "api-closed-refusal"
+      ]
+    },
+    {
+      "criterion": "UPLOAD-LIMIT-01",
+      "controls": [
+        "upload-address-rollback",
+        "upload-address-limits",
+        "upload-address-guests",
+        "upload-address-removed",
+        "upload-address-space",
+        "upload-address-space-lock",
+        "upload-address-broken",
+        "upload-address-budget",
+        "upload-address-words",
+        "upload-address-guest-words",
+        "upload-address-guest-day",
+        "upload-address-slow-door",
+        "upload-address-sweep",
+        "upload-address-sweep-time",
+        "storage-warning",
+        "export-space",
+        "export-cause",
+        "workspace-deletion-tables"
+      ]
+    },
+    {
+      "criterion": "UPLOAD-SEND-01",
+      "controls": [
+        "upload-address-door",
+        "upload-address-same-way",
+        "upload-address-shell",
+        "upload-address-page",
+        "upload-address-list",
+        "upload-address-list-words",
+        "upload-address-e2e-phone",
+        "upload-address-e2e-broken"
+      ]
+    },
+    {
+      "criterion": "UPLOAD-GUEST-01",
+      "controls": [
+        "upload-address-guest-mark",
+        "upload-address-origin-mark",
+        "upload-address-owner-kind",
+        "upload-address-ai-mark",
+        "file-in-use",
+        "file-in-use-task",
+        "file-in-use-held",
+        "file-in-use-unknown"
+      ]
+    }
+  ],
+  "exemptions": []
+}

@@ -79,6 +79,7 @@ The small copy is not in the storage. The restore, the retention, the quota and 
 
 The file of a stranger can attack the program that decodes it. So the API never decodes a picture in its own process.
 First it reads the size from the head of the file, and it refuses more than 50 million points.
+The API and its code are closed for its own child processes.
 Then it starts a child process with no key, no address and no token. The child refuses a picture that opens larger than its head says. The child ends after 10 seconds, and it ends first when the memory of the machine is low.
 
 | Limit                               | Value                            | Reason                                                          |

@@ -5,6 +5,16 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-26",
     changes: [
       {
+        id: "send-a-file-with-a-link-of-your-ai",
+        label: "New",
+        title: "Send a photo or a file with a link from your AI",
+        text: "Ask your AI to put a file into a chat, and it gives you a link that you open on your phone or computer. An AI on your computer can send the file itself.",
+        points: [
+          "The link takes one file of up to 25 MB and ends after 15 minutes. The person who opens it needs no account.",
+        ],
+        pullRequest: 220,
+      },
+      {
         id: "the-setup-takes-late-topics",
         label: "Better",
         title: "Your AI can say hello first and answer later",

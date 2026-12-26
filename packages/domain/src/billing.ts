@@ -1,3 +1,4 @@
+import { uploadRefusalMessage, type UploadLimit } from "./uploads";
 import { IsoUtcTimestampSchema } from "./messaging";
 import { Data, Schema } from "effect";
 import type { Result } from "@nech/auth";
@@ -390,7 +391,8 @@ export type QuotaRefusal =
   | {
       readonly kind: "read_only";
       readonly status: LockedStatus | "deletion_scheduled";
-    };
+    }
+  | { readonly kind: "uploads"; readonly limit: UploadLimit };
 export class QuotaExceeded extends Data.TaggedError("QuotaExceeded")<{
   readonly refusal: QuotaRefusal;
 }> {}
@@ -408,6 +410,8 @@ export function quotaRefusalMessage(refusal: QuotaRefusal): string {
       return refusal.status === "deletion_scheduled"
         ? "workspace is read-only (deletion_scheduled)"
         : "workspace is read-only until billing is restored";
+    case "uploads":
+      return uploadRefusalMessage(refusal.limit);
     default: {
       const unhandled: never = refusal;
       return unhandled;

@@ -1,4 +1,5 @@
 import type { Result, WorkspaceId } from "@nech/auth";
+import type { UploadLimit } from "@nech/domain";
 import { and, count, eq, isNull, sql } from "drizzle-orm";
 import { isWorkspaceAdminInTx } from "./connections";
 import {
@@ -37,7 +38,8 @@ export interface QuotaDbFailure {
         readonly dimension: Dimension;
         readonly used: number;
         readonly limit: number;
-      };
+      }
+    | { readonly kind: "uploads"; readonly limit: UploadLimit };
 }
 export type DbFailure = StorageFailure | QuotaDbFailure;
 

@@ -119,6 +119,7 @@ const REVIEWED_AS_ADDING = new Set([
 ]);
 const REVIEWED_AS_OPENING = new Set([
   "create_share_link",
+  "create_upload_address",
   "set_contact_webhook",
   "workspaces_create_invite",
 ]);

@@ -253,7 +253,7 @@ function failureInfo(failure: CliFailure): WireApiError {
 }
 export function diagnostic(text: string) {
   return text.replace(
-    /Bearer \S+|nech_(?:pat|mcp|rt|mrf|oc|ext|inv)_[A-Za-z0-9_-]+|whsec_[A-Za-z0-9+/]+={0,2}|eyJ[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}|\bre_[A-Za-z0-9_]{8,}|\b\d{5,16}:[A-Za-z0-9_-]{30,}|\/start [A-Za-z0-9_-]{32}\b/gi,
+    /Bearer \S+|nech_(?:pat|mcp|rt|mrf|oc|ext|inv|upl)_[A-Za-z0-9_-]+|whsec_[A-Za-z0-9+/]+={0,2}|eyJ[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}|\bre_[A-Za-z0-9_]{8,}|\b\d{5,16}:[A-Za-z0-9_-]{30,}|\/start [A-Za-z0-9_-]{32}\b/gi,
     "[REDACTED]",
   );
 }
