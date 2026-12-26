@@ -1105,6 +1105,45 @@ describe("A message with files", () => {
     ]);
   });
 
+  test("[control:chat-files-endless-answer] Stop and the time limit end an answer whose text never ends", async () => {
+    const browserFetch = globalThis.fetch;
+    globalThis.fetch = Object.assign(
+      async (_input: Parameters<typeof fetch>[0], init?: RequestInit) =>
+        new Response(
+          new ReadableStream({
+            start: (stream) => {
+              init?.signal?.addEventListener("abort", () => {
+                stream.error(new DOMException("Stopped", "AbortError"));
+              });
+            },
+          }),
+          { status: 201 },
+        ),
+      { preconnect: browserFetch.preconnect },
+    );
+    try {
+      for (const ask of [
+        (signal: AbortSignal) =>
+          browserFileEffects.upload(office, fileOf("a"), "a:0", signal),
+        (signal: AbortSignal) =>
+          browserFileEffects.readScans(office, [storedOf("a")], signal),
+      ]) {
+        const control = new AbortController();
+        const answer = ask(control.signal);
+        await Bun.sleep(20);
+        control.abort();
+        expect(
+          await Promise.race([
+            answer,
+            Bun.sleep(500).then(() => "it still reads"),
+          ]),
+        ).toEqual({ kind: "no-answer" });
+      }
+    } finally {
+      globalThis.fetch = browserFetch;
+    }
+  });
+
   test("[control:chat-files-changed] a file that changed on the disk after the choice says so and reaches no server", async () => {
     const changed = Object.assign(new File(["x"], "plan.csv"), {
       slice: () => ({ arrayBuffer: () => Promise.reject(new Error("gone")) }),

@@ -43,19 +43,30 @@ function headersOf({ workspaceId }: ChatScope): Record<string, string> {
   };
 }
 
+interface FullAnswer {
+  readonly status: number;
+  readonly ok: boolean;
+  readonly payload: unknown;
+}
+
 async function fetchInTime(
   path: string,
   init: RequestInit,
   signal: AbortSignal,
   timeoutMs: number,
-): Promise<Response> {
+): Promise<FullAnswer> {
   const control = new AbortController();
   const stop = () => control.abort();
   const timer = setTimeout(stop, timeoutMs);
   signal.addEventListener("abort", stop, { once: true });
   if (signal.aborted) stop();
   try {
-    return await fetchWorkspaceApi(path, { ...init, signal: control.signal });
+    const response = await fetchWorkspaceApi(path, {
+      ...init,
+      signal: control.signal,
+    });
+    const payload = await readJsonSafe(response);
+    return { status: response.status, ok: response.ok, payload };
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", stop);
@@ -102,9 +113,9 @@ async function upload(
     if (response.status === 503 || response.status === 429)
       return { kind: "busy" };
     if (response.status >= 500) return { kind: "no-answer" };
-    const payload = await readJsonSafe(response);
-    if (!response.ok) return { kind: "refused", reason: refusalWords(payload) };
-    const stored = parsePublishArtefactResponse(payload);
+    if (!response.ok)
+      return { kind: "refused", reason: refusalWords(response.payload) };
+    const stored = parsePublishArtefactResponse(response.payload);
     return stored === undefined
       ? { kind: "no-answer" }
       : {
@@ -137,7 +148,7 @@ async function readScan(
       READ_TIMEOUT_MS,
     );
     if (response.status === 401) return { kind: "signed-out" };
-    const found = parseGetArtefactResponse(await readJsonSafe(response));
+    const found = parseGetArtefactResponse(response.payload);
     const version = found?.versions.find(({ id }) => id === versionId);
     if (!response.ok || found === undefined || version === undefined)
       return { kind: "no-answer" };
