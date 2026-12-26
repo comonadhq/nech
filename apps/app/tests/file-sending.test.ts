@@ -713,6 +713,33 @@ describe("A message with files", () => {
     expect(run.calls).toEqual(["upload a:0", "upload a:0", "message"]);
   });
 
+  test("[control:chat-files-busy-after-delete] a second try that waited for a busy server sends nothing after Stop and Delete", async () => {
+    const gate = Promise.withResolvers<void>();
+    let isFirst = true;
+    const run = createHarness({
+      upload: async (_scope, file) => {
+        if (!isFirst) return stored(file.id);
+        isFirst = false;
+        await gate.promise;
+        return { kind: "busy" };
+      },
+    });
+    run.write("a");
+    await settle();
+    run.memory.stop(office, "key");
+    await settle();
+    run.memory.retry(office, "key");
+    await settle();
+    run.memory.stop(office, "key");
+    await settle();
+    run.memory.remove(office, "key");
+    await settle();
+    gate.resolve();
+    await settle();
+    expect(run.calls).toEqual(["upload a:0"]);
+    expect(run.listOpenFiles()).toEqual([]);
+  });
+
   test("[control:chat-files-held] a file of an unsent message is held for it, and it is free after the message arrived", async () => {
     const run = createHarness({
       answers: [

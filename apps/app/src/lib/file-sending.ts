@@ -221,6 +221,7 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
   ): Promise<UploadOutcome> {
     const started = await running.get(file.id);
     if (started !== undefined && started.kind !== "busy") return started;
+    if (signal.aborted) return { kind: "busy" };
     const { signal: personSignal } = person;
     const upload = uploadUntilStored(scope, file, signal).then(
       async (outcome) => {
