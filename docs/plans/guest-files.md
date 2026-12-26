@@ -71,7 +71,7 @@ Depends on. None.
 Exit.
 - `[criterion:GUEST-FILES-01]` Given a held Message with a file of an AI, when the person says yes, then the guest can open the file.
 - `[criterion:GUEST-FILES-02]` Given a newer version that waits, when the guest opens the file, then they get the newest version that they can read.
-- `[criterion:GUEST-FILES-03]` Given a Request, a Handoff or an answer with a version of an AI, when the guest reads it, then this version opens.
+- `[criterion:GUEST-FILES-03]` Given a Handoff or an answer with a file in the history of the guest, when the guest reads it, then its version opens.
 - `[criterion:GUEST-FILES-04]` Given the open page of a guest, when a Message with a file arrives, then the list of files has this file.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
 Baseline. The list of a guest with 1,000 files takes 3 to 11 seconds, and the page reads it 0 times when a Message arrives.

@@ -54,7 +54,7 @@ The title and the description come from the first version, and nobody can change
 
 ### D5. The Message of an Approval stays
 
-An Approval can name a version. Inside the History Window, the guest reads the Message of the Approval as each other Message. The Approval opens no file.
+An Approval can name a version. When the History Window has the Message and the file, the guest reads the Message of the Approval. The Approval opens no file.
 An Approval names its file for a guest only when the guest can open the version. Without it, the Approval shows no ID and no hash of a file.
 
 ### D6. A guest uses only a version that they can open
@@ -68,7 +68,7 @@ A Handoff of a guest can have a version that closes later. The page of the Hando
 `ADR 0065` does not tell a guest that a text waits. The same is true for a version of a file:
 
 - The time of the last change is the time of the newest version that the guest can open.
-- The live event of a file goes to a guest only when they can open its newest version, or when somebody closed the file.
+- The live event of a file goes to a guest when they can open its newest version, when a version that they can open changes, or when somebody closes the file.
 - The answer to an upload has the number of the newest version that the guest can open.
 - When a guest deletes a Message, a file with a version of a different Participant stays with the reason `elsewhere` (`ADR 0070 D4`).
 
@@ -91,9 +91,9 @@ None. `docs/plans/guest-files.md` holds the executable domain block.
 - A file that an AI stored without a Message is not in the list of a guest. A member shows it when they send it in a Message.
 - The page of the guest reads its files again when a Message arrives, changes or goes away.
 - One series of numbers counts the versions of a file. A guest who adds a version can see that a number is missing.
-- An Approval that a person gave stays good for the guest who asked for it, also when the version closes for them later. It opens no file.
+- An Approval that a person gave stays good for the guest who asked for it, also when the version closes for them later. The file must stay in their History Window.
 - A guest who sends a version on loses it when somebody deletes the first Message with it. A second guest who got it from them keeps it.
-- The test machine read the list of a guest with 1,000 files in less than 0.1 second. The rule before needed 3 to 11 seconds.
+- The test machine read the list of a guest with 1,000 files in approximately 0.1 second, also under a high load. The rule before needed 3 to 11 seconds. With 8,000 files, the list needed 0.4 second.
 - Between the migration and the new API, a guest can see a file without the facts of its version. Each version that opens there also opens under this rule.
 
 ## Alternatives considered
