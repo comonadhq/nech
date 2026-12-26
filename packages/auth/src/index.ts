@@ -55,6 +55,7 @@ export {
   type UploadAddressChatKind,
   type UploadAddressLookup,
   type UploadAddressOwnerKind,
+  type AppUploadRow,
   type UploadAddressLookupRow,
   type UploadAddressState,
   type UploadAddressTokens,

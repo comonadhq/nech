@@ -483,7 +483,14 @@ export type UploadAddressOwnerRow =
       readonly credentialExpiresAt: Date | null;
     };
 
+export interface AppUploadRow {
+  readonly requestKey: string;
+  readonly sizeBytes: number;
+  readonly description: string | null;
+}
+
 export interface UploadAddressLookupRow {
+  readonly appUpload: AppUploadRow | null;
   readonly addressId: string;
   readonly workspaceId: string;
   readonly workspaceName: string;
@@ -509,6 +516,7 @@ export type UploadAddressLookup = (
 ) => Promise<Result<UploadAddressLookupRow | undefined, AuthFailure>>;
 
 export interface OpenedUploadAddress {
+  readonly appUpload: AppUploadRow | null;
   readonly addressId: UploadAddressId;
   readonly workspaceName: string;
   readonly conversationId: ConversationId;
@@ -1360,6 +1368,7 @@ export async function openUploadAddress(
       expiresAt: row.expiresAt,
       state: row.state,
       hasTriesLeft: row.hasTriesLeft,
+      appUpload: row.appUpload,
       principal,
     },
   };

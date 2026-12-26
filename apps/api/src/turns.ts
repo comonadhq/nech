@@ -3,7 +3,8 @@ export interface Caller {
   readonly callerId: string;
 }
 
-export interface Held {
+export interface Held<C extends Caller> {
+  readonly callers: readonly C[];
   readonly all: number;
   readonly ofWorkspace: number;
   readonly ofCaller: number;
@@ -22,7 +23,7 @@ export function createTurns<C extends Caller>({
   waitingOfOneCaller,
   longestWaitMs,
 }: {
-  readonly isFree: (caller: C, held: Held) => boolean;
+  readonly isFree: (caller: C, held: Held<C>) => boolean;
   readonly waitingOfOneCaller: number;
   readonly longestWaitMs: number;
 }): Turns<C> {
@@ -38,6 +39,7 @@ export function createTurns<C extends Caller>({
   const isFreeFor = (caller: C): boolean => {
     const callers = [...held].map((holder) => holder.caller);
     return isFree(caller, {
+      callers,
       all: callers.length,
       ofWorkspace: callers.filter(
         ({ workspaceId }) => workspaceId === caller.workspaceId,

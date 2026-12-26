@@ -74,6 +74,13 @@ const TOO_LARGE: ApiErrorSpec = {
   httpStatus: 413,
   trpcCode: "PAYLOAD_TOO_LARGE",
 };
+const OTHER_SIZE: ApiErrorSpec = {
+  code: "INVALID_INPUT",
+  message:
+    "The file has a different size than at the start. Nothing was saved. Choose it again.",
+  httpStatus: 400,
+  trpcCode: "BAD_REQUEST",
+};
 const BROKEN: ApiErrorSpec = {
   code: "INVALID_INPUT",
   message:
@@ -159,6 +166,14 @@ function startUploadTimes() {
 
 const WORKSPACE_FULL =
   "This Workspace has no space for new files. Nothing was saved. Its owner can make space.";
+
+const nextQuestionAt = ({
+  appUpload,
+  expiresAt,
+}: OpenedUploadAddress): number =>
+  appUpload === null
+    ? expiresAt.getTime()
+    : Math.min(expiresAt.getTime(), Date.now() + ASK_AGAIN_MS);
 
 const invalid = (message: string): ApiErrorSpec => ({
   code: "INVALID_INPUT",
@@ -350,6 +365,7 @@ export function mountUploadAddressRoutes(
     const admitted = await admit(c);
     if ("code" in admitted) return jsonApiError(c, admitted);
     const { address } = admitted;
+    if (address.appUpload !== null) return jsonApiError(c, ENDED);
     return c.json({
       senderName: address.ownerName,
       senderKind: UPLOAD_SENDER_KINDS[address.ownerKind],
@@ -371,6 +387,7 @@ export function mountUploadAddressRoutes(
         admitted === TRIED_OUT ? LAST_TRY_CAN_BE_THERE : admitted,
       );
     const { token, address: owned } = admitted;
+    const { appUpload } = owned;
     const filename = filenameOf(c);
     if (filename === undefined)
       return jsonApiError(
@@ -387,11 +404,15 @@ export function mountUploadAddressRoutes(
     const received = await receiver.receive(request, {
       sender: {
         workspaceId: owned.principal.workspaceId,
-        callerId: owned.principal.participantId,
+        callerId:
+          appUpload !== null && owned.principal.kind === "human"
+            ? owned.principal.userId
+            : owned.principal.participantId,
         isGuest: owned.principal.kind === "external-contact",
+        isLink: appUpload === null,
       },
-      maxBytes: MAX_ARTEFACT_UPLOAD_BYTES,
-      endsAt: owned.expiresAt.getTime(),
+      maxBytes: appUpload?.sizeBytes ?? MAX_ARTEFACT_UPLOAD_BYTES,
+      endsAt: nextQuestionAt(owned),
       askForMoreTime: async () => {
         const again = await open(token, UPLOAD_ADDRESS_LATE_BYTES_SECONDS);
         if (again === ENDED) return null;
@@ -399,7 +420,7 @@ export function mountUploadAddressRoutes(
         if ("code" in again) return soon;
         const end = again.expiresAt.getTime();
         return end > Date.now()
-          ? end
+          ? nextQuestionAt(again)
           : Math.min(end + UPLOAD_ADDRESS_LATE_BYTES_SECONDS * 1_000, soon);
       },
       mayStart: async () => {
@@ -427,7 +448,9 @@ export function mountUploadAddressRoutes(
         c,
         received.kind === "refused"
           ? tries.refusal
-          : NOT_RECEIVED[received.kind],
+          : received.kind === "too_large" && appUpload !== null
+            ? OTHER_SIZE
+            : NOT_RECEIVED[received.kind],
       );
     }
     metrics.observe("upload_receiving_ms", performance.now() - startedAt);
@@ -435,6 +458,8 @@ export function mountUploadAddressRoutes(
     const times = startUploadTimes();
     let place: FilePlace | null = null;
     try {
+      if (appUpload !== null && file.sizeBytes !== appUpload.sizeBytes)
+        return jsonApiError(c, OTHER_SIZE);
       if (file.sizeBytes === 0)
         return jsonApiError(c, invalid("This file is empty."));
       const address = await times.measure(
@@ -472,7 +497,7 @@ export function mountUploadAddressRoutes(
       await file.close();
       const uploaded = await runtime.runUploadToAddress(
         address,
-        address.state === "open" ? filename : null,
+        address.state === "open" && appUpload === null ? filename : null,
         bytes,
         { signal: endOfFile(request, place), onPart: times.onPart },
       );

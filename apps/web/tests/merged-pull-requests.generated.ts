@@ -501,6 +501,11 @@ export const MERGED_PULL_REQUESTS: readonly {
     "title": "feat: the card of a message shows all that goes out with it"
   },
   {
+    "number": 226,
+    "merged": "2026-12-26",
+    "title": "feat: the card says when an AI also wrote somewhere else"
+  },
+  {
     "number": 232,
     "merged": "2026-12-26",
     "title": "feat(runtime): the process that makes small pictures keeps only the calls that it needs"

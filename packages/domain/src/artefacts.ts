@@ -1496,6 +1496,58 @@ export const CreateUploadAddressResponseSchema = Schema.Struct({
   nextSteps: Schema.String,
 });
 
+export const StartUploadInputSchema = Schema.Struct({
+  conversationId: UuidStringSchema,
+  idempotencyKey: ArtefactIdempotencyKeySchema,
+  title: ArtefactTitleSchema,
+  description: Schema.optionalKey(ArtefactDescriptionSchema),
+  filename: ArtefactFilenameSchema,
+  mimeType: Schema.optionalKey(ArtefactMimeSchema),
+  sizeBytes: Schema.Int.check(
+    Schema.isGreaterThanOrEqualTo(1),
+    Schema.isLessThanOrEqualTo(MAX_ARTEFACT_UPLOAD_BYTES),
+  ),
+});
+
+export const StartUploadResponseSchema = Schema.Union([
+  Schema.Struct({
+    state: Schema.Literal("open"),
+    secret: Schema.String,
+    uploadUrl: Schema.String,
+    expiresAt: IsoUtcTimestampSchema,
+  }),
+  Schema.Struct({
+    state: Schema.Literal("stored"),
+    artefactId: UuidStringSchema,
+    versionId: UuidStringSchema,
+    filename: Schema.String,
+    sizeBytes: PositiveIntSchema,
+    scanStatus: ArtefactScanStatusSchema,
+  }),
+]);
+
+export const CloseUploadInputSchema = Schema.Struct({
+  conversationId: UuidStringSchema,
+  idempotencyKey: ArtefactIdempotencyKeySchema,
+});
+
+export const CloseUploadResponseSchema = Schema.Struct({
+  storedArtefactId: Schema.NullOr(UuidStringSchema),
+});
+
+export type StartUploadInput = Schema.Schema.Type<
+  typeof StartUploadInputSchema
+>;
+export type StartUploadResponse = Schema.Schema.Type<
+  typeof StartUploadResponseSchema
+>;
+export type CloseUploadInput = Schema.Schema.Type<
+  typeof CloseUploadInputSchema
+>;
+export type CloseUploadResponse = Schema.Schema.Type<
+  typeof CloseUploadResponseSchema
+>;
+
 export type CreateUploadAddressInput = Schema.Schema.Type<
   typeof CreateUploadAddressInputSchema
 >;
@@ -1660,7 +1712,10 @@ export interface PublishArtefactCommand {
   readonly uploadAddress: UploadAddressPlace | null;
 }
 
+export type UploadPurpose = "link" | "app";
+
 export interface UploadAddressPlace {
+  readonly purpose: UploadPurpose;
   readonly addressId: UploadAddressId;
   readonly artefactId: ArtefactId;
 }
@@ -1671,6 +1726,23 @@ export interface CreateUploadAddressCommand {
   readonly filename: string;
   readonly declaredMimeType: string;
 }
+
+export interface CloseUploadCommand {
+  readonly conversationId: ConversationId;
+  readonly requestKey: IdempotencyKey;
+}
+
+export interface StartUploadCommand extends CloseUploadCommand {
+  readonly title: string;
+  readonly description: string | null;
+  readonly filename: string;
+  readonly declaredMimeType: string;
+  readonly sizeBytes: number;
+}
+
+export type StartedUploadSnapshot =
+  | { readonly _tag: "Started"; readonly expiresAt: Date }
+  | { readonly _tag: "Stored"; readonly version: ArtefactVersionSnapshot };
 
 export interface CreatedUploadAddressSnapshot {
   readonly addressId: UploadAddressId;
@@ -1845,6 +1917,13 @@ function failInvalid(reason: string): Effect.Effect<never, InvalidInput> {
   return Effect.fail(new InvalidInput({ reason, issues: [reason] }));
 }
 
+const KEY_NOT_STORED = "the key has a character that Nech cannot store";
+const TEXT_NOT_STORED =
+  "the title or the description has a character that Nech cannot store";
+
+const canBeStored = (...texts: readonly (string | undefined)[]): boolean =>
+  texts.every((text) => text?.includes("\0") !== true);
+
 export function buildPublishArtefactCommand(
   metadata: UploadArtefactMetadataInput,
   bytes: Uint8Array,
@@ -1858,6 +1937,9 @@ export function buildPublishArtefactCommand(
   if (!idempotencyKey.ok) {
     return failInvalid(idempotencyKey.error);
   }
+  if (!canBeStored(idempotencyKey.value)) return failInvalid(KEY_NOT_STORED);
+  if (!canBeStored(metadata.title, metadata.description))
+    return failInvalid(TEXT_NOT_STORED);
   const filename = validateArtefactFilename(metadata.filename);
   if (!filename.ok) {
     return failInvalid(filename.error);
@@ -2003,6 +2085,7 @@ export function parseCreateUploadAddressCommand(
   if (!conversationId.ok) return failInvalid("invalid conversationId");
   const filename = validateArtefactFilename(input.filename);
   if (!filename.ok) return failInvalid(filename.error);
+  if (!canBeStored(input.title)) return failInvalid(TEXT_NOT_STORED);
   return Effect.succeed({
     conversationId: conversationId.value,
     title:
@@ -2013,6 +2096,43 @@ export function parseCreateUploadAddressCommand(
     filename: filename.value,
     declaredMimeType: declaredTypeOfFilename(filename.value),
   });
+}
+
+export function parseCloseUploadCommand(
+  input: CloseUploadInput,
+): Effect.Effect<CloseUploadCommand, InvalidInput> {
+  const conversationId = parseConversationId(input.conversationId);
+  if (!conversationId.ok) return failInvalid("invalid conversationId");
+  const requestKey = parseIdempotencyKey(input.idempotencyKey);
+  if (!requestKey.ok) return failInvalid(requestKey.error);
+  if (!canBeStored(requestKey.value)) return failInvalid(KEY_NOT_STORED);
+  return Effect.succeed({
+    conversationId: conversationId.value,
+    requestKey: requestKey.value,
+  });
+}
+
+export function parseStartUploadCommand(
+  input: StartUploadInput,
+): Effect.Effect<StartUploadCommand, InvalidInput> {
+  const filename = validateArtefactFilename(input.filename);
+  if (!filename.ok) return failInvalid(filename.error);
+  if (!canBeStored(input.title, input.description))
+    return failInvalid(TEXT_NOT_STORED);
+  const declaredMimeType = normalizeMimeType(
+    input.mimeType ?? declaredTypeOfFilename(filename.value),
+  );
+  if (!declaredMimeType.ok) return failInvalid(declaredMimeType.error);
+  return parseCloseUploadCommand(input).pipe(
+    Effect.map((command) => ({
+      ...command,
+      title: input.title.trim(),
+      description: input.description?.trim() ?? null,
+      filename: filename.value,
+      declaredMimeType: declaredMimeType.value,
+      sizeBytes: input.sizeBytes,
+    })),
+  );
 }
 
 export function parsePublishArtefactCommand(

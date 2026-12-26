@@ -61,8 +61,12 @@ import {
   type OnUploadPart,
   type PictureShape,
   type PictureSize,
+  type CloseUploadCommand,
   type CreatedUploadAddressSnapshot,
   type CreateUploadAddressCommand,
+  type StartedUploadSnapshot,
+  type StartUploadCommand,
+  type UploadAddressPlace,
   type PublishArtefactCommand,
   type PublishedArtefactSnapshot,
   type RateLimited,
@@ -213,7 +217,7 @@ export interface PreflightPublishArtefactInput {
   readonly sha256: string;
   readonly idempotencyKey: IdempotencyKey;
   readonly versionId: ArtefactVersionId;
-  readonly uploadAddressId: UploadAddressId | null;
+  readonly uploadAddress: UploadAddressPlace | null;
 }
 
 export interface PublishArtefactVersionTxInput extends PreflightPublishArtefactInput {
@@ -269,6 +273,12 @@ export interface ArtefactRepository {
   readonly takeUploadTry: (
     addressId: UploadAddressId,
   ) => Effect.Effect<true, ArtefactMutationTxFailure>;
+  readonly startUpload: (
+    input: StartUploadCommand & { readonly tokenHash: string },
+  ) => Effect.Effect<StartedUploadSnapshot, ArtefactMutationTxFailure>;
+  readonly closeUpload: (
+    command: CloseUploadCommand,
+  ) => Effect.Effect<ArtefactId | null, ArtefactMutationTxFailure>;
   readonly resolveDownload: (input: {
     readonly artefactId: ArtefactId;
     readonly versionNumber: number | null;
@@ -338,6 +348,21 @@ export interface ArtefactServiceShape {
     addressId: UploadAddressId,
   ) => Effect.Effect<
     true,
+    Unauthenticated | ArtefactMutationTxFailure,
+    ParticipantInvocation
+  >;
+  readonly startUpload: (
+    command: StartUploadCommand,
+    tokenHash: string,
+  ) => Effect.Effect<
+    StartedUploadSnapshot,
+    Unauthenticated | ArtefactMutationTxFailure,
+    ParticipantInvocation
+  >;
+  readonly closeUpload: (
+    command: CloseUploadCommand,
+  ) => Effect.Effect<
+    ArtefactId | null,
     Unauthenticated | ArtefactMutationTxFailure,
     ParticipantInvocation
   >;
@@ -545,7 +570,6 @@ export const ArtefactServiceLive: Layer.Layer<
           }
 
           const versionId = generateArtefactVersionId();
-          const uploadAddressId = command.uploadAddress?.addressId ?? null;
           const preflight = yield* measurePart(
             "rights",
             onPart,
@@ -566,7 +590,7 @@ export const ArtefactServiceLive: Layer.Layer<
                 sha256: command.sha256,
                 idempotencyKey: command.idempotencyKey,
                 versionId,
-                uploadAddressId,
+                uploadAddress: command.uploadAddress,
               }),
             ),
           );
@@ -643,7 +667,7 @@ export const ArtefactServiceLive: Layer.Layer<
                     sha256: command.sha256,
                     picture: command.picture,
                     idempotencyKey: command.idempotencyKey,
-                    uploadAddressId,
+                    uploadAddress: command.uploadAddress,
                   }),
                 )
                 .pipe(
@@ -679,6 +703,24 @@ export const ArtefactServiceLive: Layer.Layer<
           const principal = yield* invocation.currentPrincipal;
           return yield* uow.transaction(principal, (repo) =>
             repo.takeUploadTry(addressId),
+          );
+        }),
+
+      startUpload: (command, tokenHash) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          return yield* uow.transaction(principal, (repo) =>
+            repo.startUpload({ ...command, tokenHash }),
+          );
+        }),
+
+      closeUpload: (command) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          return yield* uow.transaction(principal, (repo) =>
+            repo.closeUpload(command),
           );
         }),
 
