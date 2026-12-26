@@ -81,6 +81,8 @@ export type ParticipantScope = (typeof PARTICIPANT_SCOPES)[number];
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+export const isUuid = (value: string): boolean => UUID_PATTERN.test(value);
+
 function isUuidFor<Tag extends string>(value: string): value is Id<Tag> {
   return UUID_PATTERN.test(value);
 }

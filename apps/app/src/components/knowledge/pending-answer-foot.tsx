@@ -3,6 +3,7 @@
 import { Alert, Button, CompactButton } from "@nech/ui";
 import * as React from "react";
 import { describeButtons, doButtonsShow } from "../../lib/decision-guard";
+import { maySendAfter, type FilesLook } from "../../lib/held-files";
 import type { SeenEnd } from "../approvals/use-seen-end";
 import { DecisionNotice } from "../decision-notice";
 import { countCharacters, MAX_ANSWER_CHARACTERS } from "./pending-answer-text";
@@ -14,6 +15,7 @@ const FOOT_BUTTON =
 
 function describeReadiness(
   { isSending, text, press, isReady, hasNewReaders }: HeldDecision,
+  filesLook: FilesLook,
   {
     isInFoot,
     hasMoreBelow,
@@ -31,7 +33,8 @@ function describeReadiness(
     return `This text has ${length.toLocaleString("en-GB")} characters. Nech takes ${MAX_ANSWER_CHARACTERS.toLocaleString("en-GB")} at most.`;
   if (press.hint !== null) return press.hint;
   if (text?.trim() === "") return "Write your text first.";
-  if (hasMoreBelow) return "There is more text below.";
+  if (hasMoreBelow) return "There is more below.";
+  if (filesLook.kind !== "free") return filesLook.words;
   return isInFoot && !hasNewReaders ? describeButtons(isReady) : "";
 }
 
@@ -42,6 +45,7 @@ export function PendingAnswerFoot({
   isReadOnly,
   canRefuse,
   seenEnd,
+  filesLook,
   mayAskNoMore,
   onChangeText,
 }: {
@@ -51,15 +55,17 @@ export function PendingAnswerFoot({
   readonly isReadOnly: boolean;
   readonly canRefuse: boolean;
   readonly seenEnd: SeenEnd;
+  readonly filesLook: FilesLook;
   readonly mayAskNoMore: boolean;
   readonly onChangeText: () => void;
 }): React.JSX.Element {
   const { draft, text, press, isLocked, isReady, hasNewReaders, isSending } =
     decision;
   const readinessId = React.useId();
-  const hasMoreBelow = seenEnd.place === "below" && !isLocked;
+  const hasMoreBelow =
+    seenEnd.place === "below" && !isLocked && filesLook.kind !== "list";
   const canSendAtAll = !isReadOnly && words.blocker === null;
-  const readiness = describeReadiness(decision, {
+  const readiness = describeReadiness(decision, filesLook, {
     isInFoot,
     hasMoreBelow,
     canSendAtAll,
@@ -70,6 +76,7 @@ export function PendingAnswerFoot({
     canPress &&
     canSendAtAll &&
     seenEnd.place === "seen" &&
+    maySendAfter(filesLook) &&
     (text === null ||
       (text.trim() !== "" && countCharacters(text) <= MAX_ANSWER_CHARACTERS));
   const look = isInFoot

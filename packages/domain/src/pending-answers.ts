@@ -3,7 +3,11 @@ import {
   PERSON_DECISIONS,
   SubstantiveAnswerKnowledgeInputSchema,
 } from "./knowledge";
-import { IsoUtcTimestampSchema, UuidStringSchema } from "./messaging";
+import {
+  ArtefactRefBlockSchema,
+  IsoUtcTimestampSchema,
+  UuidStringSchema,
+} from "./messaging";
 import { ConversationKindSchema } from "./workspaces";
 
 export const DEFAULT_PENDING_ANSWER_LIMIT = 50;
@@ -187,6 +191,33 @@ export const EndAnswerPermissionResponseSchema = Schema.Struct({
 export type PendingAnswer = typeof PendingAnswerSchema.Type;
 export type PendingMessage = typeof PendingMessageSchema.Type;
 export type HoldReason = (typeof HOLD_REASONS)[number];
+export const HELD_FILE_REFUSALS = ["other_chat", "one_person"] as const;
+
+export const ListHeldFilesInputSchema = Schema.Struct({
+  pendingAnswerId: UuidStringSchema,
+});
+
+export const ListHeldFilesResponseSchema = Schema.Struct({
+  files: Schema.Array(
+    Schema.Union([
+      ArtefactRefBlockSchema,
+      Schema.Struct({
+        type: Schema.Literal("closed_file"),
+        versionId: UuidStringSchema,
+        filename: Schema.String,
+        reason: Schema.Literals([...HELD_FILE_REFUSALS]),
+      }),
+      Schema.Struct({
+        type: Schema.Literal("closed_file"),
+        versionId: UuidStringSchema,
+        reason: Schema.Literal("gone"),
+      }),
+    ]),
+  ),
+});
+
+export type ListHeldFilesInput = typeof ListHeldFilesInputSchema.Type;
+export type ListHeldFilesResponse = typeof ListHeldFilesResponseSchema.Type;
 export type ListPendingAnswersInput = typeof ListPendingAnswersInputSchema.Type;
 export type ListPendingAnswersResponse =
   typeof ListPendingAnswersResponseSchema.Type;

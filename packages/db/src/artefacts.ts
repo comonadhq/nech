@@ -707,16 +707,17 @@ export async function recordArtefactPictureShapeInTx(
   }
 }
 
-export async function resolveArtefactDownloadInTx(
+export const resolveArtefactDownloadInTx = (
   tx: RlsTx,
   input: {
     readonly artefactId: ArtefactId;
     readonly versionNumber: number | null;
     readonly recordAudit: boolean;
   },
-): Promise<Result<ResolvedArtefactDownloadRecord, ArtefactDbFailure>> {
-  try {
-    const rows = await tx.execute(sql`
+) =>
+  resolveDownloadWith(
+    tx,
+    sql`
       select file.*, version.picture_width::float8 * version.picture_height as picture_points
       from private.resolve_artefact_download_in_tx(
         ${input.artefactId}::uuid,
@@ -724,7 +725,36 @@ export async function resolveArtefactDownloadInTx(
         ${input.recordAudit}::boolean
       ) as file
       left join public.artefact_versions as version on version.id = file.version_id
-    `);
+    `,
+  );
+
+export const resolveHeldFileInTx = (
+  tx: RlsTx,
+  input: {
+    readonly pendingAnswerId: string;
+    readonly artefactId: ArtefactId;
+    readonly versionNumber: number | null;
+    readonly recordAudit: boolean;
+  },
+) =>
+  resolveDownloadWith(
+    tx,
+    sql`
+      select * from private.resolve_held_file_in_tx(
+        ${input.pendingAnswerId}::uuid,
+        ${input.artefactId}::uuid,
+        ${input.versionNumber}::integer,
+        ${input.recordAudit}::boolean
+      )
+    `,
+  );
+
+async function resolveDownloadWith(
+  tx: RlsTx,
+  query: SQL,
+): Promise<Result<ResolvedArtefactDownloadRecord, ArtefactDbFailure>> {
+  try {
+    const rows = await tx.execute(query);
     const first = rows[0];
     if (!isRecord(first) || typeof first.outcome !== "string") {
       return {

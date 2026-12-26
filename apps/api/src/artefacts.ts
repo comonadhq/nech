@@ -1,3 +1,4 @@
+import { isUuid } from "@nech/auth";
 import {
   buildContentDispositionAttachment,
   MAX_ARTEFACT_UPLOAD_BYTES,
@@ -152,6 +153,20 @@ export function parseVersionQueryValue(
   return versionNumber >= 1 && versionNumber <= MAX_INT32
     ? { ok: true, versionNumber }
     : { ok: false, message: "version must be a positive integer" };
+}
+
+export const HELD_TEXT_QUERY_NAME = "pendingAnswerId";
+
+export function parseHeldTextQuery(
+  searchParams: URLSearchParams,
+):
+  | { readonly ok: true; readonly pendingAnswerId: string | undefined }
+  | { readonly ok: false; readonly message: string } {
+  const [first, ...more] = searchParams.getAll(HELD_TEXT_QUERY_NAME);
+  if (first === undefined) return { ok: true, pendingAnswerId: undefined };
+  return more.length === 0 && isUuid(first)
+    ? { ok: true, pendingAnswerId: first }
+    : { ok: false, message: `${HELD_TEXT_QUERY_NAME} must be one ID` };
 }
 
 type Download = Awaited<
@@ -454,9 +469,10 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
 
   const parseDownloadVersionQuery = (
     searchParams: URLSearchParams,
+    otherName?: string,
   ): VersionQuery => {
     for (const key of searchParams.keys()) {
-      if (key !== "version") {
+      if (key !== "version" && key !== otherName) {
         return { ok: false, message: "unknown query parameter" };
       }
     }
@@ -540,7 +556,17 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
       );
     }
 
-    const parsedVersion = parseDownloadVersionQuery(requestUrl.searchParams);
+    const parsedVersion = parseDownloadVersionQuery(
+      requestUrl.searchParams,
+      HELD_TEXT_QUERY_NAME,
+    );
+    const heldText = parseHeldTextQuery(requestUrl.searchParams);
+    if (!heldText.ok) {
+      return c.json(
+        { error: { code: "INVALID_INPUT", message: heldText.message } },
+        400,
+      );
+    }
     if (!parsedVersion.ok) {
       return c.json(
         {
@@ -560,6 +586,7 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
         ...(parsedVersion.versionNumber !== undefined
           ? { versionNumber: parsedVersion.versionNumber }
           : {}),
+        pendingAnswerId: heldText.pendingAnswerId,
       },
       { signal: c.req.raw.signal },
     );

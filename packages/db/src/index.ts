@@ -1,4 +1,5 @@
 export * from "./schema/workspaces";
+export { listHeldFilesInTx, type HeldFileRecord } from "./held-files";
 export {
   parseKnownParameterTypesSwitch,
   type StatementTimer,
@@ -471,6 +472,7 @@ export {
   recordArtefactPictureShapeInTx,
   resolveArtefactDownload,
   resolveArtefactDownloadInTx,
+  resolveHeldFileInTx,
   revokeArtefact,
   revokeArtefactInTx,
   type ArtefactDbFailure,

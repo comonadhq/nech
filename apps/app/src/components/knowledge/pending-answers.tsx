@@ -5,7 +5,7 @@ import * as React from "react";
 import type { HeldDraft } from "../../lib/held-draft";
 import type { ItemMemory } from "../../lib/item-memory";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
-import { filesAddressFor } from "../list-page/conversation-name";
+import { isChatOfPerson } from "../list-page/conversation-name";
 import { PendingAnswerCard } from "./pending-answer-card";
 import type { PendingItem } from "./pending-item";
 import { usePendingAnswers } from "./use-pending-answers";
@@ -58,8 +58,8 @@ export function PendingAnswers({
           </h2>
           <p className="text-sm text-ink-muted">
             Nech holds a text of an AI until you decide, when it answers a guest
-            or a question of a different person. Its other messages and files go
-            out at once.
+            or a question of a different person. Its other messages go out at
+            once.
           </p>
         </div>
       )}
@@ -69,7 +69,7 @@ export function PendingAnswers({
           pending={pending}
           isWaiting={waitingIds.has(pending.item.id)}
           workspace={view.workspace}
-          filesAddress={filesAddressFor(pending.item.chat, view)}
+          isInChat={isChatOfPerson(pending.item.chat, view)}
           memory={memory}
           onDecided={() => {
             setDecidedIds((earlier) => new Set([...earlier, pending.item.id]));

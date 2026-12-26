@@ -19,7 +19,11 @@ import {
   revokeAgent,
   type BillingFailure,
 } from "@nech/application";
-import { QuotaExceeded, type ParticipantUnavailable } from "@nech/domain";
+import {
+  QuotaExceeded,
+  refusalForOutsider,
+  type ParticipantUnavailable,
+} from "@nech/domain";
 import { makeBillingStores } from "./rls";
 import { makeBillingLayer, type BillingLayerOptions } from "./billing-adapter";
 class BillingEvents extends Context.Service<
@@ -336,6 +340,7 @@ import {
   decidePendingAnswerContract,
   endAnswerPermissionContract,
   listAnswerPermissionsContract,
+  listHeldFilesContract,
   listPendingAnswersContract,
   setPolicyContract,
   listAuditEventsContract,
@@ -1482,6 +1487,10 @@ export interface NechProcessRuntime extends PublicConnectMethods {
   ) => ReturnType<
     TenantOperation<typeof decideApprovalContract, ApprovalFailure>
   >;
+  readonly runListHeldFiles: TenantOperation<
+    typeof listHeldFilesContract,
+    KnowledgeOperationFailure
+  >;
   readonly runListPendingAnswers: TenantOperation<
     typeof listPendingAnswersContract,
     KnowledgeOperationFailure
@@ -2049,6 +2058,7 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     input: {
       readonly artefactId: string;
       readonly versionNumber?: number | undefined;
+      readonly pendingAnswerId?: string | undefined;
     },
     options?: RunInvocationOptions,
   ) => Promise<Result<DownloadedArtefactPayload, ArtefactOperationFailure>>;
@@ -2062,6 +2072,7 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     input: {
       readonly artefactId: string;
       readonly versionNumber: number | null;
+      readonly pendingAnswerId?: string | undefined;
       readonly size: PictureSize;
       readonly knownTag: string | null;
     },
@@ -2507,13 +2518,21 @@ export function createProcessRuntime(
       fallbackMessage,
       options,
     );
-    if (
-      !result.ok &&
-      result.error instanceof StorageUnavailable &&
-      result.error.quota
-    )
-      return { ok: false, error: result.error.quota };
-    return result;
+    if (result.ok) return result;
+    const refused =
+      result.error instanceof StorageUnavailable
+        ? result.error.quota
+        : result.error instanceof QuotaExceeded
+          ? result.error
+          : undefined;
+    if (refused === undefined) return result;
+    return {
+      ok: false,
+      error:
+        principal.kind === "external-contact"
+          ? new QuotaExceeded({ refusal: refusalForOutsider(refused.refusal) })
+          : refused,
+    };
   };
   const enqueuePostCommitNotification = <N>(
     label: string,
@@ -3056,6 +3075,11 @@ export function createProcessRuntime(
         "decide approval failed",
         options,
       ),
+    runListHeldFiles: operation(listHeldFilesContract, (input) =>
+      Effect.flatMap(KnowledgeService, (knowledge) =>
+        knowledge.listHeldFiles(input),
+      ),
+    ),
     runListPendingAnswers: operation(listPendingAnswersContract, (input) =>
       Effect.flatMap(KnowledgeService, (knowledge) =>
         knowledge.listPendingAnswers(input),
@@ -4665,6 +4689,7 @@ export function createProcessRuntime(
               return yield* artefacts.download({
                 artefactId: parsedArtId.value,
                 versionNumber: input.versionNumber ?? null,
+                pendingAnswerId: input.pendingAnswerId ?? null,
               });
             });
       return runTenant(
@@ -4701,6 +4726,7 @@ export function createProcessRuntime(
             return yield* artefacts.picture({
               artefactId: artefactId.value,
               versionNumber: input.versionNumber,
+              pendingAnswerId: input.pendingAnswerId ?? null,
               size: input.size,
               knownTag: input.knownTag,
             });

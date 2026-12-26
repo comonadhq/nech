@@ -73,6 +73,8 @@ import {
   AdminUpdateParticipantProfileInputSchema,
   RenameAgentResponseSchema,
   AdminUpdateParticipantProfileResponseSchema,
+  ListHeldFilesInputSchema,
+  ListHeldFilesResponseSchema,
   ListPendingAnswersInputSchema,
   ListPendingAnswersResponseSchema,
   DecidePendingAnswerInputSchema,
@@ -1196,6 +1198,12 @@ export const decideApprovalContract = createContractBridge(
   DecideApprovalResponseSchema,
   { input: "DecideApprovalInput", output: "DecideApprovalResponse" },
 );
+export const listHeldFilesContract = createContractBridge(
+  "knowledge.listHeldFiles",
+  ListHeldFilesInputSchema,
+  ListHeldFilesResponseSchema,
+  { input: "ListHeldFilesInput", output: "ListHeldFilesResponse" },
+);
 export const listPendingAnswersContract = createContractBridge(
   "knowledge.listPendingAnswers",
   ListPendingAnswersInputSchema,
@@ -1618,6 +1626,7 @@ const namedContracts = [
   ["CancelApproval", cancelApprovalContract],
   ["DecideApproval", decideApprovalContract],
   ["ListPendingAnswers", listPendingAnswersContract],
+  ["ListHeldFiles", listHeldFilesContract],
   ["DecidePendingAnswer", decidePendingAnswerContract],
   ["ListAnswerPermissions", listAnswerPermissionsContract],
   ["EndAnswerPermission", endAnswerPermissionContract],
