@@ -9,7 +9,7 @@ const DAYS: readonly ChangeDay[] = [
         label: "Better",
         title: "A text that you type stays when the members change",
         text: "When somebody added or removed members of a chat at the wrong moment, the page loaded again and your text was gone. Now it stays.",
-        pullRequest: 231,
+        pullRequest: 233,
       },
       {
         id: "tabs-and-chats-on-a-phone",
