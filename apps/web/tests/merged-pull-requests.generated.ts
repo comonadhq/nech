@@ -426,6 +426,11 @@ export const MERGED_PULL_REQUESTS: readonly {
     "title": "feat: an answer with a source stays as a fact, and the next AI finds it"
   },
   {
+    "number": 195,
+    "merged": "2026-12-26",
+    "title": "feat: a guest reads a version of an AI with the message that has it"
+  },
+  {
     "number": 196,
     "merged": "2026-12-26",
     "title": "fix(app): the main button is larger for a finger, and a form about guests waits for its result (B21/S1)"

@@ -6,7 +6,6 @@ import {
   type RedeemInvitationInputDto,
 } from "@nech/contracts";
 import { useMutation } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
 import * as React from "react";
 import { CONNECT_TOKEN_PATTERN } from "../../lib/connect-route";
 import type { ConnectPageManifest, ContactRow } from "../../lib/contacts-model";
@@ -44,7 +43,6 @@ function connectSegment(): string | undefined {
 }
 
 export function useConnectJoin(manifest: ConnectPageManifest) {
-  const router = useRouter();
   const queryClient = useOptionalQueryClient();
   const [joinKey] = React.useState(() => crypto.randomUUID());
   const sending = React.useRef(false);
@@ -149,7 +147,7 @@ export function useConnectJoin(manifest: ConnectPageManifest) {
       }
       setOutcome(response.outcome);
       if (response.outcome.chatOpen && !response.showedSecret)
-        router.push("/guest");
+        window.location.assign("/guest");
     } finally {
       pendingRef.current = null;
       mutation.reset();

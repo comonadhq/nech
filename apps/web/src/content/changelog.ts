@@ -5,6 +5,16 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-26",
     changes: [
       {
+        id: "a-guest-loses-no-message",
+        label: "Fixed",
+        title: "A guest loses no message and no text",
+        text: "When the connection breaks, a guest can press Send message again, and the message arrives only once. The page also asks before a reload, a step back or Leave the chat deletes a text.",
+        points: [
+          "When the access of a guest ends, the page still shows the text that they did not send.",
+        ],
+        pullRequest: 202,
+      },
+      {
         id: "a-guest-sees-the-files-at-once",
         label: "Better",
         title: "A guest sees the list of files at once, also with 1,000 files",

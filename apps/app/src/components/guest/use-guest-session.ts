@@ -3,6 +3,12 @@
 import type { ArtefactListItemDto } from "@nech/contracts";
 import * as React from "react";
 import {
+  describeClosedStart,
+  describeUnclearSend,
+  describeUnloaded,
+  describeUnsentMessage,
+} from "../../lib/guest-notices";
+import {
   changesFilesOfGuest,
   computeGuestBootRetryDelayMs,
   computeGuestPendingPollDelayMs,
@@ -19,6 +25,7 @@ import {
   createSseParser,
   parseRealtimeEventFrame,
 } from "../../lib/realtime-client";
+import { createSendOnce } from "../../lib/send-once";
 import { isRecord } from "../../lib/shared";
 import {
   buildGuestWebMcpTools,
@@ -42,6 +49,7 @@ import {
   publishGuestArtefactJson,
   uploadGuestArtefactMultipart,
 } from "./guest-api";
+import type { FormSendResult } from "./use-form-send";
 
 export type GuestTerminalReason =
   "missing" | "revoked" | "blocked" | "expired" | "replaced" | "logged_out";
@@ -56,6 +64,12 @@ function readStreamErrorCode(raw: unknown): string {
   }
   return "STREAM_ERROR";
 }
+
+const NO_SESSION: FormSendResult = {
+  ok: false,
+  code: "NO_SESSION",
+  notice: null,
+};
 
 export function useGuestSession() {
   const [loading, setLoading] = React.useState(true);
@@ -79,6 +93,9 @@ export function useGuestSession() {
   const activeThreadRootIdRef = React.useRef<string | null>(null);
   const [loadingFeed, setLoadingFeed] = React.useState(false);
   const [sendingMessage, setSendingMessage] = React.useState(false);
+  const [toolSends] = React.useState(() =>
+    createSendOnce(() => crypto.randomUUID()),
+  );
   const [feedError, setFeedError] = React.useState<string | null>(null);
   const [artefacts, setArtefacts] = React.useState<
     readonly ArtefactListItemDto[]
@@ -86,7 +103,6 @@ export function useGuestSession() {
   const [loadingArtefacts, setLoadingArtefacts] = React.useState(false);
   const [uploadingArtefact, setUploadingArtefact] = React.useState(false);
   const [artefactError, setArtefactError] = React.useState<string | null>(null);
-  const [uploadError, setUploadError] = React.useState<string | null>(null);
   const [logoutError, setLogoutError] = React.useState<string | null>(null);
   const [streamStatus, setStreamStatus] = React.useState<
     "idle" | "connecting" | "connected" | "reconnecting"
@@ -282,7 +298,7 @@ export function useGuestSession() {
             res.code !== "ABORTED" &&
             !handleApiFailure(res.status, res.code)
           ) {
-            setFeedError(res.message);
+            setFeedError(describeUnloaded(res, "messages"));
           }
           return;
         }
@@ -297,7 +313,7 @@ export function useGuestSession() {
       setLoadingFeed(false);
       if (!res.ok) {
         if (!handleApiFailure(res.status, res.code)) {
-          setFeedError(res.message);
+          setFeedError(describeUnloaded(res, "messages"));
         }
         return;
       }
@@ -331,7 +347,7 @@ export function useGuestSession() {
       setLoadingArtefacts(false);
       if (!res.ok) {
         if (!handleApiFailure(res.status, res.code)) {
-          setArtefactError(res.message);
+          setArtefactError(describeUnloaded(res, "files"));
         }
         return;
       }
@@ -440,7 +456,7 @@ export function useGuestSession() {
               setBootNotice(null);
               enterTerminal("expired", true, boundContactIdRef.current);
             } else {
-              setBootNotice(res.message);
+              setBootNotice(describeClosedStart(null));
               if (deadline !== null) {
                 const waitMs = Math.max(10, Date.parse(deadline) - Date.now());
                 retryTimer = window.setTimeout(() => {
@@ -452,9 +468,7 @@ export function useGuestSession() {
             }
             return;
           }
-          setBootNotice(
-            `${res.message} Retrying in ${Math.max(1, Math.ceil(delay / 1000))}s...`,
-          );
+          setBootNotice(describeClosedStart(delay));
           bootAttempt += 1;
           retryTimer = window.setTimeout(() => {
             void boot();
@@ -775,8 +789,13 @@ export function useGuestSession() {
           if (!res.ok) handleApiFailure(res.status, res.code);
           return res;
         },
-        postMessage: async (input) => {
-          const res = await postGuestMessage(contactId, input);
+        postMessage: async (input, caller) => {
+          const res = await toolSends.send(
+            JSON.stringify(["message", contactId, input]),
+            (idempotencyKey) =>
+              postGuestMessage(contactId, { ...input, idempotencyKey }),
+            caller,
+          );
           if (res.ok) {
             void loadFeedRef.current(activeSession, undefined, {
               incremental: true,
@@ -800,8 +819,13 @@ export function useGuestSession() {
           if (!res.ok) handleApiFailure(res.status, res.code);
           return res;
         },
-        publishArtefact: async (input) => {
-          const res = await publishGuestArtefactJson(contactId, input);
+        publishArtefact: async (input, caller) => {
+          const res = await toolSends.send(
+            JSON.stringify(["file", contactId, input]),
+            (idempotencyKey) =>
+              publishGuestArtefactJson(contactId, { ...input, idempotencyKey }),
+            caller,
+          );
           if (res.ok) void loadArtefactsRef.current(activeSession);
           else handleApiFailure(res.status, res.code);
           return res;
@@ -811,19 +835,31 @@ export function useGuestSession() {
           if (!res.ok) handleApiFailure(res.status, res.code);
           return res;
         },
-        askKnowledge: async (input) => {
-          const res = await postGuestKnowledgeAction(contactId, {
-            action: "ask",
-            ...input,
-          });
+        askKnowledge: async (input, caller) => {
+          const res = await toolSends.send(
+            JSON.stringify(["ask", contactId, input]),
+            (idempotencyKey) =>
+              postGuestKnowledgeAction(contactId, {
+                action: "ask",
+                ...input,
+                idempotencyKey,
+              }),
+            caller,
+          );
           if (!res.ok) handleApiFailure(res.status, res.code);
           return res;
         },
-        answerKnowledge: async (input) => {
-          const res = await postGuestKnowledgeAction(contactId, {
-            action: "answer",
-            ...input,
-          });
+        answerKnowledge: async (input, caller) => {
+          const res = await toolSends.send(
+            JSON.stringify(["answer", contactId, input]),
+            (idempotencyKey) =>
+              postGuestKnowledgeAction(contactId, {
+                action: "answer",
+                ...input,
+                idempotencyKey,
+              }),
+            caller,
+          );
           if (!res.ok) handleApiFailure(res.status, res.code);
           return res;
         },
@@ -845,31 +881,37 @@ export function useGuestSession() {
       isCurrent = false;
       registration.cleanup();
     };
-  }, [confirmations, handleApiFailure, session]);
+  }, [confirmations, handleApiFailure, session, toolSends]);
 
   const sendMessage = React.useCallback(
     async (input: {
       readonly text: string;
       readonly threadRootMessageId?: string | undefined;
       readonly artefactVersionIds?: readonly string[] | undefined;
-    }): Promise<boolean> => {
-      if (session === null || session.state !== "active") return false;
-      const contactId = boundContactIdRef.current ?? session.contactId;
+      readonly idempotencyKey: string;
+    }): Promise<FormSendResult> => {
+      if (session === null || session.state !== "active") return NO_SESSION;
       setSendingMessage(true);
-      setFeedError(null);
-      const res = await postGuestMessage(contactId, input);
+      const res = await postGuestMessage(
+        boundContactIdRef.current ?? session.contactId,
+        input,
+      );
       setSendingMessage(false);
       if (!res.ok) {
-        if (!handleApiFailure(res.status, res.code)) setFeedError(res.message);
-        return false;
+        const hasEnded = handleApiFailure(res.status, res.code);
+        return {
+          ok: false,
+          code: res.code,
+          notice: hasEnded ? null : describeUnsentMessage(res),
+        };
       }
       const liveSession = sessionRef.current;
       if (liveSession !== null && liveSession.state === "active") {
-        await loadFeedRef.current(liveSession, undefined, {
+        void loadFeedRef.current(liveSession, undefined, {
           incremental: true,
         });
       }
-      return true;
+      return { ok: true };
     },
     [handleApiFailure, session],
   );
@@ -879,29 +921,30 @@ export function useGuestSession() {
       readonly file: File;
       readonly title: string;
       readonly description: string;
-    }): Promise<boolean> => {
-      if (session === null || session.state !== "active") return false;
-      const contactId = boundContactIdRef.current ?? session.contactId;
+      readonly idempotencyKey: string;
+    }): Promise<FormSendResult> => {
+      if (session === null || session.state !== "active") return NO_SESSION;
       setUploadingArtefact(true);
-      setUploadError(null);
-      const res = await uploadGuestArtefactMultipart(contactId, {
-        conversationId: session.conversationId,
-        file: input.file,
-        title: input.title,
-        description: input.description,
-      });
+      const res = await uploadGuestArtefactMultipart(
+        boundContactIdRef.current ?? session.contactId,
+        { ...input, conversationId: session.conversationId },
+      );
       setUploadingArtefact(false);
       if (!res.ok) {
-        if (!handleApiFailure(res.status, res.code)) {
-          setUploadError(res.message);
-        }
-        return false;
+        const hasEnded = handleApiFailure(res.status, res.code);
+        return {
+          ok: false,
+          code: res.code,
+          notice: hasEnded
+            ? null
+            : (describeUnclearSend(res, "file") ?? res.message),
+        };
       }
       const liveSession = sessionRef.current;
       if (liveSession !== null && liveSession.state === "active") {
-        await loadArtefactsRef.current(liveSession);
+        void loadArtefactsRef.current(liveSession);
       }
-      return true;
+      return { ok: true };
     },
     [handleApiFailure, session],
   );
@@ -975,7 +1018,7 @@ export function useGuestSession() {
     artefacts,
     loadingArtefacts,
     uploadingArtefact,
-    artefactError: uploadError ?? artefactError,
+    artefactError,
     logoutError,
     streamStatus,
     webMcpSurface,

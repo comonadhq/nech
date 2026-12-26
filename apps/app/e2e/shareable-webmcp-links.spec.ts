@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { hashBearerToken } from "@nech/auth";
 import { expect, type Page } from "@playwright/test";
+import { installPageTools } from "./support/guest";
 import {
   assertZeroAxeViolations,
   closeContext,
@@ -25,46 +26,6 @@ async function assertNoHorizontalOverflow(
     metrics.scrollWidth,
     `horizontal overflow on ${label}: scrollWidth=${metrics.scrollWidth} > innerWidth=${metrics.innerWidth}`,
   ).toBeLessThanOrEqual(metrics.innerWidth);
-}
-
-async function installWebMcpStub(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const tools = new Map<
-      string,
-      {
-        readonly name: string;
-        readonly annotations?: Readonly<Record<string, unknown>>;
-        readonly execute: (
-          input: Readonly<Record<string, unknown>>,
-        ) => Promise<unknown>;
-      }
-    >();
-    const modelContext = {
-      registerTool: (
-        tool: {
-          readonly name: string;
-          readonly annotations?: Readonly<Record<string, unknown>>;
-          readonly execute: (
-            input: Readonly<Record<string, unknown>>,
-          ) => Promise<unknown>;
-        },
-        options?: { readonly signal?: AbortSignal },
-      ) => {
-        tools.set(tool.name, tool);
-        options?.signal?.addEventListener("abort", () => {
-          tools.delete(tool.name);
-        });
-      },
-      unregisterTool: (name: string) => {
-        tools.delete(name);
-      },
-    };
-    Object.defineProperty(document, "modelContext", {
-      configurable: true,
-      value: modelContext,
-    });
-    Reflect.set(window, "__nechWebMcpTools", tools);
-  });
 }
 
 async function letGuestIn(page: Page, name: string): Promise<void> {
@@ -112,7 +73,7 @@ test.describe("Shareable WebMCP Links S2 E2E", () => {
       isMobile: true,
     });
     const guestPage = await guestContext.newPage();
-    await installWebMcpStub(guestPage);
+    await installPageTools(guestPage);
     try {
       const connectRes = await guestPage.goto(shareUrl);
       expect(connectRes?.status()).toBe(200);

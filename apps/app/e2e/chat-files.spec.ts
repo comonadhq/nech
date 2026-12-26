@@ -405,6 +405,9 @@ test("[control:message-files-e2e-guest] a guest can still send a text after a se
   );
   expect(revoked.status()).toBe(200);
   await expect(box).toHaveCount(0);
+  await expect(
+    guest.getByText("A file that you chose is not in the list any more."),
+  ).toBeVisible();
   await expect(send).toBeDisabled();
   await guest.locator("#guest-message-input").fill("My answer is yes");
   await send.click();

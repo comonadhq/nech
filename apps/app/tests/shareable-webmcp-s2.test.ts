@@ -35,7 +35,10 @@ import {
   fetchGuestThreadPages,
   logoutGuestSession,
 } from "../src/components/guest/guest-api";
-import { GuestArtefactsPanel } from "../src/components/guest/guest-artefacts-panel";
+import {
+  EMPTY_UPLOAD,
+  GuestArtefactsPanel,
+} from "../src/components/guest/guest-artefacts-panel";
 import { GuestConfirmDialog } from "../src/components/guest/guest-confirm-dialog";
 import { GuestGuardrailsBanner } from "../src/components/guest/guest-guardrails-banner";
 import { GuestMessagesPanel } from "../src/components/guest/guest-messages-panel";
@@ -1755,7 +1758,7 @@ describe("shareable-webmcp-links S2", () => {
         return { ok: true, filename: input.filename };
       },
       listKnowledgeRequests: async () => ({ requests: [] }),
-      askKnowledge: async () => ({ ok: true }),
+      askKnowledge: async () => ({ ok: true }) as const,
       answerKnowledge: async (input) => {
         answerKnowledgePayloads.push(input);
         return { ok: true };
@@ -2034,16 +2037,15 @@ describe("shareable-webmcp-links S2", () => {
         nowMs: NOW_MS,
         webMcpSurface: "document",
         webMcpToolNames: ["nech_get_channel_context", "nech_post_message"],
+        unsent: { hasText: false, hasFile: false },
         onLogout: async () => undefined,
       }),
     );
-    expect(bannerHtml).toContain(
-      "Safety and guardrails for external collaboration",
-    );
+    expect(bannerHtml).toContain("Before you write");
     expect(bannerHtml).toMatch(
       /data-testid="guest-external-badge"[^>]*>Guest</,
     );
-    expect(bannerHtml).toContain("Pinned thread only");
+    expect(bannerHtml).toContain("One thread only");
     expect(bannerHtml).toContain("4h 0m remaining");
     expect(bannerHtml).toContain("nech_post_message");
 
@@ -2085,14 +2087,16 @@ describe("shareable-webmcp-links S2", () => {
         loading: false,
         sending: false,
         error: null,
+        draft: "",
         attachableArtefacts: [],
+        onDraftChange: () => undefined,
         onSelectThread: () => undefined,
-        onSendMessage: async () => true,
+        onSendMessage: async () => ({ ok: true }) as const,
       }),
     );
     expect(messagesHtml).toContain('toolname="nech_post_message_form"');
     expect(messagesHtml).not.toContain("toolautosubmit");
-    expect(messagesHtml).toContain("Composer locked to pinned thread");
+    expect(messagesHtml).toContain("Your message goes into this thread.");
     expect(messagesHtml).toContain("Guest");
     expect(messagesHtml).not.toContain("/w/");
 
@@ -2176,7 +2180,9 @@ describe("shareable-webmcp-links S2", () => {
         loading: false,
         uploading: false,
         error: null,
-        onUpload: async () => true,
+        draft: EMPTY_UPLOAD,
+        onDraftChange: () => undefined,
+        onUpload: async () => ({ ok: true }) as const,
       }),
     );
     expect(artefactsHtml).toContain('toolname="nech_upload_artefact_form"');
@@ -2843,9 +2849,11 @@ describe("shareable-webmcp-links S2", () => {
         loading: false,
         sending: false,
         error: null,
+        draft: "",
         attachableArtefacts: [],
+        onDraftChange: () => undefined,
         onSelectThread: () => undefined,
-        onSendMessage: async () => true,
+        onSendMessage: async () => ({ ok: true }) as const,
       }),
     );
 
@@ -2910,9 +2918,11 @@ describe("shareable-webmcp-links S2", () => {
         loading: false,
         sending: false,
         error: null,
+        draft: "",
         attachableArtefacts: [],
+        onDraftChange: () => undefined,
         onSelectThread: () => undefined,
-        onSendMessage: async () => true,
+        onSendMessage: async () => ({ ok: true }) as const,
       }),
     );
 
