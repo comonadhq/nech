@@ -75,9 +75,12 @@ On a phone, a large picture and a Thread cover the chat. A person presses the ba
 An open Thread stands in the address as `thread`, and an open picture as `picture` or `threadPicture`. Each of them is one step of the history, as the open row of Home is.
 
 - One press on back closes one layer. A picture above a Thread closes first.
-- A button that closes a layer takes its step away, when the step below has the same address without this layer. If not, it changes the address of the present step.
-- A reload, and a return from the page of the file, show the same layer again.
+- A button that closes a layer goes back to the chat without this layer, also over more than one step. A link can open a Thread above an open Thread, and then both steps go away. When no such step stands below, the button changes the address of the present step.
+- After a button closed a layer, the address has no such layer. The next press on a Thread or a picture opens it.
+- A reload, a return from the page of the file and a sign-in show the same layer again. A picture of a Message that the first view does not have closes at a reload, because it must not open by itself later.
+- A new name of the Channel keeps the open layer in the address.
 - A Thread from a link has no step of its own, so back goes to the page with the link.
+- A tab is no layer and has no step. When a person opens a Thread and then a different tab, back closes the Thread and shows the first tab.
 
 The first version kept a mark in the state of the history. Next.js writes this state again at each refresh, and a sent reply starts one. The mark was then lost, and the back button closed too much or nothing.
 

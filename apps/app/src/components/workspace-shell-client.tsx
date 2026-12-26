@@ -88,6 +88,12 @@ interface WorkspaceShellClientProps {
   readonly routeKind?: WorkspaceShellRouteKind | undefined;
 }
 
+const CLOSED_THREAD: AddressPatch = {
+  thread: null,
+  message: null,
+  threadPicture: null,
+};
+
 function focusReader(readerIsIn: "feed" | "thread"): void {
   const viewport = '[data-slot="scroll-area-viewport"]';
   document
@@ -286,6 +292,7 @@ export function WorkspaceShellClient({
       : null;
 
   const threadEntry = useAddressEntry({
+    layer: "thread",
     isOpen: urlThreadRootId !== null,
     write: (patch) => void setUrlState(patch),
   });
@@ -297,7 +304,11 @@ export function WorkspaceShellClient({
   function showThread(thread: OpenedThread, patch: AddressPatch = {}): void {
     setThreadOpenedCount((count) => count + 1);
     setOpenedThread(thread);
-    threadEntry.open({ ...patch, thread: thread.rootId, message: null });
+    threadEntry.open({
+      ...patch,
+      ...CLOSED_THREAD,
+      thread: thread.rootId,
+    });
   }
 
   const activeThreadRootId = threadEntry.isLeaving ? null : urlThreadRootId;
@@ -605,7 +616,7 @@ export function WorkspaceShellClient({
         canManageChannel={canManageActiveChannel}
         channelName={activeChannel?.name ?? null}
         members={activeMemberOptions}
-        onClose={() => threadEntry.close({ thread: null, message: null })}
+        onClose={() => threadEntry.close(CLOSED_THREAD)}
         onOpenRevisions={(msgId) => setRevisionsMessageId(msgId)}
         onMutated={refreshShell}
       />

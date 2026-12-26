@@ -10,25 +10,48 @@ export interface AddressEntry {
   readonly close: (patch: AddressPatch) => void;
 }
 
-function addressWith(patch: AddressPatch): URL {
+interface OwnStep {
+  readonly address: string;
+  readonly below: string;
+}
+
+function addressWith(patch: AddressPatch): string {
   const address = new URL(window.location.href);
   for (const [name, value] of Object.entries(patch)) {
     if (value === null) address.searchParams.delete(name);
     else address.searchParams.set(name, value);
   }
-  return address;
+  return address.href;
 }
 
-function isAddressBelow(address: URL): boolean {
-  if (typeof window.navigation === "undefined") return false;
+function hasLayer(address: string, layer: string): boolean {
+  return new URL(address).searchParams.has(layer);
+}
+
+function countStepsBack(
+  layer: string,
+  closed: string,
+  own: OwnStep | null,
+): number {
+  const { href, pathname } = window.location;
+  if (typeof window.navigation === "undefined")
+    return own?.address === href ? 1 : 0;
   const index = window.navigation.currentEntry?.index ?? 0;
-  return window.navigation.entries()[index - 1]?.url === address.href;
+  const below = window.navigation.entries().slice(0, index).reverse();
+  for (const [place, { url }] of below.entries()) {
+    if (url === null) return 0;
+    if (url === closed || url === own?.below) return place + 1;
+    if (new URL(url).pathname !== pathname || !hasLayer(url, layer)) return 0;
+  }
+  return 0;
 }
 
 export function useAddressEntry({
+  layer,
   isOpen,
   write,
 }: {
+  readonly layer: string;
   readonly isOpen: boolean;
   readonly write: (patch: AddressPatch) => void;
 }): AddressEntry {
@@ -36,26 +59,47 @@ export function useAddressEntry({
   if (!isOpen && isLeaving) setIsLeaving(false);
 
   const latest = React.useRef({ isOpen, isLeaving, write });
-  const hasOwnEntry = React.useRef(false);
+  const own = React.useRef<OwnStep | null>(null);
   const opensNext = React.useRef<AddressPatch | null>(null);
   const [actions] = React.useState(() => {
+    const change = (
+      kind: "pushState" | "replaceState",
+      patch: AddressPatch,
+    ): void => {
+      window.history[kind](null, "", addressWith(patch));
+      queueMicrotask(() => latest.current.write(patch));
+    };
     const open = (patch: AddressPatch): void => {
+      const { href } = window.location;
       if (latest.current.isLeaving) {
         opensNext.current = patch;
       } else if (latest.current.isOpen) {
-        latest.current.write(patch);
+        const isOwn = own.current?.address === href;
+        change("replaceState", patch);
+        if (own.current !== null && isOwn)
+          own.current = { ...own.current, address: window.location.href };
       } else {
-        hasOwnEntry.current = true;
-        window.history.pushState(null, "", addressWith(patch));
-        queueMicrotask(() => latest.current.write(patch));
+        change("pushState", patch);
+        own.current = { address: window.location.href, below: href };
       }
     };
     const close = (patch: AddressPatch): void => {
       if (latest.current.isLeaving) return;
       setIsLeaving(true);
-      if (hasOwnEntry.current || isAddressBelow(addressWith(patch)))
-        window.history.back();
-      else latest.current.write(patch);
+      const steps = countStepsBack(layer, addressWith(patch), own.current);
+      if (steps === 0) {
+        change("replaceState", patch);
+        return;
+      }
+      window.addEventListener(
+        "popstate",
+        () => {
+          if (hasLayer(window.location.href, layer))
+            change("replaceState", patch);
+        },
+        { once: true },
+      );
+      window.history.go(-steps);
     };
     return { open, close };
   });
@@ -65,7 +109,7 @@ export function useAddressEntry({
   });
   React.useLayoutEffect(() => {
     if (isOpen) return;
-    hasOwnEntry.current = false;
+    own.current = null;
     const patch = opensNext.current;
     opensNext.current = null;
     if (patch !== null) actions.open(patch);

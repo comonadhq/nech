@@ -93,7 +93,8 @@ A third reader tries to refute each finding before a repair starts.
 
 ## Risks
 
-- An older browser has no `navigation`. After a reload with an open picture, the button Close then leaves one step that does nothing.
+- An older browser has no `navigation`. After a reload with an open layer, or a link above an open Thread, the button Close then leaves one step that does nothing.
+- After a new name of the chat, the button Close of the open Thread can leave one step that does nothing.
 - The quick switcher needs one press more on a phone, because it stands in the drawer.
 
 ## Gates

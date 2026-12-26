@@ -61,6 +61,7 @@ export function PictureGallery({
 }): React.JSX.Element {
   const [openKey, setOpenKey] = useQueryState(addressName);
   const { isLeaving, open, close } = useAddressEntry({
+    layer: addressName,
     isOpen: openKey !== null,
     write: (patch) => void setOpenKey(patch[addressName] ?? null),
   });

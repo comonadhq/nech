@@ -399,6 +399,7 @@ test.describe("Pictures inside a message", () => {
 
     await inChat.getByTestId("artefact-card").tap();
     await expect(large).toBeVisible();
+    const picture = new URL(page.url()).searchParams.get("picture") ?? "";
     await page.reload();
     await expect(large).toContainText("table-fair.png");
     await large.getByRole("button", { name: "Close" }).tap();
@@ -414,6 +415,13 @@ test.describe("Pictures inside a message", () => {
     await expect(field).toBeVisible();
     await page.goBack();
     await expect(field).toBeHidden();
+
+    await page.goto(
+      `${WEB_ORIGIN}/w/${wsSlug}/channels/office?threadPicture=${picture}`,
+    );
+    await inChat.getByRole("button", { name: "Reply in thread" }).tap();
+    await expect(thread).toContainText("I take this one");
+    await expect(large).toBeHidden();
     await closeContext(phone);
   });
 

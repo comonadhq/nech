@@ -299,6 +299,49 @@ test("[control:chat-head-e2e-search] a search hit opens its thread from each tab
   );
 });
 
+for (const browser of ["today", "without a list of its steps"] as const)
+  test(`[control:chat-head-e2e-link] in a browser ${browser}, a thread that a link opened above a thread closes, and the next one opens`, async ({
+    board,
+    page,
+  }) => {
+    if (browser !== "today")
+      await page.addInitScript(() => {
+        Object.defineProperty(window, "navigation", { value: undefined });
+      });
+    const offer = await board.alice.message("The offer for the fair");
+    await board.alice.message("The invoice of the printer");
+    const chat = `${webOrigin}/w/${board.slug}/channels/general`;
+    await board.alice.message(`Look at ${chat}?thread=${offer}`);
+    await board.alice.login(page, "requests");
+    await page.goto(chat);
+    const inFeed = page.getByTestId("message-feed").getByTestId("message-item");
+    const reply = inFeed
+      .filter({ hasText: "The invoice of the printer" })
+      .getByRole("button", { name: "Reply in thread" });
+    const thread = page.getByTestId("thread-drawer");
+    const close = thread.getByRole("button", { name: "Close thread" });
+
+    await reply.click();
+    await expect(thread).toContainText("The invoice of the printer");
+    await inFeed
+      .filter({ hasText: "Look at" })
+      .getByTestId("workspace-link")
+      .click();
+    await expect(thread).toContainText("The offer for the fair");
+    await close.click();
+    await expect(thread).toBeHidden();
+    await expect(page).toHaveURL(chat);
+
+    await reply.click();
+    await expect(thread).toContainText("The invoice of the printer");
+    await close.click();
+    await expect(thread).toBeHidden();
+    await expect(page).toHaveURL(chat);
+    if (browser !== "today") return;
+    await page.goBack();
+    await expect(page).toHaveURL(/\/requests$/);
+  });
+
 test("[control:chat-head-e2e-live] a live change keeps the text in Channel settings, and high contrast shows the selected menu item", async ({
   board,
   page,
