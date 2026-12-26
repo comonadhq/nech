@@ -6,7 +6,7 @@ import {
   type ConversationId,
   type MessageId,
 } from "@nech/auth";
-import { withRlsTransaction } from "@nech/db";
+import { withRlsTransaction, type RlsTx } from "@nech/db";
 import { sql, type SQL } from "drizzle-orm";
 import { must, type Fixture } from "./b17-schema-counts.test";
 import { type Somebody } from "./pending-messages-fixture";
@@ -16,14 +16,50 @@ export interface StoredFile {
   readonly version: ArtefactVersionId;
 }
 
-async function ask(f: Fixture, by: Somebody, query: SQL) {
-  const rows = must(
-    await withRlsTransaction(f.db, by.principal, async (tx) => ({
-      ok: true as const,
-      value: await tx.execute<Record<string, unknown>>(query),
-    })),
-  );
-  return [...rows];
+const rowsOf = async (tx: RlsTx, query: SQL) => ({
+  ok: true as const,
+  value: [...(await tx.execute<Record<string, unknown>>(query))],
+});
+
+const ask = async (f: Fixture, by: Somebody, query: SQL) =>
+  must(await withRlsTransaction(f.db, by.principal, (tx) => rowsOf(tx, query)));
+
+export async function holdOpen(
+  f: Fixture,
+  by: Somebody,
+  write: (tx: RlsTx) => Promise<{ readonly ok: boolean }>,
+) {
+  const written = Promise.withResolvers<number>();
+  const goOn = Promise.withResolvers<void>();
+  const whole = withRlsTransaction(f.db, by.principal, async (tx) => {
+    const result = await write(tx);
+    if (!result.ok) throw new Error(JSON.stringify(result));
+    const [self] = await tx.execute<{ pid: number }>(
+      sql`select pg_backend_pid() as pid`,
+    );
+    written.resolve(self?.pid ?? 0);
+    await goOn.promise;
+    return { ok: true as const, value: null };
+  });
+  whole.catch(written.reject);
+  const pid = await written.promise;
+  return {
+    hasWaiting: async () => {
+      const end = Date.now() + 1500;
+      while (Date.now() < end) {
+        const [row] = await f.admin<{ waits: number }[]>`
+          select count(*)::int as waits from pg_stat_activity
+           where datname = current_database() and ${pid} = any(pg_blocking_pids(pid))`;
+        if ((row?.waits ?? 0) > 0) return true;
+        await Bun.sleep(15);
+      }
+      return false;
+    },
+    commit: async () => {
+      goOn.resolve();
+      must(await whole);
+    },
+  };
 }
 
 const uuids = (ids: readonly string[]) => sql`${`{${ids.join(",")}}`}::uuid[]`;
@@ -59,17 +95,14 @@ export async function storeFile(
   };
 }
 
-export async function send(
-  f: Fixture,
-  by: Somebody,
-  conversationId: ConversationId,
-  options: {
-    readonly text?: string | null;
-    readonly files?: readonly StoredFile[] | null;
-    readonly key?: string;
-    readonly mentions?: readonly string[];
-  },
-) {
+interface Outgoing {
+  readonly text?: string | null;
+  readonly files?: readonly StoredFile[] | null;
+  readonly key?: string;
+  readonly mentions?: readonly string[];
+}
+
+function sendQuery(conversationId: ConversationId, options: Outgoing): SQL {
   const blocks =
     options.text === undefined || options.text === null
       ? []
@@ -78,14 +111,25 @@ export async function send(
   const hash = new Bun.CryptoHasher("sha256")
     .update(JSON.stringify([blocks, files]))
     .digest("hex");
-  const [row] = await ask(
-    f,
-    by,
-    sql`select outcome, message_id from private.append_or_hold_message_in_tx(
-        ${conversationId}::uuid, ${options.key ?? randomUUID()}, ${hash}, ${JSON.stringify(blocks)}::text::jsonb,
-        null, false, ${uuids(options.mentions ?? [])}, null, null, null,
-        ${files === null ? sql`null` : uuids(files)}, null, null, null)`,
-  );
+  return sql`select outcome, message_id from private.append_or_hold_message_in_tx(
+    ${conversationId}::uuid, ${options.key ?? randomUUID()}, ${hash}, ${JSON.stringify(blocks)}::text::jsonb,
+    null, false, ${uuids(options.mentions ?? [])}, null, null, null,
+    ${files === null ? sql`null` : uuids(files)}, null, null, null)`;
+}
+
+export const sendInTx = (
+  tx: RlsTx,
+  conversationId: ConversationId,
+  options: Outgoing,
+) => rowsOf(tx, sendQuery(conversationId, options));
+
+export async function send(
+  f: Fixture,
+  by: Somebody,
+  conversationId: ConversationId,
+  options: Outgoing,
+) {
+  const [row] = await ask(f, by, sendQuery(conversationId, options));
   if (row === undefined) throw new Error("no answer to the send");
   return row;
 }
@@ -99,6 +143,19 @@ export async function sent(
   return must(parseMessageId(row.message_id));
 }
 
+const removalQuery = (
+  conversationId: ConversationId,
+  messageId: MessageId,
+  deleteFiles: boolean,
+) => sql`select outcome, already_deleted, files
+  from private.delete_message_with_files_in_tx(${conversationId}::uuid, ${messageId}::uuid, ${deleteFiles})`;
+
+export const removeMessageInTx = (
+  tx: RlsTx,
+  conversationId: ConversationId,
+  messageId: MessageId,
+) => rowsOf(tx, removalQuery(conversationId, messageId, true));
+
 export async function removeMessage(
   f: Fixture,
   by: Somebody,
@@ -109,8 +166,7 @@ export async function removeMessage(
   const [row] = await ask(
     f,
     by,
-    sql`select outcome, already_deleted, files
-        from private.delete_message_with_files_in_tx(${conversationId}::uuid, ${messageId}::uuid, ${deleteFiles})`,
+    removalQuery(conversationId, messageId, deleteFiles),
   );
   if (row === undefined) throw new Error("no answer to the deletion");
   return row;

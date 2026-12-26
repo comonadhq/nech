@@ -1831,7 +1831,8 @@ returns table (
   place bigint,
   artefact_id uuid,
   filename text,
-  stays_because text
+  stays_because text,
+  uploaded_by_participant_id uuid
 )
 language sql
 stable
@@ -1839,7 +1840,7 @@ security definer
 set search_path = ''
 as $$
   with attached as (
-    select f.place, a.workspace_id, a.id as artefact_id, av.filename, a.request_id, mine.version_ids, mine.is_only_mine,
+    select f.place, a.workspace_id, a.id as artefact_id, av.filename, a.request_id, own.version_ids, own.other_uploader_id,
         a.revoked_at is not null or av.revoked_at is not null as is_closed
       from pg_catalog.unnest(p_version_ids) with ordinality as f(version_id, place)
       join public.artefact_versions av
@@ -1850,15 +1851,16 @@ as $$
        and a.id = av.artefact_id
       cross join lateral (
         select pg_catalog.array_agg(v.id) as version_ids,
-            pg_catalog.bool_and(v.uploaded_by_participant_id = private.current_participant_id()) as is_only_mine
+            (pg_catalog.array_agg(v.uploaded_by_participant_id order by v.id <> av.id, v.version_number desc)
+              filter (where v.uploaded_by_participant_id <> private.current_participant_id()))[1] as other_uploader_id
           from public.artefact_versions v
          where v.workspace_id = a.workspace_id
            and v.artefact_id = a.id
-      ) mine
+      ) own
   ), used as (
     select att.*, case
         when att.is_closed then 'closed'
-        when not att.is_only_mine then 'other_person'
+        when att.other_uploader_id is not null then 'other_person'
         when att.request_id is not null then 'task'
         when exists (
           select 1 from private.message_artefact_refs r
@@ -1915,7 +1917,8 @@ as $$
   )
   select u.place, u.artefact_id, u.filename,
       case when private.current_principal_kind() = 'external-contact' and u.reason in ('task', 'message', 'approval')
-        then 'elsewhere' else u.reason end
+        then 'elsewhere' else u.reason end,
+      case when u.reason = 'other_person' then u.other_uploader_id end
     from used u
    order by u.place
 $$;
@@ -2004,13 +2007,13 @@ end;
 $$;
 
 create or replace function private.preview_message_deletion_in_tx(p_conversation_id uuid, p_message_id uuid)
-returns table (artefact_id uuid, filename text, stays_because text)
+returns table (artefact_id uuid, filename text, stays_because text, uploaded_by_participant_id uuid)
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select f.artefact_id, f.filename, f.stays_because
+  select f.artefact_id, f.filename, f.stays_because, f.uploaded_by_participant_id
     from public.messages m
     cross join lateral private.find_file_fates(m.id, array(
       select (b.value ->> 'versionId')::uuid
