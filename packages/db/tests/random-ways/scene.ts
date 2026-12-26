@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { ParticipantPrincipal } from "@nech/auth";
 import type { TransactionSql } from "postgres";
+import { contentOf, type HeldReach, type Text, type Told } from "./law";
 import type { Rows } from "./rows";
 
 export interface Somebody {
@@ -16,6 +17,7 @@ export interface Place {
   readonly bob: Somebody;
   readonly claude: Somebody;
   readonly codex: Somebody;
+  readonly cursor: Somebody;
   readonly dana: Somebody;
   readonly eli: Somebody;
 }
@@ -35,13 +37,23 @@ export interface Outcome {
   readonly outcome: string;
 }
 
+export type Take = (scene: Scene) => Promise<string | null>;
+
 export interface Scene {
   readonly tx: TransactionSql;
   readonly place: Place;
   readonly random: ReturnType<typeof randomFrom>;
   readonly approvedTexts: Map<string, string>;
-  readonly refusedTexts: Set<string>;
+  readonly refusedTexts: Map<string, number>;
+  readonly replacedTexts: Map<string, number>;
+  readonly heldTexts: Map<string, HeldReach>;
+  readonly outcomes: Map<
+    string,
+    { readonly call: Call; readonly outcome: string }
+  >;
   readonly calls: { readonly key: string; readonly call: Call }[];
+  readonly plan: Take[];
+  readonly told: Told[];
   rows: Rows;
 }
 
@@ -107,8 +119,29 @@ export const withoutGuards = (
     await sp`set local session_replication_role = 'origin'`;
   });
 
-export const send = async (scene: Scene, key: string, call: Call) =>
-  outcomeOf(
+export const contentOfCall = ({ text, file }: Pick<Call, "text" | "file">) =>
+  contentOf({ text: text ?? "", files: file === null ? null : `only ${file}` });
+
+export const placeOf = (call: Omit<Call, "by">): Text => ({
+  id: "",
+  chat: call.chat,
+  root: call.root,
+  cause: call.cause,
+  mentions: new Set(call.mentions),
+  isBroadcast: call.isBroadcast,
+  isEdit: false,
+  sequence: Infinity,
+  words: contentOfCall(call),
+  files: call.file === null ? null : `only ${call.file}`,
+});
+
+export const send = async (
+  scene: Scene,
+  key: string,
+  call: Call,
+  isReport = false,
+) => {
+  const outcome = outcomeOf(
     await as(scene, call.by, (sp) => {
       const hash = createHash("sha256")
         .update(JSON.stringify({ ...call, by: call.by.id }))
@@ -120,3 +153,19 @@ export const send = async (scene: Scene, key: string, call: Call) =>
           ${`{${call.file ?? ""}}`}::uuid[], ${call.cause}::uuid, null, null)`;
     }),
   );
+  const first = scene.outcomes.get(key);
+  if (first === undefined) scene.outcomes.set(key, { call, outcome });
+  if (call.by.principal.kind === "machine")
+    scene.told.push({
+      ai: call.by.id,
+      text: contentOfCall(call),
+      outcome,
+      question: null,
+      place: placeOf(call),
+      isReport,
+      firstOutcome:
+        first !== undefined && first.call === call ? first.outcome : null,
+      isRepeat: first !== undefined,
+    });
+  return outcome;
+};

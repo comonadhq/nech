@@ -124,7 +124,12 @@ test("[control:pending-message-hidden-root] a reply waits also when the guest ca
     ]);
     if (question.originMessageId === null) throw new Error("no question");
     expect(
-      await fateOf(say(f, codex, room, { thread: question.originMessageId })),
+      await fateOf(
+        say(f, codex, room, {
+          text: "I look into it.",
+          thread: question.originMessageId,
+        }),
+      ),
     ).toBe("sent");
   }));
 
@@ -434,10 +439,9 @@ test("[control:pending-message-open-question] a guest with an open question gets
     const named = () => reasonOf(say(f, claude, room, { mentions: [dana.id] }));
     expect(await named()).toContain("answer_knowledge_request");
     await answer(f, claude, question.id, SECRET);
-    expect(await named()).toContain("waits for your person");
-    expect(await reasonOf(say(f, claude, room))).toContain(
-      "waits for your person",
-    );
+    expect(await named()).toContain("already wait for your person");
+    expect(await fateOf(say(f, claude, room))).toBe("waits");
+    await forget(f, "message");
     expect(await fateOf(say(f, claude, room, { text: "Report" }))).toBe(
       "waits",
     );

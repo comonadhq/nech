@@ -88,7 +88,8 @@ const MIGRATION_VERSIONS = [
   "20270118000200",
   "20270118000300",
   "20270118000350",
-  ...versionsAfter("20270118000350"),
+  "20270118000400",
+  ...versionsAfter("20270118000400"),
 ];
 
 function versionsAfter(version: string) {

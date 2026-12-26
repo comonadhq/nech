@@ -370,7 +370,7 @@ export async function createInvitationInTx(
     if (mapPolicyBudgetError(error) !== undefined) {
       return { ok: false, error: failure("throttled") };
     }
-    const waits = mapAnswerWaitsError(error);
+    const waits = mapAnswerWaitsError(error, "message");
     if (waits !== undefined)
       return {
         ok: false,

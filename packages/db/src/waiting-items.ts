@@ -230,6 +230,10 @@ function selectKnowledgeRequests({
       ${NO_TALK}
     from public.knowledge_requests k
     where k.workspace_id = ${workspaceId}::uuid
+      and not exists (
+        select 1 from private.find_reply_to_question(
+          k.conversation_id, k.origin_message_id, k.requester_participant_id, k.recipient_participant_id, k.expires_at)
+      )
       and ${mayWaitForViewer("knowledge_request", columns, participantId)}
     ${NEWEST_FIRST}`;
 }

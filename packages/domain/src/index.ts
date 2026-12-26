@@ -1358,6 +1358,7 @@ export {
   decodeKnowledgeListCursor,
   DEFAULT_KNOWLEDGE_LIST_LIMIT,
   DEFAULT_KNOWLEDGE_TTL_SECONDS,
+  EARLIER_DEFAULT_KNOWLEDGE_TTL_SECONDS,
   encodeKnowledgeListCursor,
   GetKnowledgeRequestInputSchema,
   GetKnowledgeRequestResponseSchema,

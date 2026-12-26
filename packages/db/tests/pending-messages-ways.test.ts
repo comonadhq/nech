@@ -304,7 +304,7 @@ test("[control:pending-message-expired-guest] a guest whose access ended by its 
       await tx`set local session_replication_role = replica`;
       await tx`update public.contacts set hard_expires_at = now() - interval '1 day' where participant_id = ${dana.id}`;
     });
-    expect((await onlyWaiting(f, alice)).blockedBy).toBe("asker_left");
+    expect((await onlyWaiting(f, alice)).blockedBy).toBeNull();
     for (const options of [{ thread: root }, { mentions: [bob.id] }, {}])
       expect(
         await fateOf(say(f, claude, room, { ...options, text: "Report" })),

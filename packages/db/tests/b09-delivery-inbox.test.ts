@@ -1970,6 +1970,12 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
           "utf8",
         ),
       );
+      await tempAdmin.unsafe(
+        readFileSync(
+          join(migrationsDir, "20270118000400_reply_answers.sql"),
+          "utf8",
+        ),
+      );
       for (const file of readdirSync(migrationsDir).sort())
         if (/_upload_addresses(_validate)?\.sql$/.test(file))
           await tempAdmin.unsafe(

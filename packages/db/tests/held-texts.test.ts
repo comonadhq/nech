@@ -177,7 +177,7 @@ test("[control:held-text-live] the person who decides gets a live event for a he
     ).toContainEqual({ t: "pending_message.updated", w: f.ws, p: bob.id });
   }));
 
-test("[control:held-text-asker-left] Home still opens with the entry after the guest, the person and the AI that asked left the Workspace", () =>
+test("[control:held-text-asker-left] Home still opens with the entry after the guest, the person and the AI that asked left the Workspace, and a message then names the chat", () =>
   fixture(async (f) => {
     const { alice, person, ai, chat, guest } = await office(f);
     const bob = await person();
@@ -198,7 +198,15 @@ test("[control:held-text-asker-left] Home still opens with the entry after the g
 
     await f.admin`update public.conversation_members set revoked_at = now() where participant_id in ${f.admin(askers)}`;
     await f.admin`update public.participants set revoked_at = now() where id in ${f.admin(askers)}`;
-    expect(await heldBy(f, alice)).toEqual(before);
+    const after = await heldBy(f, alice);
+    expect(after.map(({ asker }) => asker.participantId)).toEqual([
+      gemini.id,
+      bob.id,
+      claude.id,
+    ]);
+    expect(after.map(({ heldTextId }) => heldTextId)).toEqual(
+      before.map(({ heldTextId }) => heldTextId),
+    );
   }));
 
 test("[control:held-text-gone] a held text leaves the list after the decision, after its time and when its question ends", () =>

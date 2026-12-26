@@ -1543,10 +1543,20 @@ test("[control:b16-plan-refresh] exact refresh targets include open details and 
     [{ ...base, type: "conversation.updated" }, [...all, "router"]],
     [
       { ...ctx, type: "message.created", sequence: "1" },
-      ["shell", "thread", "revisions"],
+      ["shell", "knowledge", "knowledge-detail", "thread", "revisions"],
     ],
-    [{ ...ctx, type: "message.updated", messageId: "r" }, ["shell", "thread"]],
-    [{ ...ctx, type: "message.deleted", conversationId: "else" }, ["shell"]],
+    [
+      { ...base, type: "message.created", messageId: "n", sequence: "1" },
+      ["shell"],
+    ],
+    [
+      { ...ctx, type: "message.updated", messageId: "r" },
+      ["shell", "knowledge", "knowledge-detail", "thread"],
+    ],
+    [
+      { ...ctx, type: "message.deleted", conversationId: "else" },
+      ["shell", "knowledge", "knowledge-detail"],
+    ],
     [{ ...ctx, type: "read_cursor.updated" }, ["shell"]],
     [{ ...ctx, type: "pending_message.updated" }, ["knowledge"]],
     [{ ...base, type: "channel.updated" }, ["shell"]],

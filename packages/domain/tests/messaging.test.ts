@@ -232,6 +232,64 @@ describe("packages/domain messaging contracts and aggregate", () => {
     }
   });
 
+  test("[control:next-step-took-the-place] an AI reads that its newer text took the place of its earlier reply, when the text waits and when it went out", () => {
+    const conversationId = parseConversationId(randomUUID());
+    const messageId = parseMessageId(randomUUID());
+    if (!conversationId.ok || !messageId.ok)
+      throw new Error("expected two IDs");
+    const place = {
+      conversationId: conversationId.value,
+      replayed: false,
+      threadRootMessageId: messageId.value,
+      broadcastToChannel: false,
+      mentionParticipantIds: [],
+    };
+    const stepsOf = (change: { readonly tookPlaceOfReply?: true }) =>
+      [
+        toSendMessageWireRecord({
+          ...place,
+          ...change,
+          waitsForPerson: true,
+          isNewerText: false,
+        }),
+        toSendMessageWireRecord({
+          ...place,
+          ...change,
+          id: messageId.value,
+          sequence: 7n,
+          postedAt: new Date(),
+          outboxId: undefined,
+          inboxCount: 0,
+        }),
+      ].map(({ nextStep }) => nextStep ?? "");
+    const words =
+      "This text took the place of your earlier reply here, and nobody reads that reply now. If it had something more, send one text with all of it.";
+    for (const step of stepsOf({ tookPlaceOfReply: true }))
+      expect(step).toContain(words);
+    for (const step of stepsOf({})) expect(step).not.toContain(words);
+  });
+
+  test("[control:next-step-reply-waits] only a waiting reply in a thread says that it becomes the answer after the yes", () => {
+    const conversationId = parseConversationId(randomUUID());
+    const threadRootMessageId = parseMessageId(randomUUID());
+    if (!conversationId.ok || !threadRootMessageId.ok)
+      throw new Error("expected two IDs");
+    const stepOf = (root: typeof threadRootMessageId.value | null) =>
+      toSendMessageWireRecord({
+        waitsForPerson: true,
+        conversationId: conversationId.value,
+        isNewerText: false,
+        replayed: false,
+        threadRootMessageId: root,
+        broadcastToChannel: false,
+        mentionParticipantIds: [],
+      }).nextStep;
+    const promise =
+      "When this thread began with an open question to you, this message can become your answer after the yes.";
+    expect(stepOf(threadRootMessageId.value)).toContain(promise);
+    expect(stepOf(null)).not.toContain(promise);
+  });
+
   test("enforces 120-character Unicode code-point ceilings and workspace slug constraints matching SQL", async () => {
     const emoji61 = "🏡".repeat(61);
     const emoji121 = "🏡".repeat(121);

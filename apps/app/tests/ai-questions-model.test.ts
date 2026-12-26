@@ -36,13 +36,20 @@ const outcomes = [
 const threads: readonly QuestionThread[] = [
   { status: "loading" },
   { status: "failed" },
-  { status: "read", closing: null, isComplete: true },
-  { status: "read", closing: null, isComplete: false },
-  { status: "read", closing: { kind: "cancelled" }, isComplete: true },
+  { status: "read", closing: null, isComplete: true, hasReply: false },
+  { status: "read", closing: null, isComplete: true, hasReply: true },
+  { status: "read", closing: null, isComplete: false, hasReply: false },
+  {
+    status: "read",
+    closing: { kind: "cancelled" },
+    isComplete: true,
+    hasReply: false,
+  },
   ...outcomes.map((outcome) => ({
     status: "read" as const,
     closing: { kind: "answered" as const, outcome },
     isComplete: true,
+    hasReply: false,
   })),
 ];
 
@@ -207,13 +214,13 @@ describe("The state of a question between two AI", () => {
       status: "read",
       closing: null,
       isComplete: true,
+      hasReply: false,
     } as const;
     expect(at("read", complete)).toBe("no_answer");
+    expect(at("read", { ...complete, hasReply: true })).toBe("not_known");
     expect(at("failed", complete)).toBe("not_known");
     expect(at("loading", complete)).toBe("loading");
-    expect(
-      at("read", { status: "read", closing: null, isComplete: false }),
-    ).toBe("not_known");
+    expect(at("read", { ...complete, isComplete: false })).toBe("not_known");
   });
 
   test("[control:b03-failed-refresh] a refresh that failed keeps a final state and shows nothing else as current", () => {
@@ -226,7 +233,12 @@ describe("The state of a question between two AI", () => {
       return resolveQuestionState({
         stored: live.questions.get(QUESTION) ?? null,
         storedRead: live.read,
-        thread: { status: "read", closing: null, isComplete: true },
+        thread: {
+          status: "read",
+          closing: null,
+          isComplete: true,
+          hasReply: false,
+        },
         hasEnded: true,
       }).kind;
     };
@@ -239,11 +251,58 @@ describe("The state of a question between two AI", () => {
     expect([readOf(false), readOf(true)]).toEqual(["read", "refreshing"]);
     expect(
       readQuestionThread(QUESTION, {
+        question: null,
         replies: [],
         hasMore: false,
         hasFailed: true,
       }).thread,
-    ).toEqual({ status: "read", closing: null, isComplete: false });
+    ).toEqual({
+      status: "read",
+      closing: null,
+      isComplete: false,
+      hasReply: false,
+    });
+  });
+
+  test("[control:reply-answer-old-question] an older question with a normal reply of the asked AI does not show No answer", () => {
+    const said = (text: string) => ({
+      ...reply("7", [{ type: "text", text }]),
+      kind: "message" as const,
+    });
+    const normal = said("The bank is in London.");
+    const mention = (participantId: string) => ({
+      question: {
+        mentions: [
+          {
+            participantId,
+            displayName: "Claude",
+            handle: null,
+            kind: "agent" as const,
+            source: "explicit" as const,
+          },
+        ],
+      },
+    });
+    const stateOf = (
+      read: Pick<Parameters<typeof readQuestionThread>[1], "question">,
+      replies: readonly WebConversationMessage[],
+    ) =>
+      resolveQuestionState({
+        stored: null,
+        storedRead: "read",
+        thread: readQuestionThread(QUESTION, {
+          ...read,
+          replies,
+          hasMore: false,
+          hasFailed: false,
+        }).thread,
+        hasEnded: true,
+      }).kind;
+    const asked = mention(normal.senderParticipantId);
+    expect(stateOf(asked, [normal])).toBe("not_known");
+    expect(stateOf(asked, [])).toBe("no_answer");
+    expect(stateOf(mention(QUESTION), [normal])).toBe("no_answer");
+    expect(stateOf(asked, [said(" ")])).toBe("no_answer");
   });
 
   test("[control:b03-must-have-ended] a question has no answer only after the longest life of a question", () => {
@@ -251,7 +310,12 @@ describe("The state of a question between two AI", () => {
       resolveQuestionState({
         stored: null,
         storedRead,
-        thread: { status: "read", closing: null, isComplete: true },
+        thread: {
+          status: "read",
+          closing: null,
+          isComplete: true,
+          hasReply: false,
+        },
         hasEnded,
       }).kind;
     expect(at("read", false)).toBe("not_known");

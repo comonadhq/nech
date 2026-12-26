@@ -10,6 +10,8 @@ import {
   changeHeldText,
   EMPTY_HELD_DRAFT,
   findLastingYes,
+  readersKeyOf,
+  startFromEarlierCard,
   type HeldDraft,
   type LastingYes,
 } from "../../lib/held-draft";
@@ -24,7 +26,7 @@ import type { PendingItem, PendingWords } from "./pending-item";
 type Decision = DecidePendingAnswerInputDto["decision"];
 
 export function useHeldDecision({
-  pending: { item },
+  pending,
   words,
   isWaiting,
   workspaceSlug,
@@ -42,14 +44,23 @@ export function useHeldDecision({
   readonly onNotDecided?: ((news: NotDecided) => void) | undefined;
   readonly onStale: () => void;
 }) {
-  const { draft, read, write } = useItemDraft(
-    memory,
-    item.id,
-    EMPTY_HELD_DRAFT,
+  const { item } = pending;
+  const questionId =
+    pending.kind === "answer" ? pending.item.knowledgeRequestId : null;
+  const readers = readersKeyOf(item.readers);
+  const current = { readKey: item.seenKey, readers };
+  const [first] = React.useState<HeldDraft>(() =>
+    memory === undefined || memory.read(item.id) !== undefined
+      ? EMPTY_HELD_DRAFT
+      : startFromEarlierCard(memory.entries(), item.id, questionId, current),
   );
-  const [firstKey, setFirstKey] = React.useState(item.seenKey);
+  const { draft, read, write } = useItemDraft(memory, item.id, first);
+  const [isOfEarlierCard, setIsOfEarlierCard] = React.useState(
+    first.text !== null,
+  );
+  const [firstRead, setFirstRead] = React.useState(current);
   const [always, setAlways] = React.useState<LastingYes>();
-  const readKey = draft.readKey ?? firstKey;
+  const readKey = draft.readKey ?? firstRead.readKey;
   const hasNewReaders = readKey !== item.seenKey;
   React.useEffect(() => {
     if (hasNewReaders) setAlways(undefined);
@@ -68,6 +79,11 @@ export function useHeldDecision({
       ...EMPTY_HELD_DRAFT,
       result: { words: endWords, text: read().text },
     });
+  const forgetEarlierCards = () => {
+    for (const [id, earlier] of memory?.entries() ?? [])
+      if (questionId !== null && earlier.questionId === questionId)
+        memory?.forget(id);
+  };
   const tellNotDecided = (refusal: string | null) =>
     onNotDecided?.({ itemName: words.title, refusal });
   const { mutate } = useMutation({
@@ -78,6 +94,7 @@ export function useHeldDecision({
       if (outcome.ok) {
         const done = words.result(outcome.data);
         end(done);
+        forgetEarlierCards();
         onDecided(done);
         return;
       }
@@ -104,6 +121,7 @@ export function useHeldDecision({
 
   return {
     draft,
+    isTextOfEarlierCard: isOfEarlierCard,
     text: result === null ? draft.text : result.text,
     result: result?.words ?? null,
     always: findLastingYes(draft, always),
@@ -114,11 +132,20 @@ export function useHeldDecision({
     isLocked,
     hasNewReaders,
     isReady: mayDecide(guard, choiceId),
-    changeText: (text: string | null) =>
-      write(changeHeldText(read(), text, { readKey, seenKey: item.seenKey })),
+    changeText: (text: string | null) => {
+      if (text === null) setIsOfEarlierCard(false);
+      write(
+        changeHeldText(read(), text, {
+          readKey,
+          readers: draft.readers ?? firstRead.readers,
+          seenKey: item.seenKey,
+          questionId: text === words.text ? null : questionId,
+        }),
+      );
+    },
     acceptReaders: () => {
-      setFirstKey(item.seenKey);
-      write(acceptHeldReaders(read(), item.seenKey));
+      setFirstRead(current);
+      write(acceptHeldReaders(read(), item.seenKey, readers));
     },
     decide: (decision: Decision, permission: LastingYes = always) => {
       const { text } = read();
