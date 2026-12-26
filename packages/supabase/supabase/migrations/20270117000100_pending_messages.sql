@@ -1797,7 +1797,7 @@ create trigger pending_answers_notify_message
 create or replace trigger messages_end_waiting_below_removed_data
   after update of redacted_at on public.messages
   for each row
-  when (old.redacted_at is null and new.redacted_at is not null)
+  when (((old.redacted_at is null) and (new.redacted_at is not null)))
   execute function private.end_messages_below_removed_data();
 
 grant execute on function private.can_guest_read_place(uuid, uuid, uuid) to nech_knowledge_writer;
