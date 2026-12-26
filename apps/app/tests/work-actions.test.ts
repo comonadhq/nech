@@ -6,6 +6,7 @@ import type {
 import { findTextProblem } from "../src/lib/item-actions";
 import {
   buildWorkActionBody,
+  describePassOn,
   describeWhyFits,
   describeWhyNot,
   findFirstField,
@@ -278,3 +279,34 @@ test("[control:b06-item-content] the newest result or question stands last, dire
     "You sent it back",
   ]);
 });
+
+test.each([
+  [{ status: "accepted", holder: person("me") }, "Pass it on"],
+  [{ status: "accepted", holder: person("claude") }, null],
+  [{ status: "requested", holder: person("me") }, null],
+  [
+    { kind: "handoff", status: "returned", starter: person("me") },
+    "Pass it on again",
+  ],
+  [{ kind: "handoff", status: "open", starter: person("me") }, null],
+  [{ status: "declined", starter: person("me") }, null],
+] as const)(
+  "[control:b06-pass-on-who] only the person who has the work, or whose work came back, passes it on (%#)",
+  (over, label) => {
+    const task = opened([], over);
+    expect(describePassOn(task, "me")).toBe(label);
+    const { conversation } = task.item;
+    expect(
+      describePassOn(
+        opened([], {
+          ...over,
+          conversation: { ...conversation, archived: true },
+        }),
+        "me",
+      ),
+    ).toBeNull();
+    expect(
+      describePassOn({ ...task, isWorkspaceWritable: false }, "me"),
+    ).toBeNull();
+  },
+);

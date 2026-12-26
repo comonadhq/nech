@@ -24,7 +24,7 @@ export function PaneFrame({
   children,
 }: {
   readonly kind: string;
-  readonly mark: StateMarkState;
+  readonly mark: StateMarkState | React.ReactElement;
   readonly state?: string | undefined;
   readonly title: string;
   readonly headingRef: React.Ref<HTMLHeadingElement>;
@@ -38,7 +38,7 @@ export function PaneFrame({
   return (
     <SidePane
       kind={kind}
-      mark={<StateMark state={mark} />}
+      mark={typeof mark === "string" ? <StateMark state={mark} /> : mark}
       state={state}
       title={title}
       titleRef={headingRef}

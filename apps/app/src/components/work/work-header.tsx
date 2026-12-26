@@ -4,6 +4,10 @@ import {
   CompactButton,
   FilterChip,
   FilterLine,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuTrigger,
   PageBar,
   PageFactFilter,
   Popover,
@@ -13,7 +17,7 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@nech/ui";
-import { ListFilter, Plus } from "lucide-react";
+import { ListFilter, MoreHorizontal, Plus } from "lucide-react";
 import type * as React from "react";
 import {
   describeWorkFilters,
@@ -178,13 +182,36 @@ function FilterPopover({
   );
 }
 
+function MoreMenu({
+  onPassWorkOn,
+}: {
+  readonly onPassWorkOn: () => void;
+}): React.JSX.Element {
+  return (
+    <Menu>
+      <MenuTrigger
+        render={
+          <CompactButton variant="ghost" size="bar-icon" aria-label="More">
+            <MoreHorizontal aria-hidden="true" className="h-4 w-4" />
+          </CompactButton>
+        }
+      />
+      <MenuContent>
+        <MenuItem onSelect={onPassWorkOn}>Pass work on</MenuItem>
+      </MenuContent>
+    </Menu>
+  );
+}
+
 export function WorkBar({
   titleRef,
   onNewRequest,
+  onPassWorkOn,
   ...filter
 }: WorkFilterProps & {
   readonly titleRef: React.Ref<HTMLHeadingElement>;
-  readonly onNewRequest: (() => void) | null;
+  readonly onNewRequest: () => void;
+  readonly onPassWorkOn: () => void;
 }): React.JSX.Element {
   const { filters, names, page, onChange } = filter;
   const toggle = (show: NonNullable<WorkFilters["show"]>) => () =>
@@ -222,12 +249,13 @@ export function WorkBar({
           />
         ))}
       actions={
-        onNewRequest === null ? null : (
+        <>
           <CompactButton variant="secondary" onClick={onNewRequest}>
             <Plus aria-hidden="true" className="h-3.5 w-3.5" />
             New request
           </CompactButton>
-        )
+          <MoreMenu onPassWorkOn={onPassWorkOn} />
+        </>
       }
       narrowActions={
         <>
@@ -247,16 +275,15 @@ export function WorkBar({
               />
             }
           />
-          {onNewRequest === null ? null : (
-            <CompactButton
-              variant="ghost"
-              size="bar-icon"
-              aria-label="New request"
-              onClick={onNewRequest}
-            >
-              <Plus aria-hidden="true" className="h-5 w-5" />
-            </CompactButton>
-          )}
+          <CompactButton
+            variant="ghost"
+            size="bar-icon"
+            aria-label="New request"
+            onClick={onNewRequest}
+          >
+            <Plus aria-hidden="true" className="h-5 w-5" />
+          </CompactButton>
+          <MoreMenu onPassWorkOn={onPassWorkOn} />
         </>
       }
     />

@@ -1,0 +1,30 @@
+import { expect, type Page } from "@playwright/test";
+import { webOrigin, type Board } from "./harness";
+
+export const group = (page: Page, name: string) =>
+  page
+    .locator("[data-slot=list-group]")
+    .filter({ has: page.getByRole("heading", { name }) });
+export const rows = (page: Page, name: string) =>
+  group(page, name).getByTestId("work-row");
+export const row = (page: Page, title: string) =>
+  page
+    .locator("[data-slot=list-row]")
+    .filter({ has: page.getByTestId("work-row").filter({ hasText: title }) });
+export const notice = (page: Page) =>
+  page.locator("[data-slot=list-notice] [role=status]");
+
+export const pane = (page: Page) => page.locator("[data-slot=side-pane]");
+export const paneButton = (page: Page, name: string) =>
+  pane(page).getByRole("button", { name, exact: true });
+export async function openWork(
+  page: Page,
+  board: Board,
+  query = "",
+): Promise<void> {
+  await page.goto(`${webOrigin}/w/${board.slug}/work${query}`);
+  await expect(
+    page.getByRole("heading", { name: "Work", level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByTestId("work-loading")).toHaveCount(0);
+}

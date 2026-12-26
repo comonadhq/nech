@@ -3,6 +3,7 @@ import {
   buildWorkQuery,
   describeWorkFilters,
   NO_WORK_FILTERS,
+  nameWorkPlace,
   readWorkAddress,
   writeWorkAddress,
   type WorkFilters,
@@ -290,6 +291,7 @@ describe("the address of Work", () => {
     who: id(2),
     view: "board",
     requestId: id(100),
+    new: "handoff",
   };
 
   test("[control:b06-address] what a person selects comes back from the address", () => {
@@ -300,6 +302,19 @@ describe("the address of Work", () => {
         (value) => value === null,
       ),
     ).toBe(true);
+  });
+
+  test("[control:b06-form-address] a form has its own place, also with the task that it passes on", () => {
+    const search = { requestId: id(9), new: "handoff" };
+    const address = readWorkAddress(search);
+    expect(address.form).toBe("handoff");
+    expect(address.open).toEqual({ kind: "request", itemId: id(9) });
+    expect(writeWorkAddress(address)).toMatchObject(search);
+    expect(nameWorkPlace(address)).toBe(`new-handoff ${id(9)}`);
+    expect(nameWorkPlace({ ...address, form: null })).toBe(id(9));
+    expect(nameWorkPlace({ open: null, form: "request" })).toBe("new-request ");
+    expect(nameWorkPlace({ open: null, form: null })).toBeNull();
+    expect(readWorkAddress({ new: "task" }).form).toBeNull();
   });
 
   test("a wrong value is no filter, and an ID with capital letters works", () => {
@@ -319,6 +334,7 @@ describe("the address of Work", () => {
         kind: "handoff",
         itemId: "30000000-0000-4000-8000-0000000000ab",
       },
+      form: null,
     });
   });
 

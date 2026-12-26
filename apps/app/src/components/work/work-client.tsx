@@ -8,20 +8,16 @@ import {
   useShortcut,
 } from "@nech/ui";
 import * as React from "react";
-import type { WorkNames, WorkRows as Windows } from "../../lib/work-address";
-import {
-  describeNotDecided,
-  type NotDecidedItem,
-} from "../../lib/decision-news";
+import type { NotDecided } from "../../lib/decision-news";
+import type { WorkPlace, WorkRows as Windows } from "../../lib/work-address";
 import { findWorkRow } from "../../lib/work-order";
-import { formatWorkParty, type WorkRowReader } from "../../lib/work-row";
+import type { WorkRowReader } from "../../lib/work-row";
 import type {
   WorkGroupDto,
   WorkGroupId,
   WorkRowDto,
 } from "../../lib/work-words";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
-import { formatDirectMessageLabel } from "../chrome/mobile-shell-model";
 import { formatConversationName } from "../list-page/conversation-name";
 import { useListFocus } from "../list-page/use-list-focus";
 import { useMayUseKeys } from "../list-page/use-may-use-keys";
@@ -32,6 +28,10 @@ import { useDecisionStores, useUnknownResults } from "../home/decision-store";
 import { useHeldWork } from "./use-held-work";
 import { useWork } from "./use-work";
 import { useWorkAddress } from "./use-work-address";
+import { useWorkNames } from "./use-work-names";
+import { useWorkNews } from "./use-work-news";
+import { NewHandoff } from "./new-handoff";
+import { NewRequest } from "./new-request";
 import { WorkBar, WorkFilterLine } from "./work-header";
 import { WORK_COLUMNS, WorkRows } from "./work-rows";
 import { WorkItemPane } from "./work-item";
@@ -42,10 +42,13 @@ const MOST_ROWS = 1_000;
 const PHONE_BELOW_PX = 512;
 const NO_WINDOWS: Windows = { finished: 0, closed: 0 };
 
-type News =
-  | { readonly kind: "done"; readonly text: string }
-  | { readonly kind: "not_decided"; readonly item: NotDecidedItem };
-const NO_NEWS: News = { kind: "done", text: "" };
+const placeOf = ({
+  kind,
+  itemId,
+}: Pick<WorkRowDto, "kind" | "itemId">): WorkPlace => ({
+  open: { kind, itemId },
+  form: null,
+});
 
 function usePageWidth(): readonly [
   number | null,
@@ -63,78 +66,30 @@ function usePageWidth(): readonly [
   return [width, measure];
 }
 
-function useWorkNames(
-  view: WorkspaceShellView,
-  groups: readonly WorkGroupDto[] | undefined,
-): WorkNames {
-  return React.useMemo(() => {
-    const viewerId = view.viewer.participantId;
-    const people = new Map<string, WorkRowDto["starter"]>();
-    for (const {
-      participantId,
-      displayName,
-      kind,
-      directory,
-    } of view.participants)
-      people.set(participantId, {
-        participantId,
-        displayName,
-        kind,
-        primaryProvider: null,
-        ownerParticipantId: directory?.ownerParticipantId ?? null,
-        ownerDisplayName: directory?.ownerDisplayName ?? null,
-      });
-    for (const { starter, holder } of (groups ?? []).flatMap(
-      ({ rows }) => rows,
-    ))
-      for (const person of holder === null ? [starter] : [starter, holder])
-        people.set(person.participantId, person);
-    const chats = new Map([
-      ...view.channels.map(
-        ({ conversationId, slug }) => [conversationId, `#${slug}`] as const,
-      ),
-      ...view.directMessages.map(
-        (chat) =>
-          [
-            chat.conversationId,
-            formatDirectMessageLabel(chat, viewerId),
-          ] as const,
-      ),
-    ]);
-    return {
-      viewerId,
-      person: (id) => {
-        const person = people.get(id);
-        return person === undefined ? null : formatWorkParty(person, viewerId);
-      },
-      chat: (id) => chats.get(id) ?? null,
-    };
-  }, [view, groups]);
-}
-
 export function WorkClient({
   view,
 }: {
   readonly view: WorkspaceShellView;
 }): React.JSX.Element {
   const address = useWorkAddress();
-  const { filters, viewKey, openItem } = address;
-  const openId = openItem?.itemId ?? null;
+  const { filters, viewKey, openItem, openKey, form } = address;
   const [windows, changeWindows] = useStateForKey(viewKey, NO_WINDOWS);
   const work = useWork(view.workspace.slug, filters, windows);
   const { page } = work;
-  const focus = useListFocus({ openId, hasRows: page !== undefined });
+  const focus = useListFocus({ openId: openKey, hasRows: page !== undefined });
   const held = useHeldWork({
     latest: page?.groups,
     isSettled: !work.isOfOtherFilters,
     viewKey: `${viewKey} ${Object.values(windows).join()}`,
-    isItemOpen: openId !== null && !address.isClosing,
+    isItemOpen: openKey !== null && !address.isClosing,
     listRef: focus.listRef,
   });
   const names = useWorkNames(view, page?.groups);
   const mayUseKeys = useMayUseKeys();
-  useRowKeys(focus.listRef, openId, mayUseKeys);
-  useShortcut("escape", address.goToList, { when: () => openId !== null });
+  useRowKeys(focus.listRef, openKey, mayUseKeys);
+  useShortcut("escape", address.goToList, {
+    when: () => openKey !== null && form === null,
+  });
   const [pageWidth, measurePage] = usePageWidth();
   const isPhone = pageWidth !== null && pageWidth < PHONE_BELOW_PX;
   const ownNowMs = useNow();
@@ -165,49 +120,53 @@ export function WorkClient({
   const stores = useDecisionStores();
   const store = stores.find(view.workspace.id, view.viewer.participantId);
   const unknownResults = useUnknownResults(store);
-  const [news, setNews] = React.useState(NO_NEWS);
-  const latestOpenId = React.useRef(openId);
-  React.useLayoutEffect(() => {
-    latestOpenId.current = openId;
-  });
   const workspaceId = view.workspace.id;
-  React.useEffect(
-    () =>
-      stores.tellOnHome({
-        workspaceId,
-        show: (item) => {
-          if (latestOpenId.current !== item.itemId)
-            setNews({ kind: "not_decided", item });
-        },
-      }),
-    [stores, workspaceId],
-  );
-  React.useEffect(() => {
-    if (openId !== null) stores.forgetNotDecided(openId);
-  }, [stores, openId]);
-  function openRow(
-    { kind, itemId }: WorkRowDto,
-    { detail }: { readonly detail: number },
-  ) {
+  const news = useWorkNews({
+    stores,
+    workspaceId,
+    openKey,
+    onOpen: address.open,
+  });
+  function openRow(row: WorkRowDto, { detail }: { readonly detail: number }) {
     if (detail > 0) focus.openWithOnePress();
-    setNews(NO_NEWS);
-    address.open({ kind, itemId });
+    news.clear();
+    address.open(placeOf(row));
   }
+  function openForm(place: WorkPlace) {
+    focus.openWithOnePress();
+    news.clear();
+    address.open(place);
+  }
+  const askForWork = () => openForm({ open: null, form: "request" });
+  const passWorkOn = () => openForm({ open: null, form: "handoff" });
   const isWaitingForViewer =
     filters.show === "waiting" && filters.who === view.viewer.participantId;
+  function moveOn(place: WorkPlace) {
+    focus.readNextRow();
+    focus.keepOnNextMove();
+    address.moveOpenTo(place);
+  }
   function showAfter(itemId: string, text: string) {
-    setNews({ kind: "done", text });
-    if (!isWaitingForViewer || latestOpenId.current !== itemId) return;
+    news.showDone(text);
+    if (!isWaitingForViewer || !news.isOpenNow(itemId)) return;
     const waiting = held.groups.flatMap(({ rows }) => rows);
     const place = waiting.findIndex((row) => row.itemId === itemId);
     const next = waiting[place + 1] ?? waiting[place - 1];
-    if (next === undefined) return;
-    focus.readNextRow();
-    focus.keepOnNextMove();
-    address.moveOpenTo({ kind: next.kind, itemId: next.itemId });
+    if (next !== undefined) moveOn(placeOf(next));
   }
-  const newsText =
-    news.kind === "done" ? news.text : describeNotDecided(news.item, false);
+  async function readNewOrder() {
+    await work.refresh();
+    held.takeNewOrder();
+  }
+  const tellNotDecided = (notDecided: NotDecided) => {
+    if (openKey !== null)
+      stores.tellNotDecided({
+        ...notDecided,
+        workspaceId,
+        itemId: openKey,
+        href: `/w/${view.workspace.slug}/work${address.hrefOf({ open: openItem, form })}`,
+      });
+  };
 
   const filterProps = {
     filters,
@@ -224,69 +183,80 @@ export function WorkClient({
         : `${held.changes} tasks changed.`;
   const failure = page === undefined ? "" : work.error;
 
-  function renderNoticeAction(): React.ReactNode {
-    const [label, onPress] =
-      news.kind === "not_decided"
-        ? ([
-            "Open",
-            () => {
-              const { itemId, href } = news.item;
-              setNews(NO_NEWS);
-              address.open({
-                kind: href.includes("handoffId") ? "handoff" : "request",
-                itemId,
-              });
-            },
-          ] as const)
-        : failure !== ""
-          ? (["Try again", () => void work.refresh()] as const)
-          : held.changes > 0
-            ? (["Show", held.takeNewOrder] as const)
-            : [null, () => undefined];
-    return label === null ? null : (
-      <CompactButton variant="inverse" onClick={onPress}>
-        {label}
-      </CompactButton>
+  const noticeAction =
+    news.action ??
+    (failure !== ""
+      ? { label: "Try again", onPress: () => void work.refresh() }
+      : held.changes > 0
+        ? { label: "Show", onPress: held.takeNewOrder }
+        : null);
+
+  function renderPane(): React.ReactNode {
+    if (openKey === null || address.isClosing) return null;
+    if (form !== null) {
+      const goBack = () =>
+        openItem === null
+          ? address.goToList()
+          : moveOn({ open: openItem, form: null });
+      const common = {
+        view,
+        filters,
+        store,
+        onClose: goBack,
+        onSent: (itemId: string, title: string) => {
+          news.showDone(
+            form === "request"
+              ? `Request sent. ${title}`
+              : `Passed on. ${title}`,
+          );
+          if (news.isOpenNow(openKey)) moveOn(placeOf({ kind: form, itemId }));
+          void readNewOrder();
+        },
+        onNotSent: tellNotDecided,
+        onDiscarded: (bringBack: () => void) => {
+          goBack();
+          news.showDiscarded(() => {
+            bringBack();
+            address.open({ open: openItem, form });
+          });
+        },
+      };
+      return form === "request" ? (
+        <NewRequest key={openKey} {...common} />
+      ) : (
+        <NewHandoff key={openKey} {...common} from={openItem} />
+      );
+    }
+    return openItem === null ? null : (
+      <WorkItemPane
+        key={openKey}
+        open={openItem}
+        row={findWorkRow(held.groups, openItem.itemId)}
+        view={view}
+        names={names}
+        nowMs={reader.nowMs}
+        store={store}
+        headingRef={focus.headingRef}
+        mayUseKeys={mayUseKeys}
+        onClose={address.goToList}
+        onPassOn={() => openForm({ open: openItem, form: "handoff" })}
+        onDone={(text) => showAfter(openItem.itemId, text)}
+        onNotDecided={tellNotDecided}
+        onChanged={readNewOrder}
+      />
     );
   }
 
   return (
     <div ref={measurePage} className="h-full">
       <ListPage
-        pane={
-          openItem === null || address.isClosing ? null : (
-            <WorkItemPane
-              key={openItem.itemId}
-              open={openItem}
-              row={findWorkRow(held.groups, openItem.itemId)}
-              view={view}
-              names={names}
-              nowMs={reader.nowMs}
-              store={store}
-              headingRef={focus.headingRef}
-              mayUseKeys={mayUseKeys}
-              onClose={address.goToList}
-              onDone={(text) => showAfter(openItem.itemId, text)}
-              onNotDecided={(notDecided) =>
-                stores.tellNotDecided({
-                  ...notDecided,
-                  workspaceId,
-                  itemId: openItem.itemId,
-                  href: `/w/${view.workspace.slug}/work${address.hrefOf(openItem)}`,
-                })
-              }
-              onChanged={async () => {
-                await work.refresh();
-                held.takeNewOrder();
-              }}
-            />
-          )
-        }
+        pane={renderPane()}
         bar={
           <WorkBar
             {...filterProps}
             titleRef={focus.summaryRef}
-            onNewRequest={null}
+            onNewRequest={askForWork}
+            onPassWorkOn={passWorkOn}
           />
         }
         filterLine={
@@ -301,10 +271,16 @@ export function WorkClient({
         }
         notice={
           <NoticeLine
-            text={[newsText, failure, changesText]
+            text={[news.text, failure, changesText]
               .filter((part) => part !== "")
               .join(" ")}
-            action={renderNoticeAction()}
+            action={
+              noticeAction === null ? null : (
+                <CompactButton variant="inverse" onClick={noticeAction.onPress}>
+                  {noticeAction.label}
+                </CompactButton>
+              )
+            }
           />
         }
       >
@@ -323,14 +299,14 @@ export function WorkClient({
             <WorkEmpty
               hasFilter={address.hasFilter}
               onClearFilters={address.clearFilters}
-              onNewRequest={null}
+              onNewRequest={askForWork}
             />
           ) : (
             <WorkRows
               groups={held.groups}
               reader={reader}
-              activeId={openId}
-              hrefOf={({ kind, itemId }) => address.hrefOf({ kind, itemId })}
+              activeId={form === null ? openKey : null}
+              hrefOf={(row) => address.hrefOf(placeOf(row))}
               openGroups={openGroups}
               unknownResults={unknownResults}
               isReading={work.isReading && work.isOfOtherFilters}

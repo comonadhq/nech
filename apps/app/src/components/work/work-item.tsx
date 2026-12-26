@@ -18,6 +18,7 @@ import type { NotDecided } from "../../lib/decision-news";
 import { isDeadlineOver, type ItemSection } from "../../lib/item-content";
 import { formatUtcDateTime } from "../../lib/shared";
 import {
+  describePassOn,
   describeWhyFits,
   describeWhyNot,
   findFirstField,
@@ -131,6 +132,7 @@ export function WorkItemPane({
   headingRef,
   mayUseKeys,
   onClose,
+  onPassOn,
   onDone,
   onNotDecided,
   onChanged,
@@ -144,6 +146,7 @@ export function WorkItemPane({
   readonly headingRef: React.Ref<HTMLHeadingElement>;
   readonly mayUseKeys: () => boolean;
   readonly onClose: () => void;
+  readonly onPassOn: () => void;
   readonly onDone: (text: string) => void;
   readonly onNotDecided: (news: NotDecided) => void;
   readonly onChanged: () => Promise<void>;
@@ -171,6 +174,8 @@ export function WorkItemPane({
     findFirstField(actions),
   );
   const menu = actions.filter(({ place }) => place === "menu");
+  const passOnLabel =
+    opened === undefined ? null : describePassOn(opened, viewerId);
 
   if (item === undefined)
     return (
@@ -216,6 +221,9 @@ export function WorkItemPane({
             ? `You have it for ${formatShortTime(leaseLeftMs)} more. Then it is free for everyone.`
             : null,
           describeWhyFits(opened),
+          item.status === "returned" && passOnLabel !== null
+            ? `This work cannot go back. To ask for a change, select "${passOnLabel}" in the menu.`
+            : null,
           describeWhyNot(opened, goneName),
         ].filter((line) => line !== null);
   const origin = opened?.origin ?? null;
@@ -238,7 +246,7 @@ export function WorkItemPane({
           : `${chatPath}?thread=${origin.threadRootMessageId}`
       }
       more={
-        menu.length === 0 ? null : (
+        menu.length === 0 && passOnLabel === null ? null : (
           <Menu>
             <MenuTrigger
               render={
@@ -252,6 +260,9 @@ export function WorkItemPane({
               }
             />
             <MenuContent>
+              {passOnLabel === null ? null : (
+                <MenuItem onSelect={onPassOn}>{passOnLabel}</MenuItem>
+              )}
               {menu.map(({ action, menuLabel }) => (
                 <MenuItem key={action} onSelect={() => choose(() => action)}>
                   {menuLabel}

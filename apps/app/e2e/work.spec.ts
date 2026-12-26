@@ -4,30 +4,17 @@ import {
   field,
   press,
   test,
-  webOrigin,
   type Board,
 } from "./support/harness";
-
-const group = (page: Page, name: string) =>
-  page
-    .locator("[data-slot=list-group]")
-    .filter({ has: page.getByRole("heading", { name }) });
-const rows = (page: Page, name: string) =>
-  group(page, name).getByTestId("work-row");
-const row = (page: Page, title: string) =>
-  page
-    .locator("[data-slot=list-row]")
-    .filter({ has: page.getByTestId("work-row").filter({ hasText: title }) });
-const notice = (page: Page) =>
-  page.locator("[data-slot=list-notice] [role=status]");
-
-async function openWork(page: Page, board: Board, query = ""): Promise<void> {
-  await page.goto(`${webOrigin}/w/${board.slug}/work${query}`);
-  await expect(
-    page.getByRole("heading", { name: "Work", level: 1 }),
-  ).toBeVisible();
-  await expect(page.getByTestId("work-loading")).toHaveCount(0);
-}
+import {
+  group,
+  notice,
+  openWork,
+  pane,
+  paneButton,
+  row,
+  rows,
+} from "./support/work";
 
 async function askFor(
   board: Board,
@@ -174,9 +161,6 @@ test("[control:b06-e2e-closed] finished and closed tasks come only when a person
   await expect(page.getByText("Van for Tuesday")).toHaveCount(0);
 });
 
-const pane = (page: Page) => page.locator("[data-slot=side-pane]");
-const paneButton = (page: Page, name: string) =>
-  pane(page).getByRole("button", { name, exact: true });
 const steps = (page: Page) => page.getByTestId("work-steps").locator("li");
 
 test("[control:b06-e2e-accept] a person reads a task, accepts it and sends the result, and the list shows each step at once", async ({

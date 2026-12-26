@@ -2,11 +2,13 @@
 
 import { createSerializer, parseAsString, useQueryStates } from "nuqs";
 import {
+  nameWorkPlace,
   NO_WORK_FILTERS,
   readWorkAddress,
   writeWorkAddress,
   type WorkAddress,
   type WorkFilters,
+  type WorkPlace,
 } from "../../lib/work-address";
 import { useOpenItemHistory } from "../list-page/use-open-item-history";
 
@@ -14,6 +16,7 @@ const WORK_PARAMS = {
   view: parseAsString,
   requestId: parseAsString,
   handoffId: parseAsString,
+  new: parseAsString,
   in: parseAsString,
   holder: parseAsString,
   from: parseAsString,
@@ -24,18 +27,19 @@ const WORK_PARAMS = {
 };
 const serializeWork = createSerializer(WORK_PARAMS);
 
-type OpenItem = NonNullable<WorkAddress["open"]>;
+const LIST: WorkPlace = { open: null, form: null };
 
 export function useWorkAddress() {
   const [url, setUrl] = useQueryStates(WORK_PARAMS, { history: "replace" });
   const address = readWorkAddress(url);
-  const { view, open, ...filters } = address;
+  const { view, open, form, ...filters } = address;
   const write = (next: Partial<WorkAddress>) =>
     writeWorkAddress({ ...address, ...next });
-  const history = useOpenItemHistory<OpenItem>({
-    openKey: open?.itemId ?? null,
-    addressOf: (base, item) => serializeWork(base, write({ open: item })),
-    write: (item) => void setUrl(write({ open: item })),
+  const openKey = nameWorkPlace(address);
+  const history = useOpenItemHistory<WorkPlace>({
+    openKey,
+    addressOf: (base, place) => serializeWork(base, write(place ?? LIST)),
+    write: (place) => void setUrl(write(place ?? LIST)),
   });
   return {
     view,
@@ -43,11 +47,13 @@ export function useWorkAddress() {
     hasFilter: Object.values(filters).some((value) => value !== null),
     viewKey: buildViewKey(filters),
     openItem: open,
+    form,
+    openKey,
     isClosing: history.isClosing,
-    hrefOf: (item: OpenItem) => serializeWork(write({ open: item })),
+    hrefOf: (place: WorkPlace) => serializeWork(write(place)),
     changeView: (next: WorkAddress["view"]) => {
       history.forgetEntry();
-      void setUrl(write({ view: next, open: null }));
+      void setUrl(write({ ...LIST, view: next }));
     },
     changeFilters: (next: Partial<WorkFilters>) => {
       history.forgetEntry();
@@ -58,7 +64,7 @@ export function useWorkAddress() {
       void setUrl(write(NO_WORK_FILTERS));
     },
     open: history.open,
-    moveOpenTo: (item: OpenItem) => void setUrl(write({ open: item })),
+    moveOpenTo: (place: WorkPlace) => void setUrl(write(place)),
     goToList: history.goToList,
   };
 }

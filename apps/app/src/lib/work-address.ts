@@ -47,6 +47,14 @@ export interface WorkAddress extends WorkFilters {
     readonly kind: WorkRowDto["kind"];
     readonly itemId: string;
   } | null;
+  readonly form: WorkRowDto["kind"] | null;
+}
+
+export type WorkPlace = Pick<WorkAddress, "open" | "form">;
+
+export function nameWorkPlace({ open, form }: WorkPlace): string | null {
+  const itemId = open?.itemId ?? null;
+  return form === null ? itemId : `new-${form} ${itemId ?? ""}`;
 }
 
 export type WorkSearch = Readonly<Record<string, string | null | undefined>>;
@@ -74,6 +82,7 @@ export function readWorkAddress(search: WorkSearch): WorkAddress {
         : handoffId !== null
           ? { kind: "handoff", itemId: handoffId }
           : null,
+    form: readOne(WORK_KINDS, search.new),
     chat: readId(search.in),
     holder: readId(search.holder),
     starter: readId(search.from),
@@ -87,8 +96,10 @@ export function readWorkAddress(search: WorkSearch): WorkAddress {
 export function writeWorkAddress(
   address: WorkAddress,
 ): Readonly<Record<string, string | null>> {
-  const { view, open, chat, holder, starter, state, kind, show, who } = address;
+  const { view, open, form, chat, holder, starter, state, kind, show, who } =
+    address;
   return {
+    new: form,
     view: view === "list" ? null : view,
     requestId: open?.kind === "request" ? open.itemId : null,
     handoffId: open?.kind === "handoff" ? open.itemId : null,

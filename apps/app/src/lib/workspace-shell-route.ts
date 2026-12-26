@@ -35,6 +35,10 @@ export async function handleWorkspaceShellGet(
     request.nextUrl.searchParams.get("conversationId") ?? undefined;
   const strict = request.nextUrl.searchParams.get("strict") === "1";
   const directory = request.nextUrl.searchParams.get("directory") === "1";
+  const members: Pick<WorkspaceShellInputDto, "messageLimit"> =
+    request.nextUrl.searchParams.get("members") === "1"
+      ? { messageLimit: 1 }
+      : {};
   const unread: Pick<WorkspaceShellInputDto, "includeUnread"> =
     request.nextUrl.searchParams.get("unread") === "1"
       ? { includeUnread: true }
@@ -45,7 +49,7 @@ export async function handleWorkspaceShellGet(
 
   const query: WorkspaceShellInputDto | undefined =
     trimmedConvId !== undefined && trimmedConvId !== ""
-      ? { conversationId: trimmedConvId, ...unread }
+      ? { conversationId: trimmedConvId, ...unread, ...members }
       : trimmedChannel !== undefined && trimmedChannel !== ""
         ? { channelSlug: trimmedChannel, ...unread }
         : directory

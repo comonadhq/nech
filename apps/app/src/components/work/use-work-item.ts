@@ -22,6 +22,33 @@ import { useWorkspaceEvent } from "../workspace-chrome";
 const FAILURE = "Unable to read this now.";
 type OpenItem = NonNullable<WorkAddress["open"]>;
 
+export async function readWorkItem(
+  workspaceSlug: string,
+  { kind, itemId }: OpenItem,
+  signal: AbortSignal,
+) {
+  const read = { workspaceSlug, failure: FAILURE, signal };
+  const [opened, detail] = await Promise.all([
+    readWorkspace({
+      ...read,
+      path: `work/${kind}/${itemId}`,
+      parse: parseOpenWorkItemResponse,
+    }),
+    kind === "request"
+      ? readWorkspace({
+          ...read,
+          path: `requests/${itemId}`,
+          parse: parseGetRequestStatusResponse,
+        }).then((request) => ({ kind: "request" as const, request }))
+      : readWorkspace({
+          ...read,
+          path: `handoffs/${itemId}`,
+          parse: parseGetHandoffResponse,
+        }).then((handoff) => ({ kind: "handoff" as const, handoff })),
+  ]);
+  return { opened, detail };
+}
+
 export function useWorkItem(
   workspaceSlug: string,
   { kind, itemId }: OpenItem,
@@ -32,28 +59,8 @@ export function useWorkItem(
     queryKey: ["work-item", workspaceScope, kind, itemId],
     retry: false,
     gcTime: 0,
-    queryFn: async ({ signal }) => {
-      const read = { workspaceSlug, failure: FAILURE, signal };
-      const [opened, detail] = await Promise.all([
-        readWorkspace({
-          ...read,
-          path: `work/${kind}/${itemId}`,
-          parse: parseOpenWorkItemResponse,
-        }),
-        kind === "request"
-          ? readWorkspace({
-              ...read,
-              path: `requests/${itemId}`,
-              parse: parseGetRequestStatusResponse,
-            }).then((request) => ({ kind: "request" as const, request }))
-          : readWorkspace({
-              ...read,
-              path: `handoffs/${itemId}`,
-              parse: parseGetHandoffResponse,
-            }).then((handoff) => ({ kind: "handoff" as const, handoff })),
-      ]);
-      return { opened, detail };
-    },
+    queryFn: ({ signal }) =>
+      readWorkItem(workspaceSlug, { kind, itemId }, signal),
   });
   const refresh = React.useCallback(async () => {
     await refetch();

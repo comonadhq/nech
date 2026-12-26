@@ -50,7 +50,7 @@ export function WorkEmpty({
 }: {
   readonly hasFilter: boolean;
   readonly onClearFilters: () => void;
-  readonly onNewRequest: (() => void) | null;
+  readonly onNewRequest: () => void;
 }): React.JSX.Element {
   return (
     <div
@@ -70,12 +70,10 @@ export function WorkEmpty({
             Ask a person or an AI for something, and see here who has it and
             when it is done.
           </p>
-          {onNewRequest === null ? null : (
-            <Button onClick={onNewRequest}>
-              <Plus aria-hidden="true" className="h-4 w-4" />
-              New request
-            </Button>
-          )}
+          <Button onClick={onNewRequest}>
+            <Plus aria-hidden="true" className="h-4 w-4" />
+            New request
+          </Button>
           <p>
             Your AI can do this too. Tell it what you need and who has to do it.
           </p>

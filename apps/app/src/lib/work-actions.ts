@@ -259,3 +259,25 @@ export function describeWhyNot(
     ? `Only somebody who knows ${joinWords(missingCapabilities)} can take this. You can add it to your profile.`
     : null;
 }
+
+const PASSED_ON_AND_BACK: readonly string[] = [
+  "returned",
+  "completed",
+  "declined",
+  "cancelled",
+];
+
+export function describePassOn(
+  { item, isWorkspaceWritable }: OpenWorkItemResponseDto,
+  viewerId: string,
+): "Pass it on" | "Pass it on again" | null {
+  if (!isWorkspaceWritable || item.conversation.archived) return null;
+  const isWithViewer =
+    item.holder?.participantId === viewerId && item.status === "accepted";
+  if (isWithViewer) return "Pass it on";
+  return item.kind === "handoff" &&
+    item.starter.participantId === viewerId &&
+    PASSED_ON_AND_BACK.includes(item.status)
+    ? "Pass it on again"
+    : null;
+}
