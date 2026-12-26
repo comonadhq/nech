@@ -4,9 +4,10 @@ import { furnish } from "./random-ways/place";
 import { walk } from "./random-ways/walk";
 import { breakRule, WRONG_VERSIONS } from "./random-ways/wrong-versions";
 
-const MOST_WALKS = 600;
+const MOST_WALKS = 100;
 const STEPS = 14;
-const LIMIT_MS = 300_000;
+const SEARCH_MS = 60_000;
+const LIMIT_MS = 90_000;
 
 class Undo extends Error {}
 
@@ -16,10 +17,12 @@ test.each(WRONG_VERSIONS)(
     fixture(async (f) => {
       const place = await furnish(f);
       const first = Number(process.env.NECH_RANDOM_SEED ?? version.foundFrom);
+      const end = performance.now() + SEARCH_MS;
       let found: { seed: number; law: readonly string[] } | null = null;
+      let seed = first;
       for (
-        let seed = first;
-        found === null && seed < first + MOST_WALKS;
+        ;
+        found === null && seed < first + MOST_WALKS && performance.now() < end;
         seed += 1
       )
         await f.admin
@@ -34,7 +37,11 @@ test.each(WRONG_VERSIONS)(
           });
       if (process.env.NECH_RANDOM_COUNT !== undefined)
         console.log(version.name, found);
-      expect(found).not.toBeNull();
+      expect(
+        found === null
+          ? `none of the walks ${first} to ${seed - 1} finds it`
+          : "found",
+      ).toBe("found");
     }),
   LIMIT_MS,
 );
