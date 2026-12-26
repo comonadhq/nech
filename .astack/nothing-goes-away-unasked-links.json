@@ -38,6 +38,7 @@
       "controls": [
         "sign-out-knows-each-text",
         "sign-out-without-text",
+        "sign-out-true-words",
         "sign-out-onboarding-texts",
         "sign-out-lost",
         "sign-out-lost-onboarding",
@@ -69,7 +70,9 @@
         "form-sign-in",
         "form-sign-up",
         "form-guest",
-        "new-work-early-text"
+        "new-work-early-text",
+        "settings-early-text",
+        "early-press-focus"
       ]
     },
     {

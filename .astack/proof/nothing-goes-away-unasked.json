@@ -1,7 +1,7 @@
 {
   "version": 1,
   "change": "nothing-goes-away-unasked",
-  "base": "c7d67d4d6cb8462f7e0d29956235af5d74301ec6",
+  "base": "211550d5a5e4e08081e702cd4ce07c9cb0463c22",
   "scope": [
     {
       "path": ".agents/skills/nech-app-ui/references/data-and-address.md",
@@ -12,16 +12,16 @@
       "obligation": "ASK-FIRST-07"
     },
     {
-      "path": ".astack/archive/no-copy-of-a-text.json",
-      "obligation": "ASK-FIRST-07"
+      "path": ".astack/archive/ai-also-wrote.json",
+      "obligation": "ASK-FIRST-01"
     },
     {
       "path": ".astack/nothing-goes-away-unasked-links.json",
       "obligation": "ASK-FIRST-01"
     },
     {
-      "path": ".astack/proof/no-copy-of-a-text.json",
-      "obligation": "ASK-FIRST-07"
+      "path": ".astack/proof/ai-also-wrote.json",
+      "obligation": "ASK-FIRST-01"
     },
     {
       "path": ".astack/proof/nothing-goes-away-unasked.json",
@@ -30,6 +30,10 @@
     {
       "path": "apps/app/e2e/b23-compliance.spec.ts",
       "obligation": "ASK-FIRST-05"
+    },
+    {
+      "path": "apps/app/e2e/chat-files.spec.ts",
+      "obligation": "ASK-FIRST-01"
     },
     {
       "path": "apps/app/e2e/chats-back.spec.ts",
@@ -84,6 +88,14 @@
       "obligation": "ASK-FIRST-04"
     },
     {
+      "path": "apps/app/src/components/ai-topics/ai-topics-draft.ts",
+      "obligation": "ASK-FIRST-01"
+    },
+    {
+      "path": "apps/app/src/components/artefacts/upload-artefact-card.tsx",
+      "obligation": "ASK-FIRST-01"
+    },
+    {
       "path": "apps/app/src/components/auth/onboarding-view.tsx",
       "obligation": "ASK-FIRST-03"
     },
@@ -94,6 +106,10 @@
     {
       "path": "apps/app/src/components/chrome/sign-out-question.tsx",
       "obligation": "ASK-FIRST-03"
+    },
+    {
+      "path": "apps/app/src/components/connections/create-connection-card.tsx",
+      "obligation": "ASK-FIRST-01"
     },
     {
       "path": "apps/app/src/components/conversations/channel-instructions-panel.tsx",
@@ -118,6 +134,10 @@
     {
       "path": "apps/app/src/components/feed/use-message-redaction.tsx",
       "obligation": "ASK-FIRST-05"
+    },
+    {
+      "path": "apps/app/src/components/home/decision-store.tsx",
+      "obligation": "ASK-FIRST-01"
     },
     {
       "path": "apps/app/src/components/home/texts-to-lose.ts",
