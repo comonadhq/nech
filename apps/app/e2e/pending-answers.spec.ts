@@ -326,14 +326,15 @@ test("[control:also-wrote-journey] a line on the card opens the message that the
   const waiting = page.getByTestId("pending-answer");
   await expect(waiting).toContainText("On 6 February.");
   await expect(waiting).not.toContainText("also wrote");
-  const isListRead = ({ url }: { url: () => string }) =>
-    url().includes("/knowledge/pending-answers");
+  let listReads = 0;
+  page.on("request", (request) => {
+    if (request.url().includes("/knowledge/pending-answers")) listReads += 1;
+  });
   await expect(async () => {
-    const late = await page
-      .waitForRequest(isListRead, { timeout: 2_000 })
-      .catch(() => null);
-    expect(late).toBeNull();
-  }).toPass();
+    const before = listReads;
+    await page.waitForTimeout(2_000);
+    expect(listReads).toBe(before);
+  }).toPass({ timeout: 20_000 });
   await say(claude, board.general, "The hall is free in week 6.");
   await expect(waiting).toContainText(
     "Claude also wrote in #General after this question.",
