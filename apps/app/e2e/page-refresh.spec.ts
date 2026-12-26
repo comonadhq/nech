@@ -1,47 +1,57 @@
-import { expect } from "@playwright/test";
+import { expect, type Request } from "@playwright/test";
 import { test } from "./support/harness";
 import { seedPerson } from "./support/people";
 
 const TEXT = "The offer for the fair";
-const TRIES = 8;
+const LONGER_THAN_THE_WAIT_FOR_MORE_EVENTS_MS = 900;
 
-test("[control:page-refresh-text] a typed text stays when somebody else adds two members at once, and the page never loads itself again", async ({
+const isRefresh = (request: Request): boolean => {
+  const { rsc, "next-router-prefetch": prefetch } = request.headers();
+  return rsc === "1" && prefetch === undefined;
+};
+
+test("[control:page-refresh-text] a typed text stays when somebody else changes the members two times while the page still loads the first change", async ({
   page,
   board,
 }) => {
-  test.setTimeout(120_000);
   await board.alice.message("The van comes on Tuesday.");
+  const people = [
+    await seedPerson(board, "Dana Reed"),
+    await seedPerson(board, "Lee Park"),
+  ];
   await board.bob.login(page, "channels/general");
+  await page.getByRole("button", { name: "Reply in thread" }).click();
+  await expect(page.getByTestId("thread-drawer")).toBeVisible();
+  await expect(page.getByTestId("realtime-status")).toHaveText("Live");
   const composer = page.getByRole("textbox", { name: "Message #general" });
+  await composer.fill(TEXT);
+
   let documents = 0;
-  for (let turn = 0; turn < TRIES; turn += 1) {
-    const people = [
-      await seedPerson(board, `Dana ${turn}`),
-      await seedPerson(board, `Lee ${turn}`),
-    ];
-    await page.goto(`${board.url}channels/general`);
-    await page
-      .getByTestId("message-item")
-      .filter({ hasText: "The van comes" })
-      .getByRole("button", { name: "Reply in thread" })
-      .click();
-    await expect(page.getByTestId("thread-drawer")).toBeVisible();
-    await composer.fill(TEXT);
-    const countDocuments = (request: {
-      readonly isNavigationRequest: () => boolean;
-    }) => {
-      if (request.isNavigationRequest()) documents += 1;
-    };
-    page.on("request", countDocuments);
-    for (const participantId of people)
-      await board.alice.api("channel-members", {
-        conversationId: board.general,
-        participantId,
-        role: "member",
-      });
-    await page.waitForTimeout(1_500);
-    page.off("request", countDocuments);
-    await expect(composer).toHaveValue(TEXT);
+  let refreshes = 0;
+  const mayAnswer = Promise.withResolvers<void>();
+  page.on("request", (request) => {
+    if (request.isNavigationRequest()) documents += 1;
+  });
+  await page.route("**/channels/general?**", async (route) => {
+    if (isRefresh(route.request())) {
+      refreshes += 1;
+      await mayAnswer.promise;
+    }
+    await route.continue();
+  });
+  for (const participantId of people) {
+    await board.alice.api("channel-members", {
+      conversationId: board.general,
+      participantId,
+      role: "member",
+    });
+    await expect.poll(() => refreshes).toBeGreaterThanOrEqual(1);
+    await page.waitForTimeout(LONGER_THAN_THE_WAIT_FOR_MORE_EVENTS_MS);
   }
+  expect(refreshes).toBe(1);
+  mayAnswer.resolve();
+  await expect.poll(() => refreshes).toBeGreaterThanOrEqual(2);
+  await page.waitForTimeout(LONGER_THAN_THE_WAIT_FOR_MORE_EVENTS_MS);
   expect(documents).toBe(0);
+  await expect(composer).toHaveValue(TEXT);
 });

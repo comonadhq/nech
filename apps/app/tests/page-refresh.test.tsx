@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import * as React from "react";
 import {
@@ -60,4 +62,23 @@ test("[control:page-refresh-one] while the page loads its data again, all other 
   expect(answers).toHaveLength(2);
   await app.press("Three at once");
   expect(answers).toHaveLength(3);
+});
+
+test("[control:page-refresh-callers] each page asks for its data with usePageRefresh, and only Reload workspace stands outside", () => {
+  const root = resolve(import.meta.dir, "..", "src");
+  const callers = readdirSync(root, { recursive: true, encoding: "utf8" })
+    .filter((file) => /\.tsx?$/u.test(file))
+    .flatMap((file) =>
+      Array.from(
+        readFileSync(join(root, file), "utf8").matchAll(
+          /\brouter\??\.refresh\b|useRouter\(\)\.refresh\b|\brefresh\b[^;=]*\}\s*=\s*useRouter\(\)/gu,
+        ),
+        () => file,
+      ),
+    );
+  expect(callers.sort()).toEqual([
+    "components/chrome/page-refresh.tsx",
+    "components/chrome/page-refresh.tsx",
+    "components/workspace-chrome.tsx",
+  ]);
 });
