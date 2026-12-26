@@ -457,7 +457,7 @@ export function useGuestSession() {
               setBootNotice(null);
               enterTerminal("expired", true, boundContactIdRef.current);
             } else {
-              setBootNotice(describeClosedStart(null));
+              setBootNotice(describeClosedStart(res, null));
               if (deadline !== null) {
                 const waitMs = Math.max(10, Date.parse(deadline) - Date.now());
                 retryTimer = window.setTimeout(() => {
@@ -469,7 +469,7 @@ export function useGuestSession() {
             }
             return;
           }
-          setBootNotice(describeClosedStart(delay));
+          setBootNotice(describeClosedStart(res, delay));
           bootAttempt += 1;
           retryTimer = window.setTimeout(() => {
             void boot();

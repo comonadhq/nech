@@ -23,11 +23,18 @@ export const hasNoClearAnswer = ({ status }: GuestSendFailure): boolean =>
 export const provesNothingArrived = ({ code }: GuestSendFailure): boolean =>
   CODES_AFTER_THE_KEY.has(code);
 
-export function describeClosedStart(nextTryMs: number | null): string {
+export function describeClosedStart(
+  { status }: GuestSendFailure,
+  nextTryMs: number | null,
+): string {
+  const isBusy = status === 429;
   if (nextTryMs === null)
-    return 'No answer from the server. Check your connection, then press "Try again".';
+    return isBusy
+      ? `${BUSY} Wait a minute, then press "Try again".`
+      : 'No answer from the server. Check your connection, then press "Try again".';
   const seconds = Math.max(1, Math.ceil(nextTryMs / 1_000));
-  return `No answer from the server. This page tries again in ${seconds === 1 ? "1 second" : `${seconds} seconds`}.`;
+  const wait = seconds === 1 ? "1 second" : `${seconds} seconds`;
+  return `${isBusy ? BUSY : "No answer from the server."} This page tries again in ${wait}.`;
 }
 
 export function describeUnloaded(

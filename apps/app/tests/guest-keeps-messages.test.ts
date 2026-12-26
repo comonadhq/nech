@@ -6,6 +6,7 @@ import { GuestEnd } from "../src/components/guest/guest-end";
 import { GuestMessagesPanel } from "../src/components/guest/guest-messages-panel";
 import { describeLeaving } from "../src/components/guest/guest-leave";
 import {
+  describeClosedStart,
   describeUnloaded,
   describeUnsentFile,
   describeUnsentMessage,
@@ -187,6 +188,17 @@ test("[control:guest-notice-words] a guest reads what to do when a file or the p
     'Nech could not load the messages. Check your connection, then press "Refresh".',
     `${busy} Wait a minute, then press "Refresh".`,
     'Nech could not load the messages. Press "Refresh" to try again.',
+  ]);
+  expect([
+    describeClosedStart(lost, null),
+    describeClosedStart(lost, 1_000),
+    describeClosedStart(limited, 12_000),
+    describeClosedStart(limited, null),
+  ]).toEqual([
+    'No answer from the server. Check your connection, then press "Try again".',
+    "No answer from the server. This page tries again in 1 second.",
+    `${busy} This page tries again in 12 seconds.`,
+    `${busy} Wait a minute, then press "Try again".`,
   ]);
 });
 
