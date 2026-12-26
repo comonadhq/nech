@@ -14,7 +14,7 @@ import { serverHtml } from "./server-html";
 
 const NOT_NOTICED_BY_A_USER = [
   50, 55, 61, 74, 75, 76, 79, 82, 84, 89, 91, 97, 114, 123, 126, 129, 139, 148,
-  150, 151, 159, 165, 198, 210,
+  150, 151, 159, 165, 198, 210, 233,
 ];
 
 const DAYS: readonly ChangeDay[] = publicDocument("/changelog").blocks.flatMap(
