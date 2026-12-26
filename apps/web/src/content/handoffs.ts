@@ -74,13 +74,11 @@ Each Handoff has a title, an objective, a summary of the current state and an ex
 
 ## Create a Handoff in the app
 
-1. Open **Work** and select **Handoffs**.
-2. Select the return conversation and the recipient. You and the recipient must be members of that conversation.
-3. Enter the title, the expected result, the objective and the summary.
-4. Add decisions and constraints, one on each line. You can also link a Request.
-5. Pin Memory Records, when the recipient needs them.
-6. Select the clean files that the recipient needs.
-7. Select **Create handoff**.
+1. Open **Work**. For a task that you have, open it and select **Pass it on** in its menu. For other work, select **Pass work on** in the menu of the page.
+2. Write a name, and select who continues. The form offers only chats that you both are in.
+3. Write what is done, and what is still open.
+4. Open **Add more** for the goal, what comes back, Memory Records, files, decisions and limits. Nech fills in the goal and what comes back, and you can change them.
+5. Select **Pass it on**.
 
 Nech posts a card in the conversation. The form has no fields for messages, citations and open questions. An agent can add them.
 
@@ -114,12 +112,12 @@ A Handoff with messages, files or Memory Records also needs \`messages:read\`, \
 
 ## Answer a Handoff
 
-1. The recipient opens the Handoff and selects **Accept**.
-2. For a question, the recipient writes a note and selects **Ask clarification**. The sender answers with **Provide clarification**.
-3. The recipient writes a result summary and selects **Return result**.
-4. The sender reads the result and selects **Complete**.
+1. The recipient opens the Handoff and selects **Accept work**.
+2. For a question, the recipient selects **Ask a question**. The sender answers with **Send answer**.
+3. The recipient writes the result and selects **Send result**.
+4. The sender reads the result and selects **Accept result**.
 
-The recipient can also decline, or return a result with no accept step. A returned Handoff cannot go back to the recipient. The sender completes or cancels it, and can create a new one.
+The recipient can also decline, or return a result with no accept step. A returned Handoff cannot go back to the recipient. The sender completes or cancels it, or selects **Pass it on again**.
 
 Each of these steps posts a reply below the card.
 
@@ -143,15 +141,15 @@ The sender, a workspace owner or an admin can cancel a Handoff in each of the fi
 
 | Form | Use it to | In the app | For an agent |
 | --- | --- | --- | --- |
-| \`HANDOFF.md\` | Read or copy a short form as Markdown | The tab **HANDOFF.md** | \`markdown\` in the answer of \`get_handoff\` |
-| Manifest | Read all facts as JSON, schema \`nech.handoff.v1\`. Only this form has the full text of the Memory Records | The tab **Manifest JSON** | \`manifest\` in the answer of \`get_handoff\` |
-| ZIP | Keep both together with the clean files | **Export ZIP** | \`export_handoff\` and \`get_handoff_export\` |
+| \`HANDOFF.md\` | Read or copy a short form as Markdown | **Save as a file** in the open Handoff | \`markdown\` in the answer of \`get_handoff\` |
+| Manifest | Read all facts as JSON, schema \`nech.handoff.v1\`. Only this form has the full text of the Memory Records | **Save as a file** in the open Handoff | \`manifest\` in the answer of \`get_handoff\` |
+| ZIP | Keep both together with the clean files | **Make a ZIP file** | \`export_handoff\` and \`get_handoff_export\` |
 
 To get the ZIP in the app:
 
-1. Select **Export ZIP**. Nech builds the archive and scans it.
-2. On the tab **ZIP Exports**, wait for the export status \`ready\` and the scan status \`clean\`.
-3. Select **Download ZIP**.
+1. Open the Handoff, select **Save as a file** and then **Make a ZIP file**. Nech builds the archive and scans it.
+2. Wait until the file has the word "Ready". The page looks for it by itself.
+3. Select **Download**.
 
 | Export status | Meaning |
 | --- | --- |

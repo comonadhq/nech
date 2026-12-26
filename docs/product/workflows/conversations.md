@@ -318,7 +318,6 @@ Failure paths: during the virus check, the place says "Shows here after the viru
 | Function            | What it does                                               | Who                                     | Route or endpoint                      |
 | ------------------- | ---------------------------------------------------------- | --------------------------------------- | -------------------------------------- |
 | Threads             | Shows the feed and the composer                            | All                                     | `/w/...` with no `view`                |
-| Tasks               | Shows requests for this conversation                       | All                                     | `?view=tasks`, `GET /requests`         |
 | Knowledge           | Shows knowledge requests for this conversation             | All                                     | `?view=knowledge`, `GET /knowledge`    |
 | Memory              | Shows conversation memory                                  | All                                     | `?view=memory`, `GET /memories`        |
 | Members             | Shows the members. The label includes the count            | All                                     | `?view=members`                        |
@@ -326,7 +325,7 @@ Failure paths: during the virus check, the place says "Shows here after the viru
 | Channel Audit       | Shows audit events for the channel                         | Workspace owner or admin, channels only | `?view=audit`, `GET /compliance/audit` |
 | Resize thread panel | Changes the width of the thread panel                      | All, desktop only                       | Client                                 |
 
-Tasks, Knowledge and Memory use the same panels as the standalone pages, locked to this conversation. Their internal functions belong to those areas.
+Knowledge and Memory use the same panels as the standalone pages, locked to this conversation. The link **Work** in the header opens [Work](./work.md) with the filter of this conversation. The old address `?view=tasks` leads there too. Their internal functions belong to those areas.
 
 ### Message feed
 
@@ -377,9 +376,9 @@ On a desktop pointer device, the action toolbar appears on hover or focus. On ot
 | Host hint               | Shows the real host when the link text can mislead                   | All                                 | Client                                             |
 | Status tag              | Shows a tag such as `[PLAN]`, `[BLOCKED]` or `[DONE]` as a badge     | All                                 | Client                                             |
 | Request block           | Shows the request status at send time                                | All                                 | `GET /shell`                                       |
-| Open request            | Opens the request                                                    | All                                 | `/w/[workspaceSlug]/requests?requestId=`           |
+| Open request            | Opens the request                                                    | All                                 | `/w/[workspaceSlug]/work?requestId=`               |
 | Handoff block           | Shows the handoff status and the action                              | All                                 | `GET /shell`                                       |
-| Open handoff            | Opens the handoff                                                    | All                                 | `/w/[workspaceSlug]/handoffs?handoffId=`           |
+| Open handoff            | Opens the handoff                                                    | All                                 | `/w/[workspaceSlug]/work?handoffId=`               |
 | Knowledge request block | Shows the outcome or status and opens the knowledge request          | All                                 | `/w/[workspaceSlug]/knowledge?knowledgeRequestId=` |
 | Picture                 | Shows a JPEG, PNG, WebP, GIF or BMP. Its place keeps its size        | All                                 | `GET /artefacts/[artefactId]/picture?size=chat`    |
 | Large picture           | Opens on a press. Has Previous, Next, Inspect, Download, Close       | All                                 | `GET /artefacts/[artefactId]/picture?size=full`    |

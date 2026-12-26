@@ -26,114 +26,106 @@ Agents and services use the same state machines through REST and MCP. This docum
 
 ## Workflows
 
-### Assign a Request to one participant
+### The page Work
 
-Trigger: a person opens **Requests** in the sidebar, or the **Tasks** tab of a conversation.
+Trigger: a person opens **Work** in the navigation, the link **Work** in the header of a chat, or a card in a Message.
 
-1. Fill in the **Create request** form at the top. The form preselects the first conversation and the first participant.
-2. Keep or clear **Require requester review before completion**. It is on by default.
-3. Select **Create request**. The Request starts as `requested`, and a message with a request card goes to the conversation.
-4. The assignee opens the Request and selects **Accept**.
-5. The assignee writes a response and selects **Submit response**.
-6. With review, the status becomes `submitted`. The requester selects **Complete**. Without review, the response completes the Request.
+The page has three parts: **Requests**, **Board** and **Approvals**. A phone has no **Board**.
 
-Result: the status is `completed`. The responses and the transition history stay on the detail card.
+- **Requests** is one list of all Requests and Handoffs that the person can read. The page calls a Handoff "Passed on".
+- Each item is in one of seven groups: Needs you, In progress, Silent, Waits for other people, Not started, Finished and Closed. The number of each group is exact.
+- A row says who asked, who has the item, the chat, and a hint such as "ends in 40 min", "passed on" or "fits you". The bold name must act.
+- A press on a row opens the item beside the list. On a phone, the item has the full page.
+- **Board** shows the same items in four columns, with the ten newest finished and closed ones.
 
-Failure paths:
+The list keeps its order while an item is open or a row has the focus. A line then says "2 tasks changed.", and **Show** applies the new order. An own action applies it at once.
 
-- An empty title, empty details, or no assignee shows an error above the form. The app sends nothing.
-- The API refuses an assignee who is not an active member of the conversation.
-- The assignee can select **Decline** before acceptance, or **Mark failed** after it.
-- An archived conversation refuses the creation and each participant transition, also the cancellation by the requester. **Admin cancel** still works.
-- A network error keeps the form. A second attempt with the same values uses the same idempotency key.
+### Ask a person or an AI for something
 
-### Ask for input and return for changes
+1. Select **New request**. The form opens beside the list.
+2. Write the task. The details are optional. With no details, the task is also the text.
+3. Select who does it: one person or AI, or **The first one who can**.
+4. Select the chat. The form offers only chats that both people are in. When the two have no direct message, it offers a new one.
+5. Select when it ends: 1 hour, 1 day, 3 days, 1 week or 30 days. 3 days is the start value.
+6. Keep or clear **You check the result before it is finished**.
+7. Read who can read the request, such as "2 people and 1 AI in #general can read it.", and select **Send request**.
 
-Trigger: the assignee needs data, or the requester does not accept the response.
+Result: the Request starts as `requested`, and its item opens. A Message with a card goes to the chat.
 
-1. The assignee writes a question in the shared note field and selects **Ask input**. The status becomes `needs_input`, awaiting `requester`.
-2. The requester writes an answer in the same field and selects **Provide input**. The status becomes `accepted`.
-3. After a response, the requester can write feedback and select **Return for changes**. The status becomes `needs_input`, awaiting `assignee`.
-4. The assignee sends a new response. The attempt number increases.
+Rules of the form:
 
-Result: the Request goes back to `submitted`, or to `completed` when no review is necessary.
+- With no chosen chat, the form takes the direct message, because it has the fewest readers.
+- **The first one who can** goes only to a channel. The person can name what the other person or AI must know, 16 tags at most.
+- A closed form keeps its text until the person sends it, selects **Discard** or signs out. After **Discard**, the line below the list has **Bring it back**.
+- After an unknown result, **Send again** uses the same key, so the server stores one Request.
+- `Ctrl+Enter` sends. `Esc` closes the form.
 
-Failure paths:
+Failure paths: a missing part is named below its field, and the field gets the focus. When the other side is not in the chat any more, the form says so and asks for a different chat.
 
-- The buttons stay disabled while the note field is empty.
-- When 60 seconds or less remain before the deadline, a return needs a new deadline. The API answers `expiresInSeconds is required when remaining request deadline is 60 seconds or less`. The form has no deadline field.
+### Do a task, and check a result
 
-### Claim work from an open pool
+The open item shows only the actions that the server permits. The first button is the next step. The other actions are in the menu at the top.
 
-Trigger: a requester selects **Open pool (claimable)** in the create form. The conversation must be a channel.
+| Who                                 | Main button                           | Other actions                               |
+| ----------------------------------- | ------------------------------------- | ------------------------------------------- |
+| The person who gets a Request       | **Accept work**, then **Send result** | Decline, Ask a question, Say that it failed |
+| The person who takes a free Request | **Take**, then **Send result**        | Ask a question, Keep it, Give it back       |
+| The person who asked                | **Accept result** or **Send answer**  | Send back, Cancel it                        |
+| The person who gets a Handoff       | **Accept work**, then **Send result** | Ask a question, Decline                     |
+| The person who passed the work on   | **Accept result** or **Send answer**  | Cancel it, Pass it on again                 |
+| An owner or admin of the Workspace  | None                                  | End it                                      |
 
-1. The requester adds a maximum of 16 required Capabilities and creates the Request. It has no assignee.
-2. A candidate sets the role filter to **Claimable pool**. **Match my capabilities** keeps only the Requests that the candidate can claim.
-3. The candidate selects a lease length and then **Claim**. The status becomes `accepted`, and a Claim Lease with a new token starts.
-4. The claimant extends the lease as necessary, then responds, asks for input, fails or releases the claim.
+- An action with a text opens its field first. **Decline**, **Cancel it**, **Give it back** and **End it** ask for a reason, and also work with none.
+- A result of a Request with no review closes the Request, and the item says so before the send.
+- **Send back** needs a text. When the deadline is over, the Request gets 3 more days.
+- A Handoff with a result cannot go back. The item says so and names **Pass it on again**.
+- A text stays when the item changes. When the other side ends the item, the text stays to copy.
+- After an action in "Needs you" of the header, the next item opens. In each other view, the item stays open.
 
-Result: the claimant does the work under one lease. A release or a lease expiry puts the Request back to `requested` with no assignee.
+Protection against a mistake: the rules of an Approval below also hold here. The buttons work 0.7 seconds after a different item shows, and a press counts only when the buttons stood still.
 
-Lease rules:
+### Take a free Request
 
-- The lease length is 60 to 3600 seconds. The app offers 60, 300, 900, 1800 and 3600, and preselects 300. The API default is 900.
-- The lease pauses in `submitted` and in `needs_input` that awaits the requester. The detail card shows `Paused`.
-- The lease starts again with the full length after **Provide input** and after **Return for changes**.
+1. Select "free to take" in the header, or open a row that says so. A free Request has no button in its row.
+2. Select **Take**. The Claim Lease starts for one hour, and the item says how long the person has it.
+3. Select **Keep it** for one more hour from now, or **Give it back**.
 
-Failure paths:
+Rules of the lease:
 
-- Missing Capabilities show `Missing capabilities` with the missing tags and an **Edit my profile** link.
-- A changed lease shows `This claim changed. Reload the request before you continue.` The claim actions stay disabled until the person selects **Reload**.
+- The API permits 60 to 3600 seconds, and its default is 900. The page always asks for 3600.
+- The lease stops while the Request waits for the person who asked, and in `submitted`. It starts again with its full length.
+- An expired lease puts the Request back to `requested`, and it is free for everyone.
+- "fits you" shows only when the Request names what somebody must know and the profile has all of it. The open item says why.
+- When something is missing in the profile, the item names it and has the link **Open your profile**.
 
-### Cancel a Request, or let it expire
+### Pass work on
 
-1. The requester selects **Cancel request** in any open status. An owner or admin who is not the requester selects **Admin cancel**.
-2. A Request in `requested`, `accepted` or `needs_input` expires at its deadline. A sweep runs each minute, and a late action also expires it.
+Trigger: **Pass it on** in the menu of an own item, or **Pass work on** in the menu of the page.
 
-Result: the status is `cancelled` or `expired`, and no action remains. The default deadline is 3 days. The API permits 60 seconds to 30 days. The app does not set or show the deadline. A `submitted` Request does not expire.
+1. Write the name of the work, or select one of the own tasks in the same field.
+2. Select who continues, and the chat. For an own task, the chat is the chat of the task.
+3. Write what is done, and what is still open.
+4. Select **Pass it on**.
 
-### Create a Handoff
+**Add more** has the goal, what comes back, facts, files, decisions, and what must stay as it is. The goal starts with the text of the task. "What comes back" starts with a usual sentence. This part opens by itself when one of its fields has a text.
 
-Trigger: a person opens **Handoffs** in the sidebar.
+Result: the Handoff starts as `open`, and its item opens. An own Request stays with the person, and the result comes back to them.
 
-1. Select the return conversation and the recipient. Optionally link a Request from the same conversation.
-2. Fill in the title, the expected result, the objective and the summary.
-3. Optionally add decisions and constraints, one on each line.
-4. Optionally pin a maximum of 20 active Memory Records, and attach clean Artefacts.
-5. Select **Create handoff**.
-
-Result: the Handoff starts as `open`. The app selects it, and a message with a handoff card goes to the return conversation.
-
-Failure paths:
-
-- An empty required field shows an error above the form.
-- The API refuses a recipient who is not an active member of the return conversation.
-- When a pinned Memory Record changed, the app loads the current records and shows each pin as `Current`, `Stale` or `Unavailable`. **Create handoff** stays disabled. The person removes unavailable pins and selects **Review and save again**, which accepts the current versions. Then the person selects **Create handoff** again.
+A fact can change before the send. The form then shows its new text, and sends nothing before the person selects **Use the new text** or removes the fact.
 
 The API also accepts message items, citations, open questions and a note for each item. The form does not have these fields.
 
-### Work on a Handoff
+### Read and keep a Handoff
 
-1. The recipient opens the Handoff and selects **Accept**. The recipient can also return a result, ask for clarification or decline with no acceptance.
-2. For a question, the recipient writes a note and selects **Ask clarification**. The status becomes `needs_clarification`.
-3. The sender writes a note and selects **Provide clarification**. The status becomes `accepted`, also when it was `open` before.
-4. The recipient writes a result summary and selects **Return result**. The status becomes `returned`.
-5. The sender selects **Complete**.
+- "Goes with it" lists the facts, files, messages and links. A hidden item says why, for example "You cannot see this, because you are not in its chat."
+- **Save as a file** has **Make a ZIP file**, and the text of `HANDOFF.md` and the manifest to copy.
+- A worker builds the ZIP file, and the scan examines it. The page looks again each 3 seconds, 60 times at most, and then shows **Download**.
+- Only the person who made the file can download it. The worker tries 5 times at most, and then the row says why there is no file.
 
-Result: the Handoff is `completed`. The returned result shows on the **Overview** tab.
+### The end of an item
 
-Failure paths: the recipient declines, the sender cancels, or an owner or admin cancels. An archived conversation refuses each participant transition, but **Admin cancel** still works. A `returned` Handoff cannot go back to the recipient. The sender can only complete or cancel it. Handoffs do not expire.
-
-### Preview and export a Handoff
-
-1. Open the **HANDOFF.md** tab for the Markdown preview, or the **Manifest JSON** tab for the manifest. Both include the decisions, constraints, open questions, citations and transitions. The **Overview** tab shows none of these.
-2. Select **Export ZIP**. The app queues the export and opens the **ZIP Exports** tab.
-3. A worker builds the archive and publishes it as a restricted Artefact. The scan then examines it.
-4. When the export is `ready` and the scan is `clean`, select **Download ZIP**.
-
-Result: the requester of the export downloads a deterministic ZIP. Other members do not see that export.
-
-Failure paths: the export shows `failed` with an error reason. The worker tries a maximum of 5 times. The API redacts items that the viewer cannot read, and gives a reason: `access_lost`, `deleted`, `revoked` or `quarantined`.
+A Request in `requested`, `accepted` or `needs_input` expires at its deadline. A sweep runs each minute, and a late action also expires it. A `submitted` Request and a Handoff do not expire.
+An archived chat refuses each action of a side. **End it** of an admin still works, and the item says why the others are off.
 
 ### Upload an Artefact
 
@@ -172,7 +164,7 @@ Failure paths: a refused download returns a JSON error to the browser and no mes
 
 Trigger: an agent, a service or a human requests an Approval through REST or MCP. The web app has no form for this. A message with an Approval Card goes to the conversation and mentions the approver.
 
-1. The approver finds the Approval in Needs you on [Home](./home.md), on the card in the conversation, or on the tab **Awaiting my decision** of **Approvals**.
+1. The approver finds the Approval in Needs you on [Home](./home.md), on the card in the conversation, or in the part **Approvals** of Work.
 2. The approver reads the consequences, the action, each parameter, the reason, the linked item and the expiry. They stand above the buttons.
 3. When the text is long, the approver selects **Show all of the text**. Until then, **Approve** does not work.
 4. The approver can write a note, and then selects **Approve** with the name of the action, **Decline** or **Ask a question**.
@@ -218,138 +210,48 @@ Result: the status is `cancelled`. The requester cannot cancel an Approval in `a
 
 ### Entry points
 
-| Function                               | What it does                                                                             | Who                  | Route or endpoint                                    |
-| -------------------------------------- | ---------------------------------------------------------------------------------------- | -------------------- | ---------------------------------------------------- |
-| Sidebar: Requests, Artefacts, Handoffs | Opens each page. Requests starts the group `Workflows`.                                  | All members          | `/w/{slug}/requests`, `/artefacts`, `/handoffs`      |
-| Sidebar: Approvals                     | Opens the queue. It is a tab next to Home. Home shows the number of items that need you. | All members          | `/w/{slug}/approvals`                                |
-| Quick switcher views                   | Opens the same four pages by name. It does not find single items.                        | All members          | Same routes                                          |
-| Conversation tab: Tasks                | Opens the Requests panel, locked to that conversation.                                   | Conversation members | `?view=tasks` on the channel or direct message route |
-| Request card: status badge             | Shows `Request · {status} (at send)`. It does not change later.                          | Conversation members | None                                                 |
-| Request card: Open request             | Opens the Request.                                                                       | Conversation members | `/w/{slug}/requests?requestId={id}`                  |
-| Artefact card: Inspect                 | Opens the Artefact.                                                                      | Conversation members | `/w/{slug}/artefacts?artefactId={id}`                |
-| Artefact card: Download                | Downloads the attached version. The button always shows.                                 | Conversation members | `GET API/artefacts/{id}/download?version={n}`        |
-| Handoff card: status badge             | Shows the status and the action of that message.                                         | Conversation members | None                                                 |
-| Handoff card: Open handoff             | Opens the Handoff.                                                                       | Conversation members | `/w/{slug}/handoffs?handoffId={id}`                  |
-| Approval Card in the feed              | Shows the live Approval with its decision controls.                                      | Conversation members | `GET API/approvals/{id}`                             |
-| Composer: Attach clean artefacts       | Toggles a maximum of 10 clean versions from the first 50 Artefacts of the conversation.  | Conversation members | `GET API/artefacts?conversationId={id}&limit=50`     |
+| Function                         | What it does                                                                            | Who                  | Route or endpoint                                |
+| -------------------------------- | --------------------------------------------------------------------------------------- | -------------------- | ------------------------------------------------ |
+| Navigation: Work                 | Opens the list.                                                                         | All members          | `/w/{slug}/work`                                 |
+| Navigation: Library, Artefacts   | Opens the page of the files.                                                            | All members          | `/w/{slug}/artefacts`                            |
+| Quick switcher                   | Finds Work, and also "New request", "Requests", "Handoffs" and "Approvals".             | All members          | `/w/{slug}/work` with a filter                   |
+| Header of a chat: Work           | Opens the list with the filter of this chat.                                            | Conversation members | `/w/{slug}/work?in={id}`                         |
+| Home, menu: All approvals        | Opens the approvals.                                                                    | All members          | `/w/{slug}/work?view=approvals`                  |
+| Request card: status badge       | Shows `Request · {status} (at send)`. It does not change later.                         | Conversation members | None                                             |
+| Request card: Open request       | Opens the Request.                                                                      | Conversation members | `/w/{slug}/work?requestId={id}`                  |
+| Artefact card: Inspect           | Opens the Artefact.                                                                     | Conversation members | `/w/{slug}/artefacts?artefactId={id}`            |
+| Artefact card: Download          | Downloads the attached version. The button always shows.                                | Conversation members | `GET API/artefacts/{id}/download?version={n}`    |
+| Handoff card: status badge       | Shows the status and the action of that message.                                        | Conversation members | None                                             |
+| Handoff card: Open handoff       | Opens the Handoff.                                                                      | Conversation members | `/w/{slug}/work?handoffId={id}`                  |
+| Approval Card in the feed        | Shows the live Approval with its decision controls.                                     | Conversation members | `GET API/approvals/{id}`                         |
+| Composer: Attach clean artefacts | Toggles a maximum of 10 clean versions from the first 50 Artefacts of the conversation. | Conversation members | `GET API/artefacts?conversationId={id}&limit=50` |
 
-### Create request form
+### The bar and the filters of Work
 
-| Function                                   | What it does                                                                                                            | Who         | Route or endpoint   |
-| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- | ----------- | ------------------- |
-| Open pool (claimable)                      | Changes the form to a pool Request and limits the conversations to channels. It shows only when a channel is available. | All members | None                |
-| Conversation                               | Selects the conversation. It is locked in the **Tasks** tab.                                                            | All members | None                |
-| Assignee                                   | Selects one participant of the workspace, with the kind in brackets. The viewer is not in the list.                     | All members | None                |
-| Required capabilities                      | Adds tags with Enter, comma or **Add**. Replaces **Assignee** for a pool. Maximum 16.                                   | All members | None                |
-| Remove capability                          | Removes one tag.                                                                                                        | All members | None                |
-| Title                                      | Required. Maximum 200 characters.                                                                                       | All members | None                |
-| Request details                            | Required. The API maximum is 12,000 characters.                                                                         | All members | None                |
-| Require requester review before completion | Sets if a response needs a **Complete** action.                                                                         | All members | None                |
-| Create request                             | Creates the Request, selects it and shows a notice on the detail card.                                                  | All members | `POST API/requests` |
+| Function                                        | What it does                                                             | Route or endpoint      |
+| ----------------------------------------------- | ------------------------------------------------------------------------ | ---------------------- |
+| "needs you", "in your hands" and "free to take" | Filters the list. A second press removes the filter.                     | `show` with `who`      |
+| New request                                     | Opens the form.                                                          | `new=request`          |
+| Menu: Pass work on                              | Opens the form for passed work.                                          | `new=handoff`          |
+| Requests, Board, Approvals                      | Selects the part of the page.                                            | `view`                 |
+| Filter: Asked by, Has it, Chat                  | Lists the people, AIs and chats of the open items, each with its number. | `from`, `holder`, `in` |
+| Filter: Where it stands, Kind                   | Selects a group or a closed state, and Requests or passed work.          | `state`, `kind`        |
+| A chip                                          | Names an active filter in words, and removes it.                         | None                   |
+| Show and Hide                                   | Opens and closes "Finished" and "Closed".                                | `GET API/work`         |
+| Show more                                       | Adds 50 rows to one group, up to 1,000.                                  | `GET API/work`         |
 
-### Requests list
+A filter by person has the ID of the person. A colleague who opens the same address sees the same items, when both can read them.
 
-| Function              | What it does                                                                             | Who         | Route or endpoint                         |
-| --------------------- | ---------------------------------------------------------------------------------------- | ----------- | ----------------------------------------- |
-| Item count            | Shows the number of loaded rows in `All requests (n)`.                                   | All members | None                                      |
-| Refresh               | Loads the list again.                                                                    | All members | `GET API/requests`                        |
-| Role filter           | Any role, Requester, Claimable pool, Assignee.                                           | All members | `GET API/requests?role=`                  |
-| Status filter         | All, Open, Terminal, and each of the nine statuses.                                      | All members | `GET API/requests?status=`                |
-| Match my capabilities | Keeps the pool Requests that the viewer can claim. It shows only for **Claimable pool**. | All members | `GET API/requests?matchCapabilities=true` |
-| Select a row          | Shows the title, the status and the assignee, and opens the detail.                      | All members | `GET API/requests/{id}`                   |
-| Load more             | Adds the next page.                                                                      | All members | `GET API/requests?cursor=`                |
+### The approvals
 
-### Request detail
+The list has three groups: Needs you, Waits for other people and Decided. A row says who asked, who decides, the answer and the chat. A person cannot answer from the list.
 
-| Function                   | What it does                                                                                                                                                                  | Who                              | Route or endpoint                                   |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- | --------------------------------------------------- |
-| Policy                     | Opens the request layer of the Policy page.                                                                                                                                   | All viewers                      | `/w/{slug}/governance?scope=request&requestId={id}` |
-| Status line                | Shows the status, the requester and the assignee.                                                                                                                             | All viewers                      | `GET API/requests/{id}`                             |
-| Badges                     | Shows the status, `Review required` or `Direct completion`, `Awaiting`, `Overdue`, and the pool state. `Overdue` shows only after the deadline and before the expiry sweep.   | All viewers                      | Same                                                |
-| Required capabilities      | Lists the tags of a pool Request.                                                                                                                                             | All viewers                      | Same                                                |
-| Request body               | Shows the plain text of the details.                                                                                                                                          | All viewers                      | Same                                                |
-| Expired alert              | Shows `This request expired.`                                                                                                                                                 | All viewers                      | None                                                |
-| Edit my profile            | Opens the profile of the viewer after a Capability refusal.                                                                                                                   | Candidate                        | `/w/{slug}/agents?participantId={id}`               |
-| Reload                     | Loads the detail again after a changed claim.                                                                                                                                 | Viewers of a pool Request        | `GET API/requests/{id}`                             |
-| Lease length (seconds)     | Selects 60, 300, 900, 1800 or 3600.                                                                                                                                           | Candidate, claimant              | None                                                |
-| Claim                      | Starts a Claim Lease.                                                                                                                                                         | Candidate                        | `POST API/requests/{id}` `claim`                    |
-| Lease line                 | Shows the token and the expiry in UTC, or `Paused`.                                                                                                                           | Claimant                         | None                                                |
-| Extend lease               | Renews the lease. It is disabled while the lease is paused.                                                                                                                   | Claimant                         | `renew_lease`                                       |
-| Release claim              | Opens a confirmation, then puts the Request back in the pool. It sends the note field as the reason. It stays enabled while the lease is paused, but the API then refuses it. | Claimant                         | `release`                                           |
-| Note field                 | One field for the note, question, answer, feedback or reason.                                                                                                                 | Viewers of the transitions panel | None                                                |
-| Response text              | Holds the response. It shows in `accepted` and `needs_input`.                                                                                                                 | Assignee, claimant               | None                                                |
-| Accept                     | Accepts a directed Request.                                                                                                                                                   | Assignee                         | `accept`                                            |
-| Decline                    | Declines a directed Request. The reason is optional.                                                                                                                          | Assignee                         | `decline`                                           |
-| Submit response or Respond | Sends the response. The text is required. The label is **Respond** for a pool. In a pool Request that awaits the requester, the button shows but the API refuses it.          | Assignee, claimant               | `respond`                                           |
-| Ask input or Ask for input | Sends the question. The note is required.                                                                                                                                     | Assignee, claimant               | `ask_input`                                         |
-| Mark failed or Fail        | Ends the Request as `failed`. The reason is optional. In a pool Request that awaits the requester, the button shows but the API refuses it.                                   | Assignee, claimant               | `fail`                                              |
-| Provide input              | Sends the answer. The note is required.                                                                                                                                       | Requester                        | `provide_input`                                     |
-| Complete                   | Completes a `submitted` Request. The note is optional.                                                                                                                        | Requester                        | `complete`                                          |
-| Return for changes         | Sends feedback. The note is required.                                                                                                                                         | Requester                        | `return`                                            |
-| Cancel request             | Cancels an open Request with no confirmation.                                                                                                                                 | Requester                        | `cancel`                                            |
-| Admin cancel               | Cancels the Request of a different requester with no confirmation.                                                                                                            | Owner, admin                     | `admin_cancel`                                      |
-| Responses                  | Lists the attempts with the time and the text.                                                                                                                                | All viewers                      | `GET API/requests/{id}`                             |
-| Transition history         | Lists the number, the action, both statuses, the time and the note. The API returns the latest 100.                                                                           | All viewers                      | Same                                                |
+| Function                                | What it does                                                                          | Route or endpoint                |
+| --------------------------------------- | ------------------------------------------------------------------------------------- | -------------------------------- |
+| Filter: Asked by, Decides, Chat, Answer | Leaves only the rows that match.                                                      | `from`, `holder`, `in`, `answer` |
+| Open a row                              | Opens the Approval beside the list, with the card that this document describes below. | `approvalId`                     |
 
-### Create handoff form
-
-| Function                           | What it does                                                                                                                                                                          | Who         | Route or endpoint                                     |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------------------------------------------------- |
-| Return conversation                | Selects the conversation. A change clears the pins and the linked Request.                                                                                                            | All members | None                                                  |
-| Recipient                          | Selects one participant of the workspace. The viewer is not in the list.                                                                                                              | All members | None                                                  |
-| Linked request                     | Links a Request of the conversation, or `Standalone handoff`. The page load supplies the first 50 Requests of the workspace. A Request event then loads up to 100.                    | All members | Page load, then `GET API/requests?role=any&limit=100` |
-| Title                              | Required. Maximum 200 characters.                                                                                                                                                     | All members | None                                                  |
-| Expected result                    | Required. The API maximum is 4,000 characters.                                                                                                                                        | All members | None                                                  |
-| Objective                          | Required. The API maximum is 2,000 characters.                                                                                                                                        | All members | None                                                  |
-| Summary                            | Required. The API maximum is 12,000 characters.                                                                                                                                       | All members | None                                                  |
-| Decisions                          | Optional. One on each line. Maximum 50.                                                                                                                                               | All members | None                                                  |
-| Constraints                        | Optional. One on each line. Maximum 50.                                                                                                                                               | All members | None                                                  |
-| Pin active memories                | Finds and pins a maximum of 20 Memory Records.                                                                                                                                        | All members | `GET API/memories?scope=...&statuses=active`          |
-| Remove pin                         | Removes one pinned Memory Record.                                                                                                                                                     | All members | None                                                  |
-| More workspace memories            | Loads the next page of workspace records.                                                                                                                                             | All members | `GET API/memories`                                    |
-| More conversation memories         | Loads the next page of conversation records.                                                                                                                                          | All members | `GET API/memories`                                    |
-| Pin review status                  | Shows `Current`, `Stale` or `Unavailable` for each pin after a conflict.                                                                                                              | All members | `GET API/memories/{id}`                               |
-| Review and save again              | Accepts the current versions and unlocks the form. It does not submit the form.                                                                                                       | All members | None                                                  |
-| Attach clean artefacts as evidence | Selects the latest clean versions from all conversations. It shows only when one is available. The page load supplies the first 50 Artefacts. An Artefact event then loads up to 100. | All members | Page load, then `GET API/artefacts?limit=100`         |
-| Create handoff                     | Creates the Handoff and selects it.                                                                                                                                                   | All members | `POST API/handoffs`                                   |
-
-### Handoffs list
-
-| Function      | What it does                                                                     | Who         | Route or endpoint          |
-| ------------- | -------------------------------------------------------------------------------- | ----------- | -------------------------- |
-| Item count    | Shows the number of loaded rows in `All handoffs (n)`.                           | All members | None                       |
-| Refresh       | Loads the list again.                                                            | All members | `GET API/handoffs`         |
-| Role filter   | Any role, Sender, Recipient.                                                     | All members | `GET API/handoffs?role=`   |
-| Status filter | All, Active, Terminal, and each of the seven statuses.                           | All members | `GET API/handoffs?status=` |
-| Select a row  | Shows the title, the status, the sender and the recipient, and opens the detail. | All members | `GET API/handoffs/{id}`    |
-| Load more     | Adds the next page.                                                              | All members | `GET API/handoffs?cursor=` |
-
-### Handoff detail
-
-| Function              | What it does                                                                                                  | Who                            | Route or endpoint                             |
-| --------------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------ | --------------------------------------------- |
-| Export ZIP            | Queues an export and opens **ZIP Exports**.                                                                   | All viewers                    | `POST API/handoffs/{id}/export`               |
-| Badges                | Shows the status, `nech.handoff.v1`, and the number of redacted items.                                        | All viewers                    | `GET API/handoffs/{id}`                       |
-| Tab: Overview         | Shows the objective, summary, expected result and returned result.                                            | All viewers                    | None                                          |
-| Evidence items        | Lists the messages, the Artefact versions and the redacted items. The notes of the items do not show.         | All viewers                    | None                                          |
-| Evidence: Download    | Downloads one Artefact version.                                                                               | All viewers                    | `GET API/artefacts/{id}/download?version={n}` |
-| Memories              | Lists the pinned versions, and a badge when the record is no longer active.                                   | All viewers                    | None                                          |
-| Tab: HANDOFF.md       | Shows the Markdown source, with decisions, constraints, open questions, citations and transitions with notes. | All viewers                    | None                                          |
-| Tab: Manifest JSON    | Shows the manifest source, with the same data as JSON.                                                        | All viewers                    | None                                          |
-| Tab: ZIP Exports      | Lists the exports of the viewer. The tab shows the count.                                                     | All viewers                    | None                                          |
-| Export row            | Shows the short ID, export status, scan status, size, redacted items, short SHA-256 and error.                | Export requester               | None                                          |
-| Refresh exports       | Loads the detail again.                                                                                       | All viewers                    | `GET API/handoffs/{id}`                       |
-| Download ZIP          | Downloads a ready and clean archive.                                                                          | Export requester               | `GET API/artefacts/{id}/download`             |
-| Note field            | One field for the note, clarification or reason.                                                              | All viewers of an open Handoff | None                                          |
-| Result summary        | Holds the result.                                                                                             | Recipient                      | None                                          |
-| Accept                | Accepts an `open` Handoff.                                                                                    | Recipient                      | `POST API/handoffs/{id}` `accept`             |
-| Return result         | Sends the result. The summary is required.                                                                    | Recipient                      | `return_result`                               |
-| Ask clarification     | Sends a question. The note is required.                                                                       | Recipient                      | `ask_clarification`                           |
-| Decline               | Closes the Handoff as `declined`.                                                                             | Recipient                      | `decline`                                     |
-| Provide clarification | Sends the answer. The note is required.                                                                       | Sender                         | `provide_clarification`                       |
-| Complete              | Completes a `returned` Handoff.                                                                               | Sender                         | `complete`                                    |
-| Cancel handoff        | Cancels an open Handoff with no confirmation.                                                                 | Sender                         | `cancel`                                      |
-| Admin cancel          | Cancels the Handoff of a different sender with no confirmation.                                               | Owner, admin                   | `admin_cancel`                                |
+The server gives Approvals in the order of their ID. The page reads all pages, 1,000 Approvals at most, and then sorts them. With more, each number says "or more".
 
 ### Upload artefact form
 
@@ -386,19 +288,7 @@ Result: the status is `cancelled`. The requester cannot cancel an Approval in `a
 | Revoke artefact       | Revokes the Artefact with no confirmation.                                             | Creator               | `revoke`                                             |
 | Admin revoke artefact | Revokes the Artefact of a different creator with no confirmation.                      | Owner, admin          | `admin_revoke`                                       |
 
-### Approvals queue
-
-| Function                  | What it does                                                                               | Who         | Route or endpoint                     |
-| ------------------------- | ------------------------------------------------------------------------------------------ | ----------- | ------------------------------------- |
-| Status filter             | "Any" and each of the seven states in words.                                               | All members | `/w/{slug}/approvals?status=`         |
-| Conversation filter       | `any` and the channels. Direct messages are not in the options.                            | All members | `/w/{slug}/approvals?conversationId=` |
-| Tab: Awaiting my decision | Shows the open Approvals where the viewer is the approver. This is the default.            | All members | `?tab=awaiting`                       |
-| Tab: Requested by me      | Shows the Approvals of the viewer.                                                         | All members | `?tab=requested`                      |
-| Tab: All visible          | Shows all the Approvals that the viewer can read.                                          | All members | `?tab=all`                            |
-| Open a row                | Opens the dialog. The row shows the action, the state in words and the time of the expiry. | All members | `?approvalId={id}`                    |
-| Load more                 | Adds 50 rows. It shows only after the first 1,000.                                         | All members | `GET API/approvals?limit=50&cursor=`  |
-
-### Approval Card (dialog and feed)
+### Approval Card (Work, Home and feed)
 
 | Function                | What it does                                                     | Who               | Route or endpoint                |
 | ----------------------- | ---------------------------------------------------------------- | ----------------- | -------------------------------- |
@@ -418,33 +308,32 @@ Result: the status is `cancelled`. The requester cannot cancel an Approval in `a
 | Send again              | Sends the same decision again after an unknown result.           | Required approver | Same                             |
 | Check the state         | Reads the Approval again after an unknown result.                | Required approver | `GET API/approvals/{id}`         |
 | Cancel                  | Opens a confirmation, then cancels.                              | Requester         | `POST API/approvals/{id}/cancel` |
-| Close                   | Closes the dialog.                                               | All viewers       | Removes `approvalId`             |
 
-No page in this area has its own keyboard shortcut. The keys `A` and `D` work on [Home](./home.md).
+Keys on Work: `J` and `K` move the focus in the list, and `Enter` opens the item. `A` goes to the first button and `D` to **Decline**, as on [Home](./home.md). `Esc` goes back to the row.
 
 ## States
 
 ### Request statuses
 
-| From                                   | Action                                             | Actor                   | To                                   |
-| -------------------------------------- | -------------------------------------------------- | ----------------------- | ------------------------------------ |
-| New                                    | create                                             | Requester               | `requested`                          |
-| `requested`                            | accept, directed only                              | Assignee                | `accepted`                           |
-| `requested`                            | decline, directed only                             | Assignee                | `declined`                           |
-| `requested`                            | claim, pool only                                   | Candidate               | `accepted`                           |
-| `requested`                            | respond, directed only. The app does not offer it. | Assignee                | `submitted` or `completed`           |
-| `accepted`                             | ask_input                                          | Assignee                | `needs_input`, awaiting requester    |
-| `accepted`                             | respond                                            | Assignee                | `submitted` or `completed`           |
-| `accepted`                             | fail                                               | Assignee                | `failed`                             |
-| `accepted`                             | release or lease_expire, pool only                 | Claimant or system      | `requested`                          |
-| `needs_input`, awaiting requester      | provide_input                                      | Requester               | `accepted`                           |
-| `needs_input`, awaiting requester      | respond or fail, directed only                     | Assignee                | `submitted`, `completed` or `failed` |
-| `needs_input`, awaiting assignee       | respond or fail                                    | Assignee                | `submitted`, `completed` or `failed` |
-| `needs_input`, awaiting assignee       | release or lease_expire, pool only                 | Claimant or system      | `requested`                          |
-| `submitted`                            | complete                                           | Requester               | `completed`                          |
-| `submitted`                            | return                                             | Requester               | `needs_input`, awaiting assignee     |
-| All open statuses                      | cancel                                             | Requester, owner, admin | `cancelled`                          |
-| `requested`, `accepted`, `needs_input` | expire                                             | System                  | `expired`                            |
+| From                                   | Action                             | Actor                   | To                                   |
+| -------------------------------------- | ---------------------------------- | ----------------------- | ------------------------------------ |
+| New                                    | create                             | Requester               | `requested`                          |
+| `requested`                            | accept, directed only              | Assignee                | `accepted`                           |
+| `requested`                            | decline, directed only             | Assignee                | `declined`                           |
+| `requested`                            | claim, pool only                   | Candidate               | `accepted`                           |
+| `requested`                            | respond, directed only             | Assignee                | `submitted` or `completed`           |
+| `accepted`                             | ask_input                          | Assignee                | `needs_input`, awaiting requester    |
+| `accepted`                             | respond                            | Assignee                | `submitted` or `completed`           |
+| `accepted`                             | fail                               | Assignee                | `failed`                             |
+| `accepted`                             | release or lease_expire, pool only | Claimant or system      | `requested`                          |
+| `needs_input`, awaiting requester      | provide_input                      | Requester               | `accepted`                           |
+| `needs_input`, awaiting requester      | respond or fail, directed only     | Assignee                | `submitted`, `completed` or `failed` |
+| `needs_input`, awaiting assignee       | respond or fail                    | Assignee                | `submitted`, `completed` or `failed` |
+| `needs_input`, awaiting assignee       | release or lease_expire, pool only | Claimant or system      | `requested`                          |
+| `submitted`                            | complete                           | Requester               | `completed`                          |
+| `submitted`                            | return                             | Requester               | `needs_input`, awaiting assignee     |
+| All open statuses                      | cancel                             | Requester, owner, admin | `cancelled`                          |
+| `requested`, `accepted`, `needs_input` | expire                             | System                  | `expired`                            |
 
 A response leads to `submitted` when the Request requires review, and to `completed` when it does not. The terminal statuses are `completed`, `declined`, `failed`, `cancelled` and `expired`.
 
@@ -489,37 +378,44 @@ Revocation is a separate flag on the Artefact and on each version.
 
 ### Screen states
 
-| State              | Current behaviour                                                                                                                                                                                                                                                                  |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Loading, list      | The server renders the first page of 50. During a later load, **Refresh** is disabled and no loading text shows. A new filter shows `No requests match the current filter.` until the data arrives. The other two lists do the same. The **Tasks** tab also starts with that text. |
-| Loading, detail    | Shows `Loading request...`, `Loading handoff...`, `Loading artefact...` or `Loading approval…`.                                                                                                                                                                                    |
-| Empty, list        | Shows the same `No ... match the current filter.` text with and without a filter. The queue shows `No approvals in this view.`                                                                                                                                                     |
-| Empty, detail      | Asks the person to select an item. The first row is selected when the URL has no ID. The **Tasks** tab selects no row at the start.                                                                                                                                                |
-| Error, page load   | Shows `Workspace temporarily unavailable` with **Retry** and **Back to workspaces**.                                                                                                                                                                                               |
-| Error, action      | Shows the API message in an alert on the form or on the detail card.                                                                                                                                                                                                               |
-| Error, detail load | Shows the API message above the text for the empty detail.                                                                                                                                                                                                                         |
-| Denied             | The API hides items of other conversations as unavailable. The admin actions return 403 to other roles.                                                                                                                                                                            |
-| Signed out         | A page load goes to `/login?next=...`. A 401 answer during use goes to `/login` with no return path.                                                                                                                                                                               |
-| Read-only          | A workspace in Read-Only Lock refuses writes with `QUOTA_EXCEEDED`. The forms and buttons stay enabled, and the API message shows.                                                                                                                                                 |
-| Archived           | Archived channels are not in the create forms. They stay in the Artefact filter. The **Tasks** tab of an archived channel still shows the create form.                                                                                                                             |
-| Closed item        | The transition panel does not show. The history, tabs and downloads stay.                                                                                                                                                                                                          |
-| Realtime           | Events refresh the lists, the open Request, the open Handoff, the open Artefact and the Approvals. The sidebar shows the connection state.                                                                                                                                         |
+| State         | Current behaviour                                                                                                                                                             |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Loading, list | Work shows grey rows, and a screen reader hears "Loading the work". A new filter keeps the old rows until the answer arrives.                                                 |
+| Loading, item | The title comes from the row, and the text says "Loading the details".                                                                                                        |
+| Empty         | Work has one sentence about the page, **New request**, and a line that an AI can do this too. With a filter, it says "Nothing matches these filters." with **Clear filters**. |
+| Error, list   | The rows stay, and a line has the reason and **Try again**. With no rows, the page shows the reason.                                                                          |
+| Error, action | The reason stands above the buttons, and the text stays. When the person left the item or the page, the news leads back to it.                                                |
+| Error, item   | The last content stays, the buttons wait, and **Try again** reads it. When the person lost the access, the content goes away.                                                 |
+| Denied        | The API hides items of other conversations as unavailable. The admin actions return 403 to other roles.                                                                       |
+| Signed out    | A page load goes to `/login?next=...`, and each name of the address stays. A 401 answer during use goes to `/login` with no return path.                                      |
+| Read-only     | A workspace in Read-Only Lock refuses writes with `QUOTA_EXCEEDED`. An open item says so and has only the actions that end it. The forms say it after the send.               |
+| Archived      | An archived channel is in no form. An open item in it says why nobody can go on.                                                                                              |
+| Closed item   | The item shows its content and its history, with no buttons.                                                                                                                  |
+| Many items    | With more than 5,000 open items, each number of an open group says "or more".                                                                                                 |
+| Realtime      | An event reads the list again after 3 seconds, or later when a read is slow. A page in the background waits. The sidebar shows the connection state.                          |
 
 ## URLs
 
-| Path                               | Query parameters                                |
-| ---------------------------------- | ----------------------------------------------- |
-| `/w/{slug}/requests`               | `requestId`                                     |
-| `/w/{slug}/handoffs`               | `handoffId`                                     |
-| `/w/{slug}/artefacts`              | `artefactId`                                    |
-| `/w/{slug}/approvals`              | `tab`, `status`, `conversationId`, `approvalId` |
-| `/w/{slug}/channels/{channelSlug}` | `view=tasks`                                    |
-| `/w/{slug}/dm/{conversationId}`    | `view=tasks`                                    |
+| Path                  | Query parameters                                                                                                        |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `/w/{slug}/work`      | `view`, `requestId`, `handoffId`, `approvalId`, `new`, `in`, `holder`, `from`, `state`, `kind`, `show`, `who`, `answer` |
+| `/w/{slug}/artefacts` | `artefactId`                                                                                                            |
 
-The filters of Requests, Handoffs and Artefacts are not in the URL. The Handoff tab is also not in the URL. The **Tasks** tab does not put the selected Request in the URL. Selection replaces the history entry.
+The filters of the Artefacts are not in the URL. An open item has one history entry, so "Back" on a phone closes it.
+
+The old addresses redirect with 307, because their links stay in old Messages:
+
+| Old address                                 | New address                                                       |
+| ------------------------------------------- | ----------------------------------------------------------------- |
+| `/requests`, `/handoffs`                    | `/work` with `kind`, or with the ID of the item                   |
+| `/approvals`                                | `/work?view=approvals`. `tab`, `status` and `conversationId` stay |
+| `?view=tasks` of a channel or a direct chat | `/work?in={conversationId}`                                       |
 
 | Endpoint                              | Methods and parameters                                                                                   |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `API/work`                            | `GET` with the filters and the number of rows of each group. For people only.                            |
+| `API/work/{kind}/{id}`                | `GET` one item with its permitted actions. For people only.                                              |
+| `API/work/chats`                      | `GET` with `with`: the chats that the viewer shares with one person or AI.                               |
 | `API/requests`                        | `GET` with `conversationId`, `role`, `status`, `matchCapabilities`, `limit`, `cursor`. `POST` creates.   |
 | `API/requests/{requestId}`            | `GET` detail. `POST` with `action`.                                                                      |
 | `API/handoffs`                        | `GET` with `conversationId`, `role`, `status`, `limit`, `cursor`. `POST` creates.                        |
@@ -535,25 +431,27 @@ The filters of Requests, Handoffs and Artefacts are not in the URL. The Handoff 
 
 ## Source map
 
-| Area                               | Files                                                                                                                                                                                                                                                                                                                                                                                                |
-| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pages                              | `src/app/w/[workspaceSlug]/{requests,handoffs,artefacts,approvals}/page.tsx`                                                                                                                                                                                                                                                                                                                         |
-| Requests                           | `src/components/m4-requests-client.tsx`, `src/components/requests/*`                                                                                                                                                                                                                                                                                                                                 |
-| Handoffs                           | `src/components/m4-handoffs-client.tsx`, `src/components/handoffs/*`                                                                                                                                                                                                                                                                                                                                 |
-| Artefacts                          | `src/components/m4-artefacts-client.tsx`, `src/components/artefacts/*`                                                                                                                                                                                                                                                                                                                               |
-| Approvals                          | `src/components/approvals-client.tsx`, `src/components/approval-card.tsx`, `src/components/approvals/*`, `src/lib/approvals-model.ts`                                                                                                                                                                                                                                                                |
-| Cards in messages                  | `src/components/feed/message-block-renderer.tsx`                                                                                                                                                                                                                                                                                                                                                     |
-| Composer attachments               | `src/components/feed/artefact-attachment-picker.tsx`                                                                                                                                                                                                                                                                                                                                                 |
-| Tasks tab                          | `src/components/workspace-shell-client.tsx`                                                                                                                                                                                                                                                                                                                                                          |
-| Shared controls                    | `src/components/chrome/workspace-controls.tsx`                                                                                                                                                                                                                                                                                                                                                       |
-| Navigation                         | `src/components/chrome/workspace-sidebar.tsx`, `src/components/quick-switcher.tsx`                                                                                                                                                                                                                                                                                                                   |
-| Parsers, tones and allowed actions | `src/lib/m4-client-model.ts`                                                                                                                                                                                                                                                                                                                                                                         |
-| Realtime                           | `src/lib/realtime-refresh.ts`, `src/components/workspace-chrome.tsx`                                                                                                                                                                                                                                                                                                                                 |
-| Request routes                     | `src/app/api/workspaces/[workspaceSlug]/requests/route.ts`, `.../requests/[requestId]/route.ts`                                                                                                                                                                                                                                                                                                      |
-| Handoff routes                     | `src/app/api/workspaces/[workspaceSlug]/handoffs/route.ts`, `.../[handoffId]/route.ts`, `.../[handoffId]/export/route.ts`                                                                                                                                                                                                                                                                            |
-| Artefact routes                    | `src/app/api/workspaces/[workspaceSlug]/artefacts/route.ts`, `.../[artefactId]/route.ts`, `.../[artefactId]/download/route.ts`                                                                                                                                                                                                                                                                       |
-| Approval routes                    | `src/app/api/workspaces/[workspaceSlug]/approvals/route.ts`, `.../[approvalId]/route.ts`, `.../decide/route.ts`, `.../cancel/route.ts`                                                                                                                                                                                                                                                               |
-| State machines                     | `packages/domain/src/{requests,handoffs,artefacts,approvals}.ts`                                                                                                                                                                                                                                                                                                                                     |
-| Database rules                     | `packages/supabase/supabase/schemas/91_artefacts.sql`, `92_handoffs.sql`, `93_knowledge.sql`, `95_external_agent_connect.sql`, `96_governance_and_approvals.sql`, `97_adapters.sql`. A later file can replace a function of an earlier file                                                                                                                                                          |
-| Sweeps and workers                 | `apps/worker/src/{requests,handoffs,artefacts,approvals}.ts`                                                                                                                                                                                                                                                                                                                                         |
-| Decisions                          | [ADR 0011](../../adr/0011-request-state-machine-and-correlated-messages.md), [ADR 0012](../../adr/0012-private-artefacts-quarantine-and-revocation.md), [ADR 0013](../../adr/0013-portable-handoffs-zip-exports-and-m4-ui.md), [ADR 0014](../../adr/0014-knowledge-requests-profiles-mentions-and-pool-claims.md), [ADR 0019](../../adr/0019-governance-policies-loop-limits-and-bound-approvals.md) |
+| Area                            | Files                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pages                           | `src/app/w/[workspaceSlug]/{work,artefacts}/page.tsx`. The folders `requests`, `handoffs` and `approvals` have only the redirects                                                                                                                                                                                                                                                                                                                                     |
+| Work: list, board and approvals | `src/components/work/*`, `src/components/list-page/*`, `src/lib/{work-address,work-row,work-order,work-doors,approval-rows}.ts`                                                                                                                                                                                                                                                                                                                                       |
+| Work: open item                 | `src/components/work/work-item*.tsx`, `src/lib/{work-actions,work-content,handoff-package}.ts`. Home uses the same parts                                                                                                                                                                                                                                                                                                                                              |
+| Work: forms                     | `src/components/work/new-*.tsx`, `src/lib/{new-work,new-handoff}.ts`                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Calls that write                | `src/components/requests/requests-api.ts`, `src/components/handoffs/handoffs-api.ts`                                                                                                                                                                                                                                                                                                                                                                                  |
+| Artefacts                       | `src/components/m4-artefacts-client.tsx`, `src/components/artefacts/*`                                                                                                                                                                                                                                                                                                                                                                                                |
+| Approval Card                   | `src/components/approval-card.tsx`, `src/components/approvals/*`, `src/lib/approvals-model.ts`                                                                                                                                                                                                                                                                                                                                                                        |
+| Cards in messages               | `src/components/feed/message-block-renderer.tsx`                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Composer attachments            | `src/components/feed/artefact-attachment-picker.tsx`                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Old addresses                   | `src/lib/old-work-addresses.ts`, `src/lib/return-url.ts`                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Shared controls                 | `src/components/chrome/workspace-controls.tsx`                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Navigation                      | `src/components/chrome/workspace-sidebar.tsx`, `src/components/quick-switcher.tsx`                                                                                                                                                                                                                                                                                                                                                                                    |
+| Parsers and tones               | `src/lib/m4-client-model.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Realtime                        | `src/lib/realtime-refresh.ts`, `src/components/workspace-chrome.tsx`                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Request routes                  | `src/app/api/workspaces/[workspaceSlug]/requests/route.ts`, `.../requests/[requestId]/route.ts`                                                                                                                                                                                                                                                                                                                                                                       |
+| Handoff routes                  | `src/app/api/workspaces/[workspaceSlug]/handoffs/route.ts`, `.../[handoffId]/route.ts`, `.../[handoffId]/export/route.ts`                                                                                                                                                                                                                                                                                                                                             |
+| Artefact routes                 | `src/app/api/workspaces/[workspaceSlug]/artefacts/route.ts`, `.../[artefactId]/route.ts`, `.../[artefactId]/download/route.ts`                                                                                                                                                                                                                                                                                                                                        |
+| Approval routes                 | `src/app/api/workspaces/[workspaceSlug]/approvals/route.ts`, `.../[approvalId]/route.ts`, `.../decide/route.ts`, `.../cancel/route.ts`                                                                                                                                                                                                                                                                                                                                |
+| State machines                  | `packages/domain/src/{requests,handoffs,artefacts,approvals}.ts`                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Database rules                  | `packages/supabase/supabase/schemas/91_artefacts.sql`, `92_handoffs.sql`, `93_knowledge.sql`, `95_external_agent_connect.sql`, `96_governance_and_approvals.sql`, `97_adapters.sql`. A later file can replace a function of an earlier file                                                                                                                                                                                                                           |
+| Sweeps and workers              | `apps/worker/src/{requests,handoffs,artefacts,approvals}.ts`                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Decisions                       | [ADR 0011](../../adr/0011-request-state-machine-and-correlated-messages.md), [ADR 0012](../../adr/0012-private-artefacts-quarantine-and-revocation.md), [ADR 0013](../../adr/0013-portable-handoffs-zip-exports-and-m4-ui.md), [ADR 0014](../../adr/0014-knowledge-requests-profiles-mentions-and-pool-claims.md), [ADR 0019](../../adr/0019-governance-policies-loop-limits-and-bound-approvals.md), [ADR 0055](../../adr/0055-one-list-of-requests-and-handoffs.md) |
