@@ -1,0 +1,169 @@
+{
+  "version": 1,
+  "change": "early-text",
+  "base": "8569a2cbe48e44673d4b45c0d8068bdcdd43a788",
+  "scope": [
+    {
+      "path": ".agents/skills/nech-app-ui/references/data-and-address.md",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": ".astack/archive/chat-head.json",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": ".astack/early-text-links.json",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": ".astack/proof/chat-head.json",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": ".astack/proof/early-text.json",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": "apps/app/e2e/sign-in-early-text.spec.ts",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": "apps/app/src/components/auth/login-form.tsx",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": "docs/plans/chat-head.md",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": "docs/plans/early-text.md",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": "docs/product/workflows/access-and-navigation.md",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": "formal/EarlyText.cfg",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": "formal/EarlyText.tla",
+      "obligation": "EARLY-TEXT-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "EARLY-TEXT-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/early-text.md",
+    "aggregate": {
+      "path": "apps/app/src/components/auth/login-form.tsx",
+      "symbol": "LoginFormProps"
+    },
+    "terms": ["Workspace"],
+    "invariants": [
+      {
+        "name": "The field always has the last text of the person",
+        "modelRef": "TheFieldHasTheText"
+      },
+      {
+        "name": "The page sends the text that the person sees",
+        "modelRef": "ThePageKnowsTheText"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/early-text-links.json",
+      "criteria": ["EARLY-TEXT-01"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0027-ui-sdk-hard-gate-and-beta-26-primitives.md",
+        "decision": "D2"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "That a person can type before React has taken the page over.",
+    "callersKnow": [
+      "LoginForm keeps each text of its fields, also a text from before its first drawing in the browser."
+    ],
+    "deletionTest": "Without this step, the state of the form starts empty, and the next drawing empties the fields.",
+    "alternatives": [
+      {
+        "name": "Fields that nobody types into until the scripts run",
+        "rejectedBecause": "The person waits on a slow phone, and a screen reader meets a field that does nothing."
+      },
+      {
+        "name": "Fields with no state in React",
+        "rejectedBecause": "The two tabs then lose the email that they share today."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/components/auth/login-form.tsx",
+          "symbol": "LoginForm"
+        },
+        "modelAction": "GetReady"
+      }
+    ],
+    "omitted": [
+      "A press on Sign in before the scripts run. The browser opens the same page again, and the product page says it.",
+      "The first page after a new account."
+    ]
+  },
+  "model": {
+    "module": "formal/EarlyText.tla",
+    "config": "formal/EarlyText.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One field, three texts, and each order of typing, getting ready, drawing and sending."
+    ],
+    "fairness": [],
+    "invariants": ["TypeOK", "TheFieldHasTheText", "ThePageKnowsTheText"],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/EarlyText.tla",
+      "action": "GetReady",
+      "original": "kept' = field",
+      "replacement": "kept' = kept",
+      "defect": "N01: A page that does not look at its fields when it gets ready",
+      "expect": {
+        "kind": "invariant",
+        "name": "ThePageKnowsTheText"
+      }
+    },
+    {
+      "file": "formal/EarlyText.tla",
+      "action": "DrawAgain",
+      "original": "field' = kept",
+      "replacement": "field' = \"\"",
+      "defect": "N02: A drawing that empties the field",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheFieldHasTheText"
+      }
+    }
+  ],
+  "limits": [
+    "The model has no real React. The browser test holds the scripts back in Chromium and in WebKit."
+  ]
+}
