@@ -24,6 +24,7 @@ interface AskedRedaction {
   readonly isOpen: boolean;
   readonly isRunning: boolean;
   readonly isGone: boolean;
+  readonly isRead: boolean;
   readonly problem: RedactionProblem | null;
 }
 
@@ -33,6 +34,7 @@ const startRedaction = (messageId: string): AskedRedaction => ({
   isOpen: false,
   isRunning: false,
   isGone: false,
+  isRead: false,
   problem: null,
 });
 
@@ -91,6 +93,7 @@ export function useMessageRedaction({
     } else
       change({
         isRunning: false,
+        isRead: false,
         problem: describeRedactionFailure(
           result.status,
           problem?.mayBeGone === true,
@@ -106,9 +109,12 @@ export function useMessageRedaction({
     isRunning,
     isAsked: reason !== null,
     isChoosing: choosingId === message.id,
-    problem: isOpen || isRedacted ? null : (problem?.text ?? null),
-    toggleReasons: () =>
-      setChoosingId((last) => (last === message.id ? null : message.id)),
+    problem:
+      isOpen || isRedacted || asked.isRead ? null : (problem?.text ?? null),
+    toggleReasons: () => {
+      change({ isRead: true });
+      setChoosingId((last) => (last === message.id ? null : message.id));
+    },
     ask: (next) => setKept({ ...asked, reason: next, isOpen: true }),
     question:
       reason === null || words === null ? null : (

@@ -78,10 +78,10 @@ for (const [width, way] of [
     const reason = button(card, "Personal data");
     if (way === "a finger") await reason.dblclick();
     else {
-      await press(reason);
-      await page.keyboard.press("Enter");
-      await expect(question(page)).toHaveCount(0);
-      await press(reason);
+      await reason.focus();
+      for (let repeats = 0; repeats < 6; repeats += 1)
+        await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
     }
     await expect(question(page)).toBeVisible();
     await page.waitForTimeout(PLACE_IS_STEADY_MS);
@@ -151,8 +151,12 @@ test("[control:redact-no-answer] when no answer comes, the page does not say tha
   await button(question(page), "Close").click();
   await expect(card).toContainText(TITLE);
   await expect(card.getByRole("alert")).toContainText(UNKNOWN);
+  await button(card, "Redact").click();
+  await expect(card.getByRole("alert")).toHaveCount(0);
   await page.unroute(CALL);
+  await button(card, "Redact").click();
   await button(card, "Legal request").click();
+  await expect(question(page).getByRole("alert")).toContainText(UNKNOWN);
   await removeButton(page).click();
   await expectGone(page, board, card);
 });

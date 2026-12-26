@@ -22,6 +22,11 @@ const REDACTED = {
   redactedMessageCount: 2,
 };
 
+const KEPT = [
+  "A fact that Nech kept from an answer ends when it stands only on these messages. A fact that somebody wrote in Memory keeps its text.",
+  "A copy that left the chat stays, such as a sent email, a workspace export or a ZIP file.",
+] as const;
+
 describe("[control:redaction-question] the question before the text of a message goes away", () => {
   test.each<readonly [WebMessageKind, string | null]>([
     ["request", "request"],
@@ -43,24 +48,33 @@ describe("[control:redaction-question] the question before the text of a message
   test("each question says what goes, what stays and which copies Nech does not reach", () => {
     expect(askAboutRedaction("handoff")).toEqual({
       title: "Remove the text of this handoff for good?",
-      text: "The title, the summary, the decisions, the result and each note go away in all messages of this handoff. Nobody can bring them back.",
+      text: "The title, the goal, the summary, the limits, the decisions, the open questions, the result and each note go away in all messages of this handoff. Nobody can bring them back.",
       facts: [
         "This does not end the handoff. Its state, the names and the times stay.",
-        "Its ZIP files stop working. A copy that somebody downloaded stays.",
+        "Its own ZIP files stop working.",
         "When a text of an AI waits here for a yes, it goes away too.",
         "Files stay in the Library. Other replies in the thread stay until somebody deletes them.",
-        "A fact that somebody saved from these messages keeps its text. Look in Memory.",
+        ...KEPT,
       ],
     });
-    expect(askAboutRedaction("knowledge_response")?.facts).toEqual([
-      "When the question is still open, it ends.",
-      "When a text of an AI waits here for a yes, it goes away too.",
-      "Files stay in the Library. Other replies in the thread stay until somebody deletes them, also a reply that is the answer.",
-      "Another fact that somebody saved from these messages keeps its text. Look in Memory.",
-    ]);
-    expect(askAboutRedaction("approval_request")?.facts[0]).toBe(
+    expect(askAboutRedaction("knowledge_response")).toMatchObject({
+      text: "The question, the answer on its card and the fact that came from it go away. Nobody can bring them back.",
+      facts: [
+        "When the question is still open, it ends.",
+        "When a text of an AI waits here for a yes, it goes away too.",
+        "Files stay in the Library. Other replies in the thread stay until somebody deletes them, also a reply that is the answer.",
+        ...KEPT,
+      ],
+    });
+    const approval = askAboutRedaction("approval_request");
+    expect(approval?.text).toBe(
+      "The reason, what happens, the exact details and each note go away in all messages of this approval. Nobody can bring them back.",
+    );
+    expect(approval?.facts[0]).toBe(
       "This does not end the approval. A yes that somebody gave still counts. When it is still open, nobody can approve it in the app any more.",
     );
+    for (const kind of ["request", "approval_response"] as const)
+      expect(askAboutRedaction(kind)?.facts.slice(-2)).toEqual([...KEPT]);
   });
 });
 

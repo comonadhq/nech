@@ -76,6 +76,9 @@ export function DangerQuestion({
         className="max-w-lg"
         data-testid="danger-question"
         {...(finalFocus === undefined ? {} : { finalFocus })}
+        onKeyDown={(event) => {
+          if (event.repeat && event.key === "Enter") event.preventDefault();
+        }}
       >
         <AlertDialogTitle>{title}</AlertDialogTitle>
         <AlertDialogDescription>{text}</AlertDialogDescription>

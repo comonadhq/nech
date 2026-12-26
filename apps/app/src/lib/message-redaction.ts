@@ -24,7 +24,9 @@ const WAITING_TEXT =
 const OTHER_THINGS =
   "Files stay in the Library. Other replies in the thread stay until somebody deletes them.";
 const SAVED_FACTS =
-  "A fact that somebody saved from these messages keeps its text. Look in Memory.";
+  "A fact that Nech kept from an answer ends when it stands only on these messages. A fact that somebody wrote in Memory keeps its text.";
+const COPIES =
+  "A copy that left the chat stays, such as a sent email, a workspace export or a ZIP file.";
 
 export function askAboutRedaction(
   kind: WebMessageKind,
@@ -41,42 +43,46 @@ export function askAboutRedaction(
           WAITING_TEXT,
           OTHER_THINGS,
           SAVED_FACTS,
+          COPIES,
         ],
       };
     case "handoff":
       return {
         title: "Remove the text of this handoff for good?",
-        text: "The title, the summary, the decisions, the result and each note go away in all messages of this handoff. Nobody can bring them back.",
+        text: "The title, the goal, the summary, the limits, the decisions, the open questions, the result and each note go away in all messages of this handoff. Nobody can bring them back.",
         facts: [
           "This does not end the handoff. Its state, the names and the times stay.",
-          "Its ZIP files stop working. A copy that somebody downloaded stays.",
+          "Its own ZIP files stop working.",
           WAITING_TEXT,
           OTHER_THINGS,
           SAVED_FACTS,
+          COPIES,
         ],
       };
     case "knowledge_request":
     case "knowledge_response":
       return {
         title: "Remove the text of this question for good?",
-        text: "The question, its answer and the fact that came from it go away for everybody. Nobody can bring them back.",
+        text: "The question, the answer on its card and the fact that came from it go away. Nobody can bring them back.",
         facts: [
           "When the question is still open, it ends.",
           WAITING_TEXT,
           "Files stay in the Library. Other replies in the thread stay until somebody deletes them, also a reply that is the answer.",
-          "Another fact that somebody saved from these messages keeps its text. Look in Memory.",
+          SAVED_FACTS,
+          COPIES,
         ],
       };
     case "approval_request":
     case "approval_response":
       return {
         title: "Remove the text of this approval for good?",
-        text: "The reason, what happens and the exact details go away in all messages of this approval. Nobody can bring them back.",
+        text: "The reason, what happens, the exact details and each note go away in all messages of this approval. Nobody can bring them back.",
         facts: [
           "This does not end the approval. A yes that somebody gave still counts. When it is still open, nobody can approve it in the app any more.",
           WAITING_TEXT,
           OTHER_THINGS,
           SAVED_FACTS,
+          COPIES,
         ],
       };
     case "message":
