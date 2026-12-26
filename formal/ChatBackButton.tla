@@ -4,6 +4,7 @@ EXTENDS Naturals, Sequences
 Threads == {"offer", "invoice"}
 Pages == {"home", "chat", "file"}
 Layers == {"thread", "picture"}
+LongestHistory == 7
 
 VARIABLES history, leftAbove, closedByPress, lostByOpening, stillOpen
 
@@ -31,6 +32,7 @@ Init ==
   /\ stillOpen = FALSE
 
 GoTo(step) ==
+  /\ Len(history) < LongestHistory
   /\ history' = Append(history, step)
   /\ closedByPress' = 0
   /\ stillOpen' = FALSE
@@ -109,8 +111,6 @@ Next ==
   \/ PressBack
 
 Spec == Init /\ [][Next]_vars
-
-ShortHistory == Len(history) <= 7
 
 TypeOK ==
   /\ \A step \in 1..Len(history) :
