@@ -34,7 +34,6 @@ export function useApprovals(
   const isTabVisible = useIsTabVisible();
   const { find, clockOffsetMs } = useKnownReports(queryClient, workspaceScope);
   const ownNowMs = useNow();
-  const nowMs = (ownNowMs ?? Date.now()) + clockOffsetMs;
   const { chat, answer } = filters;
   const query = useQuery({
     queryKey: ["approvals", workspaceScope, chat, answer],
@@ -45,6 +44,8 @@ export function useApprovals(
     retry: false,
     refetchInterval: REFRESH_INTERVAL_MS,
   });
+  const nowMs =
+    Math.max(ownNowMs ?? Date.now(), query.dataUpdatedAt) + clockOffsetMs;
   const isLost = isRemoved || query.error instanceof AccessLostError;
   const answered = isLost ? undefined : query.data;
   const groups =

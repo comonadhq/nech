@@ -106,6 +106,7 @@ import {
   WorkspaceChromeProvider,
   type WorkspaceChromeValue,
 } from "../src/components/workspace-chrome";
+import { useApprovals } from "../src/components/work/use-approvals";
 import { WorkspaceShellClient } from "../src/components/workspace-shell-client";
 import { validateOAuthAuthorize } from "../src/lib/api-client";
 import {
@@ -2013,6 +2014,60 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       expect(page.container.textContent).toContain("The result is unknown.");
       expect(button("Go back")?.hasAttribute("disabled")).toBe(true);
       expect(field()?.value).toBe("Add a test");
+      await page.unmount();
+    });
+  }, 20_000);
+
+  test("[control:b06-approval-reads] at the end of an Approval the list reads one time, and the row is decided", async () => {
+    await withMountedDom(async (dom) => {
+      const approval: GetApprovalResponseDto = {
+        approvalId: "00000000-0000-4000-8000-0000000000bc",
+        conversationId: CONV_ID,
+        requesterParticipantId: CONN_ID,
+        requiredApproverParticipantId: PART_ID,
+        status: "pending",
+        action: "deploy.prod",
+        parameters: {},
+        parametersSha256: "a".repeat(64),
+        reason: "Deploy release",
+        consequences: "Deploys new build",
+        expiresAt: new Date(Date.now() + 3_500).toISOString(),
+        artefactVersionId: null,
+        artefactSha256: null,
+        requestId: null,
+        handoffId: null,
+        decidedAt: null,
+        consumedAt: null,
+        createdAt: "2026-12-20T00:00:00.000Z",
+        terminalAt: null,
+      };
+      let reads = 0;
+      dom.setFetch(async () => {
+        reads += 1;
+        return Response.json({ items: [approval], nextCursor: null });
+      });
+      const filters = {
+        chat: null,
+        holder: null,
+        starter: null,
+        answer: null,
+        waitsFor: null,
+      };
+      function Groups(): React.ReactNode {
+        const { groups = [] } = useApprovals("team", PART_ID, filters);
+        return groups.map(({ group, rows }) => `${group} ${rows.length} `);
+      }
+      const page = await dom.mount(
+        wrapProviders(React.createElement(Groups), { chrome: SAMPLE_CHROME }),
+      );
+      const wait = (ms: number) =>
+        React.act(() => new Promise<void>((done) => setTimeout(done, ms)));
+      await wait(500);
+      expect(page.container.textContent).toContain("needs_you 1");
+      await wait(3_300);
+      expect(page.container.textContent).toContain("decided 1");
+      await wait(3_500);
+      expect(reads).toBe(2);
       await page.unmount();
     });
   }, 20_000);

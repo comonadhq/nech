@@ -23,6 +23,7 @@ import { useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceEvent } from "../workspace-chrome";
 
 const FAILURE = "Unable to read this now.";
+const REFRESH_INTERVAL_MS = 5 * 60_000;
 const LOOK_AT_FILE_EACH_MS = 3_000;
 const MOST_LOOKS_AT_FILE = 60;
 
@@ -75,7 +76,7 @@ export function useWorkItem(
         (one) => describeExport(one).isMoving,
       )
         ? LOOK_AT_FILE_EACH_MS
-        : false,
+        : REFRESH_INTERVAL_MS,
   });
   const hasAccess = !(error instanceof AccessLostError);
   const opened = hasAccess ? data?.opened : undefined;
