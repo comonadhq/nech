@@ -1,7 +1,7 @@
 {
   "version": 1,
   "change": "nothing-goes-away-unasked",
-  "base": "211550d5a5e4e08081e702cd4ce07c9cb0463c22",
+  "base": "777c7f388576e1173facdf27b05e2f3aceb4a2dd",
   "scope": [
     {
       "path": ".agents/skills/nech-app-ui/references/data-and-address.md",
@@ -12,7 +12,7 @@
       "obligation": "ASK-FIRST-07"
     },
     {
-      "path": ".astack/archive/ai-also-wrote.json",
+      "path": ".astack/archive/app-upload.json",
       "obligation": "ASK-FIRST-01"
     },
     {
@@ -20,7 +20,7 @@
       "obligation": "ASK-FIRST-01"
     },
     {
-      "path": ".astack/proof/ai-also-wrote.json",
+      "path": ".astack/proof/app-upload.json",
       "obligation": "ASK-FIRST-01"
     },
     {
@@ -52,12 +52,20 @@
       "obligation": "ASK-FIRST-07"
     },
     {
+      "path": "apps/app/e2e/no-copy-of-a-text.spec.ts",
+      "obligation": "ASK-FIRST-07"
+    },
+    {
       "path": "apps/app/e2e/redact-question.spec.ts",
       "obligation": "ASK-FIRST-05"
     },
     {
       "path": "apps/app/e2e/sign-out-lost.spec.ts",
       "obligation": "ASK-FIRST-03"
+    },
+    {
+      "path": "apps/app/e2e/support/harness.ts",
+      "obligation": "ASK-FIRST-01"
     },
     {
       "path": "apps/app/e2e/web-shell.spec.ts",
@@ -105,6 +113,10 @@
     },
     {
       "path": "apps/app/src/components/chrome/sign-out-question.tsx",
+      "obligation": "ASK-FIRST-03"
+    },
+    {
+      "path": "apps/app/src/components/chrome/use-session.ts",
       "obligation": "ASK-FIRST-03"
     },
     {
@@ -196,6 +208,14 @@
       "obligation": "ASK-FIRST-05"
     },
     {
+      "path": "apps/app/src/lib/tab-person.ts",
+      "obligation": "ASK-FIRST-03"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-fetch.ts",
+      "obligation": "ASK-FIRST-03"
+    },
+    {
       "path": "apps/app/tests/activity-exports.test.ts",
       "obligation": "ASK-FIRST-04"
     },
@@ -230,6 +250,10 @@
     {
       "path": "apps/app/tests/send-only-files.test.tsx",
       "obligation": "ASK-FIRST-01"
+    },
+    {
+      "path": "apps/app/tests/tab-person.test.ts",
+      "obligation": "ASK-FIRST-03"
     },
     {
       "path": "apps/app/tests/workspace-menu.test.ts",

@@ -13,7 +13,8 @@
     "apps/app/tests/people-questions.test.tsx",
     "apps/app/tests/activity-exports.test.ts",
     "apps/app/tests/message-redaction.test.ts",
-    "apps/app/tests/send-only-files.test.tsx"
+    "apps/app/tests/send-only-files.test.tsx",
+    "apps/app/tests/tab-person.test.ts"
   ],
   "links": [
     {
@@ -39,6 +40,9 @@
         "sign-out-knows-each-text",
         "sign-out-without-text",
         "sign-out-true-words",
+        "sign-out-late-store",
+        "sign-out-late-answer",
+        "late-refusal-after-sign-out",
         "sign-out-onboarding-texts",
         "sign-out-lost",
         "sign-out-lost-onboarding",
@@ -527,6 +531,61 @@
       "control": "message-files-handoff",
       "kind": "regression",
       "reason": "Preserves existing regression control in shared test file apps/app/tests/send-only-files.test.tsx."
+    },
+    {
+      "control": "person-each-write",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/tab-person.test.ts."
+    },
+    {
+      "control": "person-unnamed-write",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/tab-person.test.ts."
+    },
+    {
+      "control": "person-each-read",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/tab-person.test.ts."
+    },
+    {
+      "control": "person-same",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/tab-person.test.ts."
+    },
+    {
+      "control": "person-one-reload",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/tab-person.test.ts."
+    },
+    {
+      "control": "person-new-layout",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/tab-person.test.ts."
+    },
+    {
+      "control": "person-no-storage",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/tab-person.test.ts."
+    },
+    {
+      "control": "person-blocked-storage",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/tab-person.test.ts."
+    },
+    {
+      "control": "person-refused-join",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/tab-person.test.ts."
+    },
+    {
+      "control": "person-live-ticket",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/tab-person.test.ts."
+    },
+    {
+      "control": "person-own-server",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/tab-person.test.ts."
     }
   ]
 }
