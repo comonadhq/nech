@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import type { LinkedWork } from "../../lib/new-handoff";
+import { isInHandsOf } from "../../lib/work-actions";
 import { buildWorkQuery, NO_WORK_FILTERS } from "../../lib/work-address";
 import { parseReadWorkResponse } from "../../lib/work-doors";
 import type { WorkRowDto } from "../../lib/work-words";
@@ -57,10 +58,9 @@ export function useOwnTasks(view: WorkspaceShellView): readonly LinkedWork[] {
       (data?.groups ?? [])
         .flatMap(({ rows }) => rows)
         .filter(
-          ({ status, conversation }) =>
-            status === "accepted" && !conversation.archived,
+          (row) => isInHandsOf(row, viewerId) && !row.conversation.archived,
         )
         .map((row) => toLinkedWork(row, view)),
-    [data, view],
+    [data, view, viewerId],
   );
 }

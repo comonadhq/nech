@@ -334,6 +334,7 @@ test("[control:b06-item-content] the newest result or question stands last, dire
 
 test.each([
   [{ status: "accepted", holder: person("me") }, "Pass it on"],
+  [{ status: "needs_input", holder: person("me") }, "Pass it on"],
   [{ status: "accepted", holder: person("claude") }, null],
   [{ status: "requested", holder: person("me") }, null],
   [

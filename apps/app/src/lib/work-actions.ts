@@ -295,14 +295,19 @@ const PASSED_ON_AND_BACK: readonly string[] = [
   "cancelled",
 ];
 
+export const isInHandsOf = (
+  { holder, status }: Pick<WorkRowDto, "holder" | "status">,
+  participantId: string,
+): boolean =>
+  holder?.participantId === participantId &&
+  (status === "accepted" || status === "needs_input");
+
 export function describePassOn(
   { item, isWorkspaceWritable }: OpenWorkItemResponseDto,
   viewerId: string,
 ): "Pass it on" | "Pass it on again" | null {
   if (!isWorkspaceWritable || item.conversation.archived) return null;
-  const isWithViewer =
-    item.holder?.participantId === viewerId && item.status === "accepted";
-  if (isWithViewer) return "Pass it on";
+  if (isInHandsOf(item, viewerId)) return "Pass it on";
   return item.kind === "handoff" &&
     item.starter.participantId === viewerId &&
     PASSED_ON_AND_BACK.includes(item.status)

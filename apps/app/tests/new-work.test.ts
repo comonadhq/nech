@@ -359,6 +359,49 @@ describe("work that goes on to somebody", () => {
     ).toBe("Trip");
   });
 
+  test("[control:b06-pass-on-came-back] a task that came back goes on with its last result and with what must change", () => {
+    const step = (seq: number, note: string) => ({
+      id: `step-${seq}`,
+      seq,
+      action: "return" as const,
+      actorKind: "participant" as const,
+      actorParticipantId: "bob",
+      awaitingAfter: null,
+      expiryTrigger: null,
+      fromStatus: null,
+      toStatus: "needs_input" as const,
+      leaseToken: null,
+      messageId: null,
+      note,
+      occurredAt: AT,
+      responseId: null,
+      viaAdmin: false,
+    });
+    const start = (awaiting: "assignee" | null) =>
+      startFromRequest(
+        {
+          ...detail,
+          request: { ...request, awaiting },
+          transitions: [step(5, "Say the price too"), step(3, "Two offers")],
+          responses: [
+            {
+              id: "response",
+              attempt: 1,
+              text: "Hotel Mirador",
+              data: {},
+              createdAt: AT,
+              responderParticipantId: "me",
+            },
+          ],
+        },
+        channel,
+      ).summary;
+    expect(start("assignee")).toBe(
+      "Hotel Mirador\n\nWhat must change:\nSay the price too",
+    );
+    expect(start(null)).toBe("Hotel Mirador");
+  });
+
   test("[control:b06-pass-on-facts] a fact of one chat does not go to a different chat", () => {
     const own = { ...fact, id: "m2", chatId: "c1" };
     expect(listFactsFor([fact, own], channel)).toEqual([fact, own]);

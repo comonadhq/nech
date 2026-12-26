@@ -185,12 +185,23 @@ const isShort = (text: string, limit: number): boolean =>
   findLimitProblem(text, limit) === null;
 
 export function startFromRequest(
-  { request, responses }: GetRequestStatusResponseDto,
+  { request, responses, transitions }: GetRequestStatusResponseDto,
   chat: ChatChoice,
 ): NewHandoffDraft {
   const { id, title, body } = request;
   const newest = responses.toSorted((a, b) => a.attempt - b.attempt).at(-1);
-  const summary = newest?.text?.trim() ?? "";
+  const wish =
+    request.awaiting === "assignee"
+      ? transitions
+          .toSorted((a, b) => a.seq - b.seq)
+          .findLast(({ action }) => action === "return")?.note
+      : null;
+  const summary = [
+    newest?.text?.trim() ?? "",
+    wish === null || wish === undefined ? "" : `What must change:\n${wish}`,
+  ]
+    .filter((part) => part !== "")
+    .join("\n\n");
   return {
     ...EMPTY_HANDOFF,
     work: { id, title, goal: isShort(body, MAX_GOAL) ? body : null, chat },
