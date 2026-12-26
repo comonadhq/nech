@@ -229,7 +229,7 @@ A file goes only when you uploaded it and nothing else in Nech uses it. Nech the
 - A different message, a task or an open approval uses it.
 - Something else in Nech uses it, such as an answer, a Memory Record or a Handoff.
 
-A channel owner, a workspace owner or an admin can delete a message of somebody else. The files that the sender uploaded then stay in the Library. The sender, a workspace owner or an admin can revoke them there.
+A channel owner, a workspace owner or an admin can delete a message of somebody else. The files that the sender uploaded then stay in the Library. A workspace owner or an admin can revoke them there.
 
 When an AI deletes a message with \`messages_delete\`, the files stay unless it sets \`deleteFiles\` to \`true\`. For that, the AI also needs the access \`artefacts:write\`. The answer names each file and says \`gone\` or the reason why it stays.
 

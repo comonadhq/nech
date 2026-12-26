@@ -201,7 +201,7 @@ A file goes only when the user uploaded it and nothing else uses it. These are t
 | It has a newer version         | Somebody added a newer version of the file, and this message does not have it                     |
 | You cannot take files back     | The session of the user has no right to revoke files                                              |
 
-A channel owner, or a workspace owner or admin, can delete the message of somebody else. The files of the sender then stay in the Library. The creator of a file, a workspace owner or an admin can [revoke it there](./work.md#preview-download-and-revoke-an-artefact). The dialog gives a workspace owner or an admin a link to each of these files. A channel owner reads who can do it.
+A channel owner, or a workspace owner or admin, can delete the message of somebody else. The files of the sender then stay in the Library. A workspace owner or an admin can [revoke them there](./work.md#preview-download-and-revoke-an-artefact). The dialog gives a workspace owner or an admin a link to each of these files. A channel owner reads who can do it.
 
 An AI that deletes a message gets no dialog. Its files stay unless the call has `deleteFiles` with the value `true`.
 

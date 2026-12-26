@@ -219,10 +219,10 @@ describe("[control:message-deletion-dialog-moderator] the message of a different
     expect(buttonsOf(html)).toEqual(["Delete the message", "Cancel"]);
   });
 
-  test("a channel owner reads who can take it back, and gets no link", () => {
+  test("[control:message-deletion-library-words] a channel owner reads who has this action in the Library, and gets no link", () => {
     const html = draw({ step, message });
     expect(textsOf(html, "p")).toContain(
-      "The uploader of a file, a workspace owner or an admin can take it back in the Library.",
+      "A workspace owner or an admin can take it back in the Library.",
     );
     expect(html).not.toContain("href=");
   });

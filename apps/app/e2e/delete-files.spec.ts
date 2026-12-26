@@ -191,7 +191,7 @@ test("[control:message-files-e2e-delete-moderator] who deletes the message of so
     "roof.png stays, because Alice Owner uploaded it.",
   ]);
   await expect(dialogOf(page)).toContainText(
-    "The uploader of a file, a workspace owner or an admin can take it back in the Library.",
+    "A workspace owner or an admin can take it back in the Library.",
   );
   await expect(dialogOf(page).getByRole("link")).toHaveCount(0);
   await buttonOf(page, "Delete the message").click();

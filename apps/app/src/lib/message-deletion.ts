@@ -239,7 +239,7 @@ export interface DeletionQuestion {
 export const LOOKUP_FAILED_WORDS = "Nech could not look up the files.";
 export const LOOKING_WORDS = "Nech looks up what happens to the files.";
 export const SOMEBODY_TAKES_BACK_WORDS =
-  "The uploader of a file, a workspace owner or an admin can take it back in the Library.";
+  "A workspace owner or an admin can take it back in the Library.";
 
 const TITLE = "Delete this message?";
 const MESSAGE_ONLY: DeletionQuestion = {
