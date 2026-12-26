@@ -73,7 +73,7 @@ Exit.
 - `[criterion:LARGE-AI-01]` Given an AI, when it asks for an address of the app, then the API refuses it.
 - `[criterion:LARGE-AGAIN-01]` Given a lost answer, when the app starts again with this key, then no byte goes out again and one file is there.
 - `[criterion:LARGE-CLOSE-01]` Given an upload, when the person closes it, then its bytes store nothing.
-- `[criterion:LARGE-APART-01]` Given files of the app and files through links, when one kind reaches its limit, then the other kind goes on.
+- `[criterion:LARGE-APART-01]` Given links at their limit of slots, bytes or files, when a person sends a file from the app, then it goes on.
 - `[criterion:LARGE-OLD-01]` Given an API of the last release, when it gets the secret of the app, then it finds no address.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
 Baseline. A person can send 4 MB from the app.
@@ -91,7 +91,8 @@ Depends on. S2.
 Exit.
 - Given a file of 25 MiB, when a person sends it, then the tile shows the percent and the file arrives.
 - Given an upload, when the person stops, deletes or signs out, then the bytes stop and no file stays.
-- Given a broken line, when the app starts again, then it first asks if the file is there.
+- Given a broken line, when the app starts again, then it first asks if the file is there. After the last byte it waits some seconds before.
+- Given a refusal of the bytes, when the tile shows it, then the words do not name a link.
 - Given an old tab or an older API, when a person sends a small file, then it arrives as before.
 
 ## Proof

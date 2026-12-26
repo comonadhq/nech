@@ -41,7 +41,8 @@ The API writes the bytes of an upload address into a temporary file. This needs 
 | Slowest line                 | 32 KiB each second after 15 seconds   |
 
 - So 25 MiB need a line of 0.35 Mbit each second, and not 1.8.
-- The links have their own part of the slots. So a stolen link never stops the files of the people.
+- The links have 8 of the 16 slots at most. So a stolen link never stops the files of the people. The links have no reserve, so a link waits when files of the app hold all slots.
+- A person has two slots for files of the app in all Workspaces together. A link that this person made does not count there.
 - The database takes bytes for three minutes after the end of an address (`ADR 0069` D4). An address can also end earlier with the sign-in of its AI. At each of these moments, the API asks the database again, and then each 5 seconds. So the receiving stops soon after the database refuses the bytes, and it goes on when the AI renewed its sign-in. When the database does not answer, the receiving goes on too, and the question after the last byte decides. The answer says that the link ended.
 - A browser shows an early refusal only after it sent its last byte. So a person with a slow line can wait for minutes until the page says why. In the app, D4 asks before the first byte. The page of a link has this limit still.
 - When no slot gets free in 30 seconds, the API answers `503` with `Retry-After` and reads no byte. The command of an AI tries again for two minutes. A sender who leaves while a large file is on its way keeps its position in the queue until then.
@@ -107,9 +108,10 @@ No token of a person reaches the browser.
 - A file of the app has no words about an upload link, and it does not count for the limits of links.
 - The database takes only a file with the key of the start into this address.
 - The stored file has the key of the choice. So a lost answer never stores a file two times, also when the address is gone.
-- A new start with the same key ends the old address and makes a new one. It waits for a file that Nech stores at this moment, and then it names this file.
-- Only a member of the chat learns that a file with this key is there.
-- One person sends 300 MiB in one day at most. An open upload keeps its part of it, and a closed or ended one gives it back. A person has 10 open uploads.
+- A new start with the same key ends the old address and makes a new one. When the last transaction of the old file runs, the start waits for it and then names this file. Before this moment the old file ends, and all bytes go out again. So the app waits some seconds when it sent the last byte and got no answer.
+- Only a member of the chat learns that a file with this key is there, also at the close.
+- The API asks the database each 5 seconds while the bytes of the app arrive. So a closed upload loses its line and its slot, also on a different machine.
+- One person sends 300 MiB in one day at most, in all Workspaces together. An open upload keeps its part of it, and a closed or ended one gives it back. A person has 10 open uploads.
 - A person starts 1,000 times in one day at most, and a new start of the same file counts too. So each file above 4 MB of a full day can start 10 times, for example in a train.
 - The bytes of a guest count together with the links of this guest.
 
@@ -132,6 +134,7 @@ A release of the API also breaks an upload that needs more than ten seconds.
 | Somebody fills the disk of a machine      | 16 slots hold 400 MiB at most. The API stops above the declared size                             |
 | Somebody reads a raw photo on the disk    | The file has no name, and no child process gets it. It is gone when the work or the process ends |
 | Somebody steals the secret of the app     | They store one file of the exact size in one chat, for 15 minutes. They read nothing             |
+| Somebody holds the slots of a person      | Stop or a new start ends the old lines in 5 seconds                                              |
 | An AI wants the limits of a person        | The start refuses each AI, and the kind of an address comes from the server                      |
 | A person fills the space with small files | This gap stays. The present way and REST have no limit for one day                               |
 
