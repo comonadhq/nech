@@ -3,6 +3,7 @@
 import { EXPORT_REQUESTER_ONLY } from "@nech/contracts";
 import type { ListWorkspaceExportsResponseDto } from "@nech/contracts/schemas";
 import { Button } from "@nech/ui";
+import { exportFailureWords } from "../../lib/export-words";
 import { complianceBase } from "./activity-api";
 
 export function ExportsTabPanel({
@@ -39,6 +40,9 @@ export function ExportsTabPanel({
       {exportsList?.map((row) => (
         <section key={row.exportId}>
           <h2>{row.status}</h2>
+          {row.status === "failed" ? (
+            <p>{exportFailureWords(row.errorCode, exportsList)}</p>
+          ) : null}
           <p>
             Created {row.createdAt}. Expires {row.expiresAt ?? "pending"}.
           </p>

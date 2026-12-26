@@ -514,6 +514,7 @@ export * from "./participant-access";
 export * from "./workspace-export-access";
 export * from "./ai-setup-guide";
 export * from "./ai-topics";
+export * from "./upload-sender";
 export * from "./ai-apps";
 export {
   findReportTag,

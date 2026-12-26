@@ -165,8 +165,13 @@ import {
   type SecretCipher,
   type UserId,
   type WorkspaceId,
+  createUploadAddressTokens,
+  openUploadAddress,
+  type OpenedUploadAddress,
+  type UploadAddressTokens,
 } from "@nech/auth";
 import {
+  lookupUploadAddress,
   previewInvitation,
   redeemInvitation,
   createPgCredentialLookupStore,
@@ -190,6 +195,11 @@ import {
   type ArtefactNotAPicture,
   type PictureSize,
   buildPublishArtefactCommand,
+  declaredTypeOfFilename,
+  describeUploadAddress,
+  parseCreateUploadAddressCommand,
+  type CreateUploadAddressResponse,
+  type UploadAddressPlace,
   InvalidInput,
   MAX_ARTEFACT_UPLOAD_BYTES,
   StorageUnavailable,
@@ -585,6 +595,7 @@ import {
   listConnectionApprovalsContract,
   listConnectionsContract,
   listWorkspaceInvitesContract,
+  createUploadAddressContract,
 } from "./contracts";
 import {
   readTelegramBot,
@@ -617,6 +628,7 @@ import {
   makeAgentConnectStoreLayer,
   makeArtefactObjectStoreLayer,
   makeArtefactUnitOfWorkLayer,
+  type UploadRoom,
   makeConnectionUnitOfWorkLayer,
   makeHandoffUnitOfWorkLayer,
   makeKnowledgeUnitOfWorkLayer,
@@ -666,6 +678,10 @@ interface PublicConnectMethods {
   readonly redeemInvitation: (
     input: Parameters<typeof redeemInvitation>[1],
   ) => ReturnType<typeof redeemInvitation>;
+  readonly openUploadAddress: (
+    rawToken: string,
+    graceSeconds: number,
+  ) => ReturnType<typeof openUploadAddress>;
 }
 class PublicConnect extends Context.Service<
   PublicConnect,
@@ -1110,6 +1126,7 @@ export interface CreateRlsProcessLayerOptions {
   readonly aiModel?: AiModelService | undefined;
   readonly aiTimeoutMs?: number | undefined;
   readonly telegram?: TelegramProviderOptions | undefined;
+  readonly uploadRoom?: UploadRoom | undefined;
 }
 
 export function createProcessLayer(
@@ -1142,6 +1159,13 @@ export function createProcessLayer(
   publicMethods: PublicConnectMethods = {
     previewInvitation: publicUnavailable,
     redeemInvitation: publicUnavailable,
+    openUploadAddress: async () => ({
+      ok: false,
+      error: {
+        _tag: "AuthUnavailable",
+        reason: "upload addresses are not configured",
+      },
+    }),
   },
   governanceStore: Layer.Layer<GovernanceStore> = unavailableGovernanceStore,
   approvalStore: Layer.Layer<ApprovalStore> = unavailableApprovalStore,
@@ -1277,7 +1301,7 @@ export function createRlsProcessLayer(
     }),
     makeOAuthStoreLayer(rlsDb),
     makeRequestUnitOfWorkLayer(rlsDb),
-    makeArtefactUnitOfWorkLayer(rlsDb),
+    makeArtefactUnitOfWorkLayer(rlsDb, options?.uploadRoom),
     options?.artefactObjectStore !== undefined
       ? makeArtefactObjectStoreLayer(options.artefactObjectStore)
       : unavailableArtefactObjectStoreLayer,
@@ -1296,6 +1320,12 @@ export function createRlsProcessLayer(
     {
       previewInvitation: (hash) => previewInvitation(rlsDb, hash),
       redeemInvitation: (input) => redeemInvitation(rlsDb, input),
+      openUploadAddress: (rawToken, graceSeconds) =>
+        openUploadAddress(
+          (hash, grace) => lookupUploadAddress(rlsDb, hash, grace),
+          rawToken,
+          graceSeconds,
+        ),
     },
     makeGovernanceStoreLayer(rlsDb),
     makeApprovalStoreLayer(rlsDb),
@@ -1346,6 +1376,7 @@ type TenantOperation<
   Result<Parameters<C["encodeOutput"]>[0], E | OutputEncodingFailure>
 >;
 export interface NechProcessRuntime extends PublicConnectMethods {
+  readonly uploadAddressTokens: UploadAddressTokens;
   readonly runListAuditEvents: TenantOperation<
     typeof listAuditEventsContract,
     ComplianceFailure
@@ -2033,6 +2064,21 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     bytes: Uint8Array,
     options?: RunInvocationOptions,
   ) => Promise<Result<PublishArtefactResponse, ArtefactOperationFailure>>;
+  readonly runCreateUploadAddress: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<CreateUploadAddressResponse, ArtefactOperationFailure>>;
+  readonly runTakeUploadTry: (
+    address: OpenedUploadAddress,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<true, ArtefactOperationFailure>>;
+  readonly runUploadToAddress: (
+    address: OpenedUploadAddress,
+    filename: string | null,
+    bytes: Uint8Array,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<PublishArtefactResponse, ArtefactOperationFailure>>;
   readonly runListArtefacts: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -2387,6 +2433,8 @@ export type HandoffExportNotifier = (
 export interface CreateProcessRuntimeOptions {
   readonly publicApiOrigin?: string;
   readonly publicConnectOrigin?: string;
+  readonly webOrigin?: string;
+  readonly uploadAddressTokens?: UploadAddressTokens | undefined;
   readonly destinationPolicy?: DestinationPolicyOptions | undefined;
   readonly deliveryNotifier?: DeliveryNotifier | undefined;
   readonly artefactScanNotifier?: ArtefactScanNotifier | undefined;
@@ -2397,6 +2445,15 @@ export interface CreateProcessRuntimeOptions {
   readonly onArtefactScanNotifyError?: ((reason: string) => void) | undefined;
   readonly onHandoffExportNotifyError?: ((reason: string) => void) | undefined;
   readonly mcpEvents?: McpEventsRuntimeOptions | undefined;
+}
+
+function withoutNumbers({ refusal }: QuotaExceeded): QuotaExceeded {
+  return new QuotaExceeded({
+    refusal:
+      refusal.kind === "dimension"
+        ? { ...refusal, used: null, limit: null }
+        : refusal,
+  });
 }
 
 export function createProcessRuntime(
@@ -2498,7 +2555,52 @@ export function createProcessRuntime(
     options?: RunInvocationOptions,
   ): Promise<Result<A, E | Unauthenticated | StorageUnavailable>> => {
     const exit = await runWithPrincipal(principal, program, options);
-    return exitToResult(exit, fallbackMessage);
+    const result = exitToResult(exit, fallbackMessage);
+    if (
+      principal.kind === "human" ||
+      result.ok ||
+      !(result.error instanceof StorageUnavailable) ||
+      result.error.quota === undefined
+    )
+      return result;
+    return {
+      ok: false,
+      error: new StorageUnavailable({
+        reason: "quota exceeded",
+        quota: withoutNumbers(result.error.quota),
+      }),
+    };
+  };
+  const runUpload = (
+    principal: ParticipantPrincipal,
+    metadata: UploadArtefactMetadataInput,
+    bytes: Uint8Array,
+    uploadAddress: UploadAddressPlace | null,
+    options?: RunInvocationOptions,
+  ) => {
+    const program = buildPublishArtefactCommand(
+      metadata,
+      bytes,
+      MAX_ARTEFACT_UPLOAD_BYTES,
+    ).pipe(
+      Effect.flatMap((command) =>
+        Effect.gen(function* () {
+          const artefacts = yield* ArtefactService;
+          return yield* artefacts.publish({ ...command, uploadAddress });
+        }),
+      ),
+      Effect.tap((published) =>
+        !published.replayed
+          ? enqueueArtefactScanNotification({
+              workspaceId: principal.workspaceId,
+              artefactVersionId: published.version.id,
+              idempotencyKey: `artefact-scan:${published.version.id}`,
+            })
+          : Effect.void,
+      ),
+      Effect.flatMap(encodePublishedArtefact),
+    );
+    return runTenant(principal, program, COMMIT_OUTCOME_UNKNOWN, options);
   };
   const runTenant = async <A, E>(
     principal: ParticipantPrincipal,
@@ -2713,6 +2815,9 @@ export function createProcessRuntime(
   const publicApiOrigin = new URL(
     runtimeOptions?.publicApiOrigin ?? "https://api.nech.ai",
   ).origin;
+  const webOrigin = runtimeOptions?.webOrigin ?? "http://localhost:3700";
+  const uploadAddressTokens =
+    runtimeOptions?.uploadAddressTokens ?? createUploadAddressTokens();
   const publicConnectOrigin = new URL(
     runtimeOptions?.publicConnectOrigin ?? publicApiOrigin,
   ).origin;
@@ -3334,6 +3439,12 @@ export function createProcessRuntime(
       (await managed.runPromise(PublicConnect)).previewInvitation(hash),
     redeemInvitation: async (input) =>
       (await managed.runPromise(PublicConnect)).redeemInvitation(input),
+    openUploadAddress: async (rawToken, graceSeconds) =>
+      (await managed.runPromise(PublicConnect)).openUploadAddress(
+        rawToken,
+        graceSeconds,
+      ),
+    uploadAddressTokens,
     runWithPrincipal,
 
     forkWithPrincipal: <A, E>(
@@ -4563,30 +4674,70 @@ export function createProcessRuntime(
       );
     },
 
-    runUploadArtefact: (principal, metadata, bytes, options) => {
-      const program = buildPublishArtefactCommand(
-        metadata,
-        bytes,
-        MAX_ARTEFACT_UPLOAD_BYTES,
-      ).pipe(
+    runUploadArtefact: (principal, metadata, bytes, options) =>
+      runUpload(principal, metadata, bytes, null, options),
+
+    runCreateUploadAddress: (principal, rawInput, options) => {
+      const token = uploadAddressTokens.make();
+      const program = createUploadAddressContract.decodeInput(rawInput).pipe(
+        Effect.flatMap(parseCreateUploadAddressCommand),
         Effect.flatMap((command) =>
           Effect.gen(function* () {
             const artefacts = yield* ArtefactService;
-            return yield* artefacts.publish(command);
+            const made = yield* artefacts.createUploadAddress(
+              command,
+              token.tokenHash,
+            );
+            return yield* createUploadAddressContract.encodeOutput({
+              artefactId: made.artefactId,
+              title: command.title,
+              expiresAt: made.certainUntil.toISOString(),
+              maxBytes: MAX_ARTEFACT_UPLOAD_BYTES,
+              ...describeUploadAddress({
+                token: token.rawToken,
+                filename: command.filename,
+                certainUntil: made.certainUntil,
+                uploadUrl: `${publicApiOrigin}/v1/artefacts/upload-address`,
+                pageUrl: `${webOrigin}/upload`,
+              }),
+            });
           }),
         ),
-        Effect.tap((published) =>
-          !published.replayed
-            ? enqueueArtefactScanNotification({
-                workspaceId: principal.workspaceId,
-                artefactVersionId: published.version.id,
-                idempotencyKey: `artefact-scan:${published.version.id}`,
-              })
-            : Effect.void,
-        ),
-        Effect.flatMap(encodePublishedArtefact),
       );
       return runTenant(principal, program, COMMIT_OUTCOME_UNKNOWN, options);
+    },
+
+    runTakeUploadTry: (address, options) =>
+      runTenant(
+        address.principal,
+        Effect.gen(function* () {
+          const artefacts = yield* ArtefactService;
+          return yield* artefacts.takeUploadTry(address.addressId);
+        }),
+        "upload try interrupted or failed",
+        options,
+      ),
+
+    runUploadToAddress: async (address, filename, bytes, options) => {
+      const uploaded = await runUpload(
+        address.principal,
+        {
+          conversationId: address.conversationId,
+          idempotencyKey: `upload-address:${address.addressId}`,
+          title: address.title,
+          filename: filename ?? address.filename,
+          mimeType:
+            filename === null
+              ? address.declaredMimeType
+              : declaredTypeOfFilename(filename),
+        },
+        bytes,
+        { addressId: address.addressId, artefactId: address.artefactId },
+        options,
+      );
+      return uploaded.ok || uploaded.error._tag !== "QuotaExceeded"
+        ? uploaded
+        : { ok: false, error: withoutNumbers(uploaded.error) };
     },
 
     runListArtefacts: (principal, rawInput, options) => {

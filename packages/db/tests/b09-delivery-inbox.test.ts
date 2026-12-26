@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomBytes, randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   authenticateBearerToken,
@@ -1976,6 +1976,11 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
           "utf8",
         ),
       );
+      for (const file of readdirSync(migrationsDir).sort())
+        if (/_upload_addresses(_validate)?\.sql$/.test(file))
+          await tempAdmin.unsafe(
+            readFileSync(join(migrationsDir, file), "utf8"),
+          );
       await tempAdmin.unsafe(
         readFileSync(
           join(migrationsDir, "20270118000450_held_message_extras.sql"),
@@ -2036,7 +2041,7 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
       const drift = await checkSchemaDrift({ liveConnectionString: tempUrl });
       expect(drift).toEqual({
         ok: true,
-        value: { sqlTables: 73, drizzleTables: 44, liveChecked: true },
+        value: { sqlTables: 74, drizzleTables: 44, liveChecked: true },
       });
     } finally {
       await tempAdmin.end({ timeout: 5 });

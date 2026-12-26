@@ -1,6 +1,9 @@
 "use client";
 
-import type { GetArtefactResponseDto } from "@nech/contracts";
+import {
+  WORDS_BEFORE_A_SENDER,
+  type GetArtefactResponseDto,
+} from "@nech/contracts";
 import {
   Alert,
   AlertDescription,
@@ -19,6 +22,7 @@ import {
 import { Download, ShieldOff } from "lucide-react";
 import * as React from "react";
 import { fileStateWords } from "../../lib/file-words";
+import { nameWords } from "../../lib/upload-address";
 import { artefactScanTone, formatByteSize } from "../../lib/m4-client-model";
 import { formatUtcDateTime } from "../../lib/shared";
 import { canDownloadArtefactVersion } from "./artefacts-model";
@@ -104,6 +108,20 @@ export function ArtefactDetailCard({
                   Created {formatUtcDateTime(art.createdAt)} UTC
                 </span>
               </div>
+              {art.uploadAddressOwner !== undefined ? (
+                <p className="text-xs text-ink-muted">
+                  This file came through an upload link of{" "}
+                  {
+                    WORDS_BEFORE_A_SENDER[
+                      art.uploadAddressOwner.kind ?? "person"
+                    ]
+                  }
+                  <bdi className="[overflow-wrap:anywhere]">
+                    {nameWords(art.uploadAddressOwner.name)}
+                  </bdi>
+                  .
+                </p>
+              ) : null}
 
               {activeDetail.content !== null ? (
                 <div

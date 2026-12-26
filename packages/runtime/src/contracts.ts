@@ -371,6 +371,8 @@ import {
   RespondToRequestInputSchema,
   ReturnHandoffResultInputSchema,
   ReturnRequestInputSchema,
+  CreateUploadAddressInputSchema,
+  CreateUploadAddressResponseSchema,
   RevokeArtefactInputSchema,
   RevokeArtefactResponseSchema,
   RevokeConnectionInputSchema,
@@ -679,6 +681,8 @@ import {
   type PayloadTooLarge,
   type ProvideHandoffClarificationInput,
   type PublishArtefactCommand,
+  type CreateUploadAddressInput,
+  type CreateUploadAddressResponse,
   type PublishArtefactInput,
   type PublishArtefactResponse,
   type PublishedArtefactSnapshot,
@@ -2438,6 +2442,19 @@ export const publishArtefactContract: ContractBridge<
   {
     input: "PublishArtefactInput",
     output: "PublishArtefactResponse",
+  },
+);
+
+export const createUploadAddressContract: ContractBridge<
+  CreateUploadAddressInput,
+  CreateUploadAddressResponse
+> = createContractBridge(
+  "artefacts.createUploadAddress",
+  CreateUploadAddressInputSchema,
+  CreateUploadAddressResponseSchema,
+  {
+    input: "CreateUploadAddressInput",
+    output: "CreateUploadAddressResponse",
   },
 );
 
@@ -6446,6 +6463,14 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "PublishArtefactResponseDto",
       publishArtefactContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CreateUploadAddressInputDto",
+      createUploadAddressContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CreateUploadAddressResponseDto",
+      createUploadAddressContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "ListArtefactsInputDto",

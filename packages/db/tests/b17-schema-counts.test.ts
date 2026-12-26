@@ -52,10 +52,10 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
 (select count(distinct proowner)::int from pg_proc where pronamespace='private'::regnamespace and prosecdef) as owners,
 (select count(*)::int from supabase_migrations.schema_migrations) as migrations`;
     expect(counts).toEqual({
-      tables: 73,
+      tables: 74,
       roles: 25,
       owners: 21,
-      migrations: 62,
+      migrations: 64,
     });
     expect(Object.keys(publicSchema)).toHaveLength(44);
     const actions = Object.fromEntries(
@@ -82,7 +82,7 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       readdirSync(join(root, "migrations")).filter((name) =>
         name.endsWith(".sql"),
       ),
-    ).toHaveLength(62);
+    ).toHaveLength(64);
     expect(readFileSync(join(root, "schemas/99zhaa_held_files.sql"))).toEqual(
       readFileSync(join(root, "migrations/20270118000350_held_files.sql")),
     );
@@ -175,6 +175,19 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
         join(root, "migrations/20270111000100_temporary_objects.sql"),
       ),
     );
+    for (const ending of [
+      "_upload_addresses.sql",
+      "_upload_addresses_validate.sql",
+    ]) {
+      const [schemaText, migrationText] = ["schemas", "migrations"].map(
+        (folder) =>
+          readdirSync(join(root, folder))
+            .filter((name) => name.endsWith(ending))
+            .map((name) => readFileSync(join(root, folder, name), "utf8")),
+      );
+      expect(schemaText).toHaveLength(1);
+      expect(schemaText).toEqual(migrationText);
+    }
     expect(readFileSync(join(root, "schemas/99x_agent_topics.sql"))).toEqual(
       readFileSync(join(root, "migrations/20270110000100_agent_topics.sql")),
     );

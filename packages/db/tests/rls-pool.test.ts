@@ -1192,7 +1192,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     });
     expect(converged).toEqual({
       ok: true,
-      value: { sqlTables: 73, drizzleTables: 44, liveChecked: true },
+      value: { sqlTables: 74, drizzleTables: 44, liveChecked: true },
     });
   });
 
@@ -1358,6 +1358,12 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         join(migrationsDir, "20270118000350_held_files.sql"),
         join(migrationsDir, "20270118000400_reply_answers.sql"),
         join(migrationsDir, "20270118000400_reply_answers.sql"),
+        ...["first", "again"].flatMap(() =>
+          readdirSync(migrationsDir)
+            .filter((file) => /_upload_addresses(_validate)?\.sql$/.test(file))
+            .sort()
+            .map((file) => join(migrationsDir, file)),
+        ),
         join(migrationsDir, "20270118000450_held_message_extras.sql"),
         join(migrationsDir, "20270118000450_held_message_extras.sql"),
       ];
@@ -1389,7 +1395,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       });
       expect(afterReapply).toEqual({
         ok: true,
-        value: { sqlTables: 73, drizzleTables: 44, liveChecked: true },
+        value: { sqlTables: 74, drizzleTables: 44, liveChecked: true },
       });
     });
   });

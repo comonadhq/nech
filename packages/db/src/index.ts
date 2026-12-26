@@ -503,6 +503,27 @@ export {
   type RevokedArtefactRecord,
 } from "./artefacts";
 export {
+  beginUploadTryInTx,
+  checkStorageLimitInTx,
+  closeUploadAddressInTx,
+  createUploadAddressInTx,
+  takeUploadTryInTx,
+  finishUploadInTx,
+  hasStorageForInTx,
+  listEndedUploadAddressesInTx,
+  lookupUploadAddress,
+  prepareUploadInTx,
+  readExportSpaceInTx,
+  storeUploadInTx,
+  type ClosedUploadAddress,
+  type CreatedUploadAddress,
+  type CreateUploadAddressRecord,
+  type EndedUploadAddress,
+  type ExportSpace,
+  type StoredUpload,
+  type UploadTryRecord,
+} from "./upload-addresses";
+export {
   adminCancelHandoff,
   adminCancelHandoffInTx,
   claimHandoffExport,

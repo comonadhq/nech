@@ -1,3 +1,9 @@
+import {
+  UPLOAD_ADDRESS_LIFE_SECONDS,
+  UPLOAD_LIMITS,
+  uploadLimitsFor,
+  type UploadLimits,
+} from "@nech/domain";
 import { ComplianceStore } from "@nech/application";
 import { EXPORT_OWNER_ONLY, EXPORT_REQUESTER_ONLY } from "@nech/contracts";
 import {
@@ -292,14 +298,15 @@ import {
   MESSAGE_READ_SNAPSHOT,
   openOversightConversationInTx,
   pollInboxInTx,
-  preflightPublishArtefactInTx,
+  prepareUploadInTx,
   previewWorkspaceInvite,
   resolveOversightArtefactDownloadInTx,
   searchOversightMessagesInTx,
   type OversightArtefactDownloadDbFailure,
   type OversightDbFailure,
-  publishArtefactVersionInTx,
-  recordArtefactPictureShapeInTx,
+  createUploadAddressInTx,
+  takeUploadTryInTx,
+  storeUploadInTx,
   publishChannelInstructionsInTx,
   recordMemoryExtractionInTx,
   redeemWorkspaceInvite,
@@ -2268,31 +2275,77 @@ function mapArtefactQueryFailure(
   }
 }
 
-function createArtefactRepositoryScope(rlsTx: RlsTx): ArtefactRepository {
+export interface UploadRoom {
+  readonly limits: UploadLimits;
+  readonly onStorageNearlyFull: () => void;
+}
+
+const DEFAULT_UPLOAD_ROOM: UploadRoom = {
+  limits: UPLOAD_LIMITS,
+  onStorageNearlyFull: () => {},
+};
+
+function createArtefactRepositoryScope(
+  rlsTx: RlsTx,
+  room: UploadRoom,
+): ArtefactRepository {
+  const warnWhenFull = <T>(result: Result<T, ArtefactDbFailure>) => {
+    if (
+      !result.ok &&
+      result.error._tag === "QuotaExceeded" &&
+      result.error.refusal.kind === "uploads" &&
+      result.error.refusal.limit === "all_workspaces"
+    )
+      room.onStorageNearlyFull();
+    return result;
+  };
   return {
-    preflightPublish: (input) =>
+    preflightPublish: ({ versionId, uploadAddressId, ...input }) =>
       runDbCall<
         PreflightPublishOutcome,
         ArtefactDbFailure,
         ArtefactMutationTxFailure
       >(
-        () => preflightPublishArtefactInTx(rlsTx, input),
+        async () =>
+          warnWhenFull(
+            await prepareUploadInTx(
+              rlsTx,
+              input,
+              uploadAddressId === null
+                ? null
+                : { addressId: uploadAddressId, versionId },
+              room.limits,
+            ),
+          ),
         mapArtefactMutationFailure,
       ),
 
-    publishVersion: ({ picture, ...input }) =>
+    publishVersion: (input) =>
       runDbCall(async () => {
-        const published = await publishArtefactVersionInTx(rlsTx, input);
-        if (!published.ok || published.value.replayed || picture === null) {
-          return published;
-        }
-        const recorded = await recordArtefactPictureShapeInTx(rlsTx, {
-          versionId: input.versionId,
-          width: picture.width,
-          height: picture.height,
-        });
-        return recorded.ok ? published : recorded;
+        const stored = warnWhenFull(
+          await storeUploadInTx(rlsTx, input, room.limits),
+        );
+        if (!stored.ok) return stored;
+        if (stored.value.isStorageNearlyFull) room.onStorageNearlyFull();
+        return { ok: true, value: stored.value.published };
       }, mapArtefactMutationFailure),
+
+    createUploadAddress: (input) =>
+      runDbCall(
+        () =>
+          createUploadAddressInTx(rlsTx, {
+            ...input,
+            lifeSeconds: UPLOAD_ADDRESS_LIFE_SECONDS,
+            limits: room.limits,
+          }),
+        mapArtefactMutationFailure,
+      ),
+
+    takeUploadTry: (addressId) =>
+      runDbCall(
+        () => takeUploadTryInTx(rlsTx, addressId),
+        mapArtefactMutationFailure,
+      ),
 
     resolveDownload: (input) =>
       runDbCall(
@@ -2351,6 +2404,7 @@ function createArtefactRepositoryScope(rlsTx: RlsTx): ArtefactRepository {
 
 export function makeArtefactUnitOfWorkService(
   rlsDb: RlsDb,
+  room: UploadRoom = DEFAULT_UPLOAD_ROOM,
 ): ArtefactUnitOfWorkService {
   return {
     transaction: <A, E, R>(
@@ -2372,7 +2426,13 @@ export function makeArtefactUnitOfWorkService(
               if (interrupted) {
                 return { ok: false, error: Exit.interrupt() };
               }
-              const repo = createArtefactRepositoryScope(rlsTx);
+              const repo = createArtefactRepositoryScope(rlsTx, {
+                ...room,
+                limits: uploadLimitsFor(
+                  room.limits,
+                  principal.kind === "external-contact",
+                ),
+              });
               const childFiber = runForkWith(run(repo));
               activeFiber = childFiber;
               if (interrupted) {
@@ -2421,10 +2481,11 @@ export function makeArtefactUnitOfWorkService(
 
 export function makeArtefactUnitOfWorkLayer(
   rlsDb: RlsDb,
+  room?: UploadRoom,
 ): Layer.Layer<ArtefactUnitOfWork> {
   return Layer.succeed(
     ArtefactUnitOfWork,
-    makeArtefactUnitOfWorkService(rlsDb),
+    makeArtefactUnitOfWorkService(rlsDb, room),
   );
 }
 
