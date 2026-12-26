@@ -404,7 +404,7 @@ function help() {
         .join(" "),
     ),
     "Use a conversation UUID or #slug, and a participant UUID or @handle. Lookups require messages:read and knowledge:read respectively.",
-    "Memory lists and searches default to active records. --replace-all requires --title. It clears omitted summary, body, tags and domains. Omit --source to keep all sources.",
+    "Memory lists and searches give active and disputed records by default. --replace-all requires --title. It clears omitted summary, body, tags and domains. Omit --source to keep all sources.",
     "Source scopes for knowledge answer and memories create, update and resolve:",
     "msg:UUID messages:read | art:UUID artefacts:read | kr:UUID knowledge:read (memories only) | url:https://... no extra scope.",
     "Use --lease-token from the claim receipt for claimant actions.",

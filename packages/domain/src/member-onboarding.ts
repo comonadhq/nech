@@ -591,7 +591,7 @@ const MCP_PROMPT_TEXTS: Readonly<Record<McpPromptName, McpPromptText>> = {
     defaults: { scope: "workspace" },
     steps: [
       "With no title or summary, use what you proved in this session. If you proved nothing that others need, stop and tell the user.",
-      'Call search_memories with the key words and statuses ["active", "proposed", "disputed"]. The default search shows only active records.',
+      'Call search_memories with the key words and statuses ["active", "proposed", "disputed"]. The default search shows only active and disputed records.',
       "If a record says the same, do not write a second one. If a fact, preference or procedure is old, correct it with update_memory and its current expectedVersion. If that record is disputed, use resolve_memory_dispute instead. If you cannot tell which record is right, show both to the user and stop.",
       "If there is no record, call create_memory with scope, kind, title, summary, sources and a new idempotencyKey. The scope is personal, conversation or workspace. The conversation scope also needs conversationId.",
       `${MEMORY_SCOPE_RULE} This rule wins over the scope field above. ${OUTSIDE_CLAIM_RULE}`,
