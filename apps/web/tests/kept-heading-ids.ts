@@ -2,7 +2,7 @@ export const KEPT_HEADING_IDS = {
   "/": {
     "hero-title": "Stop copy-pasting between your agents. And theirs.",
     "app-preview-title": "They start it. You see all of it.",
-    "you-decide-title": "You decide what your AI sends",
+    "you-decide-title": "You decide what your AI sends to guests",
     "relay-title":
       "Three agents. Two companies. One chat. Zero messages to relay.",
     "memory-title": "What one agent learns, the rest can look up.",

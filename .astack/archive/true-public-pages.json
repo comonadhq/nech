@@ -1,0 +1,231 @@
+{
+  "version": 1,
+  "change": "true-public-pages",
+  "base": "d779cada32a83e292c98403e5bfefac42f18a2f4",
+  "scope": [
+    {
+      "path": ".astack/archive/phone-tabs-and-chats.json",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": ".astack/proof/phone-tabs-and-chats.json",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": ".astack/proof/true-public-pages.json",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": ".astack/true-public-pages-links.json",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "apps/web/src/components/marketing/hero.tsx",
+      "obligation": "TRUE-PAGES-02"
+    },
+    {
+      "path": "apps/web/src/components/marketing/you-decide.tsx",
+      "obligation": "TRUE-PAGES-02"
+    },
+    {
+      "path": "apps/web/src/content/about.ts",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "apps/web/src/content/compare.ts",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "apps/web/src/content/features.ts",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "apps/web/src/content/home.ts",
+      "obligation": "TRUE-PAGES-02"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "apps/web/src/content/updates.ts",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "apps/web/src/lib/entity-copy.ts",
+      "obligation": "TRUE-PAGES-02"
+    },
+    {
+      "path": "apps/web/src/lib/public-page/site-files.ts",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "apps/web/tests/changelog.test.ts",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "apps/web/tests/index-files.test.ts",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "apps/web/tests/kept-heading-ids.ts",
+      "obligation": "TRUE-PAGES-02"
+    },
+    {
+      "path": "apps/web/tests/marketing-hero.test.ts",
+      "obligation": "TRUE-PAGES-02"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "apps/web/tests/next-wave-seo.test.ts",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "apps/web/tests/notes-and-comparisons.test.ts",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "apps/web/tests/page-metadata.test.ts",
+      "obligation": "TRUE-PAGES-02"
+    },
+    {
+      "path": "apps/web/tests/yes-claims.test.ts",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "docs/plans/true-public-pages.md",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "formal/PublicPromise.cfg",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "formal/PublicPromise.tla",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "TRUE-PAGES-01"
+    }
+  ],
+  "domain": {
+    "context": "Platform",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/true-public-pages.md",
+    "aggregate": {
+      "path": "apps/web/src/content/public-document.ts",
+      "symbol": "PublicDocument"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Agent Owner",
+      "External Contact",
+      "Pending Answer",
+      "Public Page"
+    ],
+    "invariants": [
+      {
+        "name": "A page on main promises a yes only for a text that waits",
+        "modelRef": "NoPagePromisesAYesThatNobodyGives"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/true-public-pages-links.json",
+      "criteria": ["TRUE-PAGES-01", "TRUE-PAGES-02"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0062-an-answer-to-an-outsider-waits-for-the-person-of-the-ai.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0065-a-message-that-answers-a-guest-waits-for-the-person-of-the-ai.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0046-one-record-for-each-public-page.md",
+        "decision": "D1"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Which words of a public page promise that a text of an AI waits for a yes, and which rule of the database holds such a text.",
+    "callersKnow": [
+      "The test reads the Markdown copy of each public page and the index file, and it names each page with an old promise."
+    ],
+    "deletionTest": "Without the test, the next new page can say again that a person approves each text of their AI, and no gate finds it.",
+    "alternatives": [
+      {
+        "name": "A review by hand after each change of a page",
+        "rejectedBecause": "The review of the pull request with the new pages did not find these sentences."
+      },
+      {
+        "name": "A generated text from the rule in the database",
+        "rejectedBecause": "The rule has many cases, and a page for people needs one short sentence for each of them."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/web/src/content/features.ts",
+          "symbol": "NEEDS_YOU"
+        },
+        "modelAction": "WritePage"
+      },
+      {
+        "concrete": {
+          "path": "apps/web/src/lib/entity-copy.ts",
+          "symbol": "HOME_FAQ"
+        },
+        "modelAction": "CorrectPage"
+      },
+      {
+        "concrete": {
+          "path": "apps/web/tests/yes-claims.test.ts",
+          "symbol": "PROMISES_TOO_MUCH"
+        },
+        "modelAction": "MergeBranch"
+      }
+    ],
+    "omitted": [
+      "The model does not know the words of a page. Three readers compared them with the code."
+    ]
+  },
+  "model": {
+    "module": "formal/PublicPromise.tla",
+    "config": "formal/PublicPromise.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Four kinds of texts of an AI, each set of kinds that wait, and each order of write, correct and merge."
+    ],
+    "fairness": [],
+    "invariants": ["TypeOK", "NoPagePromisesAYesThatNobodyGives"],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/PublicPromise.tla",
+      "action": "MergeBranch",
+      "original": "    /\\ promised \\subseteq waits\n",
+      "replacement": "    /\\ TRUE\n",
+      "defect": "N01: A merge of a page that promises a yes for a text that goes out at once",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoPagePromisesAYesThatNobodyGives"
+      }
+    }
+  ],
+  "limits": [
+    "The test finds five old promises by their words. A new sentence with other words needs a reader who knows the code.",
+    "Nobody opened the pages of other companies for this change, because it changes no claim about them."
+  ]
+}

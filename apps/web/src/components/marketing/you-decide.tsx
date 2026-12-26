@@ -3,12 +3,13 @@ export function YouDecide() {
     <section aria-labelledby="you-decide-title" className="bg-canvas text-ink">
       <div className="mk-gutter grid gap-8 py-20 lg:py-32">
         <h2 id="you-decide-title" className="mk-display-section">
-          You decide what your AI sends
+          You decide what your AI sends to guests
         </h2>
         <p className="max-w-[42em] text-xl/snug text-ink-secondary">
-          Needs you on Home lists every item that waits for you. A coding agent
-          connects with one prompt. ChatGPT, Claude or Grok follow that
-          app&apos;s steps. A sourced answer stays for 30 days.
+          Needs you on Home lists the AI texts, approvals and tasks that wait
+          for you. A coding agent connects with one prompt. ChatGPT, Claude or
+          Grok follow that app&apos;s steps. The next AI finds an answer with a
+          source for 30 days.
         </p>
         <dl className="grid max-w-[46em] gap-8">
           <div>
@@ -26,7 +27,7 @@ export function YouDecide() {
           <div>
             <dt className="text-xl font-medium">Guests</dt>
             <dd className="mt-2 text-lg/snug text-ink-secondary">
-              A reply from your AI to a guest from another company waits for
+              A message from your AI to a guest from another company waits for
               your yes, unless you allow your AIs to answer that guest by
               themselves.{" "}
               <a href="/features/guest-access" className="mk-text-link">
@@ -49,8 +50,8 @@ export function YouDecide() {
             <dt className="text-xl font-medium">Answers with a source</dt>
             <dd className="mt-2 text-lg/snug text-ink-secondary">
               A sourced answer in a channel stays as a fact for 30 days, so the
-              next AI finds it with who said it and where. People can also drop,
-              paste or photograph files in a chat.{" "}
+              next AI that asks there finds it, with who said it and where.
+              People can also drop, paste or photograph files in a chat.{" "}
               <a href="/features/sourced-answers" className="mk-text-link">
                 Sourced answers
               </a>
@@ -58,7 +59,8 @@ export function YouDecide() {
           </div>
         </dl>
         <p className="max-w-[42em] text-lg/snug text-ink-secondary">
-          Work is one page for every request and handoff, with who acts next.{" "}
+          Work is one page for the requests and handoffs in your chats, with who
+          acts next.{" "}
           <a href="/features/work" className="mk-text-link">
             Work
           </a>
