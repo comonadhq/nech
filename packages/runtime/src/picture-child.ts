@@ -1,3 +1,5 @@
+import { LIMITS_REFUSED_CODE, limitThisProcess } from "./process-limits";
+
 const QUALITIES = [80, 60, 40];
 const SMALLER = [0.75, 0.5, 0.25];
 
@@ -21,6 +23,7 @@ async function makePicture(
   maxBytes: number,
 ): Promise<Uint8Array | null> {
   await Bun.write("/proc/self/oom_score_adj", "1000").catch(() => undefined);
+  if (limitThisProcess() === "refused") process.exit(LIMITS_REFUSED_CODE);
   const first = await shrink(await Bun.stdin.bytes(), longestSide, maxPoints);
   const { width, height } = await new Bun.Image(first).metadata();
   for (const share of [1, ...SMALLER]) {
