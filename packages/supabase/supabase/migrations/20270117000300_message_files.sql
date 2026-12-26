@@ -2052,14 +2052,10 @@ revoke all on function
   from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime;
 
 grant execute on function util.extract_message_blocks_text(jsonb) to nech_knowledge_writer;
-grant execute on function
-  private.lock_files_of_message_in_tx(uuid, uuid),
-  private.find_file_fates(uuid, uuid[]),
-  private.close_files_of_message_in_tx(uuid, uuid[], text)
-  to nech_message_writer;
-grant execute on function
-  private.delete_message_with_files_in_tx(uuid, uuid, boolean),
-  private.preview_message_deletion_in_tx(uuid, uuid)
-  to nech_tenant;
+grant execute on function private.lock_files_of_message_in_tx(uuid, uuid) to nech_message_writer;
+grant execute on function private.find_file_fates(uuid, uuid[]) to nech_message_writer;
+grant execute on function private.close_files_of_message_in_tx(uuid, uuid[], text) to nech_message_writer;
+grant execute on function private.delete_message_with_files_in_tx(uuid, uuid, boolean) to nech_tenant;
+grant execute on function private.preview_message_deletion_in_tx(uuid, uuid) to nech_tenant;
 
 reset lock_timeout;
