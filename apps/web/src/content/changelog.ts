@@ -5,6 +5,13 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-26",
     changes: [
       {
+        id: "each-guest-has-a-limit-of-their-own",
+        label: "Better",
+        title: "Many guests can open their links at the same time",
+        text: "Each guest now has a limit of their own when they open a link or join a chat. One person with too many tries does not stop the others.",
+        pullRequest: 206,
+      },
+      {
         id: "a-guest-loses-no-message",
         label: "Fixed",
         title: "A guest loses no message and no text",
