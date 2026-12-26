@@ -1,6 +1,13 @@
 import { expect, type Page } from "@playwright/test";
+import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
 import { addAi, openDm, say } from "./support/ai";
-import { addChannel, chatRow, chatRows, openDirect } from "./support/chats";
+import {
+  addChannel,
+  chatRow,
+  chatRows,
+  openChats,
+  openDirect,
+} from "./support/chats";
 import {
   holdPageData,
   PLACE_IS_STEADY_MS,
@@ -204,4 +211,118 @@ test("[control:chats-back-old-browser] a browser with no list of its steps goes 
   await page.waitForURL(addressOf(board, "/chats"));
   await page.goBack();
   await expect(page).toHaveURL(addressOf(board, "/work"));
+});
+
+test("[control:chats-back-edit] a text that a person changes in a chat is there again after Back", async ({
+  page,
+  board,
+}) => {
+  await board.alice.message("The van comes on Tuesday.");
+  await board.alice.login(page, "chats");
+  const openGeneral = async () => {
+    await openChats(page, board);
+    await chatRow(page, "general").click();
+    await page.waitForURL(addressOf(board, "/channels/general"));
+  };
+  await openGeneral();
+  const message = page
+    .getByTestId("message-item")
+    .filter({ hasText: "The van comes on Tuesday." });
+  await message.getByRole("button", { name: "Edit" }).click();
+  const field = page.getByLabel("Edit message");
+  await field.fill("The van comes on Wednesday.");
+  await backToChats(page).click();
+  await page.waitForURL(addressOf(board, "/chats"));
+  await chatRow(page, "general").click();
+  await expect(field).toHaveValue("The van comes on Wednesday.");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(field).toHaveCount(0);
+  await expect(
+    page.getByTestId("message-item").getByText("The van comes on Wednesday."),
+  ).toBeVisible();
+
+  await page.getByRole("tab", { name: "Instructions" }).click();
+  const body = page.getByLabel("Instruction body");
+  await body.fill("Ask Bob before you order.");
+  await backToChats(page).click();
+  await page.waitForURL(addressOf(board, "/chats"));
+  await chatRow(page, "general").click();
+  await page.getByRole("tab", { name: "Instructions" }).click();
+  await expect(body).toHaveValue("Ask Bob before you order.");
+});
+
+test("[control:chats-back-behind] a kept text says when somebody changed the message or the instructions, and waits for the person", async ({
+  page,
+  board,
+}) => {
+  const { alice } = board;
+  const messageId = await alice.message("The van comes on Tuesday.");
+  const editElsewhere = async (text: string, expectedRevision: number) => {
+    const answer = await page.request.patch(
+      `${webOrigin}${board.base}messages`,
+      {
+        headers: { origin: webOrigin, [EXPECTED_PERSON_ID_HEADER]: alice.user },
+        data: {
+          conversationId: board.general,
+          messageId,
+          blocks: [{ type: "text", text }],
+          expectedRevision,
+        },
+      },
+    );
+    expect(answer.status()).toBe(200);
+  };
+  await alice.login(page, "channels/general");
+  const message = page.locator(`[data-message-id="${messageId}"]`);
+  const field = page.getByLabel("Edit message");
+  await message.getByRole("button", { name: "Edit" }).click();
+  await field.fill("The van comes on Wednesday.");
+  await backToChats(page).click();
+  await page.waitForURL(addressOf(board, "/chats"));
+  await editElsewhere("The van comes on Monday.", 0);
+  await chatRow(page, "general").click();
+  await expect(message).toContainText("The van comes on Monday.");
+  await expect(message).toContainText(
+    "This message changed after you started. You see its new text above.",
+  );
+  await expect(field).toHaveValue("The van comes on Wednesday.");
+  const save = message.getByRole("button", { name: "Save changes" });
+  await expect(save).toBeDisabled();
+  await message.getByRole("button", { name: "Keep my text" }).click();
+  await save.click();
+  await expect(field).toHaveCount(0);
+  await expect(message).toContainText("The van comes on Wednesday.");
+
+  await message.getByRole("button", { name: "Edit" }).click();
+  await expect(field).toBeVisible();
+  await editElsewhere("The van comes on Friday.", 2);
+  await expect(message).toContainText("The van comes on Friday.");
+  await expect(field).toHaveCount(0);
+
+  const publish = (body: string) =>
+    alice.api("channel-instructions", {
+      conversationId: board.general,
+      body,
+    });
+  await publish("Ask Bob first.");
+  await page.reload();
+  const body = page.getByLabel("Instruction body");
+  await page.getByRole("tab", { name: "Instructions" }).click();
+  await expect(body).toHaveValue("Ask Bob first.");
+  await body.fill("Ask Bob or Maya first.");
+  await backToChats(page).click();
+  await page.waitForURL(addressOf(board, "/chats"));
+  await publish("Ask Bob first. Never order on Sunday.");
+  await chatRow(page, "general").click();
+  await page.getByRole("tab", { name: "Instructions" }).click();
+  await expect(
+    page.getByText("A newer version came after you started."),
+  ).toBeVisible();
+  await expect(body).toHaveValue("Ask Bob or Maya first.");
+  const send = page.getByRole("button", { name: "Publish v3" });
+  await expect(send).toBeDisabled();
+  await page.getByRole("button", { name: "Keep my text" }).click();
+  await send.click();
+  await expect(page.getByRole("button", { name: "Publish v4" })).toBeEnabled();
+  await expect(body).toHaveValue("Ask Bob or Maya first.");
 });

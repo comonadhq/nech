@@ -19,8 +19,15 @@ import { useMutation } from "@tanstack/react-query";
 import { BookOpen } from "lucide-react";
 import * as React from "react";
 import { formatUtcDateTime } from "../../lib/shared";
+import type { ItemMemory } from "../../lib/item-memory";
+import { useItemDraft } from "../use-item-draft";
 import { submitPublishChannelInstructions } from "./conversation-panels-api";
 import { canPublishChannelInstructions } from "./conversation-panels-model";
+
+export interface InstructionsDraft {
+  readonly body: string;
+  readonly version: number;
+}
 
 export function ChannelInstructionsPanel({
   workspaceSlug,
@@ -28,6 +35,7 @@ export function ChannelInstructionsPanel({
   instructions,
   canPublish,
   isArchived,
+  memory,
   onPublished,
 }: {
   readonly workspaceSlug: string;
@@ -35,15 +43,24 @@ export function ChannelInstructionsPanel({
   readonly instructions: GetChannelInstructionsResponseDto;
   readonly canPublish: boolean;
   readonly isArchived: boolean;
+  readonly memory?: ItemMemory<InstructionsDraft | null> | undefined;
   readonly onPublished: () => Promise<void>;
 }): React.JSX.Element {
-  const [draftBody, setDraftBody] = React.useState(
-    instructions.latest?.body ?? "",
-  );
+  const {
+    draft,
+    write: writeDraft,
+    forget: forgetDraft,
+  } = useItemDraft<InstructionsDraft | null>(memory, conversationId, null);
+  const published = instructions.latest?.body ?? "";
+  const version = instructions.latest?.version ?? 0;
+  const isPublished = draft?.body === published;
+  const draftBody = draft?.body ?? published;
+  React.useEffect(() => {
+    if (isPublished) forgetDraft();
+  }, [isPublished, forgetDraft]);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
 
   React.useEffect(() => {
-    setDraftBody(instructions.latest?.body ?? "");
     setErrorMessage(null);
   }, [conversationId, instructions.latest?.version, instructions.latest?.body]);
 
@@ -70,10 +87,17 @@ export function ChannelInstructionsPanel({
     },
   });
 
+  const isBehind =
+    draft !== null &&
+    !isPublished &&
+    !publishMutation.isPending &&
+    draft.version !== version;
+
   function handlePublish(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (
       publishMutation.isPending ||
+      isBehind ||
       !canPublishChannelInstructions(canPublish, isArchived, draftBody)
     ) {
       return;
@@ -137,6 +161,22 @@ export function ChannelInstructionsPanel({
           </CardHeader>
           <CardContent>
             <form method="post" onSubmit={handlePublish} className="space-y-3">
+              {isBehind ? (
+                <Alert tone="warning">
+                  <AlertDescription>
+                    A newer version came after you started. You see it above.
+                  </AlertDescription>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    className="mt-2"
+                    onClick={() => writeDraft({ body: draftBody, version })}
+                  >
+                    Keep my text
+                  </Button>
+                </Alert>
+              ) : null}
               <Label htmlFor="channel-instructions-editor">
                 Instruction body
               </Label>
@@ -144,7 +184,14 @@ export function ChannelInstructionsPanel({
                 id="channel-instructions-editor"
                 rows={5}
                 value={draftBody}
-                onChange={(e) => setDraftBody(e.target.value)}
+                onChange={({ target: { value } }) =>
+                  value === published
+                    ? forgetDraft()
+                    : writeDraft({
+                        body: value,
+                        version: draft?.version ?? version,
+                      })
+                }
                 placeholder="Define goals, escalation rules, and tool boundaries for this channel..."
                 disabled={publishMutation.isPending}
               />
@@ -154,6 +201,7 @@ export function ChannelInstructionsPanel({
                   variant="primary"
                   disabled={
                     publishMutation.isPending ||
+                    isBehind ||
                     !canPublishChannelInstructions(
                       canPublish,
                       isArchived,
@@ -165,7 +213,7 @@ export function ChannelInstructionsPanel({
                   <span>
                     {publishMutation.isPending
                       ? "Publishing..."
-                      : `Publish v${(instructions.latest?.version ?? 0) + 1}`}
+                      : `Publish v${version + 1}`}
                   </span>
                 </Button>
               </div>

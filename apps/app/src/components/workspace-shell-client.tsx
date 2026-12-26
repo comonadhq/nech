@@ -61,6 +61,7 @@ import { useChatMemory, useOutbox } from "./chat-memory-provider";
 import { FirstPlaceScript } from "./feed/first-place-script";
 import { UnreadNoticeBar } from "./feed/unread-notice-bar";
 import { useReading } from "./feed/use-reading";
+import { useKnownStore } from "./home/decision-store";
 import { ChatFileDrop } from "./shell/chat-file-drop";
 import { ConversationComposerFooter } from "./shell/conversation-composer-footer";
 import { ConversationHeader } from "./shell/conversation-header";
@@ -144,6 +145,10 @@ export function WorkspaceShellClient({
   apiOrigin,
 }: WorkspaceShellClientProps): React.JSX.Element {
   const router = useRouter();
+  const store = useKnownStore(
+    initialView.workspace.id,
+    initialView.viewer.participantId,
+  );
   const queryClient = useQueryClient();
   const workspaceSlug = initialView.workspace.slug;
   const workspaceId = initialView.workspace.id;
@@ -786,6 +791,7 @@ export function WorkspaceShellClient({
                 instructions={activeConversation.instructions}
                 canPublish={view.viewer.canManageWorkspace}
                 isArchived={activeIsArchived}
+                memory={store?.instructions}
                 onPublished={refreshShell}
               />
             </TabsPanel>

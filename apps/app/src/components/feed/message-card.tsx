@@ -9,6 +9,10 @@ import {
   type ClientTimeContext,
 } from "../../lib/message-feed-model";
 import {
+  hasChangedText,
+  type MessageEditDraft,
+} from "../../lib/message-edit-draft";
+import {
   buildEditedMessageBlocks,
   canRedactCorrelatedMessage,
   canViewerDeleteMessage,
@@ -16,7 +20,9 @@ import {
   type WebConversationMessage,
   type WorkspaceShellView,
 } from "../../lib/workspace-shell-model";
+import { useKnownStore } from "../home/decision-store";
 import type { ActiveMemberOption } from "../message-composer";
+import { useItemDraft } from "../use-item-draft";
 import { MessageCardLatestReply } from "./latest-reply-summary-bar";
 import {
   canEditMessageCard,
@@ -77,16 +83,24 @@ export function MessageCard({
   });
   const canDelete = canViewerDeleteMessage(view, message);
 
-  const [isEditing, setIsEditing] = React.useState(false);
-  const [editText, setEditText] = React.useState("");
-  const [editMentions, setEditMentions] = React.useState<readonly string[]>([]);
-  const [editOriginalBlocks, setEditOriginalBlocks] = React.useState<
-    readonly [TextBlockDto, ...TextBlockDto[]] | null
-  >(null);
-  const [editExpectedRevision, setEditExpectedRevision] = React.useState<
-    number | null
-  >(null);
+  const {
+    draft: keptEdit,
+    write: writeEdit,
+    forget: forgetEdit,
+  } = useItemDraft<MessageEditDraft | null>(
+    useKnownStore(view.workspace.id, view.viewer.participantId)?.edits,
+    `${inThreadView ? "thread" : "feed"}:${message.id}`,
+    null,
+  );
   const [busy, setBusy] = React.useState(false);
+  const isBehind =
+    keptEdit !== null && !busy && keptEdit.revision !== message.revisionCount;
+  const isEditGone =
+    message.status === "deleted" || (isBehind && !hasChangedText(keptEdit));
+  const edit = isEditGone ? null : keptEdit;
+  React.useEffect(() => {
+    if (isEditGone) forgetEdit();
+  }, [isEditGone, forgetEdit]);
   const [actionError, setActionError] = React.useState<string | null>(null);
   const deletion = useMessageDeletion({
     workspaceSlug,
@@ -99,9 +113,6 @@ export function MessageCard({
   });
 
   React.useEffect(() => {
-    setIsEditing(false);
-    setEditOriginalBlocks(null);
-    setEditExpectedRevision(null);
     setChoosingReason(false);
     setRedacted(false);
     setActionError(null);
@@ -138,15 +149,14 @@ export function MessageCard({
       }
     }
     const [firstText, ...restText] = textBlocks;
-    setEditText(textBlocks.map((block) => block.text).join("\n"));
-    setEditMentions(selectExplicitEditMentions(message.mentions));
-    setEditOriginalBlocks(
-      firstText === undefined ? null : [firstText, ...restText],
-    );
-    setEditExpectedRevision(message.revisionCount);
     setActionError(null);
     deletion.cancel();
-    setIsEditing(true);
+    writeEdit({
+      text: textBlocks.map((block) => block.text).join("\n"),
+      mentions: selectExplicitEditMentions(message.mentions),
+      blocks: firstText === undefined ? null : [firstText, ...restText],
+      revision: message.revisionCount,
+    });
   }
 
   async function handleSaveEdit(
@@ -157,13 +167,15 @@ export function MessageCard({
       message.status !== "live" ||
       message.kind !== "message" ||
       isRedacted ||
+      edit === null ||
+      isBehind ||
       busy
     ) {
       return;
     }
     const builtBlocks = buildEditedMessageBlocks(
-      editText,
-      editOriginalBlocks ?? undefined,
+      edit.text,
+      edit.blocks ?? undefined,
     );
     if (!builtBlocks.ok) {
       setActionError(builtBlocks.reason);
@@ -178,8 +190,8 @@ export function MessageCard({
         conversationId: message.conversationId,
         messageId: message.id,
         blocks: builtBlocks.blocks,
-        expectedRevision: editExpectedRevision ?? message.revisionCount,
-        explicitMentionIds: editMentions,
+        expectedRevision: edit.revision,
+        explicitMentionIds: edit.mentions,
       });
       if (!result.ok) {
         if (result.unauthorized) {
@@ -192,9 +204,7 @@ export function MessageCard({
       try {
         await onMutated();
       } finally {
-        setIsEditing(false);
-        setEditOriginalBlocks(null);
-        setEditExpectedRevision(null);
+        forgetEdit();
       }
     } finally {
       setBusy(false);
@@ -286,21 +296,7 @@ export function MessageCard({
             >
               This message was deleted.
             </p>
-          ) : isEditing ? (
-            <MessageEditForm
-              messageId={message.id}
-              members={members}
-              editText={editText}
-              busy={busy}
-              onChangeText={setEditText}
-              onSubmit={(e) => void handleSaveEdit(e)}
-              onCancel={() => {
-                setIsEditing(false);
-                setEditExpectedRevision(null);
-                setActionError(null);
-              }}
-            />
-          ) : (
+          ) : edit === null || isBehind ? (
             <MessageCardBody
               workspaceSlug={workspaceSlug}
               accessibleChannelSlugs={view.channels.map(
@@ -311,6 +307,26 @@ export function MessageCard({
               participants={view.participants}
               inThreadView={inThreadView}
               isRedacted={isRedacted}
+            />
+          ) : null}
+          {edit === null ? null : (
+            <MessageEditForm
+              messageId={message.id}
+              members={members}
+              editText={edit.text}
+              busy={busy}
+              onKeepText={
+                isBehind
+                  ? () =>
+                      writeEdit({ ...edit, revision: message.revisionCount })
+                  : undefined
+              }
+              onChangeText={(text) => writeEdit({ ...edit, text })}
+              onSubmit={(e) => void handleSaveEdit(e)}
+              onCancel={() => {
+                forgetEdit();
+                setActionError(null);
+              }}
             />
           )}
 
@@ -343,7 +359,7 @@ export function MessageCard({
 
         <MessageCardActions
           message={message}
-          isEditing={isEditing}
+          isEditing={edit !== null}
           busy={busy}
           choosingReason={choosingReason}
           showThreadButton={showThreadButton}

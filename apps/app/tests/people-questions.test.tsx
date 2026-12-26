@@ -1084,6 +1084,13 @@ describe("a sign-out", () => {
     return { app, isOut: () => isOut };
   };
 
+  const MESSAGE_EDIT = {
+    text: "The van comes on Tuesday.",
+    mentions: [],
+    blocks: [{ type: "text", text: "The van comes on Tuesday." }],
+    revision: 0,
+  } as const;
+
   test.each<readonly [string, Write]>([
     [
       "a question",
@@ -1097,6 +1104,16 @@ describe("a sign-out", () => {
           "question anybody",
           startNewWork({ ...emptyQuestion, question: TEXT }),
         ),
+    ],
+    [
+      "a change to a message",
+      ({ edits }) =>
+        edits.write(`feed:${id(30)}`, { ...MESSAGE_EDIT, text: TEXT }),
+    ],
+    [
+      "the instructions of a channel",
+      ({ instructions }) =>
+        instructions.write(id(30), { body: TEXT, version: 1 }),
     ],
     [
       "a change to a profile",
@@ -1162,7 +1179,7 @@ describe("a sign-out", () => {
       expect(app.textOf("sign-out-question")).toContain(
         `You did not send or save ${lost}. When you sign out, Nech deletes what you wrote.`,
       );
-      expect(app.textOf("sign-out-question")).not.toContain("message");
+      expect(app.textOf("sign-out-question")).not.toContain("did not go out");
       await app.press("Sign out");
       expect(isOut()).toBe(true);
     },
@@ -1225,6 +1242,7 @@ describe("a sign-out", () => {
       store.approvals.write(id(30), createDecisionDraft(id(30)));
       store.newRequests.write("new", typedRequest({ personId: MAYA }));
       store.newHandoffs.write("new", startNewWork(EMPTY_HANDOFF));
+      store.edits.write(`feed:${id(30)}`, MESSAGE_EDIT);
       topics.write(CLAUDE, TOPICS_OPEN);
     });
     expect(app.textOf("sign-out-question")).toBe("");
