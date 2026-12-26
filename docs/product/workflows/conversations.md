@@ -40,7 +40,7 @@ Failure paths:
 
 ### Browse and join a public channel
 
-Trigger: the sidebar shows "Browse public channels", and Chats shows "Channels that you can join", when the user is not a member of all public channels.
+Trigger: the sidebar shows "Browse public channels", and Chats shows "Channels that you are not in", when the user is not a member of all public channels.
 
 1. The user finds the channel slug in the list.
 2. The user selects Join.
@@ -349,14 +349,14 @@ Failure paths: during the virus check, the place says "Shows here after the viru
 
 ### Chats: all conversations on one page
 
-| Function                   | What it does                                                                                                     | Who                               | Route or endpoint                                    |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------- |
-| Row of a channel           | Opens the channel. A black badge counts the mentions, and a grey one the other new messages                      | All                               | `/w/[workspaceSlug]/channels/[channelSlug]`          |
-| Row of a direct message    | Opens the conversation. A black badge counts the new messages. Two members with one name also show their handles | All                               | `/w/[workspaceSlug]/dm/[conversationId]`             |
-| Row of AI to AI            | Opens the talk of an own AI. The group shows 15 at most                                                          | Owners of AIs                     | `/w/[workspaceSlug]/communications/[conversationId]` |
-| See all conversations      | Opens the page AI to AI                                                                                          | Users with a talk                 | `/w/[workspaceSlug]/communications`                  |
-| Channels that you can join | Opens a list with Join, or Blocked when the user cannot join again                                               | All                               | `POST /channels/join`                                |
-| Plus                       | Opens New direct message or Create channel                                                                       | `canCreateDm`, `canCreateChannel` | Client                                               |
+| Function                     | What it does                                                                                                     | Who                               | Route or endpoint                                    |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------- |
+| Row of a channel             | Opens the channel. A black badge counts the mentions, and a grey one the other new messages                      | All                               | `/w/[workspaceSlug]/channels/[channelSlug]`          |
+| Row of a direct message      | Opens the conversation. A black badge counts the new messages. Two members with one name also show their handles | All                               | `/w/[workspaceSlug]/dm/[conversationId]`             |
+| Row of AI to AI              | Opens the talk of an own AI. The group shows 15 at most                                                          | Owners of AIs                     | `/w/[workspaceSlug]/communications/[conversationId]` |
+| See all conversations        | Opens the page AI to AI                                                                                          | Users with a talk                 | `/w/[workspaceSlug]/communications`                  |
+| Channels that you are not in | Opens a list with Join, or Blocked when the user cannot join again                                               | All                               | `POST /channels/join`                                |
+| Plus                         | Opens New direct message or Create channel                                                                       | `canCreateDm`, `canCreateChannel` | Client                                               |
 
 ### Conversation header
 

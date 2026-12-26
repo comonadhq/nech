@@ -120,7 +120,7 @@ test("[control:chats-join] a person joins a channel on Chats, and a refusal stay
   await openChats(page, board);
   const fold = page
     .locator("main")
-    .getByRole("button", { name: /^Channels that you can join/ });
+    .getByRole("button", { name: /^Channels that you are not in/ });
   await expect(fold).toHaveAttribute("aria-expanded", "false");
   await fold.click();
   const join = page.getByRole("button", { name: "Join workshop" });
@@ -226,7 +226,7 @@ test("[control:chats-axe] Chats has no accessibility finding and no sideways scr
   await openChats(page, board);
   await expect(chatRows(page).filter({ hasText: "Claude (@" })).toHaveCount(2);
   await page
-    .getByRole("button", { name: /^Channels that you can join/ })
+    .getByRole("button", { name: /^Channels that you are not in/ })
     .click();
   for (const colorScheme of ["light", "dark"] as const)
     for (const width of [390, 320, 1280]) {
@@ -242,4 +242,26 @@ test("[control:chats-axe] Chats has no accessibility finding and no sideways scr
       ).toBe(0);
     }
   await leaveBeforeSessionEnds(page);
+});
+
+test("[control:chats-blocked] a channel that removed the person counts as one that they are not in, and it says Blocked", async ({
+  page,
+  board,
+}) => {
+  const { alice, sql } = board;
+  const office = await addChannel(board, "office");
+  await addChannel(board, "workshop", { hasAlice: false });
+  await sql`update public.conversation_members set revoked_at = now(), removal_reason = 'admin_removed'
+    where conversation_id = ${office} and participant_id = ${alice.id}`;
+  await alice.login(page);
+  await openChats(page, board);
+  const fold = page
+    .locator("main")
+    .getByRole("button", { name: "Channels that you are not in 2 Show" });
+  await fold.click();
+  const lines = page.locator("main [data-slot=list-line]");
+  await expect(lines.filter({ hasText: "office" })).toHaveText("officeBlocked");
+  await expect(
+    lines.filter({ hasText: "workshop" }).getByRole("button"),
+  ).toHaveAccessibleName("Join workshop");
 });

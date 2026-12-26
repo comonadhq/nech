@@ -216,7 +216,7 @@ Trigger: the person selects Chats on a phone, or opens `/w/<workspaceSlug>/chats
 1. The page has the groups Channels, Direct messages and AI to AI, with one row for each chat.
 2. A black badge counts what is for the person: Mentions in a Channel, and new Messages in a direct message. A grey badge counts the other new Messages.
 3. A new Message changes the numbers and moves no row. A new chat stands at the end of its group.
-4. "Channels that you can join" opens a list with Join. The plus starts a direct message or a Channel.
+4. "Channels that you are not in" opens a list with Join, or Blocked when the person cannot join again. The plus starts a direct message or a Channel.
 5. In a chat, "Back to Chats" shows the list at the same place and in the same order.
 
 Result: the person reaches each chat from one page. An empty group says what will stand there and gives the next step.
@@ -225,7 +225,7 @@ Failure paths: a failed Join shows its error in the line at the end of the page,
 
 ### Join a public Channel
 
-Trigger: "Browse public channels" in the sidebar, or "Channels that you can join" on Chats, lists at least one public Channel where the person is not a member.
+Trigger: "Browse public channels" in the sidebar, or "Channels that you are not in" on Chats, lists at least one public Channel where the person is not a member.
 
 1. The person selects Join.
 2. The browser sends `POST /api/workspaces/<workspaceSlug>/channels/join`.

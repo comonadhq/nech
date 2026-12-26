@@ -113,7 +113,7 @@ export function JoinGroup({
 }): React.JSX.Element {
   return (
     <ListGroup
-      title="Channels that you can join"
+      title="Channels that you are not in"
       fact={channels.length}
       fold={{ isOpen, onOpenChange, openWord: "Show", closeWord: "Hide" }}
     >
