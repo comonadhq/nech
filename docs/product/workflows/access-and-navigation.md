@@ -201,7 +201,7 @@ Failure paths: when the sidebar data does not load, a warning shows "Workspace n
 
 Trigger: a member opens a Workspace page on a screen narrower than 48rem.
 
-1. A top bar shows the menu button, the page title, the Workspace name and the quick switch button. A chat has its own bar with the menu button in place of this bar.
+1. One bar shows the menu button and the name of the page. Home, Work, People and AI, and a chat have their own bar with their numbers and buttons. Home also has the quick switch button there. Each other page has a bar with the page title, the Workspace name and the quick switch button. An open item covers the list, and its bar has Back in place of the menu button.
 2. The menu button opens a drawer with the full sidebar content. The drawer also has Quick switch.
 3. A link closes the drawer and opens the page.
 

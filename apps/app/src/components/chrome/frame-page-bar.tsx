@@ -1,12 +1,13 @@
 "use client";
 
 import { CompactButton, PageBar, type PageBarProps } from "@nech/ui";
-import { Menu } from "lucide-react";
+import { Menu, Search } from "lucide-react";
 import * as React from "react";
 
 export interface FrameNavigation {
   readonly isOpen: boolean;
   readonly open: () => void;
+  readonly openQuickSwitch: () => void;
 }
 
 const FrameNavigationContext = React.createContext<FrameNavigation | null>(
@@ -14,15 +15,44 @@ const FrameNavigationContext = React.createContext<FrameNavigation | null>(
 );
 export const FrameNavigationProvider = FrameNavigationContext.Provider;
 
-export type FramePageBarProps = Omit<PageBarProps, "navigation">;
+export interface FramePageBarProps extends Omit<PageBarProps, "navigation"> {
+  readonly hasSearch?: boolean;
+}
 
-export function FramePageBar(props: FramePageBarProps): React.JSX.Element {
+export function FramePageBar({
+  hasSearch = false,
+  actions,
+  narrowActions,
+  ...props
+}: FramePageBarProps): React.JSX.Element {
   const navigation = React.useContext(FrameNavigationContext);
-  if (navigation === null) return <PageBar {...props} />;
+  if (navigation === null)
+    return (
+      <PageBar {...props} actions={actions} narrowActions={narrowActions} />
+    );
+  const withSearch = (shown: React.ReactNode): React.ReactNode =>
+    hasSearch && shown !== undefined ? (
+      <>
+        <CompactButton
+          variant="ghost"
+          size="bar-icon"
+          aria-label="Quick switch"
+          className="md:hidden"
+          onClick={navigation.openQuickSwitch}
+        >
+          <Search aria-hidden="true" className="h-5 w-5" />
+        </CompactButton>
+        {shown}
+      </>
+    ) : (
+      shown
+    );
   return (
     <div data-slot="frame-page-bar" className="contents">
       <PageBar
         {...props}
+        actions={withSearch(actions)}
+        narrowActions={withSearch(narrowActions)}
         navigation={
           <CompactButton
             variant="ghost"

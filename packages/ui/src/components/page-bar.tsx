@@ -18,7 +18,8 @@ export interface PageBarProps {
   readonly narrowActions?: React.ReactNode;
 }
 
-const ACTIONS_CLASS = "flex shrink-0 items-center gap-1 touch:gap-2";
+const ACTIONS_CLASS =
+  "flex shrink-0 items-center gap-1 touch:gap-2 touch:@max-[24rem]/page:gap-0";
 
 export function PageBar({
   title,
@@ -37,7 +38,7 @@ export function PageBar({
   return (
     <header
       data-slot="page-bar"
-      className="flex h-(--nech-size-page-bar) shrink-0 items-center gap-2 pr-2 pl-4"
+      className="flex h-(--nech-size-page-bar) shrink-0 items-center gap-2 pr-2 pl-4 @max-[22rem]/page:gap-1"
     >
       <div className="-ml-3 shrink-0 empty:hidden md:hidden">{navigation}</div>
       <div className="-ml-3 hidden shrink-0 @max-[40rem]/page:block @max-[40rem]/page:empty:hidden">
@@ -77,7 +78,7 @@ export function PageBar({
           slot="page-facts"
           labelledBy={titleId}
           className={cn(
-            "gap-1 whitespace-nowrap text-ink-muted touch:gap-2",
+            "gap-1 whitespace-nowrap text-ink-muted touch:gap-2 @max-[24rem]/page:pr-1 @max-[24rem]/page:[mask-image:linear-gradient(to_right,black_calc(100%-0.25rem),transparent)]",
             CONTROL_TEXT,
           )}
         >
@@ -125,7 +126,7 @@ function FactText({ value, label }: PageFactProps): React.JSX.Element {
 
 export function PageFact(props: PageFactProps): React.JSX.Element {
   return (
-    <span className="flex h-(--nech-size-control) shrink-0 items-center px-1.5">
+    <span className="flex h-(--nech-size-control) shrink-0 items-center px-1.5 @max-[22rem]/page:px-0">
       <FactText {...props} />
     </span>
   );
@@ -147,7 +148,7 @@ export function PageFactFilter({
       variant="ghost"
       aria-pressed={isActive}
       onClick={onPress}
-      className="px-1.5 font-normal text-ink-muted focus-visible:-outline-offset-2 aria-pressed:bg-accent-subtle aria-pressed:text-ink forced-colors:aria-pressed:outline-2 forced-colors:aria-pressed:-outline-offset-2"
+      className="px-1.5 font-normal text-ink-muted @max-[22rem]/page:px-0.5 focus-visible:-outline-offset-2 aria-pressed:bg-accent-subtle aria-pressed:text-ink forced-colors:aria-pressed:outline-2 forced-colors:aria-pressed:-outline-offset-2"
     >
       <FactText value={value} label={label} />
     </CompactButton>

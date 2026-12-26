@@ -266,13 +266,11 @@ export function WorkspaceChromeShell({
   const desktopRenderMode = resolveDesktopSidebarRenderMode(navState);
   const frameSidebarMode =
     desktopRenderMode === "unmounted" ? "collapsed" : desktopRenderMode;
-  const handleOpenQuickSwitch = () =>
-    dispatchNav({ type: "quick_set", open: true });
-
   const frameNavigation = React.useMemo(
     () => ({
       isOpen: navState.drawerOpen,
       open: () => dispatchNav({ type: "drawer_set", open: true }),
+      openQuickSwitch: () => dispatchNav({ type: "quick_set", open: true }),
     }),
     [navState.drawerOpen],
   );
@@ -287,7 +285,7 @@ export function WorkspaceChromeShell({
           agentDms={agentDms}
           realtimeStatus={realtimeStatus}
           signingOut={signingOut}
-          onOpenQuickSwitch={handleOpenQuickSwitch}
+          onOpenQuickSwitch={frameNavigation.openQuickSwitch}
           onMinimizeSidebar={() =>
             dispatchNav({ type: "desktop_sidebar_set", mode: "minimized" })
           }
@@ -302,7 +300,7 @@ export function WorkspaceChromeShell({
           agentDms={agentDms}
           realtimeStatus={realtimeStatus}
           signingOut={signingOut}
-          onOpenQuickSwitch={handleOpenQuickSwitch}
+          onOpenQuickSwitch={frameNavigation.openQuickSwitch}
           onExpandSidebar={() =>
             dispatchNav({ type: "desktop_sidebar_set", mode: "expanded" })
           }
@@ -321,7 +319,7 @@ export function WorkspaceChromeShell({
         agentDms={agentDms}
         realtimeStatus={realtimeStatus}
         signingOut={signingOut}
-        onOpenQuickSwitch={handleOpenQuickSwitch}
+        onOpenQuickSwitch={frameNavigation.openQuickSwitch}
         onNavigate={() => dispatchNav({ type: "nav_link_tapped" })}
         onChannelJoinResult={(outcome) =>
           dispatchNav({
@@ -359,7 +357,7 @@ export function WorkspaceChromeShell({
             onMinimizeSidebar={() =>
               dispatchNav({ type: "desktop_sidebar_set", mode: "minimized" })
             }
-            onOpenQuickSwitch={handleOpenQuickSwitch}
+            onOpenQuickSwitch={frameNavigation.openQuickSwitch}
           />
         ) : null}
         <MobileShellBar
@@ -367,7 +365,7 @@ export function WorkspaceChromeShell({
           title={mobileTitle}
           drawerOpen={navState.drawerOpen}
           onOpenDrawer={frameNavigation.open}
-          onOpenQuickSwitch={handleOpenQuickSwitch}
+          onOpenQuickSwitch={frameNavigation.openQuickSwitch}
         />
         {realtimeStatus === "revoked" ? (
           <div
