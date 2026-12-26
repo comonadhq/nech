@@ -4043,7 +4043,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await expect(ownerPage).toHaveURL(`${WEB_ORIGIN}/w/${makeTestSlug}`);
 
       await ownerPage.setViewportSize({ width: 390, height: 844 });
-      await ownerPage.getByTestId("mobile-nav-trigger").click();
+      await ownerPage.getByRole("button", { name: "Open navigation" }).click();
       const drawer = ownerPage.getByTestId("mobile-nav-drawer");
       await expect(drawer.getByTestId("workspace-menu-trigger")).toBeVisible();
       await assertZeroSevereAxeViolations(

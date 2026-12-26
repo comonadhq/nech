@@ -1,6 +1,6 @@
 "use client";
 
-import { ColumnHeads, ListPage, PageBar, PageFactFilter } from "@nech/ui";
+import { ColumnHeads, ListPage, PageFactFilter } from "@nech/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import type * as React from "react";
 import {
@@ -12,6 +12,7 @@ import { statuses } from "../../lib/approvals-model";
 import type { WorkChip, WorkPlace } from "../../lib/work-address";
 import { formatWorkParty } from "../../lib/work-row";
 import { forgetDecidedItem, useKnownReports } from "../home/use-agent-reports";
+import { FramePageBar } from "../chrome/frame-page-bar";
 import { FilterPopover } from "../list-page/filter-popover";
 import { useOptionalWorkspaceId } from "../providers";
 import { Choice } from "../workspace-chrome";
@@ -181,7 +182,7 @@ export function ApprovalsPage({
         )
       }
       bar={
-        <PageBar
+        <FramePageBar
           title="Work"
           titleRef={focus.summaryRef}
           facts={
