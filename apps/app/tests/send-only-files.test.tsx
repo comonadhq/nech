@@ -12,6 +12,7 @@ import {
   ChatMemoryProvider,
   useChatMemory,
 } from "../src/components/chat-memory-provider";
+import { lossWords } from "../src/components/chrome/sign-out-question";
 import { shareThreadRootsOf } from "../src/components/contacts/share-model";
 import { UnsentMessage } from "../src/components/feed/unsent-message";
 import { keepPresentFiles } from "../src/components/guest/guest-messages-panel";
@@ -492,6 +493,15 @@ describe("a message in a chat that the person lost", () => {
     } finally {
       note.mockRestore();
     }
+  });
+});
+
+describe("the question before a sign-out", () => {
+  test("[control:message-files-sign-out-words] it says what happens to an unsent message, also when that message has no text", () => {
+    expect([1, 2].map(lossWords)).toEqual([
+      "1 message did not go out yet. When you sign out, Nech deletes it and takes its files back.",
+      "2 messages did not go out yet. When you sign out, Nech deletes them and takes their files back.",
+    ]);
   });
 });
 

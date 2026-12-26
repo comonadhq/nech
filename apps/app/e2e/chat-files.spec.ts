@@ -770,7 +770,9 @@ test("[control:chat-files-e2e-sign-out] Sign out asks when work is unsent, and i
   };
   await signOut();
   const question = page.getByTestId("sign-out-question");
-  await expect(question).toContainText("1 message did not go out yet.");
+  await expect(question).toContainText(
+    "1 message did not go out yet. When you sign out, Nech deletes it and takes its files back.",
+  );
   await assertZeroAxeViolations(page, "the question before a sign-out");
   await question.getByRole("button", { name: "Stay here" }).click();
   await expect(unsentOf(page)).toContainText("Not yet");
