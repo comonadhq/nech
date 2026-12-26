@@ -477,7 +477,9 @@ test("[control:chat-files-e2e-sign-out] Sign out asks when work is unsent, and i
   await page.route("**/api/workspaces/*/messages", (route) =>
     route.request().method() === "POST" ? route.abort() : route.continue(),
   );
-  await page.route("**/api/workspaces/*/artefacts?*", (route) => route.abort());
+  await page.route("**/api/workspaces/*/artefacts/*", (route) =>
+    route.request().method() === "GET" ? route.abort() : route.continue(),
+  );
   await give(page, "drop", [
     { name: "salaries.csv", type: "text/csv", text: "Bob,1" },
   ]);
@@ -798,11 +800,16 @@ test("[control:chat-files-e2e-sign-out-dead] a dead connection does not hold the
     { name: "salaries.csv", type: "text/csv", text: "Bob,1" },
   ]);
   await composerOf(page).fill("Not yet");
-  await page.route("**/api/workspaces/*/artefacts?*", (route) => route.abort());
+  await page.route("**/api/workspaces/*/artefacts/*", (route) =>
+    route.request().method() === "GET" ? route.abort() : route.continue(),
+  );
   await sendOf(page).click();
   await expect(tilesOf(page).first()).toHaveAttribute("data-state", "checking");
   const asked = Promise.withResolvers<void>();
-  await page.route("**/api/workspaces/*/artefacts/*", () => asked.resolve());
+  await page.route("**/api/workspaces/*/artefacts/*", async (route) => {
+    if (route.request().method() === "POST") asked.resolve();
+    else await route.abort();
+  });
   await page.getByRole("button", { name: "Account menu" }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await page

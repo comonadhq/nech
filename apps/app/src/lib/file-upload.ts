@@ -10,7 +10,7 @@ import type {
 } from "./file-sending";
 import { APP_UPLOAD_MAX_BYTES, limitWords, type FileScan } from "./file-words";
 import {
-  parseListArtefactsResponse,
+  parseGetArtefactResponse,
   parsePublishArtefactResponse,
 } from "./m4-client-model";
 import type { PendingSubmission } from "./pending-send";
@@ -119,37 +119,61 @@ async function upload(
   }
 }
 
-async function readScans(
+type ScanAnswer =
+  | { readonly kind: "scan"; readonly scan: FileScan }
+  | { readonly kind: "no-answer" }
+  | { readonly kind: "signed-out" };
+
+async function readScan(
   scope: ChatScope,
+  { artefactId, versionId }: StoredFile,
   signal: AbortSignal,
-): Promise<ScansOutcome> {
-  const query = new URLSearchParams({
-    conversationId: scope.conversationId,
-    limit: "50",
-  });
+): Promise<ScanAnswer> {
   try {
     const response = await fetchInTime(
-      `${pathOf(scope)}?${query.toString()}`,
+      `${pathOf(scope)}/${encodeURIComponent(artefactId)}`,
       { method: "GET", cache: "no-store", headers: headersOf(scope) },
       signal,
       READ_TIMEOUT_MS,
     );
     if (response.status === 401) return { kind: "signed-out" };
-    const list = parseListArtefactsResponse(await readJsonSafe(response));
-    if (!response.ok || list === undefined) return { kind: "no-answer" };
-    const scans = new Map<string, FileScan>();
-    for (const { latestVersion: version, revokedAt } of list.artefacts) {
-      if (version === null) continue;
-      scans.set(version.id, {
+    const found = parseGetArtefactResponse(await readJsonSafe(response));
+    const version = found?.versions.find(({ id }) => id === versionId);
+    if (!response.ok || found === undefined || version === undefined)
+      return { kind: "no-answer" };
+    return {
+      kind: "scan",
+      scan: {
         scanStatus: version.scanStatus,
         scanVerdict: version.scanVerdict,
-        revoked: revokedAt !== null || version.revokedAt !== null,
-      });
-    }
-    return { kind: "read", scans };
+        revoked:
+          found.artefact.revokedAt !== null || version.revokedAt !== null,
+      },
+    };
   } catch {
     return { kind: "no-answer" };
   }
+}
+
+async function readScans(
+  scope: ChatScope,
+  waiting: readonly StoredFile[],
+  signal: AbortSignal,
+): Promise<ScansOutcome> {
+  const answers = await Promise.all(
+    waiting.map(async (stored) => ({
+      versionId: stored.versionId,
+      answer: await readScan(scope, stored, signal),
+    })),
+  );
+  if (answers.some(({ answer }) => answer.kind === "signed-out"))
+    return { kind: "signed-out" };
+  const scans = new Map(
+    answers.flatMap(({ versionId, answer }) =>
+      answer.kind === "scan" ? [[versionId, answer.scan] as const] : [],
+    ),
+  );
+  return scans.size === 0 ? { kind: "no-answer" } : { kind: "read", scans };
 }
 
 async function takeBack(

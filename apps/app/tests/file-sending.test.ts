@@ -80,11 +80,13 @@ function createHarness({
   scanOf = () => CLEAN,
   answers = [],
   isTakenBack = true,
+  onLook = () => undefined,
 }: {
   readonly upload?: Upload;
   readonly scanOf?: (versionId: string, read: number) => FileScan;
   readonly answers?: readonly SendOutcome[];
   readonly isTakenBack?: boolean;
+  readonly onLook?: (files: readonly StoredFile[]) => void;
 } = {}) {
   const calls: string[] = [];
   const messages: PendingSubmission[] = [];
@@ -99,8 +101,9 @@ function createHarness({
       if (outcome.kind === "stored") uploaded.add(outcome.stored.versionId);
       return outcome;
     },
-    readScans: async () => {
+    readScans: async (_scope, waiting) => {
       reads += 1;
+      onLook(waiting);
       return {
         kind: "read",
         scans: new Map([...uploaded].map((id) => [id, scanOf(id, reads)])),
@@ -755,6 +758,103 @@ describe("A message with files", () => {
     await settle();
     expect(run.status()?.kind).toBe("sent");
     expect(run.calls).toEqual(["upload a:0", "upload a:0", "message"]);
+  });
+
+  test("[control:chat-files-own-check] the check asks for each file by its own number, and one file with no answer does not stop the others", async () => {
+    const own = "0b8f1c6e-52a7-4f3d-9a10-3f1f5f0a7c21";
+    const other = "7d2f6a34-91c5-4e0b-8c77-5a0c1f3b2e90";
+    const time = "2026-12-26T00:55:14.000Z";
+    const asked: string[] = [];
+    const browserFetch = globalThis.fetch;
+    globalThis.fetch = Object.assign(
+      async (input: Parameters<typeof fetch>[0]) => {
+        const address = String(input);
+        asked.push(address);
+        if (address.endsWith(other))
+          return Response.json(
+            { error: { code: "NOT_FOUND" } },
+            { status: 404 },
+          );
+        return Response.json({
+          artefact: {
+            id: own,
+            conversationId: "office",
+            requestId: null,
+            sourceMessageId: null,
+            title: "a.jpg",
+            description: null,
+            latestVersionNumber: 1,
+            createdByParticipantId: "alice",
+            revokedAt: null,
+            revokedByParticipantId: null,
+            revokeReason: null,
+            isRestricted: false,
+            createdAt: time,
+            updatedAt: time,
+          },
+          versions: [
+            {
+              id: "version-a",
+              artefactId: own,
+              versionNumber: 1,
+              filename: "a.jpg",
+              declaredMimeType: "image/jpeg",
+              detectedMimeType: "image/jpeg",
+              sizeBytes: 1,
+              sha256: "0",
+              scanStatus: "clean",
+              scanEngine: "http-v1",
+              scanVerdict: null,
+              scannedAt: time,
+              uploadedByParticipantId: "alice",
+              revokedAt: null,
+              revokedByParticipantId: null,
+              revokeReason: null,
+              createdAt: time,
+              updatedAt: time,
+            },
+          ],
+          content: null,
+          contentEncoding: null,
+          contentTruncated: false,
+          contentVersionNumber: null,
+          previewUnavailableReason: null,
+        });
+      },
+      { preconnect: browserFetch.preconnect },
+    );
+    try {
+      const outcome = await browserFileEffects.readScans(
+        office,
+        [
+          { artefactId: own, versionId: "version-a" },
+          { artefactId: other, versionId: "version-b" },
+        ],
+        new AbortController().signal,
+      );
+      expect(asked).toEqual(
+        [own, other].map((id) => `/api/workspaces/northwind/artefacts/${id}`),
+      );
+      expect(outcome).toEqual({
+        kind: "read",
+        scans: new Map([["version-a", CLEAN]]),
+      });
+    } finally {
+      globalThis.fetch = browserFetch;
+    }
+  });
+
+  test("[control:chat-files-check-waiting] each look asks only for the files that still wait", async () => {
+    const asked: string[][] = [];
+    const run = createHarness({
+      scanOf: (versionId, read) =>
+        versionId === "version-b" && read === 1 ? CHECKING : CLEAN,
+      onLook: (files) => asked.push(files.map(({ versionId }) => versionId)),
+    });
+    run.write("a", "b");
+    await settle();
+    expect(run.status()?.kind).toBe("sent");
+    expect(asked).toEqual([["version-a", "version-b"], ["version-b"]]);
   });
 
   test("[control:chat-files-changed] a file that changed on the disk after the choice says so and reaches no server", async () => {
