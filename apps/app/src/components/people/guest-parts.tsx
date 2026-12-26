@@ -129,7 +129,9 @@ export function GuestIdentity({
       }
     >
       <FactList>
-        <Fact name="Company">{describeAddress(contact)}</Fact>
+        <Fact name="Company">
+          {domain === null ? "not known" : describeAddress(contact)}
+        </Fact>
         <Fact name="Person">
           <span className="text-ink-muted">not recorded</span>
         </Fact>

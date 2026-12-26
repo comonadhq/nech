@@ -759,7 +759,7 @@ test("[control:b17-guest-mark] a guest has the mark Guest and stands in its own 
   ).toHaveText(["Partner Bot"]);
   await peopleRowLink(page, "Partner Bot").click();
   await expect(pane(page).locator("header p")).toHaveText("Guest");
-  await expect(pane(page)).toContainText("invited by Alice Owner");
+  await expect(pane(page)).toContainText("invited by you");
   await expect(pane(page)).toContainText(/last message \d minutes? ago/u);
   await expect(pane(page)).toContainText(/Person\s*not recorded/u);
   await page.goto(board.url + "channels/general");

@@ -60,6 +60,9 @@ export async function choosePaneAction(
 
 export async function openConnections(page: Page): Promise<void> {
   await page.getByRole("link", { name: "People and AI", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "People and AI", level: 1 }),
+  ).toBeVisible();
   await expect(page.getByTestId("people-loading")).toHaveCount(0);
   await choosePageAction(page, "Connections and keys");
   await expect(

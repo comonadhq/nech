@@ -64,6 +64,16 @@ const byName = (a: GuestRow, b: GuestRow) =>
 const byLastMessage = (a: GuestRow, b: GuestRow) =>
   (b.lastMessageAt ?? "").localeCompare(a.lastMessageAt ?? "") || byName(a, b);
 
+const nameInviter = (
+  row: DirectoryRow | undefined,
+  { participantId }: WorkspaceShellView["viewer"],
+): string | null =>
+  row === undefined
+    ? null
+    : row.invitedById === participantId
+      ? "you"
+      : row.invitedByName;
+
 export function groupGuests({
   view,
   contacts,
@@ -94,7 +104,7 @@ export function groupGuests({
           ? `one thread in ${place}`
           : place,
       endsAt: contact.hardExpiresAt,
-      invitedByName: known?.invitedByName ?? null,
+      invitedByName: nameInviter(known, view.viewer),
       lastMessageAt: known?.lastMessageAt ?? null,
     };
   });
@@ -111,7 +121,7 @@ export function groupGuests({
       address: null,
       place: null,
       endsAt: null,
-      invitedByName: row.invitedByName,
+      invitedByName: nameInviter(row, view.viewer),
       lastMessageAt: row.lastMessageAt,
     }));
   const all = [...managed, ...others];

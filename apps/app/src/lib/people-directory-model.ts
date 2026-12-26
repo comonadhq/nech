@@ -25,6 +25,7 @@ export interface DirectoryRow {
   readonly state: AiState;
   readonly openRequestCount: number | null;
   readonly lastMessageAt: string | null;
+  readonly invitedById: string | null;
   readonly invitedByName: string | null;
   readonly searchText: string;
 }
@@ -141,6 +142,7 @@ export function groupPeopleDirectory({
       state: isRecent(facts.lastMessageAt, nowMs) ? "answers_now" : "quiet",
       openRequestCount: facts.openRequestCount,
       lastMessageAt: facts.lastMessageAt,
+      invitedById: facts.guest?.invitedByParticipantId ?? null,
       invitedByName,
       searchText: [
         item.displayName,

@@ -388,6 +388,48 @@ describe("the guests", () => {
     ]);
   });
 
+  test("[control:people-guest-inviter] a person reads that they invited the guest themselves", () => {
+    const [row] = groupPeopleDirectory({
+      participants: [
+        {
+          participantId: GUEST,
+          handle: "acme",
+          displayName: "Acme purchasing",
+          kind: "external_contact",
+          role: "contact",
+          primaryProvider: null,
+          directory: {
+            ownerParticipantId: null,
+            ownerDisplayName: null,
+            description: null,
+            capabilities: [],
+            knowledgeDomains: [],
+            providers: [],
+            lastMessageAt: null,
+            openRequestCount: 0,
+            guest: {
+              status: "active",
+              invitedByParticipantId: ALICE,
+              invitedByDisplayName: "Alice Morgan",
+              accessEndsAt: null,
+            },
+          },
+        },
+      ],
+      viewerParticipantId: ALICE,
+      nowMs: NOW,
+    }).flatMap(({ rows }) => rows);
+    const inviterFor = (participantId: string) =>
+      groupGuests({
+        view: shell({ viewer: { ...EMPTY_SHELL.viewer, participantId } }),
+        contacts: [],
+        directory: row === undefined ? [] : [row],
+        nowMs: NOW,
+      }).inside.map(({ invitedByName }) => invitedByName);
+    expect(inviterFor(ALICE)).toEqual(["you"]);
+    expect(inviterFor(BOB)).toEqual(["Alice Morgan"]);
+  });
+
   test("[control:people-guest-address] an address counts as checked only after Nech checked it", () => {
     const say = (
       domain: string | null,
