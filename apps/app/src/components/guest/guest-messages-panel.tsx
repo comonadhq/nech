@@ -39,6 +39,7 @@ import { MessageFiles } from "../files/message-files";
 import { PictureGallery } from "../files/picture-gallery";
 import { RichTextView } from "../rich-message/rich-text-view";
 import { useWorkspaceOrigins } from "../rich-message/use-workspace-origins";
+import { useFormSend, type FormSendResult } from "./use-form-send";
 
 export interface GuestMessagesPanelProps {
   readonly session: GuestSessionPublicView;
@@ -54,7 +55,8 @@ export interface GuestMessagesPanelProps {
     readonly text: string;
     readonly threadRootMessageId?: string | undefined;
     readonly artefactVersionIds?: readonly string[] | undefined;
-  }) => Promise<boolean>;
+    readonly idempotencyKey: string;
+  }) => Promise<FormSendResult>;
 }
 
 function renderGuestBlock(
@@ -173,24 +175,28 @@ export function GuestMessagesPanel({
     return [pinnedRoot, ...withoutDup];
   }, [messages, pinnedRoot]);
 
+  const message = {
+    text: draft.trim(),
+    ...(targetThreadId !== null ? { threadRootMessageId: targetThreadId } : {}),
+    ...(selectedVersionIds.length > 0
+      ? { artefactVersionIds: selectedVersionIds }
+      : {}),
+  };
+  const { notice, send } = useFormSend(
+    hasContent ? JSON.stringify(message) : null,
+  );
+
   async function handleSubmit(
     event: React.FormEvent<HTMLFormElement>,
   ): Promise<void> {
     event.preventDefault();
-    if (!canSend || sending || !hasContent) return;
-    const ok = await onSendMessage({
-      text: draft.trim(),
-      ...(targetThreadId !== null
-        ? { threadRootMessageId: targetThreadId }
-        : {}),
-      ...(selectedVersionIds.length > 0
-        ? { artefactVersionIds: selectedVersionIds }
-        : {}),
-    });
-    if (ok) {
-      setDraft("");
-      setTickedVersionIds([]);
-    }
+    if (!canSend || sending) return;
+    const isSent = await send((idempotencyKey) =>
+      onSendMessage({ ...message, idempotencyKey }),
+    );
+    if (!isSent) return;
+    setDraft("");
+    setTickedVersionIds([]);
   }
 
   return (
@@ -222,6 +228,7 @@ export function GuestMessagesPanel({
               type="button"
               variant="secondary"
               size="sm"
+              disabled={sending}
               onClick={() => onSelectThread(null)}
             >
               Back to channel feed
@@ -347,6 +354,7 @@ export function GuestMessagesPanel({
                           type="button"
                           variant="ghost"
                           size="sm"
+                          disabled={sending}
                           onClick={() => onSelectThread(msg.id)}
                         >
                           {msg.replyCount > 0
@@ -452,6 +460,12 @@ export function GuestMessagesPanel({
                     })}
                   </div>
                 </fieldset>
+              ) : null}
+
+              {notice !== null ? (
+                <Alert tone="danger">
+                  <AlertDescription>{notice}</AlertDescription>
+                </Alert>
               ) : null}
 
               <div className="flex justify-end">

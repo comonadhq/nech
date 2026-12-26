@@ -65,6 +65,7 @@ import {
   isAdminConnectionsTab,
   memberCredentialStatus,
 } from "../src/components/connections/connections-view-model";
+import type { FormSendResult } from "../src/components/guest/use-form-send";
 import { useGuestSession } from "../src/components/guest/use-guest-session";
 import {
   GUEST_CONTACT_HEADER,
@@ -4446,11 +4447,12 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         await flushDom();
         expect(guestRef.current?.pinnedRoot?.id).toBe(threadRootId);
 
-        let sendPromise: Promise<boolean> | undefined;
+        let sendPromise: Promise<FormSendResult> | undefined;
         await React.act(async () => {
           sendPromise = guestRef.current?.sendMessage({
             text: "Delayed reply",
             threadRootMessageId: threadRootId,
+            idempotencyKey: "reply-1",
           });
           await Promise.resolve();
         });
@@ -4591,9 +4593,12 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         await flushDom();
         expect(guestRef.current?.session?.contactId).toBe(guestAContactId);
 
-        let sendPromise: Promise<boolean> | undefined;
+        let sendPromise: Promise<FormSendResult> | undefined;
         await React.act(async () => {
-          sendPromise = guestRef.current?.sendMessage({ text: "Late send" });
+          sendPromise = guestRef.current?.sendMessage({
+            text: "Late send",
+            idempotencyKey: "late-1",
+          });
           await Promise.resolve();
         });
         expect(postResolveRef.current).not.toBeNull();

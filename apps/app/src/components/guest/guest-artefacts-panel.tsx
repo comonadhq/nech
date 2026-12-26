@@ -27,7 +27,11 @@ import * as React from "react";
 import { appUploadRefusal, fileStateWords } from "../../lib/file-words";
 import type { GuestSessionPublicView } from "../../lib/guest-session-model";
 import { artefactScanTone, formatByteSize } from "../../lib/m4-client-model";
-import { canDownloadArtefactVersion } from "../artefacts/artefacts-model";
+import {
+  buildUploadSignature,
+  canDownloadArtefactVersion,
+} from "../artefacts/artefacts-model";
+import { useFormSend, type FormSendResult } from "./use-form-send";
 
 export interface GuestArtefactsPanelProps {
   readonly session: GuestSessionPublicView;
@@ -39,7 +43,8 @@ export interface GuestArtefactsPanelProps {
     readonly file: File;
     readonly title: string;
     readonly description: string;
-  }) => Promise<boolean>;
+    readonly idempotencyKey: string;
+  }) => Promise<FormSendResult>;
 }
 
 export function GuestArtefactsPanel({
@@ -57,6 +62,19 @@ export function GuestArtefactsPanel({
   const [description, setDescription] = React.useState("");
   const [fileInputKey, setFileInputKey] = React.useState(0);
   const [localError, setLocalError] = React.useState<string | null>(null);
+  const { notice, send } = useFormSend(
+    selectedFile === null
+      ? null
+      : buildUploadSignature({
+          conversationId: session.conversationId,
+          file: selectedFile,
+          title,
+          description,
+        }),
+    selectedFile === null && title.trim() === "" && description.trim() === "",
+  );
+
+  const problem = localError ?? notice ?? error;
 
   if (!canRead && !canWrite) return null;
 
@@ -70,17 +88,19 @@ export function GuestArtefactsPanel({
       return;
     }
     setLocalError(null);
-    const ok = await onUpload({
-      file: selectedFile,
-      title: title.trim(),
-      description: description.trim(),
-    });
-    if (ok) {
-      setSelectedFile(null);
-      setTitle("");
-      setDescription("");
-      setFileInputKey((k) => k + 1);
-    }
+    const isSent = await send((idempotencyKey) =>
+      onUpload({
+        file: selectedFile,
+        title: title.trim(),
+        description: description.trim(),
+        idempotencyKey,
+      }),
+    );
+    if (!isSent) return;
+    setSelectedFile(null);
+    setTitle("");
+    setDescription("");
+    setFileInputKey((k) => k + 1);
   }
 
   return (
@@ -96,9 +116,9 @@ export function GuestArtefactsPanel({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {error !== null || localError !== null ? (
+        {problem !== null ? (
           <Alert tone="danger">
-            <AlertDescription>{localError ?? error}</AlertDescription>
+            <AlertDescription>{problem}</AlertDescription>
           </Alert>
         ) : null}
 

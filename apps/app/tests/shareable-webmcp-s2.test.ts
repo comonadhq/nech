@@ -2087,7 +2087,7 @@ describe("shareable-webmcp-links S2", () => {
         error: null,
         attachableArtefacts: [],
         onSelectThread: () => undefined,
-        onSendMessage: async () => true,
+        onSendMessage: async () => ({ ok: true }) as const,
       }),
     );
     expect(messagesHtml).toContain('toolname="nech_post_message_form"');
@@ -2176,7 +2176,7 @@ describe("shareable-webmcp-links S2", () => {
         loading: false,
         uploading: false,
         error: null,
-        onUpload: async () => true,
+        onUpload: async () => ({ ok: true }) as const,
       }),
     );
     expect(artefactsHtml).toContain('toolname="nech_upload_artefact_form"');
@@ -2845,7 +2845,7 @@ describe("shareable-webmcp-links S2", () => {
         error: null,
         attachableArtefacts: [],
         onSelectThread: () => undefined,
-        onSendMessage: async () => true,
+        onSendMessage: async () => ({ ok: true }) as const,
       }),
     );
 
@@ -2912,7 +2912,7 @@ describe("shareable-webmcp-links S2", () => {
         error: null,
         attachableArtefacts: [],
         onSelectThread: () => undefined,
-        onSendMessage: async () => true,
+        onSendMessage: async () => ({ ok: true }) as const,
       }),
     );
 
