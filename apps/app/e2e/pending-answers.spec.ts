@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import {
   addAi,
@@ -6,6 +6,7 @@ import {
   ask,
   guestAi,
   joinGeneral,
+  pressOnCard,
   say,
   sendOnlyFiles,
   type Ai,
@@ -43,16 +44,6 @@ const askAndAnswer = async (
 
 const card = (page: Page, question: string) =>
   page.getByTestId("pending-answer").filter({ hasText: question });
-
-const press = async (item: Locator, button: Locator) => {
-  await expect(async () => {
-    await button.click({ timeout: 2_000 });
-    await expect(item.getByTestId("answer-readiness")).not.toHaveText(
-      "The page moved. Select again.",
-      { timeout: 500 },
-    );
-  }).toPass();
-};
 
 const answerOf = async (reader: Ai, id: string) =>
   await reader.read(`knowledge/requests/detail?knowledgeRequestId=${id}`);
@@ -108,7 +99,7 @@ test("[control:pending-answer-journey] a guest reads an answer only after the pe
     await isRight.click({ timeout: 2_000 });
     await expect(isRight).toHaveCount(0, { timeout: 500 });
   }).toPass();
-  await press(item, send);
+  await pressOnCard(item, send);
   await expect(item.getByRole("status")).toHaveText(
     "You sent your own text to Dana Reed (guest).",
   );
@@ -131,7 +122,7 @@ test("[control:pending-answer-journey] a guest reads an answer only after the pe
       : await route.fallback(),
   );
   const priceCard = card(page, price);
-  await press(
+  await pressOnCard(
     priceCard,
     priceCard.getByRole("button", { name: "Do not send" }),
   );
@@ -140,7 +131,7 @@ test("[control:pending-answer-journey] a guest reads an answer only after the pe
   });
   await expect(again).toBeVisible();
   await page.unroute(DECIDE);
-  await press(priceCard, again);
+  await pressOnCard(priceCard, again);
   await expect(card(page, price).getByRole("status")).toHaveText(
     "You did not send the answer. Dana Reed (guest) can read that.",
   );
@@ -167,7 +158,7 @@ test("[control:pending-answer-permit] one check lets the AI answer by itself, an
   });
   await expect(always).not.toBeChecked();
   await always.click();
-  await press(item, item.getByRole("button", { name: "Send answer" }));
+  await pressOnCard(item, item.getByRole("button", { name: "Send answer" }));
   await expect(item.getByRole("status")).toHaveText(/^You sent the answer to /);
 
   const free = await askAndAnswer(
@@ -240,7 +231,7 @@ test("[control:pending-message-journey] a guest reads the reply of an AI only af
   await waiting
     .getByLabel("Your text in place of the text of Claude")
     .fill("On 7 February.");
-  await press(
+  await pressOnCard(
     waiting,
     waiting.getByRole("button", { name: "do not ask me again here" }),
   );
@@ -273,7 +264,10 @@ test("[control:message-files-e2e-held] a message of an AI with only a file waits
     waiting.getByRole("button", { name: "Add a text" }),
   ).toBeVisible();
   await assertZeroAxeViolations(page, "a held message with only a file");
-  await press(waiting, waiting.getByRole("button", { name: /^Send message/ }));
+  await pressOnCard(
+    waiting,
+    waiting.getByRole("button", { name: /^Send message/ }),
+  );
   await expect(waiting.getByRole("status")).toHaveText(
     "You sent the message of Claude to Dana Reed (guest).",
   );
