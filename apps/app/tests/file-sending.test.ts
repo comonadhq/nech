@@ -1043,7 +1043,7 @@ describe("A message with files", () => {
       },
       {
         answer: { kind: "failed", reason: "No answer", mayHaveArrived: true },
-        callsAfter: [],
+        callsAfter: ["still there a.jpg"],
       },
       {
         answer: { kind: "failed", reason: "Refused", mayHaveArrived: false },
@@ -1076,6 +1076,33 @@ describe("A message with files", () => {
     await settle();
     expect(run.messages).toHaveLength(1);
     expect(run.calls).toEqual(["upload a:0", "message"]);
+  });
+
+  test("[control:chat-files-refused-later] a message that perhaps arrived keeps its files, also when the chat ends before the next try", async () => {
+    const run = createHarness({
+      answers: [
+        { kind: "failed", reason: "No answer", mayHaveArrived: true },
+        {
+          kind: "failed",
+          reason: "Archived",
+          mayHaveArrived: false,
+          isRefused: true,
+        },
+      ],
+    });
+    run.write("a");
+    await settle();
+    run.memory.retry(office, "key");
+    await settle();
+    expect(run.memory.getOutbox(office)).toEqual([]);
+    expect(run.listOpenFiles()).toEqual(["a"]);
+    expect(run.calls).toEqual([
+      "upload a:0",
+      "message",
+      "message",
+      "still there a.jpg",
+      "refused in #office: The window of today",
+    ]);
   });
 
   test("[control:chat-files-changed] a file that changed on the disk after the choice says so and reaches no server", async () => {

@@ -177,6 +177,14 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     dropping.delete(drop);
   }
 
+  async function letFilesGo(
+    scope: ChatScope,
+    { submission: { files = [] }, mayHaveArrived }: OutboxEntry,
+  ): Promise<void> {
+    if (mayHaveArrived) effects.nameFiles(scope, files);
+    else await dropFiles(scope, files);
+  }
+
   function forgetTold(key: string): void {
     const scope = told.get(key);
     if (scope === undefined) return;
@@ -204,11 +212,11 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
 
   function moveRefusedIntoToast(scope: ChatScope): void {
     if (openChats.has(keyOf(scope))) return;
-    for (const { submission } of getOutbox(scope)) {
-      const { idempotencyKey: key, text, files = [] } = submission;
+    for (const entry of getOutbox(scope)) {
+      const { idempotencyKey: key, text } = entry.submission;
       if (!refused.delete(key)) continue;
       apply(scope, { kind: "delete", key });
-      void dropFiles(scope, files);
+      void letFilesGo(scope, entry);
       effects.tellRefused(scope, text);
     }
   }
@@ -331,9 +339,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
       if (entry === undefined || entry.status.kind !== "failed") return;
       apply(scope, { kind: "delete", key });
       refused.delete(key);
-      const { files = [] } = entry.submission;
-      if (entry.mayHaveArrived) effects.nameFiles(scope, files);
-      else void dropFiles(scope, files);
+      void letFilesGo(scope, entry);
     },
     hasUnsentWork: () =>
       [...drafts.values()].some(({ files }) => filesToSend(files).length > 0) ||
@@ -354,9 +360,8 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
             if (running?.isMessageOut === false) running.control.abort();
             await running?.ended;
             const entry = entryOf(scope, key);
-            if (entry === undefined || entry.mayHaveArrived) return;
-            if (entry.status.kind === "sent") return;
-            await dropFiles(scope, submission.files ?? []);
+            if (entry === undefined || entry.status.kind === "sent") return;
+            await letFilesGo(scope, entry);
           }),
         ),
       );
