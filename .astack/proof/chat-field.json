@@ -52,6 +52,10 @@
       "obligation": "FIELD-KEEP-01"
     },
     {
+      "path": "apps/app/src/components/feed/artefact-attachment-picker.tsx",
+      "obligation": "FIELD-FILES-01"
+    },
+    {
       "path": "apps/app/src/components/feed/first-place-script.tsx",
       "obligation": "FIELD-PAINT-01"
     },
