@@ -85,7 +85,7 @@ describe("Files for one message", () => {
     });
     const { files } = add([photo, moving, fileOf("small.jpg")]);
     const gifWords =
-      "5.2 MB. This type of picture can have up to 4 MB, because Nech cannot remove its place";
+      "5.2 MB. This type of picture can have up to 4 MB, because Nech cannot remove the place where it was made";
     expect(files.map(({ refusal }) => refusal)).toEqual([null, gifWords, null]);
     const after = refuseUnreadable(refuseUnreadable(files, "f1"), "f3");
     expect(after.map(({ refusal }) => refusal)).toEqual([null, gifWords, null]);
@@ -125,7 +125,7 @@ describe("Files for one message", () => {
     ] as const)
       expect([name, refusalOf(name, type)]).toEqual([
         name,
-        "5.2 MB. This type of picture can have up to 4 MB, because Nech cannot remove its place",
+        "5.2 MB. This type of picture can have up to 4 MB, because Nech cannot remove the place where it was made",
       ]);
     expect(refusalOf("run.gif", "image/gif", 4_000_000)).toBe("goes out");
     expect(refusalOf("IMG_1.HEIC", "image/heic", 26_214_401)).toBe(

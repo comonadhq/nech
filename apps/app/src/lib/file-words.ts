@@ -26,7 +26,7 @@ export function limitWords(bytes: number): string {
 }
 
 export function keptPlaceWords(bytes: number): string {
-  return `${fileSizeWords(bytes)}. This type of picture can have up to ${fileSizeWords(APP_UPLOAD_MAX_BYTES)}, because Nech cannot remove its place`;
+  return `${fileSizeWords(bytes)}. This type of picture can have up to ${fileSizeWords(APP_UPLOAD_MAX_BYTES)}, because Nech cannot remove the place where it was made`;
 }
 
 export function appUploadRefusal(file: {
