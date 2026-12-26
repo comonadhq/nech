@@ -67,6 +67,7 @@ export interface FileSending {
     scope: ChatScope,
     files: readonly ChosenFile[],
   ) => Promise<void>;
+  readonly startAgain: (files: readonly ChosenFile[]) => void;
   readonly name: (scope: ChatScope, files: readonly ChosenFile[]) => void;
   readonly release: (files: readonly ChosenFile[]) => void;
   readonly isHeld: (versionId: string) => boolean;
@@ -332,6 +333,13 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
           else if (unanswered.has(id)) effects.tellNotTakenBack(scope, name);
         }),
       );
+    },
+    startAgain: (files) => {
+      for (const { id } of files) {
+        refusedCounts.set(id, (refusedCounts.get(id) ?? 0) + 1);
+        unanswered.delete(id);
+        set(id, WAITING);
+      }
     },
     name: (scope, files) => {
       for (const { id, name } of files) {

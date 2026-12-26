@@ -38,6 +38,7 @@ import {
 import { WorkspaceChromeShell } from "./chrome/mobile-shell-bar";
 import { fetchOversightSidebarData } from "./chrome/workspace-data-hooks";
 import { NeedsYouProvider } from "./home/needs-you";
+import { submitSignOut } from "./auth/auth-api";
 import { useSignOutQuestion } from "./chrome/sign-out-question";
 import { useClearUnsent, WorkspaceIdentityProvider } from "./providers";
 
@@ -172,7 +173,11 @@ function LiveWorkspace({
   const queryClient = useQueryClient();
   const workspaceId = initial.sidebar.workspace.id;
   const [listeners] = React.useState(() => new Set<RefreshConsumer>());
-  const [signingOut, setSigningOut] = React.useState(false);
+  const [session, setSession] = React.useState<"open" | "ending" | "ended">(
+    "open",
+  );
+  const signingOut = session !== "open";
+  const [streamTurn, setStreamTurn] = React.useState(0);
   const [realtimeStatus, setStatus] =
     React.useState<RealtimeConnectionStatus>("connecting");
   const loop = React.useRef<RealtimeStreamLoopHandle | null>(null);
@@ -314,7 +319,7 @@ function LiveWorkspace({
       onUnauthorized: () => {
         if (live) {
           stop();
-          setSigningOut(true);
+          setSession("ended");
           clearPending.current();
           queryClient.clear();
           window.location.assign("/login");
@@ -334,24 +339,29 @@ function LiveWorkspace({
     router,
     refreshSidebar,
     listeners,
+    streamTurn,
   ]);
 
-  async function handleSignOut(): Promise<void> {
+  async function handleSignOut(): Promise<boolean> {
     loop.current?.stop();
-    setSigningOut(true);
-    try {
-      await queryClient.cancelQueries();
-      await fetch("/api/auth/logout", { method: "POST" });
-    } finally {
-      clearUnsent();
-      queryClient.removeQueries();
-      window.location.assign("/login");
+    setSession("ending");
+    await queryClient.cancelQueries();
+    if (!(await submitSignOut())) {
+      setSession("open");
+      setStreamTurn((turn) => turn + 1);
+      void queryClient.invalidateQueries();
+      return false;
     }
+    setSession("ended");
+    clearUnsent();
+    queryClient.removeQueries();
+    window.location.assign("/login");
+    return true;
   }
 
   const signOut = useSignOutQuestion(handleSignOut);
 
-  if (signingOut) return <main>Signing out…</main>;
+  if (session === "ended") return <main>Signing out…</main>;
   return (
     <WorkspaceIdentityProvider value={workspaceId}>
       <WorkspaceChromeProvider

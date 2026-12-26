@@ -93,8 +93,22 @@ export async function submitEmailAuth(input: {
   }
 }
 
-export async function submitSignOut(): Promise<void> {
-  await fetch("/api/auth/logout", { method: "POST" });
+const SIGN_OUT_TIMEOUT_MS = 15_000;
+
+export async function submitSignOut(): Promise<boolean> {
+  try {
+    const response = await fetch("/api/auth/logout", {
+      method: "POST",
+      signal: AbortSignal.timeout(SIGN_OUT_TIMEOUT_MS),
+    });
+    return (
+      response.ok ||
+      readApiErrorDto(await readJsonSafe(response))?.code ===
+        "STORAGE_UNAVAILABLE"
+    );
+  } catch {
+    return false;
+  }
 }
 
 export type CreateWorkspaceOutcome =

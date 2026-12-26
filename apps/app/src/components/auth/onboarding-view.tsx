@@ -40,14 +40,20 @@ export function OnboardingView({
   const queryClient = useOptionalQueryClient();
   const logoutMutation = useMutation(
     {
+      networkMode: "always",
       mutationFn: submitSignOut,
-      onSettled: () => {
+      onSuccess: (isOut) => {
+        if (!isOut) return;
         queryClient.clear();
         window.location.assign("/login");
       },
     },
     queryClient,
   );
+
+  const signOut = () => {
+    if (!logoutMutation.isPending) logoutMutation.mutate();
+  };
 
   return (
     <div className="min-h-screen bg-canvas">
@@ -68,9 +74,7 @@ export function OnboardingView({
             variant="secondary"
             size="sm"
             className="shrink-0"
-            onClick={() => {
-              if (!logoutMutation.isPending) logoutMutation.mutate();
-            }}
+            onClick={signOut}
             disabled={logoutMutation.isPending}
           >
             <LogOut className="h-4 w-4" aria-hidden="true" />
@@ -82,6 +86,24 @@ export function OnboardingView({
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
+        {logoutMutation.data === false ? (
+          <Alert tone="danger" className="mb-6">
+            <AlertTitle>You are still signed in</AlertTitle>
+            <AlertDescription>
+              Nech got no answer to the sign-out. Check your connection, and try
+              again.
+            </AlertDescription>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="mt-3"
+              onClick={signOut}
+            >
+              Try again
+            </Button>
+          </Alert>
+        ) : null}
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
           <section className="space-y-6">
             <div>

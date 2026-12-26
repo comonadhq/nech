@@ -286,14 +286,18 @@ Result: the choice applies to each composer in this browser. On a touch screen, 
 
 Trigger: the person selects Sign out in the account menu of the sidebar, the rail or the drawer, or on `/onboarding`.
 
-1. In a Workspace, the client stops the realtime stream and shows "Signing out…".
+1. In a Workspace, the client stops the realtime stream and shows "Signing out". The page and its texts stay.
 2. The browser sends `POST /api/auth/logout`.
 3. The route clears the session, pending Workspace Invite and pending OAuth cookies.
-4. The client clears its cached data and opens `/login`.
+4. After a good answer, the client clears its cached data and opens `/login`.
 
 Result: the person is signed out in this browser. A session on a different device stays. When a text or a file did not go out, Nech asks first. The active Workspace cookie and the sidebar mode stay in the browser.
 
-Failure path: when the auth service cannot revoke the session, the route returns `503` and still clears the cookies. The client opens `/login` and shows no message.
+Failure paths:
+
+- When no answer comes within 15 seconds, the client says "You are still signed in" with **Try again** and **Stay here**. The texts stay. A message that did not go out has Retry, and nothing goes out by itself.
+- When only the answer got lost, a new try or the live connection leads to `/login`.
+- When the auth service cannot revoke the session, the route returns `503` and still clears the cookies. The client opens `/login` and shows no message.
 
 ### Sign in as a different person while an old tab is open
 

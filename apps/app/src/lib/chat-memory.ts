@@ -50,6 +50,7 @@ export interface ChatMemoryEffects {
     signal: AbortSignal,
     tellMessageGoesOut: () => void,
   ) => Promise<SendOutcome>;
+  readonly startFilesAgain: (files: readonly ChosenFile[]) => void;
   readonly dropFiles: (
     scope: ChatScope,
     files: readonly ChosenFile[],
@@ -87,6 +88,7 @@ export interface ChatMemory {
   readonly hasUnsentWork: () => boolean;
   readonly countUnsent: () => number;
   readonly takeAllFilesBack: () => Promise<void>;
+  readonly stayAfterAll: () => void;
   readonly showSentUpTo: (scope: ChatScope, sequence: string) => void;
   readonly forgetSent: (scope: ChatScope) => void;
   readonly openChat: (scope: ChatScope) => () => void;
@@ -371,6 +373,16 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
         ),
       );
       await Promise.all(dropping);
+    },
+    stayAfterAll: () => {
+      isSigningOut = false;
+      for (const scope of scopes.values())
+        for (const { submission, status, mayHaveArrived } of getOutbox(scope)) {
+          if (status.kind === "sent") continue;
+          if (!mayHaveArrived) effects.startFilesAgain(submission.files ?? []);
+          if (status.kind === "waiting")
+            apply(scope, { kind: "stop", key: submission.idempotencyKey });
+        }
     },
     showSentUpTo,
     forgetSent: (scope) => {

@@ -1057,7 +1057,10 @@ function SignOutPage({
 }
 
 function SignOutButton({ onSignOut }: { readonly onSignOut: () => void }) {
-  const { ask, question } = useSignOutQuestion(async () => onSignOut());
+  const { ask, question } = useSignOutQuestion(async () => {
+    onSignOut();
+    return true;
+  });
   return (
     <>
       <button type="button" onClick={() => void ask()}>

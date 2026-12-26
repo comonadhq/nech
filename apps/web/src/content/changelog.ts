@@ -16,6 +16,13 @@ const DAYS: readonly ChangeDay[] = [
         pullRequest: 216,
       },
       {
+        id: "a-sign-out-that-did-not-arrive",
+        label: "Better",
+        title: "The app says when a sign-out did not arrive",
+        text: "On a bad connection you see that you are still signed in, and you can try again. Your texts stay.",
+        pullRequest: 216,
+      },
+      {
         id: "nech-asks-before-it-deletes-for-good",
         label: "Better",
         title: "Nech asks before it deletes for good",

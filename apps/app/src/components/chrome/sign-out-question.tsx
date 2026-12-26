@@ -35,40 +35,74 @@ export function lossWords(unsentCount: number): string {
   }
 }
 
+type Step = "closed" | "asks" | "leaves" | "stays";
+
+const WORDS = {
+  asks: { title: "Sign out and lose unsent work?", action: "Sign out" },
+  leaves: { title: "Signing out", action: null },
+  stays: { title: "You are still signed in", action: "Try again" },
+} as const;
+
+function describeStep(
+  step: Exclude<Step, "closed">,
+  lost: readonly string[],
+): string {
+  switch (step) {
+    case "asks":
+      return lost.join(" ");
+    case "leaves":
+      return "This can take some seconds.";
+    case "stays":
+      return "Nech got no answer to the sign-out. Your texts are still here. Check your connection, and try again.";
+    default: {
+      const unhandled: never = step;
+      return unhandled;
+    }
+  }
+}
+
 function SignOutQuestion({
-  isOpen,
+  step,
   lost,
   onStay,
   onSignOut,
 }: {
-  readonly isOpen: boolean;
+  readonly step: Step;
   readonly lost: readonly string[];
   readonly onStay: () => void;
   readonly onSignOut: () => void;
 }): React.JSX.Element {
   return (
     <AlertDialog
-      open={isOpen}
+      open={step !== "closed"}
       onOpenChange={(open) => {
-        if (!open) onStay();
+        if (!open && step !== "leaves") onStay();
       }}
     >
       <AlertDialogBackdrop />
-      <AlertDialogContent data-testid="sign-out-question">
-        <AlertDialogTitle>Sign out and lose unsent work?</AlertDialogTitle>
-        <AlertDialogDescription>{lost.join(" ")}</AlertDialogDescription>
-        <div className="mt-4 flex flex-wrap justify-end gap-2">
-          <AlertDialogClose>Stay here</AlertDialogClose>
-          <Button type="button" variant="danger" onClick={onSignOut}>
-            Sign out
-          </Button>
-        </div>
-      </AlertDialogContent>
+      {step === "closed" ? null : (
+        <AlertDialogContent
+          data-testid={step === "asks" ? "sign-out-question" : "sign-out-state"}
+        >
+          <AlertDialogTitle>{WORDS[step].title}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {describeStep(step, lost)}
+          </AlertDialogDescription>
+          {WORDS[step].action === null ? null : (
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
+              <AlertDialogClose>Stay here</AlertDialogClose>
+              <Button type="button" variant="danger" onClick={onSignOut}>
+                {WORDS[step].action}
+              </Button>
+            </div>
+          )}
+        </AlertDialogContent>
+      )}
     </AlertDialog>
   );
 }
 
-export function useSignOutQuestion(signOut: () => Promise<void>): {
+export function useSignOutQuestion(signOut: () => Promise<boolean>): {
   readonly ask: () => Promise<void>;
   readonly question: React.JSX.Element;
 } {
@@ -85,19 +119,29 @@ export function useSignOutQuestion(signOut: () => Promise<void>): {
       ...(texts.length > 0 ? [describeLostTexts(texts)] : []),
     ];
   };
-  const [isAsking, setIsAsking] = React.useState(false);
-  const leave = (): Promise<void> =>
-    Promise.race([memory.takeAllFilesBack(), endOfWait()]).finally(signOut);
+  const [step, setStep] = React.useState<Step>("closed");
+
+  async function leave(): Promise<void> {
+    setStep("leaves");
+    await Promise.race([
+      Promise.allSettled([memory.takeAllFilesBack()]),
+      endOfWait(),
+    ]);
+    if (await signOut()) return;
+    memory.stayAfterAll();
+    setStep("stays");
+  }
+
   return {
     ask: async () => {
-      if (listLost().length > 0) setIsAsking(true);
+      if (listLost().length > 0) setStep("asks");
       else await leave();
     },
     question: (
       <SignOutQuestion
-        isOpen={isAsking}
+        step={step}
         lost={listLost()}
-        onStay={() => setIsAsking(false)}
+        onStay={() => setStep("closed")}
         onSignOut={() => void leave()}
       />
     ),

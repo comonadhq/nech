@@ -133,6 +133,7 @@ function createHarness({
       return queue.shift() ?? { kind: "sent", messageId: "m1", sequence: "8" };
     }),
     dropFiles: files.takeBack,
+    startFilesAgain: files.startAgain,
     nameFiles: files.name,
     forgetFiles: files.clear,
     refreshFeed: () => undefined,
@@ -504,6 +505,7 @@ describe("A message with files", () => {
         return { kind: "sent", messageId: submission.text, sequence: "8" };
       }),
       dropFiles: files.takeBack,
+      startFilesAgain: files.startAgain,
       nameFiles: files.name,
       tellRefused: () => undefined,
       forgetFiles: files.clear,
@@ -1211,6 +1213,39 @@ describe("A message with files", () => {
     await settle();
     expect(run.messages).toHaveLength(1);
     expect(run.calls).toEqual(["upload a:0", "message"]);
+  });
+
+  test("[control:chat-files-sign-out-stay] after a sign-out with no answer, nothing goes out by itself, and Retry sends the message with a new upload of its file", async () => {
+    const gate = Promise.withResolvers<SendOutcome>();
+    const run = createHarness({ answers: [gate.promise] });
+    run.write("a");
+    run.writeAs("second", "The prices", "b");
+    await settle();
+    const end = run.memory.takeAllFilesBack();
+    gate.resolve({
+      kind: "failed",
+      reason: "Refused",
+      mayHaveArrived: false,
+    });
+    await end;
+    run.memory.stayAfterAll();
+    await settle();
+    expect(
+      run.memory.getOutbox(office).map(({ status }) => status.kind),
+    ).toEqual(["failed", "failed"]);
+    expect(run.messages).toHaveLength(1);
+    expect(run.calls).toEqual([
+      "upload a:0",
+      "message",
+      "take back artefact-a",
+    ]);
+
+    run.memory.retry(office, "key");
+    await settle();
+    expect(run.calls.slice(3)).toEqual(["upload a:1", "message"]);
+    run.writeAs("third", "And the date", "c");
+    await settle();
+    expect(run.messages).toHaveLength(3);
   });
 
   test("[control:chat-files-refused-later] a message that perhaps arrived keeps its files, also when the chat ends before the next try", async () => {
