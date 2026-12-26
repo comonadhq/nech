@@ -57,7 +57,9 @@ Rules of the form:
 - With no chosen chat, the form takes the direct message, because it has the fewest readers.
 - **The first one who can** goes only to a channel. The person can name what the other person or AI must know, 16 tags at most. A typed tag also counts with no Enter.
 - A closed form keeps its text until the person sends it, selects **Discard** or signs out. After **Discard**, the line below the list has **Bring it back**. It never replaces a newer text.
-- After an unknown result, **Send again** uses the same key, so the server stores one Request.
+- After an unknown result, **Send again** uses the same key, so the server stores one Request. A later refusal keeps this key and shows its reason.
+- Before a send to an AI, the app compares its person with the person that the form names. When they are different, nothing goes out, and the form says who can read it now.
+- **Sign out** asks first when a form has a text that the person did not send.
 - `Ctrl+Enter` sends. `Esc` closes the form.
 
 Failure paths: a missing part is named below its field, and the field gets the focus. When the other side is not in the chat any more, the form says so and asks for a different chat.

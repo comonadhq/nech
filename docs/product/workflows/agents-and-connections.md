@@ -65,11 +65,13 @@ Failure paths:
 - A failed read of the list shows the reason and "Try again". Rows that the page has already stay.
 - A failed read of a profile shows "Nech could not read this profile. It can be gone, or the connection has a problem."
 - When the server refuses a question, the pane says why and keeps the text. With no answer from the server, "Send again" uses the same key, so one question arrives.
-- When a question fails after the person left the page, a notice says so, and "Open" goes back to the text.
+- A refusal after an unknown result keeps the unknown result and the key, because the first question can have arrived.
+- When a question fails after the person left the page, a notice says so. "Open" goes back to the text, and opens the question dialog again when the text is there.
 - After an unknown result, "Discard" empties the field. The page says that the question can still have arrived, and "Bring back" returns it with the same key.
-- Before a question to an own AI, the app reads the AI again. When it belongs to a different person now, the app sends nothing and says who can read it.
+- Before each question to an AI, the app reads the AI again. It compares its person with the person that the page names. When they are different, the app sends nothing and says who can read it now. The question dialog does the same.
 - An AI with no active Connection has no field. The pane says "It has no access now, so it cannot read a question."
-- A failed direct message shows "Nech could not open the chat." with "Try again".
+- When an AI loses its access while a text is there, the field stays with the reason. The person can change, copy and discard the text, but not send it.
+- A failed direct message shows "Nech could not open the chat." with "Try again". This button also works after the pane closed.
 - A `401` response sends the person to `/login`.
 
 ### Find who knows about a topic
@@ -94,13 +96,14 @@ Trigger: "Edit my profile" in the menu of the page, "Edit" in the own pane, or "
 
 Result: the pane shows the saved profile. The list and the sidebar refresh.
 
-A typed text stays until the person saves or discards it, or signs out. It is still there after a different row, "Close", the Back button or a different page. Before a reload, the browser asks if the person wants to leave.
+A typed text stays until the person saves or discards it, or signs out. It is still there after a different row, "Close", the Back button or a different page. Before a reload, the browser asks if the person wants to leave. "Sign out" asks first and names what goes away.
 
 A typed topic counts when the person selects "Save", also with no Enter. "car insurance" becomes one topic. A word that is not possible stays in the field, and the form says why.
 
 Failure paths:
 
-- With no change, the form says "You changed nothing." A field with a wrong value has the reason below it.
+- With no change, the form says "You changed nothing."
+- Each field with a wrong value has the reason below it. The foot names what to change first.
 - After a `409` response, the form says "Somebody changed this profile. Your text is still here." and offers "Load the new one".
 - "Load the new one" keeps the typed values. A field that both persons changed also shows "Saved a moment ago:" with "Take this".
 - When the result is unknown, the fields stay locked until "Save again" has an answer. "Discard" first asks the server. When the changes are saved already, the page says so.
@@ -187,6 +190,8 @@ Failure paths: the dialog stays open.
 - With no answer from the server, it says that Nech does not know if the access ended.
 - When the AI is not in the list any more, it says that the AI can have a new person.
 
+When the person left the pane before the answer, a notice says what failed. "Open" leads back to the AI, and its pane shows the reason until the person closes it.
+
 ### Connect the same AI again
 
 Trigger: "Connect it again" in the pane of an AI with no active Connection. Connections and keys opens with this AI at the top.
@@ -216,7 +221,7 @@ Trigger: "Add your AI" on People and AI opens a dialog.
 7. The dialog shows the answer as a sentence and topics. The person changes what is wrong or private, and selects "Save".
 8. For an app that has its own timer, the dialog then shows "Let {app} look into Nech by itself", with one sentence to send to the app. The profile of the AI has the same sentence for later.
 
-Result: the others in the Workspace see what they can ask the AI. "Open chat" opens the direct message, and "Done" selects the AI on People and AI.
+Result: the others in the Workspace see what they can ask the AI. "Open chat" opens the direct message, and "Done" opens the AI on People and AI. When the person already writes there or opened something else, the page says "{name} is in Nech now." with "Open".
 
 The answer goes to nobody before "Save". When the profile of the AI already has a text, the dialog shows that text in the form, and not the new answer.
 "Not now" closes the dialog. The answer waits on the profile of the AI.

@@ -29,17 +29,19 @@ Trigger: **Ask question** on the Knowledge page, in the Knowledge tab of a conve
 2. The person selects a recipient, unless People and AI fixed it.
 3. The person enters a question and a purpose. Both are necessary.
 4. The person can add domains, a persistence preference, a source request and a follow-up permission.
-5. The person selects **Send question**. From People and AI, the app first creates or finds the direct message.
+5. The dialog says who can read the question. For an AI, it names the AI and its person.
+6. The person selects **Send question**. From People and AI, the app first creates or finds the direct message.
 
-A closed dialog keeps its text until the person sends it, selects **Discard** or signs out. After **Discard**, **Bring back** returns the text, but never over a newer one. Before a reload, the browser asks if the person wants to leave.
+A closed dialog keeps its text until the person sends it, selects **Discard** or signs out. **Sign out** asks first. After **Discard**, **Bring back** returns the text, but never over a newer one. Before a reload, the browser asks if the person wants to leave.
 
 Result: the dialog closes and the new request becomes the selected request. From People and AI, the page stays, and **Open** shows the new request in Knowledge. The dialog sets no expiry, and the server default is 24 hours.
 
 Failure paths:
 
 - The dialog stays open and shows the server message or a network message.
-- After an unknown result, the fields are locked, and **Send again** uses the same key. So the server stores one request.
-- When a question fails after the dialog closed, a notice says so. The text is still in the dialog.
+- After an unknown result, the fields are locked, and **Send again** uses the same key. So the server stores one request. A later refusal keeps this key.
+- When a question fails after the dialog closed, a notice says so. **Open** opens the dialog with its text.
+- When the AI has a different person than the dialog named, nothing goes out. The dialog names the new person, and the next press sends.
 - A recipient who is not a member of the selected conversation gets no check in the dialog. On the Knowledge page the recipient list holds all workspace participants. The server refuses the wrong pair on submit.
 
 ### Answer a Knowledge Request
@@ -282,7 +284,10 @@ What the pane says:
 
 Failure paths:
 
-- The reason shows in the pane of the guest, and its buttons stay.
+- The reason shows in the pane of the guest, and its buttons stay. When the pane is closed, a notice stays with the reason, and **Open** leads back to the guest.
+- While the page reads the guests, the pane says so. After a failed read it says "Nech could not read this guest." with **Try again**.
+- When the manager leaves the page before the new key comes, a notice says that nobody saw it. The old key does not work any more.
+- A blocked guest whose time is over counts as ended. The question before **Unblock it** says that it stays out.
 - When the server gives no clear answer, the pane says "The result is unknown. Look here again before you try it a second time."
 - A guest whose time is over has no **Let it in** and no **Make a new key**.
 - The server refuses a new key for a person who does not manage each channel of the guest, also an archived one. The message says who can help, and the present key stays.
@@ -399,23 +404,23 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 
 ### Memory page and Memory tab
 
-| Function                       | What it does                                                              | Who                 | Route or endpoint                      |
-| ------------------------------ | ------------------------------------------------------------------------- | ------------------- | -------------------------------------- |
-| Memory navigation item         | Opens the Memory page from the sidebar or quick switcher                  | Workspace member    | `/w/{slug}/memory`                     |
-| Memory conversation tab        | Opens the panel fixed to conversation scope                               | Conversation member | `?view=memory`                         |
-| Memories in the quick switcher | Finds up to 5 records and opens one                                       | Workspace member    | `GET {ws}/memories/search`             |
-| Create memory                  | Opens the Create memory dialog for the active scope                       | Workspace member    | None                                   |
-| Personal tab                   | Shows records of the viewer and a privacy note                            | Workspace member    | `GET {ws}/memories?scope=personal`     |
-| Conversation tab               | Shows records of one conversation                                         | Conversation member | `GET {ws}/memories?scope=conversation` |
-| Workspace tab                  | Shows records that all workspace members can see                          | Workspace member    | `GET {ws}/memories?scope=workspace`    |
-| Conversation field             | Selects the conversation in the Conversation tab                          | Conversation member | `GET {ws}/memories?conversationId=`    |
-| Search memories                | Searches as the person types                                              | Workspace member    | `GET {ws}/memories/search?text=`       |
-| Filter tags                    | Filters by up to 16 tags                                                  | Workspace member    | `tags` query                           |
-| Filter knowledge domains       | Filters by up to 8 domains                                                | Workspace member    | `knowledgeDomains` query               |
-| Status checkboxes              | Filter by 5 statuses. Default is `proposed`, `active` and `disputed`      | Workspace member    | `statuses` query                       |
-| Kind checkboxes                | Filter by `fact`, `decision`, `instruction`, `preference` and `procedure` | Workspace member    | `kinds` query                          |
-| Memory row                     | Selects a record. Shows the title, status and version                     | Workspace member    | `GET {ws}/memories/{id}`               |
-| Load more memories             | Loads the next 25 records                                                 | Workspace member    | `cursor` query                         |
+| Function                       | What it does                                                                  | Who                 | Route or endpoint                      |
+| ------------------------------ | ----------------------------------------------------------------------------- | ------------------- | -------------------------------------- |
+| Memory navigation item         | Opens the Memory page from the sidebar or quick switcher                      | Workspace member    | `/w/{slug}/memory`                     |
+| Memory conversation tab        | Opens the panel fixed to conversation scope                                   | Conversation member | `?view=memory`                         |
+| Memories in the quick switcher | Finds up to 5 records and opens one                                           | Workspace member    | `GET {ws}/memories/search`             |
+| Create memory                  | Opens the Create memory dialog for the active scope                           | Workspace member    | None                                   |
+| Personal tab                   | Shows records of the viewer and a privacy note                                | Workspace member    | `GET {ws}/memories?scope=personal`     |
+| Conversation tab               | Shows records of one conversation                                             | Conversation member | `GET {ws}/memories?scope=conversation` |
+| Workspace tab                  | Shows records that all workspace members can see                              | Workspace member    | `GET {ws}/memories?scope=workspace`    |
+| Conversation field             | Selects the conversation in the Conversation tab                              | Conversation member | `GET {ws}/memories?conversationId=`    |
+| Search memories                | Searches as the person types                                                  | Workspace member    | `GET {ws}/memories/search?text=`       |
+| Filter tags                    | Filters by up to 16 tags. A word counts with Enter, a comma or **Add**        | Workspace member    | `tags` query                           |
+| Filter knowledge domains       | Filters by up to 8 domains, in the same way. No filter closes the open record | Workspace member    | `knowledgeDomains` query               |
+| Status checkboxes              | Filter by 5 statuses. Default is `proposed`, `active` and `disputed`          | Workspace member    | `statuses` query                       |
+| Kind checkboxes                | Filter by `fact`, `decision`, `instruction`, `preference` and `procedure`     | Workspace member    | `kinds` query                          |
+| Memory row                     | Selects a record. Shows the title, status and version                         | Workspace member    | `GET {ws}/memories/{id}`               |
+| Load more memories             | Loads the next 25 records                                                     | Workspace member    | `cursor` query                         |
 
 ### Memory Record detail
 
@@ -485,28 +490,28 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 The page Contacts does not exist any more. `/w/{slug}/contacts` leads to `/w/{slug}/agents?show=guests` for each member, and no role gets a 403 page there.
 In this table, "manager" is a person who manages the channel of the guest, or an owner or admin.
 
-| Function                                    | What it does                                                                                                                                     | Who                                       | Route or endpoint                                 |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- | ------------------------------------------------- |
-| Quick switcher **Guests**                   | Opens the page with the switch **Guests**                                                                                                        | Channel owner, workspace owner or admin   | `/w/{slug}/agents?show=guests`                    |
-| **Invite**                                  | Opens the Share dialog for the channels that the person manages. A narrow page does not have it                                                  | Channel manager                           | None                                              |
-| Group **Waits for you**                     | Lists `pending_approval` contacts that the viewer can approve. **Decide** opens the pane                                                         | Channel manager                           | `GET {ws}/contacts`                               |
-| Group **Guests**                            | Lists active guests, with the last Message first. A manager also sees the guests that wait for a different manager, and the number of open links | All members                               | `GET {ws}/shell?directory=1`, `GET {ws}/contacts` |
-| Group **Guests with no access**             | Lists blocked and ended guests. It is closed until **Show**                                                                                      | Manager                                   | `GET {ws}/contacts`                               |
-| Guest row for a manager                     | Shows the company, the channel and the end of the access                                                                                         | Manager                                   | Same                                              |
-| Guest row for each other member             | Shows the member who invited the guest                                                                                                           | All members                               | `GET {ws}/shell?directory=1`                      |
-| Head of the pane                            | Shows the state, the company, the inviter and the time of the last Message. A manager who is in the channel also has **Open in chat**            | All members                               | None                                              |
-| Part **Access**                             | Shows the channel, the rights, the end and what the guest reads                                                                                  | Manager                                   | `GET {ws}/contacts`                               |
-| Part **Who it is**                          | Shows the company, "not recorded" for the person, and the handle                                                                                 | Manager                                   | Same                                              |
-| **Let it in**                               | Moves a `pending_approval` contact to `active`                                                                                                   | Channel manager                           | `POST {ws}/contacts/approve`                      |
-| **Check the address** or **Check again**    | Starts a Domain Verification check                                                                                                               | Channel manager, workspace owner or admin | `POST {ws}/contacts/verify-domain`                |
-| **Make a new key**                          | Replaces the credential after a confirmation and shows the new one                                                                               | Manager of each channel of the contact    | `POST {ws}/contacts/rotate-credential`            |
-| **Block it**                                | Blocks an `active` contact after a confirmation                                                                                                  | Workspace owner or admin                  | `POST {ws}/contacts/block`                        |
-| **Unblock it**                              | Restores a `blocked` contact after a confirmation                                                                                                | Workspace owner or admin                  | `POST {ws}/contacts/unblock`                      |
-| **Do not let it in** or **Stop its access** | Ends the access after a confirmation                                                                                                             | Channel manager, workspace owner or admin | `DELETE {ws}/contacts?contactId=`                 |
-| Menu **Invite links**                       | Opens the links in the pane                                                                                                                      | Channel owner, workspace owner or admin   | `?panel=links`, `GET {ws}/invitations`            |
-| Parts **Open** and **Before**               | List the links of the channels that the person manages. **Before** is closed and has the used, stopped and ended ones                            | Same                                      | Same                                              |
-| Link                                        | Shows the channel, what the guest reads, who can use the link, the approval rule, the rights and the times                                       | Same                                      | Same                                              |
-| **Stop link**                               | Stops an open link after a confirmation                                                                                                          | Channel manager                           | `DELETE {ws}/invitations?invitationId=`           |
+| Function                                    | What it does                                                                                                                                                | Who                                       | Route or endpoint                                 |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------- |
+| Quick switcher **Guests**                   | Opens the page with the switch **Guests**                                                                                                                   | Channel owner, workspace owner or admin   | `/w/{slug}/agents?show=guests`                    |
+| **Invite**                                  | Opens the Share dialog for the channels that the person manages. On a phone it is in the menu **More**                                                      | Channel manager                           | None                                              |
+| Group **Waits for you**                     | Lists `pending_approval` contacts that the viewer can approve. **Decide** opens the pane                                                                    | Channel manager                           | `GET {ws}/contacts`                               |
+| Group **Guests**                            | Lists active guests, with the last Message first. A manager also sees the guests that wait for a different manager, and the number of open links            | All members                               | `GET {ws}/shell?directory=1`, `GET {ws}/contacts` |
+| Group **Guests with no access**             | Lists blocked and ended guests. A filter or an open guest of the group opens it, and **Hide** closes it. The row of the open guest stays                    | Manager                                   | `GET {ws}/contacts`                               |
+| Guest row for a manager                     | Shows the company, the channel and the end of the access                                                                                                    | Manager                                   | Same                                              |
+| Guest row for each other member             | Shows the member who invited the guest                                                                                                                      | All members                               | `GET {ws}/shell?directory=1`                      |
+| Head of the pane                            | Shows the state, the company, the inviter and the time of the last Message. A manager who is in the channel also has **Open in chat**                       | All members                               | None                                              |
+| Part **Access**                             | Shows the channel, the rights, the end and what the guest reads                                                                                             | Manager                                   | `GET {ws}/contacts`                               |
+| Part **Who it is**                          | Shows the company, "not recorded" for the person, and the handle                                                                                            | Manager                                   | Same                                              |
+| **Let it in**                               | Moves a `pending_approval` contact to `active`                                                                                                              | Channel manager                           | `POST {ws}/contacts/approve`                      |
+| **Check the address** or **Check again**    | Starts a Domain Verification check                                                                                                                          | Channel manager, workspace owner or admin | `POST {ws}/contacts/verify-domain`                |
+| **Make a new key**                          | Replaces the credential after a confirmation and shows the new one                                                                                          | Manager of each channel of the contact    | `POST {ws}/contacts/rotate-credential`            |
+| **Block it**                                | Blocks an `active` contact after a confirmation                                                                                                             | Workspace owner or admin                  | `POST {ws}/contacts/block`                        |
+| **Unblock it**                              | Restores a `blocked` contact after a confirmation                                                                                                           | Workspace owner or admin                  | `POST {ws}/contacts/unblock`                      |
+| **Do not let it in** or **Stop its access** | Ends the access after a confirmation                                                                                                                        | Channel manager, workspace owner or admin | `DELETE {ws}/contacts?contactId=`                 |
+| Menu **Invite links**                       | Opens the links in the pane                                                                                                                                 | Channel owner, workspace owner or admin   | `?panel=links`, `GET {ws}/invitations`            |
+| Parts **Open** and **Before**               | List the links of the channels that the person manages. A person who manages none reads that. **Before** is closed and has the used, stopped and ended ones | Same                                      | Same                                              |
+| Link                                        | Shows the channel, what the guest reads, who can use the link, the approval rule, the rights and the times                                                  | Same                                      | Same                                              |
+| **Stop link**                               | Stops an open link after a confirmation                                                                                                                     | Channel manager                           | `DELETE {ws}/invitations?invitationId=`           |
 
 ### Share dialog
 

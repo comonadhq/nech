@@ -98,4 +98,7 @@ D21 of the plan also waits. The search "Who knows about" goes into the one bar o
 - A new parameter needs its entry in `people-address.ts`. Without it, a person loses it after a sign-in.
 - The parser of the app ignores a field that it does not know. So the API can send a new field before the page uses it.
 - An unsaved text lives in the store of the root, like the texts of Home and Work. It stays for each way out of the page, and the browser asks before a reload.
+- Each result about access reaches the person, also when the pane or the page is gone. A result that lives only in the state of a pane goes away with it.
+- The step of the Back button belongs to the page only while the address is the one that it wrote. Quick switch and a notice push their own address above it.
+- The script and the styles must measure the width with the same unit. A person with a large text size gets the phone layout earlier.
 - A field must not change its height while the person presses a button. The button then moves away, and the press does nothing. `use-after-press.ts` waits for the end of the press.
