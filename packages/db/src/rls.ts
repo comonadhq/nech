@@ -244,7 +244,9 @@ export function parseOptionalDate(value: unknown): Result<Date | null, string> {
   return { ok: false, error: "unexpected timestamp value type" };
 }
 
-function parseStringArray(value: unknown): readonly string[] | undefined {
+export function parseStringArray(
+  value: unknown,
+): readonly string[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const items: string[] = [];
   for (const item of value) {

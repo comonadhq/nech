@@ -1,4 +1,5 @@
 import { parseArtefactId, type ArtefactId } from "@nech/auth";
+import { WORDS_BEFORE_A_SENDER } from "@nech/contracts";
 import { Effect, Schema } from "effect";
 import {
   MAX_ARTEFACT_PREVIEW_BYTES,
@@ -6,6 +7,7 @@ import {
 } from "./artefacts";
 import { InvalidInput, type RateLimited } from "./messaging";
 import { readPictureShape, SHOWN_PICTURE_MIME_TYPE } from "./pictures";
+import type { UploadAddressOwner } from "./uploads";
 
 export const ARTEFACT_VIEW_DETAILS = ["normal", "high"] as const;
 export type ArtefactViewDetail = (typeof ARTEFACT_VIEW_DETAILS)[number];
@@ -71,6 +73,7 @@ export interface ViewedArtefact {
   readonly versionNumber: number;
   readonly detectedMimeType: string;
   readonly sizeBytes: number;
+  readonly uploadAddressOwner?: UploadAddressOwner;
   readonly content: ArtefactContent;
 }
 
@@ -146,7 +149,12 @@ export function toViewArtefactWireRecord(
   file: ViewedArtefact,
 ): ViewArtefactResponse {
   const { content } = file;
-  const head = `File ${quoteName(file.filename)}, version ${file.versionNumber}, ${file.detectedMimeType}, ${file.sizeBytes} bytes.${describeContent(file)} ${DATA_RULE}`;
+  const owner = file.uploadAddressOwner;
+  const origin =
+    owner === undefined
+      ? ""
+      : ` It came through an upload address of ${WORDS_BEFORE_A_SENDER[owner.kind ?? "person"]}${quoteName(owner.name)}.`;
+  const head = `File ${quoteName(file.filename)}, version ${file.versionNumber}, ${file.detectedMimeType}, ${file.sizeBytes} bytes.${origin}${describeContent(file)} ${DATA_RULE}`;
   switch (content._tag) {
     case "Picture":
       return {

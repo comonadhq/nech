@@ -1,3 +1,5 @@
+import { hasStorageForInTx } from "@nech/db";
+import { UPLOAD_LIMITS } from "@nech/domain";
 import type { DeliveryNotifier } from "./runtime";
 import {
   releaseDueHeldWakes,
@@ -1262,6 +1264,7 @@ export function decodeHandoffExportJob(
 
 export function makeHandoffExportUnitOfWorkService(
   workerDb: RlsDb,
+  bytesInAllWorkspaces: number = UPLOAD_LIMITS.bytesInAllWorkspaces,
 ): HandoffExportUnitOfWorkService {
   const lookupStore = createPgHandoffExportLookupStore(workerDb);
   return {
@@ -1358,6 +1361,22 @@ export function makeHandoffExportUnitOfWorkService(
         ),
       );
     },
+
+    hasStorageFor: (principal, bytes) =>
+      Effect.promise(() =>
+        withRlsTransaction(workerDb, principal, (tx) =>
+          hasStorageForInTx(tx, bytes, bytesInAllWorkspaces),
+        ),
+      ).pipe(
+        Effect.flatMap((result) => {
+          if (result.ok) return Effect.succeed(true);
+          return result.error._tag === "QuotaExceeded"
+            ? Effect.succeed(false)
+            : Effect.fail(
+                new StorageUnavailable({ reason: "storage limit unavailable" }),
+              );
+        }),
+      ),
 
     completeHandoffExport: (principal, command) => {
       if (!isVerifiedPrincipal(principal)) {

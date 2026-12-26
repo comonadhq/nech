@@ -89,7 +89,15 @@ const MIGRATION_VERSIONS = [
   "20270118000300",
   "20270118000350",
   "20270118000400",
+  ...versionsAfter("20270118000400"),
 ];
+
+function versionsAfter(version: string) {
+  return readdirSync(MIGRATIONS_SOURCE)
+    .map((file) => file.slice(0, file.indexOf("_")))
+    .filter((candidate) => candidate > version)
+    .sort();
+}
 
 function copyMigrations(includes: (version: string) => boolean): void {
   const target = join(tempWorkdir, "supabase", "migrations");

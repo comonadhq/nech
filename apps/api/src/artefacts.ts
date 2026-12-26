@@ -179,7 +179,10 @@ function sentBody(
   return body instanceof Uint8Array ? toResponseBody(body) : body;
 }
 
-function endOfFile(request: Request, place: FilePlace | null): AbortSignal {
+export function endOfFile(
+  request: Request,
+  place: FilePlace | null,
+): AbortSignal {
   return place === null
     ? request.signal
     : AbortSignal.any([request.signal, place.ended]);

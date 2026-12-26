@@ -1,3 +1,4 @@
+import { exportFailureWords } from "../src/lib/export-words";
 import { expect, spyOn, test } from "bun:test";
 import type {
   GetRetentionResponseDto,
@@ -164,4 +165,33 @@ test("[control:export-owner-buttons] an owner makes an export and downloads only
   ).toEndWith(
     "Only the owner of the Workspace who made this export can download it.",
   );
+});
+
+test("[control:export-failure-words] an owner reads why an export failed, and when an older one gives its space back", () => {
+  const ready = (expiresAt: string) => ({ status: "ready", expiresAt });
+  const failed = { status: "failed", expiresAt: null };
+  expect(
+    exportFailureWords("older_export_takes_space", [
+      failed,
+      ready("2027-01-03T10:00:00.000Z"),
+      ready("2027-01-01T23:30:00.000Z"),
+    ]),
+  ).toBe(
+    "An older export still takes the space. It ends on 1 January. Then make a new one.",
+  );
+  expect(exportFailureWords("older_export_takes_space", [failed])).toBe(
+    "An older export still took the space. Make a new one.",
+  );
+  expect(exportFailureWords("no_space", [])).toBe(
+    "Nech has no space for new files at this moment. Write to support@nech.ai.",
+  );
+  for (const code of [
+    "storage_unavailable",
+    "internal_error",
+    "new_code",
+    null,
+  ])
+    expect(exportFailureWords(code, [])).toBe(
+      "Nech could not make this export. Make a new one.",
+    );
 });

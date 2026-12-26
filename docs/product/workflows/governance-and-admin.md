@@ -279,9 +279,10 @@ Result: the browser downloads a ZIP. The file stays available for 7 days after i
 
 Failure paths:
 
+- When the space of all Workspaces is over, the row says that Nech has no space.
 - The list shows only the newest 20 exports and has no control for older rows.
 - Only one export can be `pending` or `exporting`. A second request returns 409 with the message `busy`.
-- A `failed` row shows only the status.
+- A `failed` row says why and what to do. The exports of one Workspace together can have 256 MiB, so a further one can fail until an older one ends.
 - When the list of exports fails, the page stays open and shows "The list of exports is not available now."
 - An admin sees "Only an owner of the Workspace can export it. An export has the private Conversations of each person." and no buttons.
 - A different owner sees "Only the owner of the Workspace who made this export can download it."

@@ -21,6 +21,7 @@ import {
   filePlaces,
   readBodyInPlace,
   takePlaceAndMemory,
+  uploadAddressCallerOf,
   type FileCaller,
   type FilePlace,
   type FilePlaces,
@@ -94,6 +95,30 @@ describe("[control:file-places] The places for files in memory", () => {
     place.release();
     place.release();
     expect(await isFree(places, alice)).toBe(true);
+  });
+
+  test("uploads through an address leave a place for the normal work of the owner, the Workspace and all others", async () => {
+    const places = createFilePlaces({
+      ...FILE_PLACE_LIMITS,
+      longestWaitMs: 30,
+    });
+    const byAddress = (workspaceId: string, participantId: string) =>
+      uploadAddressCallerOf({ workspaceId, participantId });
+    const stolen = await take(places, byAddress("w", "alice"));
+    expect(await isFree(places, caller("w", "alice"))).toBe(true);
+    expect(await isFree(places, byAddress("w", "bob"))).toBe(false);
+    const second = await take(places, byAddress("x", "carol"));
+    expect(await isFree(places, byAddress("y", "dan"))).toBe(false);
+    expect(await isFree(places, caller("w", "alice"))).toBe(true);
+    expect(await isFree(places, caller("y", "dan"))).toBe(true);
+    const waiting = [1, 2, 3].map(() => places.take(byAddress("w", "alice")));
+    expect(
+      await Promise.race([waiting[2], Bun.sleep(15).then(() => "still waits")]),
+    ).toBeNull();
+    stolen.release();
+    second.release();
+    for (const place of await Promise.all(waiting)) place?.release();
+    expect(await isFree(places, byAddress("w", "bob"))).toBe(true);
   });
 
   test("a place ends after its longest time, and the next caller gets it", async () => {
@@ -213,8 +238,52 @@ describe("[control:file-places-body] The body of a request", () => {
     expect(await read(places, broken)).toEqual({ kind: "broken" });
     expect(await isFree(places, alice)).toBe(true);
     const slow = parts((c) => c.enqueue(new Uint8Array(10)));
-    expect(await read(places, slow)).toEqual({ kind: "broken" });
+    expect(await read(places, slow)).toEqual({ kind: "too_slow" });
     expect(await isFree(places, alice)).toBe(true);
+  });
+
+  test("[control:upload-address-slow] a sender that stops or creeps loses its place, and a steady one keeps it", async () => {
+    const places = createFilePlaces();
+    const drip = (bytes: number, everyMs: number, times: number) =>
+      post(
+        new ReadableStream({
+          async start(controller) {
+            for (let turn = 0; turn < times; turn += 1) {
+              controller.enqueue(new Uint8Array(bytes));
+              await Bun.sleep(everyMs);
+            }
+            if (times > 1) controller.close();
+          },
+        }),
+      );
+    const readSlowly = (request: Request, afterMs = 60) =>
+      readBodyInPlace(request, {
+        maxBytes: 1_000,
+        bytesWithoutPlace: 0,
+        takePlace: () => places.take(alice),
+        slowest: { afterMs, bytesInOneSecond: 1_000 },
+      });
+    expect(await readSlowly(drip(1, 0, 1))).toEqual({ kind: "too_slow" });
+    expect(await readSlowly(drip(1, 10, 30))).toEqual({ kind: "too_slow" });
+    expect(await isFree(places, alice)).toBe(true);
+    const largeEnd = post(
+      new ReadableStream({
+        async start(controller) {
+          controller.enqueue(new Uint8Array(1));
+          await Bun.sleep(200);
+          controller.enqueue(new Uint8Array(1));
+          await Bun.sleep(200);
+          controller.enqueue(new Uint8Array(900));
+          controller.close();
+        },
+      }),
+    );
+    const complete = await readSlowly(largeEnd, 350);
+    expect(complete).toMatchObject({ kind: "read" });
+    if (complete.kind === "read") complete.place?.release();
+    const steady = await readSlowly(drip(50, 10, 15));
+    expect(steady.kind).toBe("read");
+    if (steady.kind === "read") steady.place?.release();
   });
 
   test("a small text needs no place, and a larger one takes it in the middle", async () => {

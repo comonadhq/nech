@@ -41,7 +41,7 @@ Done when. The story of the shop window works in the live app, on a desktop and 
 | D3 | tech | The app takes 4 MB until the upload goes directly to the API | Promise 25 MiB, which Vercel refuses | two-way | delegated | ADR 0061 D3 |
 | D4 | tech | An AI looks at a file with one tool that answers with a picture or a text | Structured data, because Codex then drops the picture | two-way | delegated | ADR 0061 D6 |
 | D5 | tech | A child process of the API makes the small pictures, with no key and with limits | A new package or a paid service | two-way | delegated | ADR 0061 D5 |
-| D6 | tech | One address for one upload serves the browser, the CLI and `curl` | One way for each client | two-way | delegated | S3 |
+| D6 | tech | One address for one upload serves the page of a person and `curl`. The app and the CLI use it later | One way for each client | two-way | delegated | ADR 0069 |
 | D7 | tech | A comment on one place is a Message in the Thread of the picture | A table for comments, which no AI reads today | two-way | delegated | S6 |
 | D8 | tech | A mockup page has no script, no network and an origin of its own | A separate domain, which a page with no script does not need | two-way | delegated | S6 |
 | D9 | tech | Each view of a picture asks for the access again, and the copy is not in the storage | A signed address, which works for each person who has it | two-way | delegated | ADR 0061 D4 |
@@ -81,7 +81,7 @@ State. done
 State. later
 Depends on. S1.
 Exit.
-- A `curl` command and one CLI command upload 25 MB. A used, late or stolen address uploads nothing.
+- A `curl` command and the link of an AI upload 25 MiB. A used, late or stolen address uploads nothing. Its plan is `one-file-address`.
 
 ### S4 Drop, paste, the picker and the camera in the composer
 
@@ -117,6 +117,14 @@ State. later
 Depends on. S2, S4.
 Exit.
 - A person compares two versions, and the AI gets the words and the place of a comment. The page of a stranger reaches no address.
+
+### S7 A file that nobody used goes away, and the app and the CLI use the address
+
+State. later
+Depends on. S3, S4.
+Exit.
+- A file from an address that nobody used for 7 days goes away, and a person can keep it before. A use is a message, a handoff, an approval, an answer or a fact.
+- The app takes a file of 25 MiB, and one CLI command uploads a file. No secret goes into an argument or an error.
 
 ## Proof
 

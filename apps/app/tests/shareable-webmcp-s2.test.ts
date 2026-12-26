@@ -468,6 +468,8 @@ describe("shareable-webmcp-links S2", () => {
   test("[control:sl-guest-bff] proxy bypasses human auth with 6 headers, /connect sets encrypted cookie, and /api/guest/* enforces per-tab lock, thread_only, purge, pending polling, and SSE", async () => {
     for (const pathname of [
       "/guest",
+      "/upload",
+      "/%75pload",
       "/api/guest/session",
       "/api/guest/events",
     ]) {
