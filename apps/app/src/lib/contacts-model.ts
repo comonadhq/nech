@@ -82,6 +82,22 @@ export function needsManagerOfEachChannel(
     managesHomeChannel(view, contact)
   );
 }
+const STATUS_AFTER = {
+  approve: "active",
+  block: "blocked",
+  unblock: "active",
+  revoke: "revoked",
+} as const;
+export type LastingAction = keyof typeof STATUS_AFTER;
+
+export const isLasting = (action: ContactAction): action is LastingAction =>
+  Object.hasOwn(STATUS_AFTER, action);
+
+export const isInStateAfter = (
+  action: LastingAction,
+  { status }: Pick<ContactRow, "status">,
+): boolean => status === STATUS_AFTER[action];
+
 export function contactActionsFor(
   view: WorkspaceShellView,
   contact: ContactRow,

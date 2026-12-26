@@ -2569,6 +2569,8 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
                 onChanged: async () => {},
                 isBusy: guests.isBusy,
                 error: guests.failureOf(guest.participantId),
+                onErrorClosed: () =>
+                  guests.forgetFailureOf(guest.participantId),
                 onAct: guests.act,
               }),
           guests.dialog,

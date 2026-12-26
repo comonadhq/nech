@@ -10,6 +10,8 @@ import {
 import * as React from "react";
 import {
   canOpenContactsView,
+  isInStateAfter,
+  isLasting,
   managedConversationIds,
   type ContactAction,
   type ContactRow,
@@ -50,6 +52,7 @@ const NO_FAILURES: readonly NotDecidedItem[] = [];
 const GUEST_FACTS = ["workspace-contacts", "workspace-invitations"] as const;
 const REFRESH_INTERVAL_MS = 60_000;
 
+const UNKNOWN: Outcome = { ok: false, refusal: null };
 const KEY_NOT_SEEN =
   "Nech made a new key, but nobody saw it. The old key does not work any more. Make a new key again.";
 
@@ -219,16 +222,29 @@ export function useGuests(
     answer: Promise<Outcome>,
   ) {
     failures.forget(item.itemId);
-    const outcome = await answer.catch((): Outcome => ({
-      ok: false,
-      refusal: null,
-    }));
+    const outcome = await answer.catch(() => UNKNOWN);
     if (outcome.ok) onNews({ text: outcome.text });
     else {
       const failure = { ...item, refusal: outcome.refusal };
       failures.keep(failure);
       tellNotDecided(failure);
     }
+  }
+
+  async function actAndLook(
+    contact: ContactRow,
+    action: ContactAction,
+  ): Promise<Outcome> {
+    const outcome = await acting
+      .mutateAsync({ contact, action })
+      .catch(() => UNKNOWN);
+    if (outcome.ok || outcome.refusal !== null || !isLasting(action))
+      return outcome;
+    const { data, isError } = await contacts.refetch();
+    const newest = data?.contacts.find(({ id }) => id === contact.id);
+    return !isError && newest !== undefined && isInStateAfter(action, newest)
+      ? { ok: true, text: DONE_WORDS[action](contact.displayName) }
+      : outcome;
   }
 
   async function act(contact: ContactRow, action: ContactAction) {
@@ -238,7 +254,7 @@ export function useGuests(
         ...nameAccessItem(view.workspace, contact.participantId),
         itemName: nameAction(action, contact.displayName),
       },
-      acting.mutateAsync({ contact, action }),
+      actAndLook(contact, action),
     );
     acting.reset();
     await contacts.refetch();
@@ -283,6 +299,8 @@ export function useGuests(
     },
     linkFailures: failures.all.filter(isLinkItem),
     forgetFailure: failures.forget,
+    forgetFailureOf: (participantId: string) =>
+      failures.forget(nameAccessItem(view.workspace, participantId).itemId),
     act,
     stopLink,
     dialog,

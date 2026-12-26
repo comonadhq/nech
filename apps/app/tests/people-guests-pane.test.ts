@@ -144,6 +144,7 @@ const PAGE = {
   onClose: () => {},
   onNews: () => {},
   onChanged: async () => {},
+  onErrorClosed: () => {},
   isBusy: false,
 } as const;
 

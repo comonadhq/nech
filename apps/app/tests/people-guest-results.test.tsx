@@ -460,6 +460,36 @@ describe("a result about the access of a guest", () => {
     expect(app.textOf("guest-pane")).toContain("You cannot stop this guest.");
   });
 
+  test("[control:people-result-guest-done] a lost answer is no failure when the guest is already in the wanted state", async () => {
+    const server = startServer();
+    server.answer = (name) => {
+      if (name !== guestCall) return null;
+      server.contacts = [{ ...harbour, status: "revoked" }, reed];
+      return new Response("{}", { status: 503 });
+    };
+    const toasts = spyOnToasts();
+    const app = await openApp({ view: ADMIN, address: guestAddress(HARBOUR) });
+    await app.press(STOP);
+    await app.confirm(STOP);
+    expect(app.textOf("guest-pane")).not.toContain("The result is unknown");
+    expect(app.text()).toContain("Harbour orders has no access any more.");
+    expect(toasts.texts()).toEqual([]);
+  });
+
+  test("[control:people-result-guest-dismiss] the reason goes away when the person has read it", async () => {
+    const server = startServer();
+    server.answer = (name) =>
+      name === guestCall ? refuse("You cannot stop this guest.") : null;
+    const app = await openApp({ view: ADMIN, address: guestAddress(HARBOUR) });
+    await app.press(STOP);
+    await app.confirm(STOP);
+    expect(app.textOf("guest-pane")).toContain("You cannot stop this guest.");
+    await app.press("Dismiss");
+    await app.show(null);
+    await app.show({ view: ADMIN, address: guestAddress(HARBOUR) });
+    expect(app.textOf("guest-pane")).not.toContain("You cannot stop");
+  });
+
   test("[control:people-result-guest-each] an action on a second guest does not take away the reason of the first one, and a new try does", async () => {
     const server = startServer();
     server.contacts = [harbour, reed].map((one) => ({

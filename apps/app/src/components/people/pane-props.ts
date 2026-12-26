@@ -54,6 +54,7 @@ export interface GuestPaneProps extends PeoplePaneProps {
   readonly read?: GuestRead;
   readonly isBusy: boolean;
   readonly error: string | null;
+  readonly onErrorClosed: () => void;
   readonly onAct: (contact: ContactRow, action: ContactAction) => Promise<void>;
 }
 

@@ -1,8 +1,6 @@
 "use client";
 
 import {
-  Alert,
-  AlertDescription,
   CompactButton,
   Menu,
   MenuContent,
@@ -18,6 +16,7 @@ import { useShownItem } from "../home/decision-store";
 import { PaneFrame } from "../list-page/pane-frame";
 import { useFocusAfterAct } from "./guest-focus";
 import {
+  ClosableFailure,
   GuestAccess,
   GuestFacts,
   GuestIdentity,
@@ -122,6 +121,7 @@ export function GuestPane({
   read = { kind: "done" },
   isBusy,
   error,
+  onErrorClosed,
   onAct,
 }: GuestPaneProps): React.JSX.Element {
   const { contact, state, mayLetIn, participantId } = guest;
@@ -136,9 +136,15 @@ export function GuestPane({
   };
   const failure =
     error === null ? null : (
-      <Alert tone="danger" className="basis-full">
-        <AlertDescription>{error}</AlertDescription>
-      </Alert>
+      <div className="basis-full">
+        <ClosableFailure
+          text={error}
+          onClose={() => {
+            onErrorClosed();
+            insideRef.current?.focus({ preventScroll: true });
+          }}
+        />
+      </div>
     );
   const mayStop = actions.has("revoke");
   const stopButton = mayStop ? (

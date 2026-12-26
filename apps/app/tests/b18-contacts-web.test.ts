@@ -321,6 +321,7 @@ test("[control:guest-token-page] the page offers a new token as the API permits 
         onChanged: async () => {},
         isBusy: false,
         error: null,
+        onErrorClosed: () => {},
         onAct: async () => {},
       }),
     );

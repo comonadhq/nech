@@ -186,6 +186,7 @@ export function PeopleClient({
           read={guests.guestRead}
           isBusy={guests.isBusy}
           error={guests.failureOf(participantId)}
+          onErrorClosed={() => guests.forgetFailureOf(participantId)}
           onAct={guests.act}
         />
       );
