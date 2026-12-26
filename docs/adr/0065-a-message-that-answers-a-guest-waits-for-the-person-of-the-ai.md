@@ -4,7 +4,7 @@ Status: Accepted
 Date: 2026-12-25
 Supersedes: none
 Amends: 0024, 0026, 0062
-Amended by: 0070
+Amended by: 0070, 0076
 
 ## Context
 
@@ -126,6 +126,8 @@ For these texts, the AI still only has an instruction:
 - a Message in a different chat
 - a file with no Message, a Request, a Handoff, a Memory Record, the profile of the AI, and the text of its own question
 - the name, the purpose and the instructions of a Channel, when the AI can change them
+
+`ADR 0076` amends the case of a file with no Message. It says which files a guest reads.
 
 Other effects:
 

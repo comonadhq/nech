@@ -327,6 +327,7 @@ Trigger: a redeemed Share Link opens `/guest`.
 5. The guest selects **Leave the chat**. To come back, they need a new link.
 
 Result: messages and files appear in the channel or the pinned thread. The page reads the latest 50 channel messages, or all replies of a thread.
+A file or a new version from an AI of the workspace appears only when a message, an answer, a handoff or a request that the guest can read has it (`ADR 0076`).
 
 Failure paths:
 

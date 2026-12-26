@@ -3124,7 +3124,7 @@ export function createAppRouter() {
             title: "Share a file or a new version",
             writes: "changes",
             description:
-              "Publish a new private Artefact or append an immutable version from UTF-8 or strict RFC 4648 base64 content (up to 1 MiB) into the quarantine scan pipeline",
+              "Publish a new private Artefact or append an immutable version from UTF-8 or strict RFC 4648 base64 content (up to 1 MiB) into the quarantine scan pipeline. A guest sees a file from an agent of the workspace only when a message, an answer, a handoff or a request that they can read has it",
           },
           scope: "artefacts:write",
           contract: {
