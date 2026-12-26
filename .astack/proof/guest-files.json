@@ -1,0 +1,334 @@
+{
+  "version": 1,
+  "change": "guest-files",
+  "base": "1649f95386fd5faab6c7d455975a2361a2f95546",
+  "scope": [
+    {
+      "path": ".astack/archive/answer-becomes-fact.json",
+      "obligation": "GUEST-FILES-03"
+    },
+    {
+      "path": ".astack/guest-files-links.json",
+      "obligation": "GUEST-FILES-03"
+    },
+    {
+      "path": ".astack/proof/answer-becomes-fact.json",
+      "obligation": "GUEST-FILES-03"
+    },
+    {
+      "path": ".astack/proof/guest-files.json",
+      "obligation": "GUEST-FILES-03"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "GUEST-FILES-03"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "GUEST-FILES-03"
+    },
+    {
+      "path": "apps/api/tests/guest-file-doors.test.ts",
+      "obligation": "GUEST-FILES-03"
+    },
+    {
+      "path": "apps/app/e2e/guest-files.spec.ts",
+      "obligation": "GUEST-FILES-04"
+    },
+    {
+      "path": "apps/app/src/components/contacts/share-model.ts",
+      "obligation": "GUEST-FILES-04"
+    },
+    {
+      "path": "apps/app/src/components/guest/use-guest-session.ts",
+      "obligation": "GUEST-FILES-04"
+    },
+    {
+      "path": "apps/app/src/lib/guest-session-model.ts",
+      "obligation": "GUEST-FILES-04"
+    },
+    {
+      "path": "apps/app/tests/guest-files-refresh.test.ts",
+      "obligation": "GUEST-FILES-04"
+    },
+    {
+      "path": "apps/app/tests/share-model.test.ts",
+      "obligation": "GUEST-FILES-04"
+    },
+    {
+      "path": "apps/web/src/content/artefacts.ts",
+      "obligation": "GUEST-FILES-03"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "GUEST-FILES-03"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "GUEST-FILES-03"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "GUEST-FILES-03"
+    },
+    {
+      "path": "docs/adr/0017-external-agent-connect-isolation-and-pointer-wakes.md",
+      "obligation": "GUEST-FILES-03"
+    },
+    {
+      "path": "docs/adr/0061-files-that-people-and-ais-share.md",
+      "obligation": "GUEST-FILES-03"
+    },
+    {
+      "path": "docs/adr/0065-a-message-that-answers-a-guest-waits-for-the-person-of-the-ai.md",
+      "obligation": "GUEST-FILES-03"
+    },
+    {
+      "path": "docs/adr/0070-files-follow-their-message.md",
+      "obligation": "GUEST-FILES-03"
+    },
+    {
+      "path": "docs/adr/0076-a-guest-reads-a-version-with-its-message.md",
+      "obligation": "GUEST-FILES-03"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "GUEST-FILES-03"
+    },
+    {
+      "path": "docs/plans/guest-files.md",
+      "obligation": "GUEST-FILES-03"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "GUEST-FILES-03"
+    },
+    {
+      "path": "formal/GuestFiles.cfg",
+      "obligation": "GUEST-FILES-01"
+    },
+    {
+      "path": "formal/GuestFiles.tla",
+      "obligation": "GUEST-FILES-01"
+    },
+    {
+      "path": "packages/db/src/approvals.ts",
+      "obligation": "GUEST-FILES-02"
+    },
+    {
+      "path": "packages/db/src/artefacts.ts",
+      "obligation": "GUEST-FILES-02"
+    },
+    {
+      "path": "packages/db/src/handoffs.ts",
+      "obligation": "GUEST-FILES-02"
+    },
+    {
+      "path": "packages/db/src/realtime.ts",
+      "obligation": "GUEST-FILES-02"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "GUEST-FILES-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "GUEST-FILES-01"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "GUEST-FILES-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "GUEST-FILES-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "GUEST-FILES-01"
+    },
+    {
+      "path": "packages/db/tests/b20-migration-resume.test.ts",
+      "obligation": "GUEST-FILES-01"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "GUEST-FILES-01"
+    },
+    {
+      "path": "packages/db/tests/guest-file-versions.test.ts",
+      "obligation": "GUEST-FILES-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "GUEST-FILES-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270118000300_guest_file_versions.sql",
+      "obligation": "GUEST-FILES-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zha_guest_file_versions.sql",
+      "obligation": "GUEST-FILES-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "GUEST-FILES-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "GUEST-FILES-03"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/guest-files.md",
+    "aggregate": {
+      "path": "packages/db/src/artefacts.ts",
+      "symbol": "ArtefactListItemRecord"
+    },
+    "terms": ["Message", "Artefact", "Conversation", "External Contact"],
+    "invariants": [
+      {
+        "name": "A guest reads a version of an AI only with a text that the guest reads",
+        "modelRef": "VersionOfAiNeedsText"
+      },
+      {
+        "name": "A guest reads no file outside the History Window",
+        "modelRef": "NothingOutsideWindow"
+      },
+      {
+        "name": "A version of a person stays as it is",
+        "modelRef": "VersionOfPersonStays"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/guest-files-links.json",
+      "criteria": [
+        "GUEST-FILES-01",
+        "GUEST-FILES-02",
+        "GUEST-FILES-03",
+        "GUEST-FILES-04"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0076-a-guest-reads-a-version-with-its-message.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0076-a-guest-reads-a-version-with-its-message.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0076-a-guest-reads-a-version-with-its-message.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0076-a-guest-reads-a-version-with-its-message.md",
+        "decision": "D6"
+      },
+      {
+        "file": "docs/adr/0076-a-guest-reads-a-version-with-its-message.md",
+        "decision": "D7"
+      },
+      {
+        "file": "docs/adr/0076-a-guest-reads-a-version-with-its-message.md",
+        "decision": "D8"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Through which message, answer, handoff or request a guest reads a version.",
+    "callersKnow": [
+      "A list, a detail and a download give a guest only the versions that the guest reads, and the newest of them first."
+    ],
+    "deletionTest": "Without the function, each door of a guest must find the messages of a version and compare them with the History Window.",
+    "alternatives": [
+      {
+        "name": "The uploader of the complete file decides",
+        "rejectedBecause": "An AI can add a version to a file of a person."
+      },
+      {
+        "name": "The API filters each answer",
+        "rejectedBecause": "Each door then needs its own copy of the rule, and a page of the list has gaps."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/artefacts.ts",
+          "symbol": "listArtefactsInTx"
+        },
+        "modelAction": "ReadNewest"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/artefacts.ts",
+          "symbol": "getArtefactInTx"
+        },
+        "modelAction": "ReadNamed"
+      }
+    ],
+    "omitted": [
+      "The answer, the handoff and the request as ways. The model has one kind of text, and the database tests have each way.",
+      "The own words of the guest. The database test has them for each history."
+    ]
+  },
+  "model": {
+    "module": "formal/GuestFiles.tla",
+    "config": "formal/GuestFiles.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two texts, three versions of one file, each uploader of each version, and a file inside and outside the History Window."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "VersionOfAiNeedsText",
+      "NothingOutsideWindow",
+      "VersionOfPersonStays"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/GuestFiles.tla",
+      "action": "SayNo",
+      "original": "text' = [text EXCEPT ![t] = \"refused\"]",
+      "replacement": "text' = [text EXCEPT ![t] = \"sent\"]",
+      "defect": "N01: A refusal that sends the text with its version",
+      "expect": {
+        "kind": "invariant",
+        "name": "VersionOfAiNeedsText"
+      }
+    },
+    {
+      "file": "formal/GuestFiles.tla",
+      "action": "ReadNewest",
+      "original": "got' = got \\cup {Newest(Shown)}",
+      "replacement": "got' = got \\cup {Newest(Stored)}",
+      "defect": "N02: The newest version of all in place of the newest version for the guest",
+      "expect": {
+        "kind": "invariant",
+        "name": "VersionOfAiNeedsText"
+      }
+    },
+    {
+      "file": "formal/GuestFiles.tla",
+      "action": "ReadNamed",
+      "original": "v \\in Shown",
+      "replacement": "maker[v] = \"person\"",
+      "defect": "N03: A named version of a person outside the History Window",
+      "expect": {
+        "kind": "invariant",
+        "name": "NothingOutsideWindow"
+      }
+    }
+  ],
+  "limits": [
+    "The model has no real PostgreSQL. The database tests hold the policies, the download and each kind of history.",
+    "The file of a Request and the files that a colleague lists are outside this rule. ADR 0076 names both limits."
+  ]
+}

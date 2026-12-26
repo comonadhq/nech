@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/guest-files.md"],
+  "tests": [
+    "apps/api/tests/guest-file-doors.test.ts",
+    "apps/app/e2e/guest-files.spec.ts",
+    "apps/app/tests/guest-files-refresh.test.ts",
+    "packages/db/tests/guest-file-versions.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "GUEST-FILES-01",
+      "controls": [
+        "guest-file-versions",
+        "guest-file-refused",
+        "guest-file-own-words",
+        "guest-file-hidden",
+        "guest-file-doors",
+        "guest-file-quiet"
+      ]
+    },
+    {
+      "criterion": "GUEST-FILES-02",
+      "controls": ["guest-file-maker", "guest-file-title"]
+    },
+    {
+      "criterion": "GUEST-FILES-03",
+      "controls": [
+        "guest-file-shown",
+        "guest-file-outside",
+        "guest-file-approval"
+      ]
+    },
+    {
+      "criterion": "GUEST-FILES-04",
+      "controls": [
+        "guest-page-files",
+        "guest-page-file-arrives",
+        "guest-page-quiet"
+      ]
+    }
+  ],
+  "exemptions": []
+}
