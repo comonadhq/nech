@@ -429,5 +429,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 196,
     "merged": "2026-12-26",
     "title": "fix(app): the main button is larger for a finger, and a form about guests waits for its result (B21/S1)"
+  },
+  {
+    "number": 199,
+    "merged": "2026-12-26",
+    "title": "fix(app): the old link of a guest leads back into their chat (B23/S1)"
   }
 ];
