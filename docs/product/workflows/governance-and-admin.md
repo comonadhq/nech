@@ -293,16 +293,16 @@ Failure paths: an admin sees "Only the workspace owner can change deletion." A c
 
 ### Entry points
 
-| Function                                  | What it does                                           | Who   | Route or endpoint                                        |
-| ----------------------------------------- | ------------------------------------------------------ | ----- | -------------------------------------------------------- |
-| Sidebar link **Governance**               | Opens Governance                                       | All   | `/w/{slug}/governance`                                   |
-| Sidebar link **Billing**                  | Opens Billing                                          | All   | `/w/{slug}/billing`                                      |
-| Sidebar link **Connections**              | Opens Connections, which holds the Held wakes tab      | All   | `/w/{slug}/connections`                                  |
-| Sidebar link **Activity**                 | Opens Activity. Hidden for members                     | Admin | `/w/{slug}/activity`                                     |
-| Quick switcher, group **Views** (`Mod+K`) | Finds the same pages by name, with the same visibility | All   | Same routes                                              |
-| Channel header button **Policy**          | Opens the Policy of the Channel                        | All   | `/w/{slug}/governance?scope=channel&conversationId={id}` |
-| Request details button **Policy**         | Opens the Policy of the Request                        | All   | `/w/{slug}/governance?scope=request&requestId={id}`      |
-| Channel tab **Channel Audit**             | Shows Audit Events of the Channel                      | Admin | `/w/{slug}/channels/{channelSlug}?view=audit`            |
+| Function                                            | What it does                                           | Who   | Route or endpoint                                        |
+| --------------------------------------------------- | ------------------------------------------------------ | ----- | -------------------------------------------------------- |
+| Sidebar link **Governance**                         | Opens Governance                                       | All   | `/w/{slug}/governance`                                   |
+| Sidebar link **Billing**                            | Opens Billing                                          | All   | `/w/{slug}/billing`                                      |
+| Sidebar link **Connections**                        | Opens Connections, which holds the Held wakes tab      | All   | `/w/{slug}/connections`                                  |
+| Sidebar link **Activity**                           | Opens Activity. Hidden for members                     | Admin | `/w/{slug}/activity`                                     |
+| Quick switcher, group **Views** (`Mod+K`)           | Finds the same pages by name, with the same visibility | All   | Same routes                                              |
+| Channel header button **Policy**                    | Opens the Policy of the Channel                        | All   | `/w/{slug}/governance?scope=channel&conversationId={id}` |
+| Menu of an open Request, **Rules for this request** | Opens the Policy of the Request                        | All   | `/w/{slug}/governance?scope=request&requestId={id}`      |
+| Channel tab **Channel Audit**                       | Shows Audit Events of the Channel                      | Admin | `/w/{slug}/channels/{channelSlug}?view=audit`            |
 
 ### Governance: scope and target
 

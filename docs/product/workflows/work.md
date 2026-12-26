@@ -101,7 +101,7 @@ Rules of the lease:
 
 ### Pass work on
 
-Trigger: **Pass it on** in the menu of an own item, or **Pass work on** in the menu of the page.
+Trigger: **Pass it on** in the menu of an own item, or **Pass work on** in the menu of the page. An own item is a task that the person accepted, also one that came back for changes.
 
 1. Write the name of the work, or select one of the own tasks in the same field.
 2. Select who continues, and the chat. For an own task, the chat is the chat of the task when that person is in it.
@@ -389,7 +389,7 @@ Revocation is a separate flag on the Artefact and on each version.
 | Loading, item | The title comes from the row, and the text says "Loading the details".                                                                                                        |
 | Empty         | Work has one sentence about the page, **New request**, and a line that an AI can do this too. With a filter, it says "Nothing matches these filters." with **Clear filters**. |
 | Error, list   | The rows stay, and a line has the reason and **Try again**. With no rows, the page shows the reason.                                                                          |
-| Error, action | The reason stands above the buttons, and the text stays. When the person left the item or the page, the news leads back to it.                                                |
+| Error, action | The reason stands below the buttons, and the text stays. When the person left the item or the page, the news leads back to it.                                                |
 | Error, item   | The last content stays, the buttons wait, and **Try again** reads it. When the person lost the access, the content goes away.                                                 |
 | Denied        | The API hides items of other conversations as unavailable. The admin actions return 403 to other roles.                                                                       |
 | Signed out    | A page load goes to `/login?next=...`, and each name of the address stays. A 401 answer during use goes to `/login` with no return path.                                      |
