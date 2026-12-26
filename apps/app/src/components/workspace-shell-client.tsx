@@ -68,7 +68,6 @@ import {
 } from "./shell/conversation-tabs";
 import { ThreadDrawer } from "./thread-drawer";
 import { useAddressEntry, type AddressPatch } from "./use-address-entry";
-import { useOnePageForItsSteps } from "./use-one-page-for-its-steps";
 import {
   formatDirectMessageLabel,
   useWorkspaceChrome,
@@ -146,7 +145,6 @@ export function WorkspaceShellClient({
   apiOrigin,
 }: WorkspaceShellClientProps): React.JSX.Element {
   const router = useRouter();
-  useOnePageForItsSteps();
   const queryClient = useQueryClient();
   const workspaceSlug = initialView.workspace.slug;
   const workspaceId = initialView.workspace.id;

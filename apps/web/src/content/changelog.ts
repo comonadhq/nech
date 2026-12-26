@@ -5,6 +5,13 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-26",
     changes: [
       {
+        id: "back-shows-the-chat-of-the-address",
+        label: "Fixed",
+        title: "Back always shows the chat that you go back to",
+        text: "When you open a chat and go back at once, the page shows the chat that you came from. This is also true on a slow connection.",
+        pullRequest: 204,
+      },
+      {
         id: "a-guest-loses-no-message",
         label: "Fixed",
         title: "A guest loses no message and no text",

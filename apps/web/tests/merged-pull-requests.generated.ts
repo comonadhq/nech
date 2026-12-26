@@ -444,5 +444,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 199,
     "merged": "2026-12-26",
     "title": "fix(app): the old link of a guest leads back into their chat (B23/S1)"
+  },
+  {
+    "number": 202,
+    "merged": "2026-12-26",
+    "title": "fix(app): a guest loses no message and no text (B23/S2)"
   }
 ];
