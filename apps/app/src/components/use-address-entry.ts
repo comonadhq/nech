@@ -21,7 +21,7 @@ function addressWith(patch: AddressPatch): string {
     if (value === null) address.searchParams.delete(name);
     else address.searchParams.set(name, value);
   }
-  return address.href;
+  return address.href.replaceAll("%3A", ":");
 }
 
 function hasLayer(address: string, layer: string): boolean {

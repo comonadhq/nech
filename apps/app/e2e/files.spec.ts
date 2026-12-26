@@ -469,6 +469,35 @@ test.describe("Pictures inside a message", () => {
     await closeContext(context);
   });
 
+  test("[control:files-picture-old-browser] in a browser without a list of its steps, a closed picture leaves no step", async ({
+    browser,
+  }) => {
+    await send("The banner for the fair", [
+      await share("banner-fair.png", drawPicture(700, 500, [60, 40, 110])),
+    ]);
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      Object.defineProperty(window, "navigation", { value: undefined });
+    });
+    await signIn(page, people.alice);
+    const steps = await page.evaluate(() => history.length);
+    const large = page.getByTestId("picture-dialog");
+    for (let turn = 0; turn < 3; turn += 1) {
+      await page
+        .getByTestId("message-item")
+        .filter({ hasText: "The banner for the fair" })
+        .getByTestId("artefact-card")
+        .click();
+      await expect(large).toContainText("banner-fair.png");
+      await large.getByRole("button", { name: "Close" }).click();
+      await expect(large).toBeHidden();
+      await expect(page).toHaveURL(/\/channels\/office$/);
+    }
+    expect(await page.evaluate(() => history.length)).toBe(steps + 1);
+    await closeContext(context);
+  });
+
   test("[control:files-picture-failure] a picture that does not load keeps its place, and one that goes away says so", async ({
     browser,
   }) => {
