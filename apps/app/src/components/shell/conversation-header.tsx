@@ -1,7 +1,8 @@
 "use client";
 
 import { cn, CompactButton } from "@nech/ui";
-import { Globe, Link2, Lock } from "lucide-react";
+import { ClipboardCheck, Globe, Link2, Lock } from "lucide-react";
+import Link from "next/link";
 import * as React from "react";
 import {
   chatKindWords,
@@ -12,6 +13,7 @@ import {
   type HeadMember,
   type OpenChat,
 } from "../../lib/conversation-head";
+import { findWorkHrefOfChat } from "../../lib/old-work-addresses";
 import type {
   WebConversationMessage,
   WebSearchMessageHit,
@@ -96,6 +98,10 @@ export function ConversationHeader({
   const counts = directMessage?.kind === "dm" ? [] : inside;
   const share = (): void => setOpenDialog("share");
   const canSet = canManageActiveChannel && channel !== null;
+  const workHref =
+    activeConvId === null
+      ? null
+      : findWorkHrefOfChat(workspaceSlug, activeConvId);
   if (
     (openDialog === "share" && !canShare) ||
     (openDialog === "settings" && !canSet)
@@ -142,6 +148,16 @@ export function ConversationHeader({
         }
         actions={
           <>
+            {workHref === null ? null : (
+              <CompactButton
+                variant="ghost"
+                className="max-md:hidden"
+                render={<Link href={workHref} />}
+              >
+                <ClipboardCheck aria-hidden="true" className="h-4 w-4" />
+                Work
+              </CompactButton>
+            )}
             {canShare ? (
               <CompactButton
                 ref={shareRef}
@@ -172,6 +188,7 @@ export function ConversationHeader({
                 }
                 members={inWords([...inside, ...guests])}
                 purpose={channel?.purpose ?? ""}
+                workHref={isMobile ? workHref : null}
                 policyHref={
                   channel === null
                     ? null

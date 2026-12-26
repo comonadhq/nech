@@ -34,7 +34,7 @@ import {
   parseListArtefactsResponse,
   type AttachableArtefactOption,
 } from "../lib/m4-client-model";
-import { conversationViews, UUID_PATTERN } from "../lib/return-url";
+import { UUID_PATTERN } from "../lib/uuid-pattern";
 import { readApiError, readJsonSafe } from "../lib/shared";
 import {
   activeConversationIdOf,
@@ -50,7 +50,6 @@ import {
   ConversationMembersPanel,
 } from "./conversation-panels";
 import { KnowledgePanel } from "./knowledge-client";
-import { RequestsPanel } from "./m4-requests-client";
 import { MemoryPanel } from "./memory-client";
 import { COMPOSER_INPUT_ID } from "./message-composer";
 import { MessageFeed } from "./message-feed";
@@ -64,6 +63,7 @@ import { ConversationComposerFooter } from "./shell/conversation-composer-footer
 import { ConversationHeader } from "./shell/conversation-header";
 import {
   ConversationTabs,
+  conversationTabs,
   type ConversationTab,
 } from "./shell/conversation-tabs";
 import { ThreadDrawer } from "./thread-drawer";
@@ -282,7 +282,7 @@ export function WorkspaceShellClient({
     (tab !== "audit" || auditConversationId !== undefined) &&
     (tab !== "instructions" || activeChannel !== null);
   const activeTab =
-    conversationViews.find((tab) => tab === urlState.view && isTabShown(tab)) ??
+    conversationTabs.find((tab) => tab === urlState.view && isTabShown(tab)) ??
     "threads";
 
   const urlThreadRootId = UUID_PATTERN.test(urlState.thread.trim())
@@ -686,7 +686,7 @@ export function WorkspaceShellClient({
         <Tabs
           value={activeTab}
           onValueChange={(next) => {
-            const tab = conversationViews.find((item) => item === next);
+            const tab = conversationTabs.find((item) => item === next);
             if (tab !== undefined && isTabShown(tab)) {
               void setUrlState({ view: tab === "threads" ? "" : tab });
             }
@@ -695,7 +695,7 @@ export function WorkspaceShellClient({
         >
           <ConversationTabs
             active={activeTab}
-            shown={conversationViews.filter(isTabShown)}
+            shown={conversationTabs.filter(isTabShown)}
           />
 
           <TabsPanel
@@ -740,31 +740,6 @@ export function WorkspaceShellClient({
 
           {activeConvId ? (
             <>
-              <TabsPanel value="tasks" className="mt-0 overflow-auto">
-                {activeTab === "tasks" ? (
-                  <RequestsPanel
-                    key={activeConvId}
-                    workspaceSlug={workspaceSlug}
-                    viewerParticipantId={view.viewer.participantId}
-                    canManageWorkspace={view.viewer.canManageWorkspace}
-                    participants={view.participants}
-                    conversations={[
-                      {
-                        id: activeConvId,
-                        label: activeLabel,
-                        kind:
-                          activeConversation.kind === "channel"
-                            ? activeConversation.channel.kind
-                            : activeConversation.directMessage.kind,
-                        archived: activeIsArchived,
-                      },
-                    ]}
-                    lockedId={activeConvId}
-                    initialRequests={[]}
-                    initialSelectedRequestId={null}
-                  />
-                ) : null}
-              </TabsPanel>
               <TabsPanel value="knowledge" className="mt-0 overflow-auto">
                 {activeTab === "knowledge" ? (
                   <KnowledgePanel view={view} conversationId={activeConvId} />

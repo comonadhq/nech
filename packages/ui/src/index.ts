@@ -467,6 +467,12 @@ export {
   type ListGroupProps,
   type ListLineProps,
 } from "./components/list-group";
+export {
+  Board,
+  BoardCard,
+  type BoardCardProps,
+  type BoardProps,
+} from "./components/board";
 export { ListPage, type ListPageProps } from "./components/list-page";
 export { announce } from "@ui-sdk/core";
 export {

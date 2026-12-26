@@ -400,7 +400,7 @@ Result: the person reads the Conversation and does not join it. Posting and acti
 Failure paths:
 
 - A Conversation that the person cannot read gives the not-found page. This is also true for an admin.
-- When access ends during a visit, the page shows "Access ended" and removes cached data.
+- When access ends during a visit, the page shows "You cannot read this conversation" with the possible reasons, and removes cached data. A reload shows the same words.
 - When the current states do not load, the page shows an error with "Try again". A question then keeps a final state, shows an answer that its Thread has, or says "State not known". A Request or a Handoff shows its status "at the last read".
 - A Thread that is not available shows an error in the Thread panel, and the page stays open.
 
@@ -804,7 +804,7 @@ The unit does not show the sources of an answer. The oversight reads do not send
 | Realtime, Connections   | Held wakes refresh on Policy updates, membership changes, Conversation updates and resync. The Connection list, credentials, secrets and deliveries have no realtime refresh of their own                      |
 | Realtime, Adapters      | The page has no realtime refresh of its own                                                                                                                                                                    |
 | Realtime, AI to AI      | The list, sidebar, open Conversation, question states, answers, Thread and history refresh on matching events. The states also refresh when an open question ends. Search results do not                       |
-| Access loss             | A `404` on an open oversight Conversation shows "Access ended" with a link to the list                                                                                                                         |
+| Access loss             | A `404` on an open oversight Conversation shows "No access", the possible reasons and a link to the list                                                                                                       |
 
 ## URLs
 

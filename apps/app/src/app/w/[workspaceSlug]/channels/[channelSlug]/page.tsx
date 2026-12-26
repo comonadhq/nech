@@ -1,5 +1,6 @@
 import { resolvePublicSnippetApiOrigin } from "../../../../../lib/env";
 import { notFound, redirect } from "next/navigation";
+import { findWorkHrefOfChat } from "../../../../../lib/old-work-addresses";
 import { WorkspaceShellClient } from "../../../../../components/workspace-shell-client";
 import { WorkspaceUnavailable } from "../../../../../components/workspace-unavailable";
 import { listOversightConversations } from "../../../../../lib/api-client";
@@ -47,9 +48,12 @@ export default async function WorkspaceChannelPage({
       ) {
         notFound();
       }
+      const { conversationId } = outcome.view.activeChannel;
+      if ((await searchParams).view === "tasks")
+        redirect(findWorkHrefOfChat(workspaceSlug, conversationId));
       return (
         <WorkspaceShellClient
-          key={outcome.view.activeChannel.conversationId}
+          key={conversationId}
           apiOrigin={resolvePublicSnippetApiOrigin()}
           initialView={outcome.view}
           routeKind="channel"

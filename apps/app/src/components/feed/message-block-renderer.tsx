@@ -101,7 +101,7 @@ export function renderMessageBlock(
             className="h-7 px-2.5 text-xs"
             render={
               <Link
-                href={`/w/${encodeURIComponent(workspaceSlug)}/requests?requestId=${encodeURIComponent(block.requestId)}`}
+                href={`/w/${encodeURIComponent(workspaceSlug)}/work?requestId=${encodeURIComponent(block.requestId)}`}
               />
             }
           >
@@ -143,7 +143,7 @@ export function renderMessageBlock(
             className="h-7 px-2.5 text-xs"
             render={
               <Link
-                href={`/w/${encodeURIComponent(workspaceSlug)}/handoffs?handoffId=${encodeURIComponent(block.handoffId)}`}
+                href={`/w/${encodeURIComponent(workspaceSlug)}/work?handoffId=${encodeURIComponent(block.handoffId)}`}
               />
             }
           >

@@ -58,7 +58,7 @@ Trigger: a person opens Nech, or selects Home. The navigation shows on each page
    For another AI, the view looks at your newest 200 Mentions of the last 30 days. "All AI" also shows older ones.
 2. Each group shows its count. In each group the newest row is on top.
 3. A row of an item shows its title, its kind, who sent it, the time and when it expires. The Conversation and a button with the next step are there when the list has room.
-   The title of an Approval is its consequences. The open item has the exact action, because the person approves exactly this.
+   The title of an Approval is the first line of its consequences, in the row and in the open item. The exact action stands in the button and in the text of the open item.
    When two open Approvals have the same words, each row also names its action.
    A row of a task shows the task, the AI, the time and the next action, and the Conversation when there is room. An AI of somebody else also has the name of its person.
 4. "Ask" at the right of the bar opens the form for a question. On a phone, it is "Ask a question" in the menu "More".
@@ -91,18 +91,18 @@ Edge: with an unknown result, the row and the note stay. "Send again" uses the s
 Edge: a note over 2,000 characters stops before the send, and the page says the limit.
 Edge: when somebody or the time was faster, the row stays and the pane says so.
 Edge: after a question, the row goes away. It comes back with the answer when the requester answers in the Thread.
-Edge: until the answer, the page Approvals says who it waits for, such as "Waits for an answer from CoCode". The approver can still decide there.
+Edge: until the answer, the part Approvals of Work says who it waits for, such as "Waits for an answer from CoCode". The approver can still decide there.
 Edge: the pane shows the first 5 Messages of the answer. When the answer is longer, the pane says so and opens the Thread.
 
 [Work](./work.md) describes the Approval itself and its other pages.
 
 ### Decide a Request, a Handoff or a question
 
-1. The pane shows the text, the data, and the question or the result when there is one.
-2. The person writes a text when the action needs one, and selects the action, such as "Accept the Request" or "Send the answer".
+1. For a Request and a Handoff, the pane is the open item of [Work](./work.md), with the same buttons, texts and history.
+2. The person selects the action, such as "Accept work" or "Send back". An action with a text opens its field first.
 3. When the server confirms, the next row opens.
 
-Edge: "Open the full page" has all functions of the item.
+Edge: for a question, "Open the full page" has all functions.
 Edge: a failure keeps the text, and an unknown result has "Send again" with the same key. The row says that its result is unknown.
 Edge: the text and the unknown result stay while the person looks at a different row or page. A reload or a sign-out clears them.
 Edge: a notice comes when the server refuses a decision after the person left the item, or when no answer comes. It ends with the name of the item, and "Open" goes to the item.
@@ -113,7 +113,7 @@ Edge: when the other side ends the item while the person writes, the text stays 
 Edge: after a failed refresh the buttons wait, because the pane can show an old state.
 Edge: when the item changes while the pane is open, the pane says so, and the buttons wait again.
 Edge: a text over the limit of the server stops before the send, and the page says the limit.
-Edge: "Accept the Request" sends no text. When the person wrote one, the page says so and sends nothing.
+Edge: each action has its own text. So a reason for "Decline" never goes with a different action.
 Edge: a result that goes back after its deadline gets 3 more days.
 Edge: the buttons have the same 0.7 seconds as an Approval.
 

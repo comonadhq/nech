@@ -10,7 +10,6 @@ import {
   ListRow,
   ParticipantAvatar,
   StateMark,
-  useShortcut,
   type StateMarkState,
 } from "@nech/ui";
 import { ArrowRight } from "lucide-react";
@@ -44,8 +43,9 @@ import {
   verbOf,
 } from "../../lib/waiting-item-view";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
-import { formatReportConversation } from "./report-conversation";
-import { PartyName } from "./party-name";
+import { formatConversationName } from "../list-page/conversation-name";
+import { PartyName } from "../list-page/party-name";
+import { useRowKeys } from "../list-page/use-row-keys";
 import { BandHours, TimeBandLine } from "./time-band";
 
 export const GROUP_MARKS: Readonly<Record<ReportGroup, StateMarkState>> = {
@@ -105,7 +105,7 @@ function viewRow(
     return {
       title: report.title,
       party: report.ai,
-      place: formatReportConversation(report.conversation, view),
+      place: formatConversationName(report.conversation, view),
       next: report.nextAction === report.title ? null : report.nextAction,
       kindWord: null,
       verb: report.need === null ? null : TASK_VERBS[report.need],
@@ -126,7 +126,7 @@ function viewRow(
   return {
     title,
     party: item.from,
-    place: formatReportConversation(item.conversation, view),
+    place: formatConversationName(item.conversation, view),
     next,
     kindWord,
     verb: verbOf(item),
@@ -320,32 +320,6 @@ function HomeListRow({
       isQuiet={isOneLine}
     />
   );
-}
-
-function useRowKeys(
-  listRef: React.RefObject<HTMLDivElement | null>,
-  activeId: string | null,
-  mayUseKeys: () => boolean,
-): void {
-  function moveFocus(step: 1 | -1) {
-    const rows = [
-      ...(listRef.current?.querySelectorAll<HTMLElement>("[data-report-row]") ??
-        []),
-    ];
-    const focused = rows.findIndex((row) => row === document.activeElement);
-    const current =
-      focused === -1
-        ? rows.findIndex((row) => row.dataset.reportRow === activeId)
-        : focused;
-    const target =
-      focused === -1 && step === 1 && document.activeElement === document.body
-        ? Math.max(0, current)
-        : Math.min(rows.length - 1, Math.max(0, current + step));
-    rows[target]?.focus();
-  }
-  const options = { repeat: true, when: mayUseKeys };
-  useShortcut("j", () => moveFocus(1), options);
-  useShortcut("k", () => moveFocus(-1), options);
 }
 
 export function HomeRows({

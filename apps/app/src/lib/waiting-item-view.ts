@@ -1,19 +1,18 @@
 import type { WaitingItemDto } from "@nech/contracts";
-import { listItemActions } from "./item-actions";
-import { REMOVED_TEXT, showHiddenCharacters } from "./approval-text";
+import { nameApproval, REMOVED_TEXT, showStoredText } from "./approval-text";
 import { formatShortExpiry } from "./item-words";
+import { WORK_KIND_WORDS } from "./work-words";
 
 export const KIND_WORDS = {
   approval: "Approval",
-  request: "Request",
-  handoff: "Handoff",
+  ...WORK_KIND_WORDS,
   knowledge_request: "Question",
 } as const satisfies Readonly<Record<WaitingItemDto["kind"], string>>;
 
 const KIND_PAGES = {
-  approval: ["approvals", "approvalId"],
-  request: ["requests", "requestId"],
-  handoff: ["handoffs", "handoffId"],
+  approval: ["work", "approvalId"],
+  request: ["work", "requestId"],
+  handoff: ["work", "handoffId"],
   knowledge_request: ["knowledge", "knowledgeRequestId"],
 } as const satisfies Readonly<
   Record<WaitingItemDto["kind"], readonly [string, string]>
@@ -34,12 +33,31 @@ function readConsequences({ kind, about }: WaitingItemDto): string | null {
     : about;
 }
 
-function joinChoices(labels: readonly string[]): string {
-  const [first = "", ...others] = labels;
-  return [
-    first,
-    ...others.map((label) => label.charAt(0).toLowerCase() + label.slice(1)),
-  ].join(" or ");
+function describeChoicesAlone({
+  kind,
+  status,
+  side,
+}: Pick<WaitingItemDto, "kind" | "status" | "side">): string {
+  switch (status) {
+    case "requested":
+      return "Decline";
+    case "submitted":
+    case "returned":
+      return "Accept the result";
+    case "needs_input":
+      return side === "asker" ? "Cancel it" : "Say that it failed";
+    case "needs_clarification":
+      return side === "asker" ? "Cancel it" : "Decline";
+    case "open":
+      return kind === "handoff" ? "Accept or decline" : "Answer the question";
+    case "pending":
+    case "clarification_requested":
+      return "Decide";
+    default: {
+      const unhandled: never = status;
+      return unhandled;
+    }
+  }
 }
 
 function describeNext(item: WaitingItemDto): string {
@@ -54,7 +72,7 @@ function describeNext(item: WaitingItemDto): string {
       : "Answer the question about your Approval";
   }
   if (isPeerGone && (kind === "request" || kind === "handoff"))
-    return `${from.displayName} left. ${joinChoices(listItemActions(item).map(({ label }) => label))}`;
+    return `${from.displayName} left. ${describeChoicesAlone(item)}`;
   switch (status) {
     case "pending":
       return "Approve or decline";
@@ -81,7 +99,13 @@ export function verbOf({
   kind,
   status,
   side,
-}: Pick<WaitingItemDto, "kind" | "status" | "side">): string {
+  isPeerGone,
+}: Pick<WaitingItemDto, "kind" | "status" | "side" | "isPeerGone">): string {
+  const canOnlyEnd =
+    isPeerGone &&
+    kind === "request" &&
+    (status === "requested" || status === "needs_input");
+  if (canOnlyEnd) return "End it";
   switch (status) {
     case "pending":
     case "requested":
@@ -109,27 +133,36 @@ export function findApprovalsWithEqualWords(
 ): ReadonlySet<string> {
   const idsByWords = new Map<string, string[]>();
   for (const item of items) {
-    const words = readConsequences(item)?.trim();
-    if (words !== undefined)
-      idsByWords.set(words, [...(idsByWords.get(words) ?? []), item.itemId]);
+    if (readConsequences(item) === null) continue;
+    const name = nameWaitingItem(item);
+    idsByWords.set(name, [...(idsByWords.get(name) ?? []), item.itemId]);
   }
   return new Set(
     [...idsByWords.values()].filter((ids) => ids.length > 1).flat(),
   );
 }
 
+export function nameWaitingItem({
+  kind,
+  title,
+  about,
+}: Pick<WaitingItemDto, "kind" | "title" | "about">): string {
+  return kind === "approval"
+    ? nameApproval({ action: title, consequences: about })
+    : showStoredText(title);
+}
+
 export function describeItem(
   item: WaitingItemDto,
   nowMs: number,
 ): ItemDescription {
-  const consequences = readConsequences(item);
-  const isPlain = item.status === "pending" && consequences !== null;
+  const isPlain = item.status === "pending" && readConsequences(item) !== null;
   const words = [
     item.closesAt === null ? null : formatShortExpiry(item.closesAt, nowMs),
     isPlain ? null : describeNext(item).replace(/\.$/u, ""),
   ].filter((part) => part !== null);
   return {
-    title: showHiddenCharacters(consequences ?? item.title),
+    title: nameWaitingItem(item),
     kindWord: KIND_WORDS[item.kind],
     next: words.length === 0 ? null : words.join(". "),
   };

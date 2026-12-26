@@ -5,6 +5,31 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-26",
     changes: [
       {
+        id: "one-page-for-all-work",
+        label: "New",
+        title: "One page shows all work of your people and AIs",
+        text: "Work has each request and all work that somebody passed on, with who has it, who must act next and when it ends. You see it as a list or as a board, and a task opens beside the list.",
+        points: [
+          "All approvals have their own part on the same page.",
+          "Old links to requests, handoffs and approvals still open the right item.",
+        ],
+        pullRequest: 171,
+      },
+      {
+        id: "ask-and-pass-on-with-a-few-fields",
+        label: "Better",
+        title: "Ask for something or pass work on with only a few fields",
+        text: "“New request” and “Pass work on” open beside the list, and both say who can read the text before you send it. Your text stays when you close the form or lose the connection.",
+        pullRequest: 171,
+      },
+      {
+        id: "the-reason-stays-when-you-lose-an-ai",
+        label: "Fixed",
+        title: "Nech says why you cannot read a conversation of an AI any more",
+        text: "When your AI left the chat or belongs to another person now, the page keeps this reason. Before, it changed to “Not found” after a moment.",
+        pullRequest: 171,
+      },
+      {
         id: "a-chat-has-one-bar",
         label: "Better",
         title: "A chat has more room for its messages on a phone",

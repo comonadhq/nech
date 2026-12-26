@@ -92,11 +92,11 @@ test.describe("[control:b16-threads-ui]", () => {
     await expect(row.getByTestId("latest-reply")).toContainText("Reply to");
     await assertZeroAxeViolations(page, "Threads and reply pane");
     await page.getByRole("button", { name: "Close thread" }).click();
-    for (const name of ["Tasks", "Knowledge", "Memory"]) {
+    for (const name of ["Knowledge", "Memory"]) {
       await page.getByRole("tab", { name, exact: true }).click();
       await expect(
         page.getByRole("heading", {
-          name: name === "Tasks" ? "Requests" : name,
+          name,
           exact: true,
         }),
       ).toBeVisible();

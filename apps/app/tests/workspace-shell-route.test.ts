@@ -194,6 +194,10 @@ test("[control:shell-route-filters] the filters of the address reach the API", a
   const filters = [
     ["?channel=general&unread=1", "?channelSlug=general&includeUnread=true"],
     [`?conversationId=${GENERAL}&strict=1`, `?conversationId=${GENERAL}`],
+    [
+      `?conversationId=${GENERAL}&members=1`,
+      `?conversationId=${GENERAL}&messageLimit=1`,
+    ],
     ["?directory=1", "?messageLimit=1&includeDirectory=true"],
     ["?channel=NOT_A_SLUG", ""],
   ] as const;

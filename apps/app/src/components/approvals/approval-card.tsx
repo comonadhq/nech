@@ -1,6 +1,5 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import {
   useCallback,
   useEffect,
@@ -15,7 +14,7 @@ import {
   describeDecision,
   findRequesterPlace,
 } from "../../lib/approval-talk";
-import { describeApprovalText } from "../../lib/approval-text";
+import { describeApprovalText, nameApproval } from "../../lib/approval-text";
 import {
   applyApprovalReadFailure,
   applyApprovalSnapshot,
@@ -46,12 +45,9 @@ import {
   type ApprovalContentProps,
   type ApprovalFrame,
 } from "./approval-content";
-import { fetchApprovalDetailRaw, submitApprovalAction } from "./approvals-api";
+import { submitApprovalAction } from "./approvals-api";
+import { useApprovalDetail } from "./use-approval-detail";
 import { nameParticipant } from "../../lib/participant-name";
-
-type ApprovalDetailSnapshot = Awaited<
-  ReturnType<typeof fetchApprovalDetailRaw>
->;
 
 export interface ApprovalCardProps {
   readonly approvalId: string;
@@ -104,16 +100,7 @@ export function ApprovalCard({
       ? known.item.from.displayName
       : nameParticipant(participants, viewer, participantId);
 
-  const detailQuery = useQuery<ApprovalDetailSnapshot, Error>(
-    {
-      queryKey: ["approval-detail", workspaceScope, approvalId],
-      gcTime: 0,
-      networkMode: "always",
-      queryFn: ({ signal }) =>
-        fetchApprovalDetailRaw(workspaceSlug, approvalId, signal),
-    },
-    queryClient,
-  );
+  const detailQuery = useApprovalDetail(workspaceSlug, approvalId);
 
   const showUnavailable = useCallback(() => {
     const loadedSeq = ++seq.current;
@@ -187,7 +174,8 @@ export function ApprovalCard({
   }, [card, draft.unresolved, read, write]);
 
   function tellNotDecided(refusal: string | null) {
-    if (card !== undefined) onNotDecided?.({ itemName: card.action, refusal });
+    if (card !== undefined)
+      onNotDecided?.({ itemName: nameApproval(card), refusal });
   }
 
   function finish(done: string) {

@@ -230,41 +230,28 @@ test.describe("B15/S1 Handoffs Overview memories list, disputed badge, access_lo
     await page.waitForURL(new RegExp(`/w/${wsSlug}`), { timeout: 15_000 });
 
     await page.goto(
-      `${WEB_ORIGIN}/w/${wsSlug}/handoffs?handoffId=${encodeURIComponent(handoffId)}`,
+      `${WEB_ORIGIN}/w/${wsSlug}/work?handoffId=${encodeURIComponent(handoffId)}`,
     );
 
     await expect(
-      page.getByRole("heading", { name: "Memories (3)" }),
+      page.getByRole("heading", { name: "Goes with it" }),
     ).toBeVisible({ timeout: 15_000 });
-
-    await expect(
-      page.getByText("Received an invalid handoff detail payload."),
-    ).toHaveCount(0);
 
     const visibleItems = page.getByTestId("pinned-memory-item");
     await expect(visibleItems).toHaveCount(2);
-    await expect(visibleItems.nth(0)).toContainText("decision");
     await expect(visibleItems.nth(0)).toContainText(
       "Use PostgreSQL 17 for ledger",
     );
-    await expect(visibleItems.nth(0)).toContainText("conversation");
-    await expect(visibleItems.nth(0)).toContainText("v1");
-    await expect(visibleItems.nth(0)).toContainText("Note: Binding rule");
-
-    await expect(visibleItems.nth(1)).toContainText("fact");
+    await expect(visibleItems.nth(0)).toContainText("Binding rule");
     await expect(visibleItems.nth(1)).toContainText(
       "Staging backup window is 02:00 UTC",
     );
-    await expect(visibleItems.nth(1)).toContainText("disputed");
-
-    const redactedItem = page.locator(
-      '[data-testid="redacted-memory-item"][data-redaction-reason="access_lost"]',
+    await expect(visibleItems.nth(1)).toContainText(
+      "Somebody says that this is wrong.",
     );
-    await expect(redactedItem).toHaveCount(1);
-    await expect(redactedItem).toContainText("Redacted · access_lost");
-    await expect(redactedItem).toContainText(
-      "Memory #3 is hidden under live visibility rules.",
-    );
+    await expect(page.getByTestId("redacted-memory-item")).toHaveText([
+      "You cannot see this, because you are not in its chat.",
+    ]);
     await expect(page.locator("body")).not.toContainText(
       "SECRET_VAULT_MEMORY_SHOULD_NOT_LEAK",
     );
@@ -287,8 +274,11 @@ test.describe("B15/S1 Handoffs Overview memories list, disputed badge, access_lo
     });
     expect(archiveRes.status).toBe(200);
 
-    await expect(visibleItems.nth(0)).toContainText("archived since", {
-      timeout: 10_000,
-    });
+    await expect(visibleItems.nth(0)).toContainText(
+      "This fact is in the archive now.",
+      {
+        timeout: 10_000,
+      },
+    );
   });
 });

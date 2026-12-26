@@ -2,13 +2,16 @@
 
 import { TabsList, TabsTab } from "@nech/ui";
 import * as React from "react";
-import type { conversationViews } from "../../lib/return-url";
+import { conversationViews } from "../../lib/return-url";
 
-export type ConversationTab = (typeof conversationViews)[number];
+export const conversationTabs = conversationViews.filter(
+  (view) => view !== "tasks",
+);
+
+export type ConversationTab = (typeof conversationTabs)[number];
 
 const TAB_NAMES: Readonly<Record<ConversationTab, string>> = {
   threads: "Threads",
-  tasks: "Tasks",
   knowledge: "Knowledge",
   memory: "Memory",
   members: "Members",

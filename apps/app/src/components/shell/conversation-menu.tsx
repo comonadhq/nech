@@ -11,6 +11,7 @@ import {
   MenuTrigger,
 } from "@nech/ui";
 import {
+  ClipboardCheck,
   Link2,
   MoreHorizontal,
   RotateCcw,
@@ -26,6 +27,7 @@ export interface ConversationMenuProps {
   readonly kind: string;
   readonly members: string;
   readonly purpose: string;
+  readonly workHref: string | null;
   readonly policyHref: string | null;
   readonly onShare: (() => void) | null;
   readonly onSettings: (() => void) | null;
@@ -41,6 +43,7 @@ export function ConversationMenu({
   kind,
   members,
   purpose,
+  workHref,
   policyHref,
   onShare,
   onSettings,
@@ -72,6 +75,12 @@ export function ConversationMenu({
             )}
           </MenuGroupLabel>
           <MenuSeparator />
+          {workHref === null ? null : (
+            <MenuItem className={ITEM_CLASS} render={<Link href={workHref} />}>
+              <ClipboardCheck className={ICON_CLASS} aria-hidden="true" />
+              Work
+            </MenuItem>
+          )}
           {onShare === null ? null : (
             <MenuItem className={ITEM_CLASS} onSelect={onShare}>
               <Link2 className={ICON_CLASS} aria-hidden="true" />

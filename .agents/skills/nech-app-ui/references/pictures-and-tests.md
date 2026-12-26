@@ -5,17 +5,13 @@
 Git ignores the folder `.scratch`. Write a file there that has the view as its default export:
 
 ```tsx
-import { RequestsPanel } from "../apps/app/src/components/m4-requests-client";
+import { WorkEmpty } from "../apps/app/src/components/work/work-states";
 
 export default (
-  <RequestsPanel
-    workspaceSlug="acme"
-    viewerParticipantId="10000000-0000-4000-8000-000000000001"
-    canManageWorkspace
-    conversations={[]}
-    participants={[]}
-    initialRequests={[]}
-    initialSelectedRequestId={null}
+  <WorkEmpty
+    hasFilter={false}
+    onClearFilters={() => {}}
+    onNewRequest={() => {}}
   />
 );
 ```
