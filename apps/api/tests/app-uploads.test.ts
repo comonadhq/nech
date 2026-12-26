@@ -376,6 +376,54 @@ test("[control:app-upload-letters] a letter that the database cannot store is a 
     ).toBe(400);
   }));
 
+test("[control:app-upload-questions] a question that fails does not stop the upload, the questions end with the bytes, and a link is not asked about", async () => {
+  const inner = createFileReceiver();
+  const questions = { app: 0, link: 0 };
+  const ends: number[] = [];
+  const fileReceiver: FileReceiver = {
+    ...inner,
+    receive: (request, options) => {
+      const kind = options.sender.isLink ? "link" : "app";
+      ends.push(options.endsAt - Date.now());
+      return inner.receive(request, {
+        ...options,
+        endsAt: kind === "app" ? Date.now() : options.endsAt,
+        askForMoreTime: async () => {
+          questions[kind] += 1;
+          const moment = await options.askForMoreTime();
+          return moment === null ? null : Date.now() + 5;
+        },
+      });
+    },
+  };
+  await withApi(
+    async (api, f) => {
+      const secret = await start(api, fileOf(f));
+      const { body, line } = heldLine();
+      const sending = Promise.resolve(api.put(secret, body));
+      await untilTrue(() => questions.app > 1);
+      api.breakLookups(true);
+      const before = questions.app;
+      await untilTrue(() => questions.app > before + 2);
+      api.breakLookups(false);
+      const controller = await line;
+      controller.enqueue(Buffer.from(TEXT.slice(1)));
+      controller.close();
+      expect((await sending).status).toBe(201);
+      const last = questions.app;
+      await Bun.sleep(60);
+      expect(questions.app).toBe(last);
+
+      const link = await api.secret();
+      expect((await api.put(link, TEXT)).status).toBe(201);
+      expect(questions.link).toBe(0);
+      expect(ends[0]).toBeLessThanOrEqual(5_000);
+      expect(ends[1]).toBeGreaterThan(14 * 60_000);
+    },
+    { fileReceiver },
+  );
+});
+
 test("[control:app-upload-words] a refusal comes before the first byte and says what a person can do", () =>
   withApi(
     async (api, f) => {

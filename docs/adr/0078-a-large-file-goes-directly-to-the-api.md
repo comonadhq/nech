@@ -111,7 +111,8 @@ No token of a person reaches the browser.
 - A new start with the same key ends the old address and makes a new one. When the last transaction of the old file runs, the start waits for it and then names this file. Before this moment the old file ends, and all bytes go out again. So the app waits some seconds when it sent the last byte and got no answer.
 - Only a member of the chat learns that a file with this key is there, also at the close.
 - The API asks the database each 5 seconds while the bytes of the app arrive. So a closed upload loses its line and its slot, also on a different machine.
-- One person sends 300 MiB in one day at most, in all Workspaces together. An open upload keeps its part of it, and a closed or ended one gives it back. A person has 10 open uploads.
+- One person sends 300 MiB in one day at most, in all present Workspaces together. An open upload keeps its part of it, and a closed or ended one gives it back. A person has 10 open uploads.
+- This limit stays: the bytes in a Workspace that the person left do not count for the day. The space of all Workspaces still has its limit.
 - A person starts 1,000 times in one day at most, and a new start of the same file counts too. So each file above 4 MB of a full day can start 10 times, for example in a train.
 - The bytes of a guest count together with the links of this guest.
 
