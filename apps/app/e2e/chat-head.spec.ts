@@ -373,6 +373,25 @@ for (const browser of ["today", "without a list of its steps"] as const)
     await expect(page).toHaveURL(/\/requests$/);
   });
 
+test("[control:chat-head-e2e-same-load] Close of a thread from the address bar keeps the text that is not sent", async ({
+  board,
+  page,
+}) => {
+  const offer = await board.alice.message("The offer for the fair");
+  await board.alice.login(page);
+  await page.goto(page.url() + `?thread=${offer}`);
+  const message = page.getByRole("textbox", { name: "Message #general" });
+  await message.fill("A text that is not sent");
+  const thread = page.getByTestId("thread-drawer");
+  await thread.getByRole("button", { name: "Close thread" }).click();
+  await expect(thread).toBeHidden();
+  await expect(page).toHaveURL(/\/channels\/general$/);
+  await expect(message).toHaveValue("A text that is not sent");
+  await page.getByRole("button", { name: "Reply in thread" }).click();
+  await expect(thread).toBeVisible();
+  await expect(message).toHaveValue("A text that is not sent");
+});
+
 for (const text of ["", "A text that is not sent"])
   test(`[control:chat-head-e2e-rename] a new name of the chat keeps the open thread, ${text === "" ? "with an empty field" : "with a text in the field"}`, async ({
     board,

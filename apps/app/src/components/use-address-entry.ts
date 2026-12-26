@@ -38,8 +38,8 @@ function countStepsBack(
     return own?.address === href ? 1 : 0;
   const index = window.navigation.currentEntry?.index ?? 0;
   const below = window.navigation.entries().slice(0, index).reverse();
-  for (const [place, { url }] of below.entries()) {
-    if (url === null) return 0;
+  for (const [place, { url, sameDocument }] of below.entries()) {
+    if (url === null || !sameDocument) return 0;
     if (url === closed || url === own?.below) return place + 1;
     if (new URL(url).pathname !== pathname || !hasLayer(url, layer)) return 0;
   }
