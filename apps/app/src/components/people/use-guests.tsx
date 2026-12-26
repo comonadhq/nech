@@ -1,6 +1,11 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import * as React from "react";
 import {
   canOpenContactsView,
@@ -29,10 +34,24 @@ type Outcome =
   | { readonly ok: false; readonly error: string };
 
 const NO_CONTACTS: readonly ContactRow[] = [];
+const GUEST_FACTS = ["workspace-contacts", "workspace-invitations"] as const;
 const REFRESH_INTERVAL_MS = 60_000;
 
 const UNKNOWN_RESULT =
   "The result is unknown. Look here again before you try it a second time.";
+
+export async function forgetGuestFacts(
+  queryClient: QueryClient,
+  scope: string,
+): Promise<void> {
+  await Promise.all(
+    GUEST_FACTS.map(async (kind) => {
+      const queryKey = [kind, scope];
+      await queryClient.cancelQueries({ queryKey });
+      await queryClient.resetQueries({ queryKey });
+    }),
+  );
+}
 
 function toOutcome<Answer>(
   result: ContactWriteOutcome<Answer>,
@@ -60,15 +79,19 @@ export function useGuests(
   const scope = useOptionalWorkspaceId() ?? slug;
   const mayManage = canOpenContactsView(view);
   const { enqueue, dialog } = useCopyOnce();
+  const queryClient = useQueryClient();
+  React.useEffect(() => {
+    if (!mayManage) void forgetGuestFacts(queryClient, scope);
+  }, [mayManage, queryClient, scope]);
   const contacts = useQuery({
-    queryKey: ["workspace-contacts", scope],
+    queryKey: [GUEST_FACTS[0], scope],
     enabled: mayManage,
     retry: false,
     refetchInterval: REFRESH_INTERVAL_MS,
     queryFn: ({ signal }) => fetchWorkspaceContacts(slug, signal),
   });
   const links = useQuery({
-    queryKey: ["workspace-invitations", scope],
+    queryKey: [GUEST_FACTS[1], scope],
     enabled: mayManage,
     retry: false,
     refetchInterval: REFRESH_INTERVAL_MS,

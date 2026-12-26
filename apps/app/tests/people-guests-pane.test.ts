@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { GetConnectLimitsResponseDto } from "@nech/contracts";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { createElement } from "react";
 import { GuestLimitsCard } from "../src/components/governance/guest-limits-card";
 import {
@@ -28,6 +29,7 @@ import {
   WorkspaceChromeProvider,
   type WorkspaceChromeValue,
 } from "../src/components/workspace-chrome";
+import { forgetGuestFacts } from "../src/components/people/use-guests";
 import type { ContactRow, InvitationRow } from "../src/lib/contacts-model";
 import { groupGuests, type GuestRow } from "../src/lib/guest-rows";
 import type { WorkspaceShellView } from "../src/lib/workspace-shell-model";
@@ -322,6 +324,48 @@ const showLinks = (over: Partial<LinksPaneProps> = {}) =>
       ...over,
     }),
   );
+
+describe("the stored facts of the guests", () => {
+  test("[control:people-guest-forget] a person who manages no guests any more has no guest in the memory of the browser, also when an old read ends later", async () => {
+    const queryClient = new QueryClient();
+    const keys = [
+      ["workspace-contacts", "acme"],
+      ["workspace-invitations", "acme"],
+    ];
+    const shown = keys.map((queryKey) => {
+      queryClient.setQueryData(queryKey, ["Northwind Bot"]);
+      const observer = new QueryObserver(queryClient, {
+        queryKey,
+        enabled: false,
+      });
+      observer.subscribe(() => undefined);
+      return observer;
+    });
+    queryClient.setQueryData(["people", "acme"], ["Alice"]);
+    const late = Promise.withResolvers<string[]>();
+    const lateRead = queryClient
+      .fetchQuery({ queryKey: keys[0] ?? [], queryFn: () => late.promise })
+      .catch(() => null);
+    expect(shown.map((part) => part.getCurrentResult().data)).toEqual([
+      ["Northwind Bot"],
+      ["Northwind Bot"],
+    ]);
+
+    await forgetGuestFacts(queryClient, "acme");
+    late.resolve(["Northwind Bot"]);
+    await lateRead;
+    expect(keys.map((key) => queryClient.getQueryData(key))).toEqual([
+      undefined,
+      undefined,
+    ]);
+    expect(shown.map((part) => part.getCurrentResult().data)).toEqual([
+      undefined,
+      undefined,
+    ]);
+    expect(queryClient.getQueryData(["people", "acme"])).toEqual(["Alice"]);
+    queryClient.clear();
+  });
+});
 
 describe("the pane of the invite links", () => {
   test("[control:people-links] the newest open link stands first, and a link whose time is over is not open", () => {
