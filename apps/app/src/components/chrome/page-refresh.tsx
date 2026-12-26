@@ -3,7 +3,9 @@
 import { useRouter } from "next/navigation";
 import * as React from "react";
 
-const PageRefreshContext = React.createContext<(() => void) | null>(null);
+export type PageRefresh = () => void;
+
+const PageRefreshContext = React.createContext<PageRefresh | null>(null);
 
 export function PageRefreshProvider({
   children,
@@ -36,7 +38,7 @@ export function PageRefreshProvider({
   );
 }
 
-export function usePageRefresh(): () => void {
+export function usePageRefresh(): PageRefresh {
   const router = useRouter();
   return React.useContext(PageRefreshContext) ?? router.refresh;
 }
