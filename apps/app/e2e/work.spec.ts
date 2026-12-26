@@ -122,7 +122,12 @@ test("[control:b06-e2e-titles] the list, the board and the open task show a remo
 }) => {
   const { van } = await seedWork(board);
   await askFor(board, "bob", "Lamp\u202E above bench four");
-  await board.sql`update public.requests set title = '[redacted]', body = '[redacted]' where id = ${van}`;
+  const [origin] = await board.sql`
+    select id from public.messages where request_id = ${van} and kind = 'request' order by sequence limit 1`;
+  await board.alice.api(`messages/${origin?.id}/redact`, {
+    messageId: origin?.id,
+    reason: "confidential",
+  });
   await board.alice.login(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   for (const query of ["", "?view=board"]) {
@@ -565,6 +570,11 @@ test("[control:b06-e2e-next] in the view of what needs you, the next task opens 
     pane(page).getByRole("heading", { name: "Van for Tuesday" }),
   ).toBeFocused();
   await expect(notice(page)).toHaveText("Accepted. Lamp above bench four");
+  await press(paneButton(page, "Accept work"));
+  await expect(notice(page)).toHaveText("Accepted. Van for Tuesday");
+  await expect(
+    pane(page).getByRole("heading", { name: "Van for Tuesday" }),
+  ).toBeFocused();
 });
 
 for (const theme of ["light", "dark"] as const)

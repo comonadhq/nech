@@ -492,7 +492,7 @@ test("[control:b05-e2e-refused-elsewhere] when the server refuses a decision aft
   await page.waitForURL((url) => url.pathname !== `/w/${board.slug}`);
   release();
   await expect(
-    page.getByText(/The Workspace is read-only now.*\(deploy\.production\)/),
+    page.getByText(/The Workspace is read-only now.*\(Customers get the new/),
   ).toBeVisible();
   await page.getByRole("button", { name: "Open", exact: true }).click();
   await expect(pane(page)).toContainText("The Workspace is read-only now");
@@ -990,7 +990,7 @@ test("[control:b22-e2e-double-click-place] the late clicks of a double click lea
   for (let step = 0; step < 300; step += 1) {
     await page.clock.runFor(10);
     if (
-      (await title.textContent()) === "delete.backups" &&
+      (await title.textContent()) === BACKUPS.consequences &&
       (await title.evaluate((node) => node === document.activeElement))
     )
       break;
@@ -1050,7 +1050,7 @@ for (const [wanted, words] of [
       place.y + place.height / 2,
     );
     const isNextRead = async () =>
-      (await title.textContent()) === "delete.backups" &&
+      (await title.textContent()) === BACKUPS.consequences &&
       (await title.evaluate((node) => node === document.activeElement));
     for (let step = 0; step < 300 && !(await isNextRead()); step += 1)
       await page.clock.runFor(10);
@@ -1131,7 +1131,7 @@ test("[control:b22-e2e-late-refusal] a refusal that comes after the person opene
   await expect(paneTitle(page)).toHaveText(INVOICE.consequences);
   release();
   await expect(homeNotice(page)).toHaveText(
-    /^Not done yet\. .*\(deploy\.production\)$/,
+    /^Not done yet\. .*\(Customers get the new version\..*\)$/,
   );
   await page.getByRole("button", { name: "Open", exact: true }).click();
   await expect(paneTitle(page)).toHaveText(DEPLOY.consequences);
@@ -1161,7 +1161,7 @@ test("[control:b22-e2e-unknown-over] when the server has the decision but its an
   await expect(paneTitle(page)).toHaveText(INVOICE.consequences);
   release();
   await expect(homeNotice(page)).toHaveText(
-    /^(The result is unknown\. Open it, and send again|This no longer waits for you\. Open it to see the result)\. \(deploy\.production\)/,
+    /^(The result is unknown\. Open it, and send again|This no longer waits for you\. Open it to see the result)\. \(Customers get the new version\./,
   );
   await expect(homeNotice(page)).toContainText(
     `This no longer waits for you. Open it to see the result. (${DEPLOY.consequences})`,
