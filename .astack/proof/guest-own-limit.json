@@ -1,19 +1,19 @@
 {
   "version": 1,
   "change": "guest-own-limit",
-  "base": "1b8831d70d1d3d99caba2df28b56b0ab15545b2d",
+  "base": "6bd7f6128071195042b786d4cdd3207aba1865b6",
   "scope": [
     {
-      "path": ".astack/archive/guest-keeps-messages.json",
-      "obligation": "GUEST-KEEP-05"
+      "path": ".astack/archive/back-shows-its-chat.json",
+      "obligation": "GUEST-LIMIT-01"
     },
     {
       "path": ".astack/guest-own-limit-links.json",
       "obligation": "GUEST-LIMIT-01"
     },
     {
-      "path": ".astack/proof/guest-keeps-messages.json",
-      "obligation": "GUEST-KEEP-05"
+      "path": ".astack/proof/back-shows-its-chat.json",
+      "obligation": "GUEST-LIMIT-01"
     },
     {
       "path": ".astack/proof/guest-own-limit.json",
