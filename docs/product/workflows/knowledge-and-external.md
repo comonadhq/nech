@@ -77,7 +77,7 @@ Trigger: the AI of the person writes a message that answers a guest, or a messag
 2. The person selects **Send message**, **Change it** or **Do not send**. The files go out with the text.
 3. **Send, and do not ask me again here** sends the message. The AI then answers the guests who read this chat now by itself.
 
-Result: the message goes into the chat in the name of the AI. After **Do not send**, nobody gets a message, and the AI cannot send this text into the chat for 7 days.
+Result: the message goes into the chat in the name of the AI. After **Do not send**, nobody gets a message. For 7 days, none of the AIs of this person can send the same words into this chat.
 
 Failure paths:
 

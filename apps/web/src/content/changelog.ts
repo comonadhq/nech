@@ -11,7 +11,7 @@ const DAYS: readonly ChangeDay[] = [
         text: "When your AI has an answer or a message that needs your yes, it now stands under Needs you on Home. You open it, read the full text and who gets it, and then you send it, change it or keep it.",
         points: [
           "When you change the text and look at something else first, your words are still there.",
-          "A text that you kept stays inside for each of your AIs, and not only for the one that wrote it.",
+          "When you keep a text, none of your AIs can send the same words into that chat for seven days.",
         ],
         pullRequest: 177,
       },
