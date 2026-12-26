@@ -86,6 +86,7 @@ An open Thread stands in the address as `thread`, and an open picture as `pictur
 - "Inside one chat" means that the router has the page of this chat already. The app knows this only after the router wrote its address, or after a step of the history.
 - A press on a link makes the page unknown until the router writes the address of the next page. The address alone is no measure, because it changes last. The press alone is none either, because the router can change its tree before or after the answer of the server.
 - When something else writes the address in the meantime, the page stays unknown until the next write. This is true for a Thread that opens while a different chat loads, and for a redirect. A step to an unknown page keeps its copy.
+- The same is true for Home and for Knowledge, because the large picture of a held text stands above them (`ADR 0076 D11`).
 - This code starts with the app and before the router. A step back from the time before its start keeps its copy, and the router then asks for the page one more time.
 
 **A private name of Next.js.** The last rule needs `__PRIVATE_NEXTJS_INTERNALS_TREE`, because Next.js 16.5 has no public way. The fault is known as [issue 103461](https://github.com/vercel/next.js/issues/103461), and [pull request 102014](https://github.com/vercel/next.js/pull/102014) has a repair that is not released. Only `apps/app/src/lib/one-page-for-its-steps.ts` knows the name. When the name is missing, the code does nothing.

@@ -131,6 +131,7 @@ export function PictureDialog({
   place,
   total,
   hasMore,
+  goneWords,
   timeContext,
   findFocus,
   onStep,
@@ -143,6 +144,7 @@ export function PictureDialog({
   readonly place: number;
   readonly total: number;
   readonly hasMore: boolean;
+  readonly goneWords: string;
   readonly timeContext: ClientTimeContext;
   readonly findFocus: () => HTMLElement | null;
   readonly onStep: (step: -1 | 1) => void;
@@ -257,9 +259,7 @@ export function PictureDialog({
           <div className="grid size-full place-items-center [container-type:size]">
             {isGone ? (
               <Alert className="max-w-sm">
-                <AlertDescription>
-                  This picture is no longer in this chat.
-                </AlertDescription>
+                <AlertDescription>{goneWords}</AlertDescription>
               </Alert>
             ) : (
               <LargePicture

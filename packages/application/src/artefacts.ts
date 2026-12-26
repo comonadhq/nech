@@ -260,6 +260,12 @@ export interface ArtefactRepository {
     readonly versionNumber: number | null;
     readonly recordAudit: boolean;
   }) => Effect.Effect<ResolvedArtefactDownload, ArtefactDownloadTxFailure>;
+  readonly resolveHeldFile: (input: {
+    readonly pendingAnswerId: string;
+    readonly artefactId: ArtefactId;
+    readonly versionNumber: number | null;
+    readonly recordAudit: boolean;
+  }) => Effect.Effect<ResolvedArtefactDownload, ArtefactDownloadTxFailure>;
   readonly listArtefacts: (
     query: ListArtefactsQuery,
   ) => Effect.Effect<ListArtefactsSnapshot, ArtefactQueryTxFailure>;
@@ -311,6 +317,7 @@ export interface ArtefactServiceShape {
   readonly download: (input: {
     readonly artefactId: ArtefactId;
     readonly versionNumber: number | null;
+    readonly pendingAnswerId: string | null;
   }) => Effect.Effect<
     DownloadedArtefactPayload,
     Unauthenticated | ArtefactDownloadTxFailure,
@@ -319,6 +326,7 @@ export interface ArtefactServiceShape {
   readonly picture: (input: {
     readonly artefactId: ArtefactId;
     readonly versionNumber: number | null;
+    readonly pendingAnswerId: string | null;
     readonly size: PictureSize;
     readonly knownTag: string | null;
   }) => Effect.Effect<
@@ -432,6 +440,38 @@ export const ArtefactServiceLive: Layer.Layer<
     const pictures = createPictureViews(objectStore, yield* PictureMaker);
     const limitViews = createCallLimit(VIEWS_OF_ONE_CALLER);
     let bucketEnsured = false;
+
+    const resolveForReader = (
+      principal: ParticipantPrincipal,
+      {
+        artefactId,
+        versionNumber,
+        pendingAnswerId,
+      }: {
+        readonly artefactId: ArtefactId;
+        readonly versionNumber: number | null;
+        readonly pendingAnswerId: string | null;
+      },
+      recordAudit: boolean,
+    ) => {
+      if (pendingAnswerId === null) {
+        return uow.transaction(principal, (repo) =>
+          repo.resolveDownload({ artefactId, versionNumber, recordAudit }),
+        );
+      }
+      return principal.kind === "human"
+        ? uow.transaction(principal, (repo) =>
+            repo.resolveHeldFile({
+              pendingAnswerId,
+              artefactId,
+              versionNumber,
+              recordAudit,
+            }),
+          )
+        : Effect.fail(
+            new Forbidden({ reason: "human participant session required" }),
+          );
+    };
 
     const ensureBucketReady = (): Effect.Effect<void, StorageUnavailable> =>
       Effect.suspend(() => {
@@ -738,13 +778,7 @@ export const ArtefactServiceLive: Layer.Layer<
             );
           }
 
-          const resolved = yield* uow.transaction(principal, (repo) =>
-            repo.resolveDownload({
-              artefactId: input.artefactId,
-              versionNumber: input.versionNumber,
-              recordAudit: true,
-            }),
-          );
+          const resolved = yield* resolveForReader(principal, input, true);
 
           const body = yield* openStoredFile(objectStore, resolved);
           return {
@@ -768,13 +802,7 @@ export const ArtefactServiceLive: Layer.Layer<
               new Forbidden({ reason: "missing artefacts:read scope" }),
             );
           }
-          const resolved = yield* uow.transaction(principal, (repo) =>
-            repo.resolveDownload({
-              artefactId: input.artefactId,
-              versionNumber: input.versionNumber,
-              recordAudit: false,
-            }),
-          );
+          const resolved = yield* resolveForReader(principal, input, false);
           return yield* pictures.show({
             workspaceId: principal.workspaceId,
             resolved,

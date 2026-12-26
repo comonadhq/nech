@@ -11,6 +11,7 @@ import {
   realTextOf,
   refusalText,
   resultText,
+  sourceTitle,
   tryAgainText,
   whyItWaits,
   type PendingAnswer,
@@ -23,6 +24,13 @@ export type PendingMessage = NonNullable<
 export type PendingItem =
   | { readonly kind: "answer"; readonly item: PendingAnswer }
   | { readonly kind: "message"; readonly item: PendingMessage };
+
+export const fileNamesOf = (pending: PendingItem): readonly string[] =>
+  pending.kind === "message"
+    ? pending.item.filenames
+    : pending.item.sources.flatMap((source) =>
+        source.kind === "artefact_version" ? [sourceTitle(source)] : [],
+      );
 
 export interface PendingWords {
   readonly lead: string;

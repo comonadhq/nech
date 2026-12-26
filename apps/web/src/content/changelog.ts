@@ -12,6 +12,17 @@ const DAYS: readonly ChangeDay[] = [
         pullRequest: 209,
       },
       {
+        id: "see-the-files-before-your-ai-sends-them",
+        label: "New",
+        title: "See the photos and files before your AI sends them",
+        text: "When a message of your AI waits for your yes, its pictures now show below the text, and you open each file there. This also works when you are not in the chat.",
+        points: [
+          "“Send message” waits until the pictures are there.",
+          "An answer of your AI that uses a file as its source shows this file too.",
+        ],
+        pullRequest: 207,
+      },
+      {
         id: "a-guest-reads-what-to-do-with-a-refused-file",
         label: "Better",
         title: "A guest reads what to do when Nech does not take a file",

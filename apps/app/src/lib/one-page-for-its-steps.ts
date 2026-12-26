@@ -1,6 +1,7 @@
 export const ROUTER_TREE_OF_A_STEP = "__PRIVATE_NEXTJS_INTERNALS_TREE";
 
-const CHAT = /^\/w\/[^/]+\/(?:channels|dm)\/[^/]+$/;
+const PAGE_WITH_LAYERS =
+  /^\/w\/[^/]+(?:\/knowledge|\/(?:channels|dm)\/[^/]+)?$/;
 
 export function forgetRouterTree(step: unknown): void {
   if (typeof step === "object" && step !== null)
@@ -11,7 +12,7 @@ export interface RouterPage {
   readonly load: (path: string) => void;
   readonly step: (path: string) => void;
   readonly write: (path: string) => void;
-  readonly isSameChat: (path: string) => boolean;
+  readonly isSamePage: (path: string) => boolean;
 }
 
 export function followRouterPage(firstPath: string): RouterPage {
@@ -30,7 +31,7 @@ export function followRouterPage(firstPath: string): RouterPage {
       known = next === null || next === path ? path : null;
       next = null;
     },
-    isSameChat: (path) => path === known && CHAT.test(path),
+    isSamePage: (path) => path === known && PAGE_WITH_LAYERS.test(path),
   };
 }
 
@@ -50,7 +51,7 @@ export function watchSteps(): (address: string, move: RouterMove) => void {
   window.addEventListener(
     "popstate",
     ({ state }) => {
-      if (page.isSameChat(location.pathname)) forgetRouterTree(state);
+      if (page.isSamePage(location.pathname)) forgetRouterTree(state);
     },
     { capture: true },
   );

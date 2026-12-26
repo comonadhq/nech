@@ -17,6 +17,7 @@ import {
   decidePendingAnswerContract,
   endAnswerPermissionContract,
   listAnswerPermissionsContract,
+  listHeldFilesContract,
   listPendingAnswersContract,
   setPolicyContract,
   listAuditEventsContract,
@@ -4297,6 +4298,31 @@ export function createAppRouter() {
         .query(async ({ ctx, input }) =>
           unwrapResult(
             await ctx.runtime.runListPendingAnswers(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      listHeldFiles: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: {
+            method: "GET",
+            path: "/v1/knowledge/pending-answers/files",
+            status: 200,
+          },
+          description:
+            "List the files of one answer or message of your AI that waits for your yes, in the exact versions that it names. For a service, an owner or admin can do this. Open a file with pendingAnswerId on its download. A closed_file does not open. This right ends with your decision",
+          contract: {
+            inputJsonSchema: listHeldFilesContract.inputJsonSchema,
+            outputJsonSchema: listHeldFilesContract.outputJsonSchema,
+          },
+        })
+        .input(listHeldFilesContract.inputStandardSchema)
+        .output(listHeldFilesContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListHeldFiles(ctx.principal, input, {
               signal: ctx.signal,
             }),
           ),

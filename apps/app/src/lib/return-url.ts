@@ -199,6 +199,7 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
       }
       if (view === "billing") keepEnum("checkout", ["success", "cancel"]);
       if (key) keepId(key);
+      if (view === "knowledge") keepPicture("heldPicture");
       if (view === "approvals") {
         keepId("conversationId");
         keepEnum("tab", ["awaiting", "requested", "all"]);
@@ -261,6 +262,7 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
     keepId("in");
     keepEnum("stage", WORKFLOW_STATUS_TAGS);
     keepId("report");
+    if (kept.has("report")) keepPicture("heldPicture");
     return target(parsed.pathname);
   }
 
