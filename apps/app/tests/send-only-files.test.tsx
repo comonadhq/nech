@@ -4,10 +4,14 @@ import type {
   ArtefactRefBlockDto,
   SendMessageInputDto,
 } from "@nech/contracts";
+import { toast } from "@nech/ui";
 import { QueryClient } from "@tanstack/react-query";
 import { NextRequest } from "next/server";
 import { POST as postMessage } from "../src/app/api/workspaces/[workspaceSlug]/messages/route";
-import { ChatMemoryProvider } from "../src/components/chat-memory-provider";
+import {
+  ChatMemoryProvider,
+  useChatMemory,
+} from "../src/components/chat-memory-provider";
 import { shareThreadRootsOf } from "../src/components/contacts/share-model";
 import { UnsentMessage } from "../src/components/feed/unsent-message";
 import { ReportDetail } from "../src/components/home/report-detail";
@@ -15,7 +19,11 @@ import { describeThreadMessage } from "../src/components/memory/memory-model";
 import { HandoffPackage } from "../src/components/work/handoff-package";
 import { WorkspaceChromeProvider } from "../src/components/workspace-chrome";
 import * as api from "../src/lib/api-client";
-import type { ChatScope, SendOutcome } from "../src/lib/chat-memory";
+import type {
+  ChatMemory,
+  ChatScope,
+  SendOutcome,
+} from "../src/lib/chat-memory";
 import { createItemMemory } from "../src/lib/item-memory";
 import { parseGetHandoffResponse } from "../src/lib/m4-client-model";
 import { getCanonicalWebOrigin } from "../src/lib/origin";
@@ -287,6 +295,69 @@ describe("the API of the last release", () => {
       reason: "machine words",
       mayHaveArrived: false,
     });
+  });
+});
+
+describe("a message in a chat that the person lost", () => {
+  test("[control:message-files-refused-note] the note names the files of the message, with a text and without one", async () => {
+    const memories: ChatMemory[] = [];
+    const Reader = () => {
+      memories.push(useChatMemory());
+      return null;
+    };
+    renderPage(
+      <ChatMemoryProvider>
+        <Reader />
+      </ChatMemoryProvider>,
+    );
+    const [memory] = memories;
+    if (memory === undefined) throw new Error("the page has no chat memory");
+    const note = spyOn(toast, "error").mockReturnValue("note");
+    const loseWith = async (
+      change: Parameters<typeof pendingWith>[0],
+    ): Promise<unknown> => {
+      note.mockClear();
+      memory.write(OFFICE, pendingWith(change), "1");
+      while (note.mock.calls.length === 0)
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      const [title, options] = note.mock.calls[0] ?? [];
+      return [title, options?.description, options?.action?.label];
+    };
+    const title = "Nech did not send your message to #shop";
+    try {
+      await withFetch(
+        () =>
+          Response.json(
+            { error: { code: "CONVERSATION_UNAVAILABLE", message: "gone" } },
+            { status: 404 },
+          ),
+        async () => {
+          expect(
+            await loseWith({
+              files: [chosen("offer.csv"), chosen("plan.csv")],
+            }),
+          ).toEqual([
+            title,
+            "You cannot write there any more. Your files: offer.csv, plan.csv.",
+            undefined,
+          ]);
+          expect(
+            await loseWith({ text: "Look", files: [chosen("trip.csv")] }),
+          ).toEqual([
+            title,
+            "You cannot write there any more. Your file: trip.csv. Your text: Look",
+            "Copy the text",
+          ]);
+          expect(await loseWith({ text: "Look" })).toEqual([
+            title,
+            "You cannot write there any more. Your text: Look",
+            "Copy the text",
+          ]);
+        },
+      );
+    } finally {
+      note.mockRestore();
+    }
   });
 });
 

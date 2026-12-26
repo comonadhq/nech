@@ -136,7 +136,7 @@ function createHarness({
     nameFiles: files.name,
     forgetFiles: files.clear,
     refreshFeed: () => undefined,
-    tellRefused: ({ label }, text) => {
+    tellRefused: ({ label }, { text }) => {
       calls.push(`refused in ${label}: ${text}`);
     },
     tellFailedElsewhere: () => undefined,

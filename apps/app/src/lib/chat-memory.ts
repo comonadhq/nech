@@ -54,7 +54,10 @@ export interface ChatMemoryEffects {
     files: readonly ChosenFile[],
   ) => Promise<void>;
   readonly nameFiles: (scope: ChatScope, files: readonly ChosenFile[]) => void;
-  readonly tellRefused: (scope: ChatScope, text: string) => void;
+  readonly tellRefused: (
+    scope: ChatScope,
+    submission: PendingSubmission,
+  ) => void;
   readonly forgetFiles: () => void;
   readonly refreshFeed: (scope: ChatScope) => void;
   readonly tellFailedElsewhere: (scope: ChatScope) => void;
@@ -213,11 +216,11 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
   function moveRefusedIntoToast(scope: ChatScope): void {
     if (openChats.has(keyOf(scope))) return;
     for (const entry of getOutbox(scope)) {
-      const { idempotencyKey: key, text } = entry.submission;
+      const { idempotencyKey: key } = entry.submission;
       if (entry.status.kind !== "failed" || !refused.delete(key)) continue;
       apply(scope, { kind: "delete", key });
       void letFilesGo(scope, entry);
-      effects.tellRefused(scope, text);
+      effects.tellRefused(scope, entry.submission);
     }
   }
 

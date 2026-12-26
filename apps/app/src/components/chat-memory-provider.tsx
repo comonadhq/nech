@@ -18,6 +18,7 @@ import {
 } from "../lib/file-sending";
 import { browserFileEffects, sendWithFiles } from "../lib/file-upload";
 import type { Outbox } from "../lib/outbox";
+import type { PendingSubmission } from "../lib/pending-send";
 import { sendChatMessage } from "../lib/send-message";
 import { tabPerson } from "../lib/tab-person";
 import type { AttachableArtefactOption } from "../lib/m4-client-model";
@@ -26,6 +27,17 @@ import type { WorkspaceShellView } from "../lib/workspace-shell-model";
 interface ChatStores {
   readonly memory: ChatMemory;
   readonly files: FileSending;
+}
+
+function describeRefused({ text, files = [] }: PendingSubmission): string {
+  const names = files.map(({ name }) => name).join(", ");
+  return [
+    "You cannot write there any more.",
+    ...(files.length === 0
+      ? []
+      : [`Your ${files.length === 1 ? "file" : "files"}: ${names}.`]),
+    ...(text === "" ? [] : [`Your text: ${text}`]),
+  ].join(" ");
 }
 
 const ChatMemoryContext = React.createContext<ChatStores | null>(null);
@@ -76,12 +88,10 @@ export function ChatMemoryProvider({
           queryKey: ["workspace-shell", workspaceId],
         });
       },
-      tellRefused: ({ label }, text) => {
+      tellRefused: ({ label }, submission) => {
+        const { text } = submission;
         toast.error(`Nech did not send your message to ${label}`, {
-          description:
-            text === ""
-              ? "You cannot write there any more."
-              : `You cannot write there any more. Your text: ${text}`,
+          description: describeRefused(submission),
           duration: Infinity,
           ...(text === ""
             ? {}
