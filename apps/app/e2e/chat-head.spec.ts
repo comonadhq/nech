@@ -106,7 +106,7 @@ test("[control:chat-head-e2e-one-bar] at each width below the sidebar there is o
   await expect(drawer).toBeHidden();
   await expect(menuButtonOf(page)).toBeFocused();
 
-  await page.goto(webOrigin + `/w/${board.slug}/requests`);
+  await page.goto(webOrigin + `/w/${board.slug}/work`);
   await expect(page.getByTestId("mobile-shell-bar")).toBeVisible();
   await expect(menuButtonOf(page)).toHaveCount(1);
 
@@ -356,7 +356,7 @@ for (const browser of ["today", "without a list of its steps"] as const)
     await board.alice.message("The invoice of the printer");
     const chat = `${webOrigin}/w/${board.slug}/channels/general`;
     await board.alice.message(`Look at ${chat}?thread=${offer}`);
-    await board.alice.login(page, "requests");
+    await board.alice.login(page, "work");
     await page.goto(chat);
     const inFeed = page.getByTestId("message-feed").getByTestId("message-item");
     const reply = inFeed
@@ -383,7 +383,7 @@ for (const browser of ["today", "without a list of its steps"] as const)
     await expect(page).toHaveURL(chat);
     if (browser !== "today") return;
     await page.goBack();
-    await expect(page).toHaveURL(/\/requests$/);
+    await expect(page).toHaveURL(/\/work$/);
   });
 
 test("[control:chat-head-e2e-same-load] Close of a thread from the address bar keeps the text that is not sent", async ({
