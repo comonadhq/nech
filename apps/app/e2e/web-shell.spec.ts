@@ -3998,6 +3998,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         select id::text as id from public.workspaces where slug = ${makeTestSlug} limit 1`;
       if (ws1Row !== undefined) createdWorkspaceIds.push(ws1Row.id);
 
+      await expect(ownerPage.getByTestId("realtime-status")).toHaveText("Live");
       await ownerPage.getByRole("button", { name: "Create channel" }).click();
       await ownerPage.getByLabel("Channel name").fill("Operations");
       await ownerPage.getByLabel("Channel slug").fill("ops");
