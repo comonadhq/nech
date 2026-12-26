@@ -110,6 +110,8 @@ A valid id of another machine gets an empty answer with `Fly-Replay: instance=<m
 A request that carries `Fly-Replay-Src` never replays again. With `FLY_MACHINE_ID` unset, the id stays a UUID.
 
 The `Dockerfile` holds no secret and builds `apps/api`. The file `infrastructure/fly/fly.toml` sets `primary_region = "lhr"` and `kill_timeout = 30`, and its probes call `/health` and `/ready` (amends `0004 D2`).
+Before a release changes a machine, Fly runs `check-first-picture.ts` in a temporary machine of the new image. When this image cannot draw a picture there, the release stops, and the present machines go on.
+The strategy is `rolling`, because it keeps the IDs of the machines, and each session ID names one. The strategies `canary` and `bluegreen` replace or add machines with new IDs. A session of a machine that is gone gets an error of the proxy and not the 404 that starts a new session.
 `pgvector` stays out of Release 1, and `0015 D4` keeps weighted FTS.
 
 ### D7. Answer readiness without secrets and log through one redacted logger

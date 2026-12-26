@@ -18,6 +18,14 @@ const program = new BigUint64Array([4n, BigInt(ptr(filter))]);
 const isSet =
   libc.prctl(38, 1, 0, 0, 0) === 0 &&
   Number(libc.syscall(SECCOMP, 1, 1, ptr(program))) === 0;
-process.stdout.write(
-  JSON.stringify({ isSet, drawn: await drawFirstPicture() }),
-);
+const [command, ...rest] = process.argv.slice(2);
+if (command === undefined)
+  process.stdout.write(
+    JSON.stringify({ isSet, drawn: await drawFirstPicture() }),
+  );
+else {
+  const { exitCode } = Bun.spawnSync([command, ...rest], {
+    stdio: ["ignore", "inherit", "inherit"],
+  });
+  process.exit(exitCode);
+}
