@@ -15,11 +15,13 @@ import {
   planProductionDeploy,
   readChangedFilesSinceBase,
   resolveScannerDiffBase,
+  SCANNER_LOOKS,
   shouldDeployDatabase,
   shouldDeployScanner,
   shouldPublishCli,
   verifyApiReadiness,
   verifyLiveHealthAndReadiness,
+  verifyScanner,
 } from "../tooling/deploy";
 import { isRecord } from "@nech/runtime";
 import { gitEnvironment } from "../tooling/git-environment";
@@ -626,6 +628,9 @@ describe("live health, readiness, npm registry, and runbook checks", () => {
           { status: 200 },
         );
       }
+      if (url === "https://nech-scanner.fly.dev/health") {
+        return Response.json({ ok: true }, { status: 200 });
+      }
       if (url === "https://registry.npmjs.org/%40nech%2Fcli/0.1.0") {
         return new Response("{}", { status: 200 });
       }
@@ -640,6 +645,7 @@ describe("live health, readiness, npm registry, and runbook checks", () => {
         api: "https://api.nech.ai",
         app: "https://app.nech.ai",
         web: "https://nech.ai",
+        scanner: "https://nech-scanner.fly.dev",
       },
       mockFetch,
     );
@@ -668,6 +674,38 @@ describe("live health, readiness, npm registry, and runbook checks", () => {
     await expect(checkNpmVersionPublished("0.3.0", mockFetch)).rejects.toThrow(
       "HTTP 503",
     );
+  });
+
+  test("[control:cd-scanner-alarm] a release is red when the virus scanner stays down, and it waits while the scanner loads a new list", async () => {
+    const answerWith = (statuses: readonly number[]) => {
+      let looks = 0;
+      return {
+        fetch: async () => {
+          const status = statuses[Math.min(looks, statuses.length - 1)] ?? 503;
+          looks += 1;
+          return Response.json({ ok: status === 200 }, { status });
+        },
+        countLooks: () => looks,
+      };
+    };
+    const noWait = async () => {};
+    const origin = "https://nech-scanner.fly.dev";
+
+    const busy = answerWith([503, 503, 200]);
+    await verifyScanner(origin, busy.fetch, noWait);
+    expect(busy.countLooks()).toBe(3);
+
+    const down = answerWith([503]);
+    await expect(verifyScanner(origin, down.fetch, noWait)).rejects.toThrow(
+      "the virus scanner does not work",
+    );
+    expect(down.countLooks()).toBe(SCANNER_LOOKS);
+
+    const smoke = readFileSync(
+      join(REPO_ROOT, ".github", "workflows", "deploy.yml"),
+      "utf8",
+    ).split("\n  smoke:")[1];
+    expect(smoke).toContain('--scanner "https://${FLY_APP_SCANNER}.fly.dev"');
   });
 
   test("[control:cd-runbook] rollout-rollback runbook documents automated main deploy order and rollback commands", () => {

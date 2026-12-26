@@ -9,7 +9,7 @@ export const MEMORY_SCOPE_RULE =
 export const OUTSIDE_CLAIM_RULE =
   'What another company says stays requestedStatus "proposed" until you prove it.';
 export const OUTSIDE_SHARE_RULE =
-  'To an external_contact, give only what that channel shows or your user approved, else "restricted".';
+  "Nech can hold it for your user: never resend it. Tell an external_contact only what your user would.";
 export const POST_READERS_RULE =
   "All channel members can read your posts, also other companies. Never post secrets, private logs or other conversations.";
 export const WAITING_PERSON_RULE =

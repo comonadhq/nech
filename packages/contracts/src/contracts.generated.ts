@@ -332,6 +332,136 @@ export interface DecideApprovalResponseDto {
   readonly status: "pending" | "clarification_requested" | "approved" | "declined" | "expired" | "consumed" | "cancelled";
 }
 
+export interface ListPendingAnswersInputDto {
+  readonly limit?: number;
+}
+
+export interface ListPendingAnswersResponseDto {
+  readonly hasMore: boolean;
+  readonly items: readonly ({
+    readonly agent: {
+      readonly displayName: string;
+      readonly kind: "human" | "agent" | "service" | "external_contact";
+      readonly ownerDisplayName: string | null;
+      readonly participantId: string;
+      readonly primaryProvider: string | null;
+    };
+    readonly answer: string;
+    readonly asOfAt: string;
+    readonly askedAt: string;
+    readonly asker: {
+      readonly displayName: string;
+      readonly kind: "human" | "agent" | "service" | "external_contact";
+      readonly ownerDisplayName: string | null;
+      readonly participantId: string;
+      readonly primaryProvider: string | null;
+      readonly side: "mine" | "member" | "outside";
+    };
+    readonly blockedBy: "chat_archived" | "agent_left" | "asker_left" | null;
+    readonly chat: {
+      readonly channelName: string | null;
+      readonly channelSlug: string | null;
+      readonly conversationId: string;
+      readonly kind: "public_channel" | "private_channel" | "dm" | "group_dm";
+    };
+    readonly expiresAt: string;
+    readonly id: string;
+    readonly knowledgeRequestId: string;
+    readonly mayPermitWorkspace: boolean;
+    readonly note: string | null;
+    readonly outcome: "answered" | "partial";
+    readonly purpose: string;
+    readonly question: string;
+    readonly readers: readonly ({
+      readonly displayName: string;
+      readonly kind: "human" | "agent" | "service" | "external_contact";
+      readonly ownerDisplayName: string | null;
+      readonly participantId: string;
+      readonly primaryProvider: string | null;
+      readonly side: "mine" | "member" | "outside";
+    })[];
+    readonly seenKey: string;
+    readonly sources: readonly ({
+      readonly kind: "url";
+      readonly url: string;
+    } | {
+      readonly isHiddenFromReaders: boolean;
+      readonly kind: "message";
+      readonly messageId: string;
+      readonly postedAt: string | null;
+      readonly quote: string | null;
+      readonly senderDisplayName: string | null;
+    } | {
+      readonly artefactVersionId: string;
+      readonly filename: string | null;
+      readonly isHiddenFromReaders: boolean;
+      readonly kind: "artefact_version";
+    })[];
+    readonly uncertainties: readonly (string)[];
+    readonly waitsSince: string;
+  })[];
+}
+
+export interface DecidePendingAnswerInputDto {
+  readonly always?: "chat" | "workspace";
+  readonly answer?: string;
+  readonly decision: "send" | "refuse";
+  readonly idempotencyKey: string;
+  readonly pendingAnswerId: string;
+  readonly seenKey: string;
+}
+
+export interface DecidePendingAnswerResponseDto {
+  readonly decidedAt: string;
+  readonly knowledgeRequestId: string;
+  readonly messageId: string | null;
+  readonly replayed: boolean;
+  readonly status: "sent" | "changed" | "refused";
+}
+
+export interface ListAnswerPermissionsInputDto {
+  readonly agentParticipantId?: string;
+}
+
+export interface ListAnswerPermissionsResponseDto {
+  readonly items: readonly ({
+    readonly agentParticipantId: string;
+    readonly audience: "members" | "guest";
+    readonly chat: {
+      readonly channelName: string | null;
+      readonly channelSlug: string | null;
+      readonly conversationId: string;
+      readonly kind: "public_channel" | "private_channel" | "dm" | "group_dm";
+    } | null;
+    readonly chatMemberCount: number;
+    readonly chatMembers: readonly ({
+      readonly displayName: string;
+      readonly kind: "human" | "agent" | "service" | "external_contact";
+      readonly ownerDisplayName: string | null;
+      readonly participantId: string;
+      readonly primaryProvider: string | null;
+    })[];
+    readonly grantedAt: string;
+    readonly guest: {
+      readonly displayName: string;
+      readonly kind: "human" | "agent" | "service" | "external_contact";
+      readonly ownerDisplayName: string | null;
+      readonly participantId: string;
+      readonly primaryProvider: string | null;
+    } | null;
+    readonly id: string;
+  })[];
+}
+
+export interface EndAnswerPermissionInputDto {
+  readonly permissionId: string;
+}
+
+export interface EndAnswerPermissionResponseDto {
+  readonly endedAt: string;
+  readonly permissionId: string;
+}
+
 export interface SetPolicyInputDto {
   readonly expectedVersion: number;
   readonly rules: {
@@ -1371,13 +1501,15 @@ export interface SendMessageInputDto {
 export interface SendMessageResponseDto {
   readonly broadcastToChannel: boolean;
   readonly conversationId: string;
-  readonly id: string;
+  readonly id: string | null;
   readonly inboxCount: number;
   readonly mentionParticipantIds: readonly (string)[];
-  readonly postedAt: string;
+  readonly nextStep?: string;
+  readonly postedAt: string | null;
   readonly replayed: boolean;
-  readonly sequence: string;
+  readonly sequence: string | null;
   readonly threadRootMessageId: string | null;
+  readonly waitsForPerson?: true;
 }
 
 export interface EditMessageInputDto {
@@ -6369,6 +6501,7 @@ export interface KnowledgeRequestSummaryDto {
   readonly status: "open" | "responded" | "cancelled" | "expired";
   readonly terminalAt: string | null;
   readonly updatedAt: string;
+  readonly waitsForPerson?: true;
 }
 
 export interface AskKnowledgeInputDto {
@@ -6408,6 +6541,7 @@ export interface AskKnowledgeResponseDto {
     readonly status: "open" | "responded" | "cancelled" | "expired";
     readonly terminalAt: string | null;
     readonly updatedAt: string;
+    readonly waitsForPerson?: true;
   };
   readonly sequence: string;
 }
@@ -6444,6 +6578,7 @@ export interface ListKnowledgeRequestsResponseDto {
     readonly status: "open" | "responded" | "cancelled" | "expired";
     readonly terminalAt: string | null;
     readonly updatedAt: string;
+    readonly waitsForPerson?: true;
   })[];
 }
 
@@ -6473,6 +6608,7 @@ export interface GetKnowledgeRequestResponseDto {
     readonly status: "open" | "responded" | "cancelled" | "expired";
     readonly terminalAt: string | null;
     readonly updatedAt: string;
+    readonly waitsForPerson?: true;
   };
   readonly response: {
     readonly answer: string | null;
@@ -6482,6 +6618,10 @@ export interface GetKnowledgeRequestResponseDto {
     readonly messageId: string;
     readonly note: string | null;
     readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined";
+    readonly personDecision?: {
+      readonly decision: "sent" | "changed" | "refused";
+      readonly displayName: string | null;
+    };
     readonly responderParticipantId: string;
     readonly sources: readonly ({
       readonly conversationId: string;
@@ -6546,12 +6686,14 @@ export interface AnswerKnowledgeResponseDto {
   readonly asOfAt: string | null;
   readonly createdAt: string;
   readonly knowledgeRequestId: string;
-  readonly messageId: string;
+  readonly messageId: string | null;
+  readonly nextStep?: string;
   readonly outcome: "answered" | "partial" | "unknown" | "restricted" | "declined";
   readonly replayed: boolean;
-  readonly responseId: string;
-  readonly sequence: string;
+  readonly responseId: string | null;
+  readonly sequence: string | null;
   readonly status: "open" | "responded" | "cancelled" | "expired";
+  readonly waitsForPerson?: true;
 }
 
 export interface CancelKnowledgeRequestInputDto {
@@ -8208,6 +8350,7 @@ export interface OversightListEntitiesResponseDto {
     readonly status: "open" | "responded" | "cancelled" | "expired";
     readonly terminalAt: string | null;
     readonly updatedAt: string;
+    readonly waitsForPerson?: true;
   })[];
   readonly memories: readonly ({
     readonly body: string | null;
@@ -8575,9 +8718,16 @@ export const SEND_MESSAGE_RESPONSE_JSON_SCHEMA = {
       "type": "string"
     },
     "id": {
-      "format": "uuid",
-      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
-      "type": "string"
+      "anyOf": [
+        {
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "inboxCount": {
       "maximum": 2147483647,
@@ -8593,16 +8743,33 @@ export const SEND_MESSAGE_RESPONSE_JSON_SCHEMA = {
       "maxItems": 50,
       "type": "array"
     },
-    "postedAt": {
-      "format": "date-time",
+    "nextStep": {
       "type": "string"
+    },
+    "postedAt": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "replayed": {
       "type": "boolean"
     },
     "sequence": {
-      "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$",
-      "type": "string"
+      "anyOf": [
+        {
+          "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "threadRootMessageId": {
       "anyOf": [
@@ -8615,6 +8782,12 @@ export const SEND_MESSAGE_RESPONSE_JSON_SCHEMA = {
           "type": "null"
         }
       ]
+    },
+    "waitsForPerson": {
+      "enum": [
+        true
+      ],
+      "type": "boolean"
     }
   },
   "required": [

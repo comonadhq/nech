@@ -1700,6 +1700,9 @@ export const knowledgeRequests = pgTable(
     terminalAt: timestamp("terminal_at", { withTimezone: true }),
     createIdempotencyKey: text("create_idempotency_key").notNull(),
     createPayloadHash: text("create_payload_hash").notNull(),
+    waitingForPersonSince: timestamp("waiting_for_person_since", {
+      withTimezone: true,
+    }),
   },
   (table): PgTableExtraConfigValue[] => [
     unique("knowledge_requests_workspace_id_id_key").on(
@@ -1794,6 +1797,8 @@ export const knowledgeResponses = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
+    decidedByParticipantId: uuid("decided_by_participant_id"),
+    personDecision: text("person_decision"),
   },
   (table) => [
     unique("knowledge_responses_workspace_id_id_key").on(
@@ -1835,6 +1840,11 @@ export const knowledgeResponses = pgTable(
       columns: [table.workspaceId, table.responderParticipantId],
       foreignColumns: [participants.workspaceId, participants.id],
     }).onDelete("restrict"),
+    foreignKey({
+      name: "knowledge_responses_decider_fkey",
+      columns: [table.workspaceId, table.decidedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }),
     foreignKey({
       name: "knowledge_responses_message_fkey",
       columns: [table.workspaceId, table.conversationId, table.messageId],

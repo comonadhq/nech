@@ -11,7 +11,9 @@ RUN printf '%s\n' \
   'FixStaleSocket true' \
   'LocalSocketMode 666' \
   'User clamav' \
-  'Foreground false' \
+  'Foreground true' \
+  'ConcurrentDatabaseReload no' \
+  'IdleTimeout 5' \
   'StreamMaxLength 110M' \
   'MaxFileSize 110M' \
   'MaxScanSize 150M' \
@@ -23,7 +25,8 @@ RUN printf '%s\n' \
   'LogTime true' \
   'LogFile /tmp/clamd.log' \
   > /etc/clamav/clamd.conf \
-  && freshclam --user=clamav --stdout
+  && freshclam --user=clamav --stdout \
+  && ls /var/lib/clamav/main.c[lv]d /var/lib/clamav/daily.c[lv]d
 
 WORKDIR /app
 COPY server.ts /app/server.ts

@@ -1,6 +1,6 @@
 begin;
 
-select plan(1134);
+select plan(1153);
 
 select is(
   (
@@ -12,7 +12,7 @@ select is(
       and c.relrowsecurity = true
       and c.relforcerowsecurity = true
   ),
-  71,
+  73,
   '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] [control:b15-sql-roles] all 71 tables enable and force RLS'
 );
 
@@ -5259,7 +5259,9 @@ select is(
         ('public', 'contacts'),
         ('public', 'conversations'),
         ('public', 'conversation_members'),
-        ('public', 'messages')
+        ('public', 'messages'),
+        ('private', 'pending_answers'),
+        ('private', 'answer_permissions')
       )
   ),
   0,
@@ -7984,6 +7986,25 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.list_due_approvals_for_worker(timestamptz, uuid, integer)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_worker_runtime}'::text[]),
     ('private.lookup_approval_for_worker(uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_worker_runtime}'::text[]),
     ('private.list_due_held_wakes_for_worker(timestamptz, uuid, integer)'::regprocedure, 'nech_delivery_writer', true, '{nech_delivery_writer,nech_worker_runtime}'::text[]),
+    ('private.participant_side(uuid, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
+    ('private.answer_audience(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.unpermitted_answer_audience(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.pending_answer_seen_key(uuid, text, boolean, uuid[])'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
+    ('private.publish_knowledge_answer_in_tx(uuid, text, text, text, jsonb, text[], timestamptz, text, text, uuid, text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.decide_pending_answer_in_tx(uuid, text, text, text, text, text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
+    ('private.describe_pending_answer_sources(uuid, uuid[])'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.pending_answer_blocker(uuid, uuid, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.list_pending_answers_in_tx(integer)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
+    ('private.list_answer_permissions_in_tx(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
+    ('private.end_answer_permission_in_tx(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
+    ('private.end_pending_answer_with_question()'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.end_pending_answers_of_agent()'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.questions_ended_without_yes(uuid, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.refuse_message_in_place_of_answer()'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.notify_answer_waits()'::regprocedure, 'postgres', false, '{postgres}'::text[]),
+    ('private.describe_artefact_versions(uuid[], uuid[])'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_knowledge_writer}'::text[]),
+    ('private.record_pending_answer_audit()'::regprocedure, 'nech_audit_writer', true, '{nech_audit_writer}'::text[]),
+    ('private.record_answer_permission_audit()'::regprocedure, 'nech_audit_writer', true, '{nech_audit_writer}'::text[]),
     ('private.lookup_held_wake_for_worker(uuid, uuid)'::regprocedure, 'nech_delivery_writer', true, '{nech_delivery_writer,nech_worker_runtime}'::text[])
   ) expected(signature,owner_name,definer,roles) join pg_proc p on p.oid = expected.signature;
 

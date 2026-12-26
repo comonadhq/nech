@@ -64,7 +64,7 @@ import {
   getMcpPromptForPrincipal,
   listMcpPromptsForPrincipal,
 } from "./mcp-prompts";
-import { permitNewFields } from "./mcp-answer-format";
+import { permitLaterVersions } from "./mcp-answer-format";
 import { toolHintsFor } from "./mcp-tool-effect";
 import {
   holdsDoorScopes,
@@ -529,7 +529,7 @@ function registerNechMcpHandlers(
           : {
               outputSchema: {
                 type: "object" as const,
-                ...permitNewFields(door.meta.contract.outputJsonSchema),
+                ...permitLaterVersions(door.meta.contract.outputJsonSchema),
               },
             }),
       })),

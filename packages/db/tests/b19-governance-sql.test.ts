@@ -91,10 +91,10 @@ test("[control:b19-schema-counts] tenant tables, writer roles, migrations and th
       ),
     ).toEqual({
       exposed: 44,
-      internal: 27,
+      internal: 29,
       owners: 21,
       roles: 25,
-      migrations: 49,
+      migrations: 53,
     });
     expect(
       Array.from(

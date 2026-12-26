@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/scanner-stays-up.md"],
+  "tests": ["tests/b25-scanner.test.ts", "tests/deploy.test.ts"],
+  "links": [
+    {
+      "criterion": "SCANNER-MEMORY-01",
+      "controls": ["scanner-one-list"]
+    },
+    {
+      "criterion": "SCANNER-ENDS-01",
+      "controls": ["scanner-ends", "scanner-stays"]
+    },
+    {
+      "criterion": "SCANNER-ANSWER-01",
+      "controls": ["scanner-no-answer"]
+    },
+    {
+      "criterion": "SCANNER-ALARM-01",
+      "controls": ["cd-scanner-alarm"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "cd-plan-logic",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/deploy.test.ts."
+    },
+    {
+      "control": "cd-workflow-security",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/deploy.test.ts."
+    },
+    {
+      "control": "public-index-job",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/deploy.test.ts."
+    },
+    {
+      "control": "cd-live-verify",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/deploy.test.ts."
+    },
+    {
+      "control": "cd-runbook",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/deploy.test.ts."
+    }
+  ]
+}

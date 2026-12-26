@@ -58,6 +58,9 @@ export {
 };
 
 export const MIN_KNOWLEDGE_TTL_SECONDS = 60;
+export const PERSON_DECISIONS = ["sent", "changed", "refused"] as const;
+export type PersonDecision = (typeof PERSON_DECISIONS)[number];
+
 export const DEFAULT_KNOWLEDGE_TTL_SECONDS = 86_400;
 export const MAX_KNOWLEDGE_TTL_SECONDS = 604_800;
 export const MAX_KNOWLEDGE_QUESTION_CODE_POINTS = 4_000;
@@ -603,6 +606,12 @@ export const KnowledgeResponseWireSchema = Schema.Struct({
   asOfAt: Schema.NullOr(IsoUtcTimestampSchema),
   messageId: UuidStringSchema,
   createdAt: IsoUtcTimestampSchema,
+  personDecision: Schema.optionalKey(
+    Schema.Struct({
+      decision: Schema.Literals(PERSON_DECISIONS),
+      displayName: Schema.NullOr(Schema.String),
+    }),
+  ),
 });
 
 export const KnowledgeRequestSummarySchema = Schema.Struct({
@@ -626,6 +635,7 @@ export const KnowledgeRequestSummarySchema = Schema.Struct({
   updatedAt: IsoUtcTimestampSchema,
   terminalAt: Schema.NullOr(IsoUtcTimestampSchema),
   responseOutcome: Schema.NullOr(KnowledgeOutcomeSchema),
+  waitsForPerson: Schema.optionalKey(Schema.Literal(true)),
 });
 
 export const KnowledgeRequestDetailSchema = Schema.Struct({
@@ -720,14 +730,16 @@ export const AnswerKnowledgeInputSchema = Schema.Union([
 
 export const AnswerKnowledgeResponseSchema = Schema.Struct({
   knowledgeRequestId: UuidStringSchema,
-  responseId: UuidStringSchema,
+  responseId: Schema.NullOr(UuidStringSchema),
   status: KnowledgeStatusSchema,
   outcome: KnowledgeOutcomeSchema,
-  messageId: UuidStringSchema,
-  sequence: SequenceStringSchema,
+  messageId: Schema.NullOr(UuidStringSchema),
+  sequence: Schema.NullOr(SequenceStringSchema),
   asOfAt: Schema.NullOr(IsoUtcTimestampSchema),
   createdAt: IsoUtcTimestampSchema,
   replayed: Schema.Boolean,
+  waitsForPerson: Schema.optionalKey(Schema.Literal(true)),
+  nextStep: Schema.optionalKey(Schema.String),
 });
 
 export const CancelKnowledgeRequestInputSchema = Schema.Struct({
@@ -935,6 +947,7 @@ export interface KnowledgeRequestSummarySnapshot {
   readonly updatedAt: Date;
   readonly terminalAt: Date | null;
   readonly responseOutcome: KnowledgeOutcome | null;
+  readonly waitsForPerson: boolean;
 }
 
 export interface KnowledgeResponseSnapshot {
@@ -948,6 +961,10 @@ export interface KnowledgeResponseSnapshot {
   readonly asOfAt: Date | null;
   readonly messageId: MessageId;
   readonly createdAt: Date;
+  readonly personDecision: {
+    readonly decision: PersonDecision;
+    readonly displayName: string | null;
+  } | null;
 }
 
 export interface AskedKnowledgeSnapshot {
@@ -977,6 +994,15 @@ export interface AnsweredKnowledgeSnapshot {
   readonly messageId: MessageId;
   readonly sequence: bigint;
   readonly outboxId: OutboxId | null;
+  readonly asOfAt: Date | null;
+  readonly createdAt: Date;
+  readonly replayed: boolean;
+  readonly personDecision: keyof typeof AFTER_THE_DECISION | null;
+}
+
+export interface WaitingAnswerSnapshot {
+  readonly knowledgeRequestId: KnowledgeRequestId;
+  readonly outcome: KnowledgeOutcome;
   readonly asOfAt: Date | null;
   readonly createdAt: Date;
   readonly replayed: boolean;
@@ -1317,6 +1343,7 @@ export function toKnowledgeRequestSummaryWireRecord(
     terminalAt:
       summary.terminalAt === null ? null : summary.terminalAt.toISOString(),
     responseOutcome: summary.responseOutcome,
+    ...(summary.waitsForPerson ? { waitsForPerson: true } : {}),
   };
 }
 
@@ -1334,6 +1361,9 @@ export function toKnowledgeResponseWireRecord(
     asOfAt: response.asOfAt === null ? null : response.asOfAt.toISOString(),
     messageId: response.messageId,
     createdAt: response.createdAt.toISOString(),
+    ...(response.personDecision === null
+      ? {}
+      : { personDecision: response.personDecision }),
   };
 }
 
@@ -1378,6 +1408,13 @@ export function toGetKnowledgeRequestWireRecord(
   };
 }
 
+const AFTER_THE_DECISION = {
+  changed:
+    "Your person sent a different text to the asker. Read it with get_knowledge_request, and do not send your text again.",
+  refused:
+    "Your person did not send your text. Do not send it again or in a different way. Ask your person what to say.",
+} as const;
+
 export function toAnswerKnowledgeWireRecord(
   answered: AnsweredKnowledgeSnapshot,
 ): AnswerKnowledgeResponse {
@@ -1391,6 +1428,29 @@ export function toAnswerKnowledgeWireRecord(
     asOfAt: answered.asOfAt === null ? null : answered.asOfAt.toISOString(),
     createdAt: answered.createdAt.toISOString(),
     replayed: answered.replayed,
+    ...(answered.personDecision === null
+      ? {}
+      : { nextStep: AFTER_THE_DECISION[answered.personDecision] }),
+  };
+}
+
+export const HELD_TEXT_PLACE = "Library, then Knowledge";
+
+export function toWaitingAnswerWireRecord(
+  waiting: WaitingAnswerSnapshot,
+): AnswerKnowledgeResponse {
+  return {
+    knowledgeRequestId: waiting.knowledgeRequestId,
+    responseId: null,
+    status: "open",
+    outcome: waiting.outcome,
+    messageId: null,
+    sequence: null,
+    asOfAt: waiting.asOfAt === null ? null : waiting.asOfAt.toISOString(),
+    createdAt: waiting.createdAt.toISOString(),
+    replayed: waiting.replayed,
+    waitsForPerson: true,
+    nextStep: `Your person must say yes before this answer goes out. Tell them where it waits: in Nech, under ${HELD_TEXT_PLACE}. Do not send it again or in a different way. Continue with other work.`,
   };
 }
 

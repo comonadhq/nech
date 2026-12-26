@@ -729,6 +729,7 @@ const answerSource = (value: unknown) =>
   answerMessage(value) ||
   answerArtefact(value);
 
+const isTrue = (value: unknown): value is true => value === true;
 const knowledgeStatus = oneOf("open", "responded", "cancelled", "expired");
 const outcome = oneOf(
   "answered",
@@ -759,6 +760,7 @@ const knowledgeSummary = exact<Dto.KnowledgeRequestSummaryDto>({
   updatedAt: timestamp,
   expiresAt: timestamp,
   expiryTrigger: nullable(oneOf("lazy", "sweep")),
+  waitsForPerson: optional(isTrue),
 });
 export const parseKnowledgeRequestSummary = parser(knowledgeSummary);
 export const parseAskKnowledgeInput = parser(
@@ -813,6 +815,12 @@ const answer = exact<KnowledgeAnswer>({
   outcome,
   sources: array(answerSource, 20),
   uncertainties: array(string, 10),
+  personDecision: optional(
+    exact<NonNullable<KnowledgeAnswer["personDecision"]>>({
+      decision: oneOf("sent", "changed", "refused"),
+      displayName: nullable(string),
+    }),
+  ),
 });
 const knowledgeDetail = exact<Dto.GetKnowledgeRequestResponseDto>({
   request: knowledgeSummary,
@@ -883,14 +891,16 @@ export function buildKnowledgeAnswerBody(
 export const parseAnswerKnowledgeResponse = parser(
   exact<Dto.AnswerKnowledgeResponseDto>({
     knowledgeRequestId: id,
-    responseId: id,
-    messageId: id,
-    sequence,
+    responseId: nullable(id),
+    messageId: nullable(id),
+    sequence: nullable(sequence),
     outcome,
     status: knowledgeStatus,
     replayed: bool,
     asOfAt: nullable(timestamp),
     createdAt: timestamp,
+    waitsForPerson: optional(isTrue),
+    nextStep: optional(string),
   }),
 );
 export const parseCancelKnowledgeRequestResponse = parser(
@@ -901,6 +911,130 @@ export const parseCancelKnowledgeRequestResponse = parser(
     status: knowledgeStatus,
     replayed: bool,
     terminalAt: timestamp,
+  }),
+);
+
+type PendingAnswer = Dto.ListPendingAnswersResponseDto["items"][number];
+type AnswerSource = PendingAnswer["sources"][number];
+type AnswerPermission = Dto.ListAnswerPermissionsResponseDto["items"][number];
+
+const answerParty = {
+  participantId: id,
+  displayName: string,
+  kind: oneOf("human", "agent", "service", "external_contact"),
+  primaryProvider: nullable(string),
+  ownerDisplayName: nullable(string),
+};
+const answerReader = exact<PendingAnswer["asker"]>({
+  ...answerParty,
+  side: oneOf("mine", "member", "outside"),
+});
+const answerChat = exact<PendingAnswer["chat"]>({
+  conversationId: id,
+  kind: oneOf("public_channel", "private_channel", "dm", "group_dm"),
+  channelSlug: nullable(string),
+  channelName: nullable(string),
+});
+const answerUrlSource = exact<Extract<AnswerSource, { kind: "url" }>>({
+  kind: oneOf("url"),
+  url: string,
+});
+const answerMessageSource = exact<Extract<AnswerSource, { kind: "message" }>>({
+  kind: oneOf("message"),
+  messageId: id,
+  senderDisplayName: nullable(string),
+  postedAt: nullable(timestamp),
+  quote: nullable(string),
+  isHiddenFromReaders: bool,
+});
+const answerFileSource = exact<
+  Extract<AnswerSource, { kind: "artefact_version" }>
+>({
+  kind: oneOf("artefact_version"),
+  artefactVersionId: id,
+  filename: nullable(string),
+  isHiddenFromReaders: bool,
+});
+export const parseListPendingAnswersResponse = parser(
+  exact<Dto.ListPendingAnswersResponseDto>({
+    items: array(
+      exact<PendingAnswer>({
+        id,
+        knowledgeRequestId: id,
+        chat: answerChat,
+        agent: exact<PendingAnswer["agent"]>(answerParty),
+        asker: answerReader,
+        question: string,
+        purpose: string,
+        askedAt: timestamp,
+        expiresAt: timestamp,
+        outcome: oneOf("answered", "partial"),
+        answer: string,
+        note: nullable(string),
+        uncertainties: array(string),
+        asOfAt: timestamp,
+        sources: array(
+          (value): value is AnswerSource =>
+            answerUrlSource(value) ||
+            answerMessageSource(value) ||
+            answerFileSource(value),
+        ),
+        readers: array(answerReader),
+        mayPermitWorkspace: bool,
+        blockedBy: nullable(oneOf("chat_archived", "agent_left", "asker_left")),
+        seenKey: string,
+        waitsSince: timestamp,
+      }),
+    ),
+    hasMore: bool,
+  }),
+);
+export const parseDecidePendingAnswerInput = parser(
+  exact<Dto.DecidePendingAnswerInputDto>({
+    pendingAnswerId: id,
+    decision: oneOf("send", "refuse"),
+    answer: optional(string),
+    always: optional(oneOf("chat", "workspace")),
+    seenKey: string,
+    idempotencyKey: string,
+  }),
+);
+export const parseDecidePendingAnswerResponse = parser(
+  exact<Dto.DecidePendingAnswerResponseDto>({
+    knowledgeRequestId: id,
+    status: oneOf("sent", "changed", "refused"),
+    messageId: nullable(id),
+    decidedAt: timestamp,
+    replayed: bool,
+  }),
+);
+export const parseListAnswerPermissionsResponse = parser(
+  exact<Dto.ListAnswerPermissionsResponseDto>({
+    items: array(
+      exact<AnswerPermission>({
+        id,
+        agentParticipantId: id,
+        audience: oneOf("members", "guest"),
+        chat: nullable(answerChat),
+        guest: nullable(
+          exact<NonNullable<AnswerPermission["guest"]>>(answerParty),
+        ),
+        chatMembers: array(
+          exact<AnswerPermission["chatMembers"][number]>(answerParty),
+        ),
+        chatMemberCount: nonNegative,
+        grantedAt: timestamp,
+      }),
+    ),
+  }),
+);
+export const parseEndAnswerPermissionInput = parser(
+  exact<Dto.EndAnswerPermissionInputDto>({ permissionId: id }),
+);
+export const parseEndAnswerPermissionResponse = parser(
+  exact<Dto.EndAnswerPermissionResponseDto>({
+    permissionId: id,
+    endedAt: timestamp,
   }),
 );
 

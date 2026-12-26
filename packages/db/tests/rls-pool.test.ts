@@ -1192,7 +1192,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
     });
     expect(converged).toEqual({
       ok: true,
-      value: { sqlTables: 71, drizzleTables: 44, liveChecked: true },
+      value: { sqlTables: 73, drizzleTables: 44, liveChecked: true },
     });
   });
 
@@ -1334,6 +1334,14 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
           migrationsDir,
           "20270115000200_artefact_picture_shape_validate.sql",
         ),
+        join(migrationsDir, "20270115000300_conversation_read_rule.sql"),
+        join(migrationsDir, "20270115000300_conversation_read_rule.sql"),
+        join(migrationsDir, "20270115000400_channel_read_rule.sql"),
+        join(migrationsDir, "20270115000400_channel_read_rule.sql"),
+        join(migrationsDir, "20270115000500_conversation_member_read_rule.sql"),
+        join(migrationsDir, "20270115000500_conversation_member_read_rule.sql"),
+        join(migrationsDir, "20270116000100_pending_answers.sql"),
+        join(migrationsDir, "20270116000100_pending_answers.sql"),
       ];
       const reapply = Bun.spawnSync(
         [
@@ -1363,7 +1371,7 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
       });
       expect(afterReapply).toEqual({
         ok: true,
-        value: { sqlTables: 71, drizzleTables: 44, liveChecked: true },
+        value: { sqlTables: 73, drizzleTables: 44, liveChecked: true },
       });
     });
   });

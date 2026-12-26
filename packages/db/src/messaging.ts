@@ -1,4 +1,5 @@
 import type { DbFailure } from "./billing";
+import { mapAnswerWaitsError } from "./answer-waits";
 import { finishAdapterEvent, type AdapterEvent } from "./adapters";
 import { mapPolicyBudgetError, type PolicyBudgetDbFailure } from "./governance";
 import { createHash } from "node:crypto";
@@ -2094,7 +2095,7 @@ export async function appendMessageInTx(
       )`,
     );
   } catch (error) {
-    const failure = mapPolicyBudgetError(error);
+    const failure = mapPolicyBudgetError(error) ?? mapAnswerWaitsError(error);
     if (failure === undefined) throw error;
     return { ok: false, error: failure };
   }
@@ -2392,28 +2393,35 @@ export async function editMessageInTx(
   );
   const mentionLiteral = toPgUuidArrayLiteral(normalizedMentions);
 
-  const rows = await tx.execute(
-    sql`select
-        outcome,
-        message_id,
-        sequence::text as sequence,
-        revision_count,
-        edited_at,
-        posted_at,
-        thread_root_message_id,
-        broadcast_to_channel,
-        sender_participant_id,
-        blocks,
-        mention_participant_ids
-      from private.edit_message_in_tx(
-        ${input.conversationId}::uuid,
-        ${input.messageId}::uuid,
-        ${blocksJson}::jsonb,
-        ${replaceMentions}::boolean,
-        ${mentionLiteral}::uuid[],
-        ${input.expectedRevision ?? null}::integer
-      )`,
-  );
+  let rows;
+  try {
+    rows = await tx.execute(
+      sql`select
+          outcome,
+          message_id,
+          sequence::text as sequence,
+          revision_count,
+          edited_at,
+          posted_at,
+          thread_root_message_id,
+          broadcast_to_channel,
+          sender_participant_id,
+          blocks,
+          mention_participant_ids
+        from private.edit_message_in_tx(
+          ${input.conversationId}::uuid,
+          ${input.messageId}::uuid,
+          ${blocksJson}::jsonb,
+          ${replaceMentions}::boolean,
+          ${mentionLiteral}::uuid[],
+          ${input.expectedRevision ?? null}::integer
+        )`,
+    );
+  } catch (error) {
+    const failure = mapAnswerWaitsError(error);
+    if (failure === undefined) throw error;
+    return { ok: false, error: failure };
+  }
 
   const row = rows[0];
   if (!isRecord(row) || typeof row.outcome !== "string") {
