@@ -246,11 +246,14 @@ test("[control:typed-tag-e2e] a topic of two words counts on Save with no Enter 
   await expect(
     askDialog(page).getByRole("button", { name: "Remove car-insurance" }),
   ).toBeVisible();
-  await expect(askDialog(page).getByRole("alert")).toContainText(
-    "Nech cannot save c++.",
+  await expect(askDialog(page)).toContainText("Nech cannot save c++.");
+  await expect(askDialog(page).getByRole("alert")).toHaveText(
+    "Change the word in Domains first. Then send your question.",
   );
+  await expect(page.getByRole("option", { name: /^Add/u })).toHaveCount(0);
   await askDialog(page).getByRole("combobox", { name: "Domains" }).fill("");
   await expect(askDialog(page).getByRole("alert")).toHaveCount(0);
+  await expect(askDialog(page)).not.toContainText("Nech cannot save c++.");
   await askDialog(page).getByRole("button", { name: "Send question" }).click();
   await expect(askDialog(page)).toHaveCount(0);
 

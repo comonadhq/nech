@@ -15,6 +15,9 @@ export interface AddedTags {
   readonly problem: string | null;
 }
 
+export const describeWrongWord = (field: string): string =>
+  `Change the word in ${field} first.`;
+
 export function addTypedTags(
   { tags: known, typed }: TagList,
   limit: number,

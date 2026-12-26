@@ -1,4 +1,4 @@
-import { addTypedTags } from "../../lib/tag-list";
+import { addTypedTags, describeWrongWord } from "../../lib/tag-list";
 import type { GetMemoryResponseDto, MemoryRecordDto } from "@nech/contracts";
 import * as model from "../../lib/m5-client-model";
 import type { Source } from "../knowledge/knowledge-model";
@@ -61,7 +61,12 @@ export function takeTypedTags({ typed, ...head }: MemoryHeadDraft): {
   const domains = add("knowledgeDomains");
   return {
     head: { ...head, tags: tags.tags, knowledgeDomains: domains.tags },
-    problem: tags.problem ?? domains.problem,
+    problem:
+      tags.problem !== null
+        ? describeWrongWord("Tags")
+        : domains.problem !== null
+          ? describeWrongWord("Knowledge domains")
+          : null,
   };
 }
 

@@ -66,7 +66,7 @@ describe("[control:typed-tag-counts] a typed topic with no Enter", () => {
         ...draft,
         typed: { tags: "", knowledgeDomains: "c++" },
       }).problem,
-    ).toBe(REFUSED);
+    ).toBe("Change the word in Knowledge domains first.");
   });
 
   test("it goes out with a question, to a person directly or into a chat", () => {
@@ -100,7 +100,7 @@ describe("[control:typed-tag-counts] a typed topic with no Enter", () => {
         { ...draft, domains: { tags: [], typed: "c++" } },
         true,
       ),
-    ).toBe(REFUSED);
+    ).toBe("Change the word in Domains first. Then send your question.");
   });
 });
 

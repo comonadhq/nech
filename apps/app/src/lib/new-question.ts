@@ -1,5 +1,5 @@
 import type { NewWorkMessage } from "./new-work";
-import { addTypedTags, type TagList } from "./tag-list";
+import { addTypedTags, describeWrongWord, type TagList } from "./tag-list";
 
 const MAX_DOMAINS = 8;
 
@@ -31,7 +31,9 @@ export function findQuestionFormProblem(
 ): string | null {
   return !isDirect && draft.conversationId === ""
     ? "Select a conversation first."
-    : addDomains(draft).problem;
+    : addDomains(draft).problem === null
+      ? null
+      : `${describeWrongWord("Domains")} Then send your question.`;
 }
 
 export function buildQuestionMessage(

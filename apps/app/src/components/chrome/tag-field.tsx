@@ -81,11 +81,15 @@ export function TagField({
             }}
           />
         </ComboboxChips>
-        <ComboboxContent>
-          <ComboboxList aria-label={label}>
-            <ComboboxCreate onCreate={onEndTyping}>Add {typed}</ComboboxCreate>
-          </ComboboxList>
-        </ComboboxContent>
+        {problem === null ? (
+          <ComboboxContent>
+            <ComboboxList aria-label={label}>
+              <ComboboxCreate onCreate={onEndTyping}>
+                Add {typed}
+              </ComboboxCreate>
+            </ComboboxList>
+          </ComboboxContent>
+        ) : null}
       </Combobox>
       <p
         id={problemId}
@@ -121,7 +125,7 @@ export function TagListField({
       tags={list.tags}
       typed={list.typed}
       limit={limit}
-      problem={found ?? problem}
+      problem={list.typed.trim() === "" ? null : (found ?? problem)}
       onChange={(tags) => {
         setFound(null);
         onChange({ ...list, tags });
