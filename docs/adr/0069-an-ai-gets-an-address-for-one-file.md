@@ -64,7 +64,7 @@ An AI that gets a new access token in the same sign-in keeps its address. When i
 
 A try counts before its first byte. So a wrong, a broken and a too large file count, and also the same file again. At most 250 MiB arrive through one address.
 When the last try got no answer, its file can be in the chat. So the refusal after ten tries tells the sender to look there before they ask for a new link.
-A file costs no try when its header already says that it is too large, or when no slot is free. Nech reads no byte of it then. When all bytes are there and no place gets free in 30 seconds, the try counts.
+A file costs no try when its header already says that it is too large, or when no slot gets free. Nech reads no byte of it then. When all bytes are there and no place gets free in 30 seconds, the try counts.
 
 PostgreSQL counts the addresses, the tries and the bytes, so these limits are exact for files. A ZIP of a Handoff asks for the space before Nech stores it. So two of them at the same moment can go above the 900 MB.
 
@@ -148,7 +148,7 @@ law  L15 FUA6 a version that waits changes nothing for a guest   check: prop upl
 rung R4
 ```
 
-The order of the effects is fixed. Nech examines the check part, the limit of the address and the rights. It then takes a place and reads the bytes. It asks for the rights again and writes the place into the row. It stores the bytes, and then one transaction stores the file, ends the address and examines the space of all Workspaces.
+The order of the effects is fixed. Nech examines the check part, the limit of the address and the rights. It then takes a slot, opens a file with no name and counts the try, and after that it reads the bytes. It asks for the rights again and takes a place for the work. It writes the object into the row and stores the bytes, and then one transaction stores the file, ends the address and examines the space of all Workspaces.
 
 ## Consequences
 
@@ -156,7 +156,7 @@ The order of the effects is fixed. Nech examines the check part, the limit of th
 - The user of an AI in a chat app sends a photo from a phone, with no account and no search for the chat.
 - An AI app keeps the answer of the tool in its own history. The secret in it ends after 15 minutes.
 - An AI can fill the 200 MiB of its Workspace for links with files that nobody uses. A person then takes files back, and the normal upload still works.
-- Two people with accounts who send at the smallest speed can still keep both places of a machine. The normal uploads keep their own place.
+- Four people with accounts who send at the smallest speed can still keep all slots for links of a machine. Normal uploads go on, because a sender holds no place. For the time of the work, links and normal uploads share the three places.
 - A file whose check failed five times keeps its bytes until somebody deletes the Workspace, and it counts for the limits. This was so before.
 - A normal upload has no row that names its place. When its connection to the database breaks at the commit, its bytes can stay. This was so before.
 - An export that finds no space fails. The page tells the owner why, and when an older export ends.

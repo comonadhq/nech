@@ -169,8 +169,8 @@ Failure paths:
 - A second, different file through the same link gets the answer that the link has a file already.
 - Somebody else used the link first. The page says that a file came through it. It asks the person to tell their AI when they did not send it.
 - A broken line saves nothing. The file stays chosen, and the person selects **Send the file** again.
-- A very slow connection saves nothing. One upload can take 10 minutes and needs 32 KiB each second. When the line ends after 15 seconds or later, the page asks for Wi-Fi or a new try.
-- The link ends while the file still arrives. Nech takes its bytes for 3 more minutes, and then the page says `This link ended`.
+- A very slow connection saves nothing. One upload can take 10 minutes and needs 32 KiB each second. When the line ends with no answer after 15 seconds or later, the page asks for Wi-Fi or a new try. When Nech finds the line too slow, the page says `The connection is too slow for this file`.
+- The link ends while the file still arrives. Nech takes its bytes for 3 more minutes, and then the page says `This link ended`. So a large file on a slow line must start early.
 - Somebody takes the file back. The page then says `Somebody took this file back`.
 - The link also ends when the AI leaves the conversation, loses its access or gets a different person, or when somebody archives the conversation.
 - Ten tries end the link. A wrong or a broken file uses one try. A file that is too large uses none, because the command and the page give its size before the first byte.

@@ -21,27 +21,30 @@ An upload that goes directly to the API brings the slow line with it. At 2 Mbit 
 The API writes the bytes of an upload address into a temporary file. This needs a receiving slot and no place. After the last byte, the API asks for the rights again and takes a place. Then the order of `ADR 0069` runs with no change.
 
 - The API opens the temporary file, removes its name at once and keeps only the open file. So only the processes of the API can read it, and it ends with them.
-- A child process, such as the one for small pictures, does not get the open file.
+- A child process, such as the one for small pictures, does not get the open file. It cannot open the file through the API either, because the API is closed for its own child processes (`ADR 0061` D5).
 - The file is part of the work and no storage. Nech still removes the place of a photo before it stores the file (`ADR 0061` D2).
 - A line that breaks costs one try of the address and no place.
 - The limit of one place for the addresses of a Workspace goes away. An address now holds a place for the time of the work only, like each other upload.
 
 ### D2. The receiving has its own limits
 
-| Limit                        | Number                              |
-| ---------------------------- | ----------------------------------- |
-| Slots of one machine         | 16                                  |
-| Slots of one Workspace       | 10                                  |
-| Slots of one member          | 2                                   |
-| Slots of one guest           | 1                                   |
-| Slots for the links of an AI | 8, and 4 of one Workspace           |
-| Longest time for the bytes   | 600 seconds                         |
-| Slowest line                 | 32 KiB each second after 15 seconds |
+| Limit                        | Number                                |
+| ---------------------------- | ------------------------------------- |
+| Slots of one machine         | 16                                    |
+| Slots of one Workspace       | 10                                    |
+| Slots of one member          | 2                                     |
+| Slots of one guest           | 1                                     |
+| Slots for the links of an AI | 8, and 4 of one Workspace             |
+| Wait for a slot              | 30 seconds, for 2 files of one sender |
+| Longest time for the bytes   | 600 seconds                           |
+| Slowest line                 | 32 KiB each second after 15 seconds   |
 
 - So 25 MiB need a line of 0.35 Mbit each second, and not 1.8.
 - The links have their own part of the slots. So a stolen link never stops the files of the people.
-- The database takes bytes for three minutes after the end of an address (`ADR 0069` D4). The receiving stops at this moment too, so nobody sends bytes that Nech then refuses. The answer says that the link ended.
-- When no slot is free, the API answers `503` with `Retry-After` and reads no byte.
+- The database takes bytes for three minutes after the end of an address (`ADR 0069` D4). An address can also end earlier with the sign-in of its AI. At each of these moments, the API asks the database again. So the receiving stops when the database refuses the bytes, and it goes on when the AI renewed its sign-in. The answer says that the link ended.
+- A browser shows an early refusal only after it sent its last byte. So a person with a slow line can wait for minutes until the page says why. In the app, D4 asks before the first byte. The page of a link has this limit still.
+- When no slot gets free in 30 seconds, the API answers `503` with `Retry-After` and reads no byte. The command of an AI tries again for two minutes.
+- When all bytes are there and no place gets free, the answer is the same `503`. The try counts then, and after the last try the answer asks for a new link.
 
 ### D3. The API measures each part of the work
 
@@ -51,10 +54,10 @@ The metrics have these times:
 - the wait for a place
 - the read of the temporary file, the rights, the private data, the hash, the storage and the transaction
 
-They also count broken lines, slow lines and calls with no slot. They name no Workspace and no file.
+They also count broken lines, slow lines, and calls with no slot, no place or no disk. They name no Workspace and no file. When the disk takes no file, the log has the reason of the system.
 
 The answer to a stored file has the times of its own upload in the header `Server-Timing`: read, rights, check, storage and transaction. It has fixed names and numbers. So the sender reads them with one command, and nobody needs access to the machine.
-A member and the AI of a member get this header. A guest, a refusal and a repeated answer get none. The wait for a place is not in it, because it says something about other senders.
+A member and the AI of a member get this header. A guest, a refusal and a repeated answer get none. The wait for a place is not in it. A sender can still calculate this wait, and it says only that the machine was busy.
 
 A container with 1 GB of memory and 16 MiB each second for the disk gave these times for 25 MiB:
 

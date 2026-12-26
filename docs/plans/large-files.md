@@ -109,6 +109,7 @@ Exit.
 
 - A phone with a dark screen can stop its upload. Ticket 213 has the test with a real iPhone.
 - One member can still fill the space of all with small files.
+- A browser shows an early refusal only after its last byte. S2 asks before the first byte. The page of a link keeps this limit.
 - S1 starts after the address for one file is on `main`. S2 starts after the times of S1 from the live API.
 
 ## Gates
