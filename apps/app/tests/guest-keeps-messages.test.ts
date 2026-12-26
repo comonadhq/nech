@@ -225,6 +225,8 @@ describe("[control:guest-form-send] a form knows if an earlier try can be there 
   const archived = refuse(404, "CONVERSATION_UNAVAILABLE");
   const full = refuse(402, "QUOTA_EXCEEDED");
   const gone = refuse(404, "ARTEFACT_UNAVAILABLE");
+  const sent = { ok: true } as const;
+  const copyOfClosedFile = { ok: true, isClosedCopy: true } as const;
 
   async function press(answers: readonly FormSendResult[]) {
     let count = 0;
@@ -281,6 +283,13 @@ describe("[control:guest-form-send] a form knows if an earlier try can be there 
     const { keys, presses } = await press(answers);
     expect(presses).toEqual([...expected]);
     expect(new Set(keys).size).toBe(1);
+  });
+
+  test("a second try that finds only the closed copy of the file sends it again", async () => {
+    expect(await press([lost, copyOfClosedFile, sent])).toEqual({
+      keys: ["key-1", "key-1", "key-2"],
+      presses: ["unclear, is not there", "sent"],
+    });
   });
 });
 

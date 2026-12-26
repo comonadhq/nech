@@ -1,6 +1,9 @@
 "use client";
 
-import type { ArtefactListItemDto } from "@nech/contracts";
+import type {
+  ArtefactListItemDto,
+  PublishArtefactResponseDto,
+} from "@nech/contracts";
 import * as React from "react";
 import { describeClosedStart, describeUnloaded } from "../../lib/guest-notices";
 import {
@@ -59,6 +62,17 @@ function readStreamErrorCode(raw: unknown): string {
   }
   return "STREAM_ERROR";
 }
+
+const isClosedCopy = ({
+  artefact,
+  version,
+  replayed,
+}: PublishArtefactResponseDto): boolean =>
+  replayed &&
+  (artefact.revokedAt !== null ||
+    version.revokedAt !== null ||
+    version.scanStatus === "scan_failed" ||
+    version.scanStatus === "quarantined");
 
 const NO_SESSION: FormSendResult = {
   ok: false,
@@ -938,7 +952,7 @@ export function useGuestSession() {
       if (liveSession !== null && liveSession.state === "active") {
         void loadArtefactsRef.current(liveSession);
       }
-      return { ok: true };
+      return { ok: true, isClosedCopy: isClosedCopy(res.data) };
     },
     [handleApiFailure, session],
   );
