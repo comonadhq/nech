@@ -929,7 +929,7 @@ test("[control:upload-address-origin-mark] a reader of the file sees whose link 
     const guest = await f.joinContact();
     const [hidden] = await f.tenant(
       (tx) =>
-        tx`select private.upload_address_owner_name(${address.artefactId}) as name`,
+        tx`select (select o.owner_name from private.upload_address_owners(array[${address.artefactId}::uuid]) o) as name`,
       guest.principal,
     );
     expect(hidden).toEqual({ name: null });
@@ -938,7 +938,7 @@ test("[control:upload-address-origin-mark] a reader of the file sees whose link 
     const nameForGuest = async () => {
       const [row] = await f.tenant(
         (tx) =>
-          tx`select private.upload_address_owner_name(${address.artefactId}) as name`,
+          tx`select (select o.owner_name from private.upload_address_owners(array[${address.artefactId}::uuid]) o) as name`,
         guest.principal,
       );
       return row?.name;
@@ -1254,7 +1254,7 @@ test("[control:upload-address-guest-mark] a guest reads the name only with the f
     expect(must(later.file).versions.map((v) => v.versionNumber)).toEqual([3]);
     const [row] = await f.tenant(
       (tx) =>
-        tx`select private.upload_address_owner_name(${address.artefactId}) as name`,
+        tx`select (select o.owner_name from private.upload_address_owners(array[${address.artefactId}::uuid]) o) as name`,
       guest.principal,
     );
     expect(row).toEqual({ name: null });

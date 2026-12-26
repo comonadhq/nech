@@ -722,7 +722,7 @@ export const resolveArtefactDownloadInTx = (
     tx,
     sql`
       select file.*, version.picture_width::float8 * version.picture_height as picture_points,
-             case when ${input.recordAudit}::boolean and file.version_number = 1 then private.upload_address_owner_name(file.artefact_id) end as upload_address_owner
+             case when ${input.recordAudit}::boolean and file.version_number = 1 then (select address.owner_name from private.upload_address_owners(array[file.artefact_id]) as address) end as upload_address_owner
       from private.resolve_artefact_download_in_tx(
         ${input.artefactId}::uuid,
         ${input.versionNumber}::integer,
@@ -1002,7 +1002,6 @@ function parseSelectedArtefactRow(row: {
   readonly restrictedToParticipantId: string | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
-  readonly uploadAddressOwner: string | null;
 }): Result<ArtefactSummaryRecord, StorageFailure> {
   const id = parseArtefactId(row.id);
   const conversationId = parseConversationId(row.conversationId);
@@ -1046,9 +1045,6 @@ function parseSelectedArtefactRow(row: {
       isRestricted: row.restrictedToParticipantId !== null,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
-      ...(row.uploadAddressOwner === null
-        ? {}
-        : { uploadAddressOwner: row.uploadAddressOwner }),
     },
   };
 }
@@ -1063,7 +1059,7 @@ export const nameOfFile = (
     : Array.from(filename).slice(0, MAX_ARTEFACT_TITLE_CODE_POINTS).join("");
 
 function asReaderSees(
-  { uploadAddressOwner, ...artefact }: ArtefactSummaryRecord,
+  artefact: ArtefactSummaryRecord,
   newest: Pick<
     ArtefactVersionRecord,
     "filename" | "updatedAt" | "versionNumber"
@@ -1071,7 +1067,12 @@ function asReaderSees(
   {
     isGuest,
     readsFirstVersion,
-  }: { readonly isGuest: boolean; readonly readsFirstVersion: boolean },
+    uploadAddressOwner = null,
+  }: {
+    readonly isGuest: boolean;
+    readonly readsFirstVersion: boolean;
+    readonly uploadAddressOwner?: string | null;
+  },
 ): ArtefactSummaryRecord {
   return {
     ...artefact,
@@ -1081,7 +1082,7 @@ function asReaderSees(
     updatedAt: isGuest
       ? (artefact.revokedAt ?? newest.updatedAt)
       : artefact.updatedAt,
-    ...(uploadAddressOwner === undefined || newest.versionNumber > 1
+    ...(uploadAddressOwner === null || newest.versionNumber > 1
       ? {}
       : { uploadAddressOwner }),
   };
@@ -1102,10 +1103,16 @@ const PUBLIC_ARTEFACT_COLUMNS = {
   restrictedToParticipantId: artefacts.restrictedToParticipantId,
   createdAt: artefacts.createdAt,
   updatedAt: artefacts.updatedAt,
-  uploadAddressOwner: sql<
-    string | null
-  >`private.upload_address_owner_name(${artefacts.id})`,
 };
+
+const idsForSql = (ids: readonly ArtefactId[]) => `{${ids.join(",")}}`;
+
+const ownersOfAddresses = (ids: readonly ArtefactId[]) => ({
+  owners: sql`private.upload_address_owners(${idsForSql(ids)}::uuid[]) as address`,
+  isOfFile: sql`address.artefact_id = ${artefactVersions.artefactId}`,
+});
+
+const UPLOAD_ADDRESS_OWNER = sql<string | null>`address.owner_name`;
 
 const PUBLIC_ARTEFACT_VERSION_COLUMNS = {
   id: artefactVersions.id,
@@ -1202,18 +1209,22 @@ export async function listArtefactsInTx(
       {
         readonly newest: ArtefactVersionRecord;
         readonly readsFirstVersion: boolean;
+        readonly uploadAddressOwner: string | null;
       }
     >();
     const inMessages = new Set<string>();
     if (summaries.length > 0) {
       const ids = summaries.map((item) => item.id);
+      const { owners, isOfFile } = ownersOfAddresses(ids);
       const versionRows = await tx
         .selectDistinctOn([artefactVersions.artefactId], {
           ...PUBLIC_ARTEFACT_VERSION_COLUMNS,
           readsFirstVersion: sql<boolean>`min(${artefactVersions.versionNumber}) over (partition by ${artefactVersions.artefactId}) = 1`,
-          isInMessage: sql<boolean>`${artefactVersions.artefactId} in (select artefact_id from private.artefact_ids_in_messages(${`{${ids.join(",")}}`}::uuid[]))`,
+          isInMessage: sql<boolean>`${artefactVersions.artefactId} in (select artefact_id from private.artefact_ids_in_messages(${idsForSql(ids)}::uuid[]))`,
+          uploadAddressOwner: UPLOAD_ADDRESS_OWNER,
         })
         .from(artefactVersions)
+        .leftJoin(owners, isOfFile)
         .where(inArray(artefactVersions.artefactId, ids))
         .orderBy(
           artefactVersions.artefactId,
@@ -1227,6 +1238,7 @@ export async function listArtefactsInTx(
         seenByArtefact.set(parsedVer.value.artefactId, {
           newest: parsedVer.value,
           readsFirstVersion: verRow.readsFirstVersion,
+          uploadAddressOwner: verRow.uploadAddressOwner,
         });
       }
     }
@@ -1243,6 +1255,7 @@ export async function listArtefactsInTx(
             ...asReaderSees(summary, seen.newest, {
               isGuest: firstCheck.is_guest === true,
               readsFirstVersion: seen.readsFirstVersion,
+              uploadAddressOwner: seen.uploadAddressOwner,
             }),
             latestVersion: seen.newest,
           };
@@ -1327,9 +1340,14 @@ export async function getArtefactInTx(
     const parsedArt = parseSelectedArtefactRow(artRow);
     if (!parsedArt.ok) return parsedArt;
 
+    const { owners, isOfFile } = ownersOfAddresses([parsedArt.value.id]);
     const verRows = await tx
-      .select(PUBLIC_ARTEFACT_VERSION_COLUMNS)
+      .select({
+        ...PUBLIC_ARTEFACT_VERSION_COLUMNS,
+        uploadAddressOwner: UPLOAD_ADDRESS_OWNER,
+      })
       .from(artefactVersions)
+      .leftJoin(owners, isOfFile)
       .where(eq(artefactVersions.artefactId, parsedArt.value.id))
       .orderBy(desc(artefactVersions.versionNumber));
 
@@ -1350,6 +1368,7 @@ export async function getArtefactInTx(
             : asReaderSees(parsedArt.value, newest, {
                 isGuest: firstCheck.is_guest === true,
                 readsFirstVersion: versions.at(-1)?.versionNumber === 1,
+                uploadAddressOwner: verRows[0]?.uploadAddressOwner ?? null,
               }),
         versions,
       },

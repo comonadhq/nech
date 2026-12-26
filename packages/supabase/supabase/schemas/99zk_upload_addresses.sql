@@ -669,28 +669,37 @@ begin
 end;
 $$;
 
-create or replace function private.upload_address_owner_name(p_artefact_id uuid)
-returns text
+create or replace function private.upload_address_owners(p_artefact_ids uuid[])
+returns table (artefact_id uuid, owner_name text)
 language sql
 volatile
 security definer
 set search_path = ''
 as $$
-  select case
-    when private.current_principal_kind() is distinct from 'external-contact'
-      or p.id = private.current_participant_id()
-      or private.shares_conversation_with(a.workspace_id, p.id) then p.display_name
-    else 'Former Member'
-  end
-    from private.upload_addresses a
-    join public.participants p
-      on p.workspace_id = a.workspace_id
-     and p.id = a.owner_participant_id
-   where a.workspace_id = private.current_workspace_id()
-     and a.artefact_id = p_artefact_id
-     and a.used_at is not null
-     and private.is_artefact_visible_to_principal(a.workspace_id, a.conversation_id, a.artefact_id)
-     and private.is_version_visible_to_principal(a.workspace_id, a.conversation_id, a.used_version_id)
+  with readable as materialized (
+    select a.workspace_id, a.artefact_id, a.owner_participant_id
+      from private.upload_addresses a
+     where a.workspace_id = (select private.current_workspace_id())
+       and a.artefact_id = any (p_artefact_ids)
+       and a.used_at is not null
+       and (a.conversation_id in (select private.member_conversation_ids_without_window('artefacts:read'))
+         or a.used_version_id in (select shown.version_id from private.versions_shown_to_guest() as shown(artefact_id, version_id)))
+  ), owner as materialized (
+    select p.id,
+           case
+             when private.current_principal_kind() is distinct from 'external-contact'
+               or p.id = private.current_participant_id()
+               or private.shares_conversation_with(p.workspace_id, p.id) then p.display_name
+             else 'Former Member'
+           end as name
+      from (select distinct readable.workspace_id, readable.owner_participant_id from readable) as one
+      join public.participants p
+        on p.workspace_id = one.workspace_id
+       and p.id = one.owner_participant_id
+  )
+  select readable.artefact_id, owner.name
+    from readable
+    join owner on owner.id = readable.owner_participant_id
 $$;
 
 create or replace function private.artefact_ids_in_messages(p_artefact_ids uuid[])
@@ -702,9 +711,14 @@ set search_path = ''
 as $$
   select distinct r.artefact_id
     from private.message_artefact_refs r
-   where r.workspace_id = private.current_workspace_id()
+    join public.messages m
+      on m.workspace_id = r.workspace_id
+     and m.id = r.message_id
+   where r.workspace_id = (select private.current_workspace_id())
      and r.artefact_id = any (p_artefact_ids)
-     and private.is_message_visible_to_principal(r.workspace_id, r.conversation_id, r.message_id)
+     and r.conversation_id in (select private.member_conversation_ids_without_window('messages:read'))
+     and (m.approval_id is null
+       or private.principal_can_read_message_approval(m.workspace_id, m.conversation_id, m.id))
 $$;
 
 create or replace function private.list_ended_upload_addresses_in_tx(
@@ -1106,6 +1120,8 @@ grant select (id, workspace_id, revoked_at) on table public.artefacts to nech_au
 grant select (id, workspace_id, size_bytes, blob_deleted_at) on table public.workspace_exports to nech_billing_writer;
 grant execute on function private.is_workspace_writable(uuid) to nech_auth_helper;
 grant execute on function private.shares_conversation_with(uuid, uuid) to nech_artefact_writer;
+grant execute on function private.member_conversation_ids_without_window(text) to nech_artefact_writer;
+grant execute on function private.principal_can_read_message_approval(uuid, uuid, uuid) to nech_artefact_writer;
 
 grant create on schema private to nech_artefact_writer, nech_auth_helper, nech_billing_writer, nech_compliance_writer;
 
@@ -1136,9 +1152,9 @@ alter function private.export_space_in_tx(uuid, bigint, bigint, bigint) owner to
 revoke all on function private.export_space_in_tx(uuid, bigint, bigint, bigint) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
 grant execute on function private.export_space_in_tx(uuid, bigint, bigint, bigint) to nech_worker;
 
-alter function private.upload_address_owner_name(uuid) owner to nech_artefact_writer;
-revoke all on function private.upload_address_owner_name(uuid) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
-grant execute on function private.upload_address_owner_name(uuid) to nech_tenant;
+alter function private.upload_address_owners(uuid[]) owner to nech_artefact_writer;
+revoke all on function private.upload_address_owners(uuid[]) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_auth_helper, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
+grant execute on function private.upload_address_owners(uuid[]) to nech_tenant;
 
 alter function private.read_upload_address(text, integer) owner to nech_auth_helper;
 revoke all on function private.read_upload_address(text, integer) from public, anon, authenticated, service_role, nech_runtime, nech_worker_runtime, nech_tenant, nech_worker, nech_audit_reader, nech_audit_writer, nech_bootstrap_writer, nech_message_writer, nech_ticket_writer, nech_connection_writer, nech_delivery_writer, nech_oauth_writer, nech_request_writer, nech_artefact_writer, nech_handoff_writer, nech_knowledge_writer, nech_memory_writer, nech_connect_writer, nech_governance_writer, nech_adapter_writer, nech_billing_writer, nech_compliance_writer, nech_mcp_events_writer, nech_oversight_reader;
