@@ -1,7 +1,7 @@
 {
   "version": 1,
   "change": "work-page",
-  "base": "afff98f7bfd1ca5de3b41fa7128e080ac4a20a7f",
+  "base": "8569a2cbe48e44673d4b45c0d8068bdcdd43a788",
   "scope": [
     {
       "path": ".agents/skills/nech-app-ui/references/data-and-address.md",
@@ -16,7 +16,7 @@
       "obligation": "WORK-PAGE-02"
     },
     {
-      "path": ".astack/archive/chat-field.json",
+      "path": ".astack/archive/chat-head.json",
       "obligation": "WORK-PAGE-02"
     },
     {
@@ -28,7 +28,7 @@
       "obligation": "WORK-PAGE-02"
     },
     {
-      "path": ".astack/proof/chat-field.json",
+      "path": ".astack/proof/chat-head.json",
       "obligation": "WORK-PAGE-01"
     },
     {
@@ -73,6 +73,10 @@
     },
     {
       "path": "apps/app/e2e/chat-files.spec.ts",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/chat-head.spec.ts",
       "obligation": "WORK-PAGE-01"
     },
     {
@@ -421,6 +425,14 @@
     },
     {
       "path": "apps/app/src/components/shell/conversation-header.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/conversation-menu.tsx",
+      "obligation": "WORK-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/conversation-tabs.tsx",
       "obligation": "WORK-PAGE-01"
     },
     {
