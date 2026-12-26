@@ -4,7 +4,7 @@ import {
   type GetParticipantResponseDto,
   type ParticipantProfileDto,
 } from "@nech/contracts";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
 import {
   fetchTopicsQuestion,
@@ -177,6 +177,35 @@ describe("what others can ask an AI", () => {
     expect(showPanel(OTHER_AI_ID)).not.toContain("ai-topics-form");
   });
 
+  test("[control:ai-topics-no-topics] after a reply with no topics, the profile says so and offers to ask again", () => {
+    const { participant } = profileOf({
+      description: null,
+      knowledgeDomains: [],
+    });
+    const show = (status: "waiting" | "no_topics") => {
+      const client = new QueryClient();
+      client.setQueryData(["ai-topics", "team", AI_ID], {
+        status,
+        earlierAnswer: null,
+      });
+      return renderPage(
+        createElement(
+          QueryClientProvider,
+          { client },
+          createElement(AiTopicsPanel, {
+            workspaceSlug: "team",
+            profile: { ...participant, participantId: AI_ID },
+          }),
+        ),
+      );
+    };
+    expect(show("no_topics")).toContain(
+      "replied, but it wrote no topics yet. Ask it again, or write the text yourself.",
+    );
+    expect(show("no_topics")).toContain("Ask what it can help with</button>");
+    expect(show("waiting")).not.toContain("Ask what it can help with");
+  });
+
   test("[control:ai-topics-enter] Enter ends a topic with one comma", () => {
     expect(["", "mail", "mail, tax ", "mail, "].map(endTopic)).toEqual([
       "",
@@ -264,6 +293,71 @@ describe("what others can ask an AI", () => {
       }),
     ).toEqual({ status: "waiting", earlierAnswer: "I know the mail." });
   });
+
+  test.each([
+    {
+      name: "a reply with no topics has its own state while the AI can still answer",
+      answer: "I look into it.",
+      expiresInMs: 60_000,
+      question: { status: "no_topics", earlierAnswer: null },
+    },
+    ...[
+      "I know the mail.\nTopics: mail",
+      "I know the mail.\n\n**Topics:** mail, calendar",
+      "I know the mail.\n\n## Topics\n\n* Mail\n* Calendar",
+      "I know the mail. Topics: mail",
+      "I know the mail.\nTopics：mail",
+    ].map((answer) => ({
+      name: `a reply with topics is the answer, as in ${JSON.stringify(answer)}`,
+      answer,
+      expiresInMs: 60_000,
+      question: { status: "answered" as const, answer },
+    })),
+    {
+      name: "the last reply counts after the time of the question",
+      answer: "I know the mail.",
+      expiresInMs: -60_000,
+      question: { status: "answered", answer: "I know the mail." },
+    },
+  ])(
+    "[control:ai-topics-early-reply] $name",
+    async ({ answer, expiresInMs, question: expected }) => {
+      const replied = question({
+        status: "responded",
+        responseOutcome: "answered",
+        terminalAt: "2026-12-25T10:05:00.000Z",
+        expiresAt: new Date(Date.now() + expiresInMs).toISOString(),
+      });
+      answerWith((path) =>
+        Response.json(
+          path.includes(String(replied.id))
+            ? {
+                request: replied,
+                response: {
+                  id: MESSAGE_ID,
+                  messageId: MESSAGE_ID,
+                  responderParticipantId: AI_ID,
+                  outcome: "answered",
+                  answer,
+                  asOfAt: null,
+                  note: null,
+                  sources: [],
+                  uncertainties: [],
+                  createdAt: "2026-12-25T10:05:00.000Z",
+                },
+              }
+            : { requests: [replied], hasMore: false, nextCursor: null },
+        ),
+      );
+      expect(
+        await fetchTopicsQuestion({
+          workspaceSlug: "team",
+          participantId: AI_ID,
+          signal: new AbortController().signal,
+        }),
+      ).toEqual(expected);
+    },
+  );
 
   test("[control:ai-topics-question-pages] a question behind 25 newer ones is found", async () => {
     const paths: string[] = [];

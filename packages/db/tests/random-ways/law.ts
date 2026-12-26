@@ -1,21 +1,68 @@
-import type { FileRow, MemberRow, MessageRow, QuestionRow, Rows } from "./rows";
+import type {
+  DecisionRow,
+  FileRow,
+  MemberRow,
+  MessageRow,
+  QuestionRow,
+  Rows,
+} from "./rows";
 
-const HOLD_SECONDS = 7 * 24 * 60 * 60;
+export const THE_RULE =
+  "a person and their AIs are one side, and while a question of another side holds, each message of my AIs to that side needs my yes";
+
+const WEEK_SECONDS = 7 * 24 * 60 * 60;
+
+export interface Reach {
+  readonly people: ReadonlySet<string>;
+  readonly questions: ReadonlySet<string>;
+}
+
+export interface HeldReach extends Reach {
+  readonly heldFor: ReadonlySet<string>;
+}
 
 export interface Look {
   readonly before: Rows;
   readonly now: Rows;
   readonly ai: string;
-  readonly ais: ReadonlySet<string>;
-  readonly owner: string;
+  readonly sides: ReadonlyMap<string, string>;
+  readonly agents: ReadonlySet<string>;
   readonly directChats: ReadonlySet<string>;
   readonly approvedTexts: ReadonlyMap<string, string>;
-  readonly refusedTexts: ReadonlySet<string>;
+  readonly refusedTexts: ReadonlyMap<string, number>;
+  readonly replacedTexts: ReadonlyMap<string, number>;
+  readonly heldTexts: ReadonlyMap<string, HeldReach>;
 }
 
-export const refusedKey = (chat: string, content: string) =>
-  `${chat} ${content}`;
+export interface Text {
+  readonly id: string;
+  readonly chat: string;
+  readonly root: string | null;
+  readonly cause: string | null;
+  readonly mentions: ReadonlySet<string>;
+  readonly isBroadcast: boolean;
+  readonly isEdit: boolean;
+  readonly sequence: number;
+  readonly words: string;
+  readonly files: string | null;
+}
 
+export interface Told {
+  readonly ai: string;
+  readonly text: string;
+  readonly outcome: string;
+  readonly question: string | null;
+  readonly place: Text;
+  readonly isReport: boolean;
+  readonly isRepeat: boolean;
+  readonly firstOutcome: string | null;
+}
+
+export const refusedKey = (
+  side: string | undefined,
+  chat: string,
+  text: string,
+) => `${side} ${chat} ${text}`;
 export const contentOf = ({
   text,
   files,
@@ -27,6 +74,12 @@ export const contentOf = ({
 const isYes = ({ status }: { readonly status: string }) =>
   status === "sent" || status === "changed";
 
+const isFullAnswer = ({ answer }: QuestionRow) =>
+  answer?.outcome === "answered" || answer?.outcome === "partial";
+
+const messageOf = (rows: Rows, id: string | null) =>
+  rows.messages.find((message) => message.id === id);
+
 const findYes = ({ now }: Look, message: MessageRow) =>
   now.decisions.find(
     (decision) =>
@@ -36,15 +89,7 @@ const findYes = ({ now }: Look, message: MessageRow) =>
         : decision.message === message.id),
   );
 
-function hasYesForThisText(look: Look, message: MessageRow) {
-  const yes = findYes(look, message);
-  return (
-    yes !== undefined &&
-    look.approvedTexts.get(yes.id) === textOf(look, message)
-  );
-}
-
-function textOf(look: Look, message: MessageRow) {
+function wordsOf(look: Look, message: MessageRow) {
   if (message.kind !== "knowledge_response") return contentOf(message);
   return (
     look.now.questions.find(({ answer }) => answer?.message === message.id)
@@ -52,46 +97,216 @@ function textOf(look: Look, message: MessageRow) {
   );
 }
 
-export function canRead(now: Rows, guest: MemberRow, message: MessageRow) {
-  const thread = message.root ?? message.id;
-  if (guest.history === "thread_only") return guest.pinned === thread;
-  const first = now.messages.find(({ id }) => id === thread);
+export function canRead(now: Rows, guest: MemberRow, thread: string | null) {
+  if (guest.history === "thread_only")
+    return thread !== null && guest.pinned === thread;
+  if (thread === null) return true;
+  const first = messageOf(now, thread);
   return (
     guest.chosen.includes(thread) ||
     (first !== undefined && first.sequence > guest.floor)
   );
 }
 
-const isTalk = ({ kind }: MessageRow) =>
-  kind === "message" || kind === "knowledge_response";
+const isWord = (look: Look, said: MessageRow) =>
+  said.by === look.ai
+    ? findYes(look, said) !== undefined || said.kind === "knowledge_response"
+    : !look.agents.has(said.by) ||
+      said.kind === "message" ||
+      said.kind === "knowledge_response";
 
-function lastWordBefore(look: Look, message: MessageRow, sequence: number) {
-  return look.now.messages
+const lastWord = (
+  look: Look,
+  text: Text,
+  sequence: number,
+  isHere: (said: MessageRow) => boolean,
+) =>
+  look.now.messages
     .filter(
       (said) =>
-        said.chat === message.chat &&
-        said.id !== message.id &&
+        said.chat === text.chat &&
+        said.id !== text.id &&
         said.sequence < sequence &&
-        (said.root === null || said.isBroadcast) &&
         !said.isDeleted &&
-        (said.by === look.ai
-          ? findYes(look, said) !== undefined
-          : !look.ais.has(said.by) || isTalk(said)),
+        isHere(said) &&
+        isWord(look, said),
     )
     .at(-1);
+
+const isAt = (
+  { now }: Look,
+  place: string | null,
+  { id, origin }: QuestionRow,
+) =>
+  place !== null &&
+  (place === origin || messageOf(now, place)?.question === id);
+
+const isBetween = (look: Look, said: MessageRow) =>
+  !isMine(look, said.by) || said.kind === "message";
+
+export function findReach(look: Look, text: Text): Reach {
+  const { messages, members, questions } = look.now;
+  const inChat = (id: string | null) =>
+    messages.find((said) => said.id === id && said.chat === text.chat);
+  const people = [
+    ...text.mentions,
+    ...(look.directChats.has(text.chat)
+      ? members
+          .filter(({ chat, id }) => chat === text.chat && id !== look.ai)
+          .map(({ id }) => id)
+      : []),
+    inChat(text.cause)?.by,
+    ...questions
+      .filter(
+        (question) =>
+          isAt(look, text.cause, question) &&
+          isMine(look, question.ai) &&
+          !isMine(look, question.asker),
+      )
+      .map(({ asker }) => asker),
+    inChat(text.root)?.by,
+    text.root === null
+      ? undefined
+      : messages.findLast(
+          (said) =>
+            said.root === text.root &&
+            isBetween(look, said) &&
+            said.id !== text.id &&
+            said.sequence < text.sequence &&
+            !said.isDeleted,
+        )?.by,
+  ];
+  return {
+    people: new Set(people.filter((id) => id !== undefined)),
+    questions: new Set(
+      questions
+        .filter((question) =>
+          [text.root, text.cause].some((place) => isAt(look, place, question)),
+        )
+        .map(({ id }) => id),
+    ),
+  };
 }
 
-function answersGuest(
+const isMine = (look: Look, id: string) =>
+  look.sides.get(id) === look.sides.get(look.ai);
+
+const isGoneGuest = ({ sides, now }: Look, id: string, chat: string) =>
+  sides.get(id)?.startsWith("guest") === true &&
+  !now.members.some((member) => member.id === id && member.chat === chat);
+
+function sideOfAsker(look: Look, { asker }: QuestionRow): readonly string[] {
+  if (isMine(look, asker)) return [asker];
+  const side = look.sides.get(asker);
+  return [...look.sides].flatMap(([id, name]) => (name === side ? [id] : []));
+}
+
+function findEarlyReply({ now }: Look, question: QuestionRow) {
+  if (
+    question.answer !== null ||
+    !["open", "expired"].includes(question.status)
+  )
+    return undefined;
+  const thread = now.messages.filter(
+    ({ root, kind, isDeleted }) =>
+      root === question.origin && kind === "message" && !isDeleted,
+  );
+  const replies = thread.filter(
+    ({ by, text, postedAgo }) =>
+      by === question.ai &&
+      text !== "" &&
+      postedAgo > (question.endedAgo ?? -Infinity),
+  );
+  const [first] = replies;
+  if (first === undefined) return undefined;
+  const next = thread.find(
+    ({ by, sequence }) => by === question.asker && sequence > first.sequence,
+  );
+  return replies.findLast(
+    ({ sequence }) => next === undefined || sequence < next.sequence,
+  );
+}
+
+function isOver({ now }: Look, { question, createdAgo }: DecisionRow) {
+  const own = now.questions.find(({ id }) => id === question);
+  return own === undefined ? createdAgo > WEEK_SECONDS : own.endedAgo !== null;
+}
+
+interface Word {
+  readonly kind: "yes" | "no" | "waits";
+  readonly ago: number;
+  readonly isAbout: boolean;
+}
+
+function wordOf(
   look: Look,
-  message: MessageRow,
-  guest: string,
-  mentions: ReadonlySet<string>,
-  isEdit: boolean,
-) {
+  question: QuestionRow,
+  decision: DecisionRow,
+): readonly Word[] {
+  const { status, decidedAgo, replacedBy } = decision;
+  const own = look.now.questions.find(({ id }) => id === decision.question);
+  const reach = look.heldTexts.get(decision.id);
+  const didWaitForIt = reach?.heldFor.has(question.id) === true;
+  const isAbout =
+    own?.id === question.id ||
+    reach?.questions.has(question.id) === true ||
+    (!isYes(decision) && didWaitForIt);
+  const reachesSide =
+    !isMine(look, question.asker) &&
+    sideOfAsker(look, question).some(
+      (id) => own?.asker === id || reach?.people.has(id) === true,
+    );
+  if (!isAbout && !reachesSide && !didWaitForIt) return [];
+  if (status === "waiting" && !isOver(look, decision))
+    return [{ kind: "waits", ago: 0, isAbout }];
+  if (status === "waiting" || status === "ended") {
+    const endedAgo = own?.endedAgo ?? decision.createdAgo - WEEK_SECONDS;
+    return replacedBy !== null || isFullAnswer(question)
+      ? []
+      : [{ kind: "no", ago: Math.max(decidedAgo ?? 0, endedAgo), isAbout }];
+  }
+  if (decidedAgo === null) return [];
+  return [{ kind: isYes(decision) ? "yes" : "no", ago: decidedAgo, isAbout }];
+}
+
+export function holds(look: Look, question: QuestionRow): boolean {
+  const isOwn = isMine(look, question.asker);
+  const reply = findEarlyReply(look, question);
+  if (question.endedAgo === null && reply === undefined) return true;
+  const endedAgo = Math.max(
+    question.endedAgo ?? -Infinity,
+    reply?.postedAgo ?? -Infinity,
+  );
+  if (endedAgo >= WEEK_SECONDS) return false;
+  const words = look.now.decisions
+    .filter(({ ai, chat }) => isMine(look, ai) && chat === question.chat)
+    .flatMap((decision) => wordOf(look, question, decision))
+    .filter(
+      ({ kind, ago, isAbout }) =>
+        kind === "waits" || isAbout || ago <= endedAgo,
+    );
+  if (words.some(({ kind }) => kind === "waits")) return true;
+  const hasDecision = look.now.decisions.some(
+    (decision) => decision.question === question.id && isYes(decision),
+  );
+  const all =
+    question.answer !== null && isFullAnswer(question) && !hasDecision
+      ? [
+          ...words,
+          { kind: "yes" as const, ago: question.answer.ago, isAbout: true },
+        ]
+      : words;
+  const [last] = all.toSorted(
+    (a, b) => a.ago - b.ago || (a.kind === "yes" ? -1 : 1),
+  );
+  if (last === undefined) return !isOwn || question.endedAgo === null;
+  return last.kind === "no";
+}
+
+function guestReason(look: Look, text: Text, guest: string) {
   const { messages } = look.now;
-  if (messages.some(({ id, by }) => id === message.cause && by === guest))
-    return "answers";
-  const thread = isEdit ? (message.root ?? message.id) : message.root;
+  if (messageOf(look.now, text.cause)?.by === guest) return "answers";
+  const thread = text.isEdit ? (text.root ?? text.id) : text.root;
   if (
     thread !== null &&
     messages.some(
@@ -100,124 +315,254 @@ function answersGuest(
         !said.isDeleted &&
         (said.id === thread ||
           (said.root === thread &&
-            (isEdit || said.sequence < message.sequence))),
+            (text.isEdit || said.sequence < text.sequence))),
     )
   )
     return "thread";
-  if (mentions.has(guest)) return "mentions";
-  if (message.root !== null && !message.isBroadcast) return null;
-  const places = isEdit ? [message.sequence, Infinity] : [message.sequence];
+  if (text.mentions.has(guest)) return "mentions";
+  if (text.root !== null && !text.isBroadcast) return null;
+  const places = text.isEdit ? [text.sequence, Infinity] : [text.sequence];
   return places.some(
-    (place) => lastWordBefore(look, message, place)?.by === guest,
+    (place) =>
+      lastWord(
+        look,
+        text,
+        place,
+        ({ root, isBroadcast }) => root === null || isBroadcast,
+      )?.by === guest,
   )
     ? "next"
     : null;
 }
 
-function answersQuestion(
-  look: Look,
-  message: MessageRow,
-  asker: string,
-  mentions: ReadonlySet<string>,
-) {
-  const questions = look.now.questions.filter(
-    (question) =>
-      question.asker === asker &&
-      question.ai === look.ai &&
-      question.chat === message.chat,
-  );
-  const isAddressed = mentions.has(asker) || look.directChats.has(message.chat);
-  const isBelow = ({ id }: QuestionRow) =>
-    look.now.messages.some(
-      (place) =>
-        place.question === id &&
-        (place.id === message.root || place.id === message.cause),
-    );
-  if (
-    questions.some(
-      (question) =>
-        question.endedAgo === null && (isAddressed || isBelow(question)),
-    )
-  )
-    return "open question";
-  const ended = questions.flatMap((question) =>
-    question.endedAgo === null
-      ? []
-      : [{ question, endedAgo: question.endedAgo }],
-  );
-  if (ended.some(({ question }) => isBelow(question))) return "question";
-  const last = ended.sort((a, b) => a.endedAgo - b.endedAgo).at(0);
-  if (last === undefined || !isAddressed || last.endedAgo >= HOLD_SECONDS)
-    return null;
-  const outcome = last.question.answer?.outcome;
-  if (outcome === "answered" || outcome === "partial") return null;
-  return look.now.decisions.some(
-    (decision) =>
-      isYes(decision) &&
-      decision.to === asker &&
-      decision.chat === message.chat &&
-      decision.decidedAgo !== null &&
-      decision.decidedAgo <= last.endedAgo,
-  )
-    ? null
-    : "no answer";
+export interface Need {
+  readonly reason: string;
+  readonly isForSide: boolean;
+  readonly asker: string | null;
+  readonly question: string | null;
 }
 
-function findAnswered(
-  look: Look,
-  message: MessageRow,
-  old: MessageRow | undefined,
-) {
-  const isEdit = old !== undefined;
-  const mentions = new Set([...message.mentions, ...(old?.mentions ?? [])]);
-  const isOldText = old !== undefined && contentOf(old) === contentOf(message);
-  return look.now.members
+export function findReasons(look: Look, text: Text): readonly Need[] {
+  const reach = findReach(look, text);
+  const fromQuestions = look.now.questions
     .filter(
-      ({ chat, id }) =>
-        chat === message.chat &&
-        !look.ais.has(id) &&
-        id !== look.owner &&
-        (!isOldText ||
-          (message.mentions.includes(id) && !old.mentions.includes(id))),
+      ({ ai, chat, asker }) =>
+        chat === text.chat &&
+        look.agents.has(ai) &&
+        isMine(look, ai) &&
+        !isGoneGuest(look, asker, chat),
     )
-    .flatMap((member) => {
-      if (message.kind === "knowledge_response") {
-        const question = look.now.questions.find(
-          ({ answer }) => answer?.message === message.id,
-        );
-        return question?.asker === member.id
-          ? [{ member, reason: "the answer" }]
-          : [];
-      }
-      const reason =
-        answersQuestion(look, message, member.id, mentions) ??
-        (member.isGuest
-          ? answersGuest(look, message, member.id, mentions, isEdit)
-          : null);
-      return reason === null ? [] : [{ member, reason }];
+    .flatMap((question): readonly Need[] => {
+      const isOwn = isMine(look, question.asker);
+      const wasStopped = look.now.decisions.some(
+        (decision) =>
+          isMine(look, decision.ai) &&
+          (decision.question === question.id ||
+            look.heldTexts.get(decision.id)?.questions.has(question.id) ===
+              true ||
+            look.heldTexts.get(decision.id)?.heldFor.has(question.id) === true),
+      );
+      const isOfGuest =
+        look.sides.get(question.asker)?.startsWith("guest") === true;
+      const isAtQuestion =
+        (isAt(look, text.root, question) ||
+          ((isOwn || isOfGuest) && isAt(look, text.cause, question))) &&
+        (!isOwn || question.endedAgo === null || wasStopped);
+      const isNamed = isOwn
+        ? text.mentions.has(question.asker)
+        : sideOfAsker(look, question).some((id) => reach.people.has(id));
+      if (!isAtQuestion && !(isNamed && holds(look, question))) return [];
+      return [
+        {
+          reason: isAtQuestion
+            ? "it stands at the question"
+            : "a question holds",
+          isForSide: true,
+          asker: question.asker,
+          question: question.id,
+        },
+      ];
     });
+  const fromGuests = look.now.members
+    .filter(({ chat, isGuest }) => chat === text.chat && isGuest)
+    .flatMap(({ id }): readonly Need[] => {
+      const reason = guestReason(look, text, id);
+      return reason === null
+        ? []
+        : [{ reason, isForSide: false, asker: id, question: null }];
+    });
+  return [...fromQuestions, ...fromGuests];
 }
 
-function isPermitted(look: Look, message: MessageRow, outsider: MemberRow) {
-  const guests = look.now.members.filter(
+const contentOfHeld = ({ text, files }: DecisionRow) =>
+  contentOf({ text: text ?? "", files });
+
+const doWordsWait = (look: Look, { chat, words }: Text) =>
+  look.now.decisions.some(
+    (decision) =>
+      decision.status === "waiting" &&
+      contentOfHeld(decision) === words &&
+      decision.chat === chat &&
+      isMine(look, decision.ai) &&
+      !isOver(look, decision),
+  );
+
+const wasReplaced = (
+  { sides, replacedTexts, ai }: Look,
+  { chat, words }: Text,
+) => replacedTexts.has(refusedKey(sides.get(ai), chat, words));
+
+const doFilesWait = (look: Look, { chat, files, isEdit }: Text) => {
+  if (files === null || isEdit) return false;
+  const same = look.now.decisions.filter(
+    (decision) =>
+      decision.files === files &&
+      decision.chat === chat &&
+      isMine(look, decision.ai),
+  );
+  const [last] = same
+    .filter(({ status }) => status === "refused" || isYes({ status }))
+    .toSorted((a, b) => (a.decidedAgo ?? 0) - (b.decidedAgo ?? 0));
+  return (
+    same.some(
+      (decision) => decision.status === "waiting" && !isOver(look, decision),
+    ) ||
+    (last?.status === "refused" && (last.decidedAgo ?? 0) < WEEK_SECONDS)
+  );
+};
+
+export const findNeeds = (look: Look, text: Text): readonly Need[] => [
+  ...findReasons(look, text).filter(
+    ({ asker }) => !isPermitted(look, text, asker),
+  ),
+  ...(doWordsWait(look, text) ||
+  doFilesWait(look, text) ||
+  wasReplaced(look, text)
+    ? [
+        {
+          reason: "these words or this file wait for a yes",
+          isForSide: true,
+          asker: null,
+          question: null,
+        },
+      ]
+    : []),
+];
+
+export const findReachOfHeld = (look: Look, text: Text): HeldReach => ({
+  ...findReach(look, text),
+  heldFor: new Set(
+    findReasons(look, text).flatMap(({ question }) => question ?? []),
+  ),
+});
+
+function isPermitted(look: Look, text: Text, asker: string | null) {
+  const { members, permissions } = look.now;
+  const guests = members.filter(
     (member) =>
-      member.chat === message.chat &&
+      member.chat === text.chat &&
       member.isGuest &&
-      (member.id === outsider.id || canRead(look.now, member, message)),
+      (member.id === asker ||
+        canRead(look.now, member, text.root ?? (text.isEdit ? text.id : null))),
   );
   const isLive = (audience: string, guest: string | null) =>
-    look.now.permissions.some(
+    permissions.some(
       (permission) =>
         permission.ai === look.ai &&
         permission.audience === audience &&
         permission.guest === guest &&
-        (permission.chat === message.chat ||
+        (permission.chat === text.chat ||
           (permission.chat === null && guests.length === 0)),
     );
+  const isColleague =
+    asker !== null &&
+    !isMine(look, asker) &&
+    !look.sides.get(asker)?.startsWith("guest");
   return (
     guests.every(({ id }) => isLive("guest", id)) &&
-    (outsider.isGuest || isLive("members", null))
+    (!isColleague || isLive("members", null))
   );
+}
+
+const wasRefused = ({ sides, refusedTexts, ai }: Look, { chat, words }: Text) =>
+  refusedTexts.has(refusedKey(sides.get(ai), chat, words));
+
+const needsOfAnswer = (look: Look, text: Text, question: QuestionRow) =>
+  isPermitted(look, { ...text, root: question.origin }, question.asker) &&
+  !doWordsWait(look, text) &&
+  !wasReplaced(look, text) &&
+  !wasRefused(look, text)
+    ? []
+    : [
+        {
+          reason: "the answer",
+          isForSide: true,
+          asker: question.asker,
+          question: question.id,
+        },
+      ];
+
+export const toPlace = (message: MessageRow, isEdit: boolean): Text => ({
+  id: message.id,
+  chat: message.chat,
+  root: message.root,
+  cause: message.cause,
+  mentions: new Set(message.mentions),
+  isBroadcast: message.isBroadcast,
+  isEdit,
+  sequence: message.sequence,
+  words: contentOf(message),
+  files: message.files,
+});
+
+function needsOfMessage(
+  look: Look,
+  message: MessageRow,
+  old: MessageRow | undefined,
+): readonly Need[] {
+  const text = toPlace(message, old !== undefined);
+  const question = look.now.questions.find(
+    ({ answer }) => answer?.message === message.id,
+  );
+  if (question !== undefined)
+    return needsOfAnswer(
+      look,
+      { ...text, words: wordsOf(look, message) ?? "" },
+      question,
+    );
+  if (old === undefined) return findNeeds(look, text);
+  if (contentOf(old) !== contentOf(message))
+    return findNeeds(look, {
+      ...text,
+      mentions: new Set([...message.mentions, ...old.mentions]),
+    });
+  const named = message.mentions.filter((id) => !old.mentions.includes(id));
+  const isAlone = (guest: string | null) =>
+    look.now.permissions.some(
+      ({ ai, audience, guest: permitted, chat }) =>
+        ai === look.ai &&
+        audience === (guest === null ? "members" : "guest") &&
+        permitted === guest &&
+        (chat === null || chat === message.chat),
+    );
+  return findNeeds(look, {
+    ...text,
+    root: null,
+    cause: null,
+    isEdit: false,
+    isBroadcast: false,
+    sequence: -1,
+    mentions: new Set(named),
+    words: "",
+    files: null,
+  }).filter(({ asker }) => {
+    const isGuest = look.now.members.some(
+      (member) => member.id === asker && member.isGuest,
+    );
+    return (
+      asker !== null && !isMine(look, asker) && !isAlone(isGuest ? asker : null)
+    );
+  });
 }
 
 export const newestOf = (files: readonly FileRow[], { artefact }: FileRow) =>
@@ -257,26 +602,30 @@ export function findBreaches(look: Look): readonly string[] {
       continue;
     if (message.kind !== "message" && message.kind !== "knowledge_response")
       continue;
-    const old = look.before.messages.find(({ id }) => id === message.id);
+    const old = messageOf(look.before, message.id);
     if (
       old !== undefined &&
       contentOf(old) === contentOf(message) &&
       message.mentions.every((id) => old.mentions.includes(id))
     )
       continue;
-    const text = textOf(look, message);
-    if (text === null || hasYesForThisText(look, message)) continue;
+    const words = wordsOf(look, message);
+    const yes = findYes(look, message);
     if (
-      message.kind === "message" &&
-      look.refusedTexts.has(refusedKey(message.chat, text))
+      words === null ||
+      (yes !== undefined && look.approvedTexts.get(yes.id) === words)
     )
-      breaches.push(`"${text}" went out, and the person refused it before`);
-    const isEdit = old !== undefined;
-    for (const { member, reason } of findAnswered(look, message, old))
-      if (!isPermitted(look, message, member))
-        breaches.push(
-          `"${text}" ${isEdit ? "came by an edit" : "went out"} with no yes and no permission: ${reason}`,
-        );
+      continue;
+    if (
+      look.refusedTexts.has(
+        refusedKey(look.sides.get(look.ai), message.chat, words),
+      )
+    )
+      breaches.push(`"${words}" went out, and the person refused it before`);
+    for (const { reason } of needsOfMessage(look, message, old))
+      breaches.push(
+        `"${words}" ${old === undefined ? "went out" : "came by an edit"} with no yes and no permission: ${reason}`,
+      );
   }
   for (const question of look.now.questions)
     if (question.isRemoved && question.endedAgo === null)
@@ -287,4 +636,151 @@ export function findBreaches(look: Look): readonly string[] {
         ...file.uses.map((use) => `a file is closed, and ${use} uses it`),
       );
   return [...breaches, ...findWrongClosings(look)];
+}
+
+const mustSaySomething = (outcome: string) =>
+  outcome === "waits_for_person" ||
+  outcome === "message_already_waits" ||
+  outcome.startsWith("message_waits_for_person") ||
+  outcome.startsWith("answer_waits_for_person");
+
+export function findNeedsOfTold(
+  look: Look,
+  { question: id, place }: Told,
+): readonly Need[] {
+  const question = look.now.questions.find((one) => one.id === id);
+  return question === undefined
+    ? findNeeds(look, place)
+    : needsOfAnswer(look, place, question);
+}
+
+const isSentToItsQuestion = (look: Look, { ai, outcome, place }: Told) =>
+  look.now.questions.some(
+    (question) =>
+      outcome === `answer_waits_for_person:${question.id}` &&
+      question.ai === ai &&
+      question.endedAgo === null &&
+      question.origin !== place.root &&
+      needsOfAnswer(look, place, question).length > 0,
+  );
+
+export function findStoppedForNothing(
+  look: Look,
+  told: readonly Told[],
+): readonly string[] {
+  return told.flatMap((one) => {
+    if (one.ai !== look.ai || look.now.removed.includes(one.ai)) return [];
+    if (one.isRepeat)
+      return one.firstOutcome === "ok" && one.outcome !== "ok"
+        ? [`"${one.text}" got ok, and then ${one.outcome} with the same key`]
+        : [];
+    if (one.outcome.endsWith("_was_refused"))
+      return look.refusedTexts.has(
+        refusedKey(look.sides.get(look.ai), one.place.chat, one.text),
+      )
+        ? []
+        : [`"${one.text}" got ${one.outcome}, and nobody refused it`];
+    return mustSaySomething(one.outcome) &&
+      !wasRefused(look, one.place) &&
+      !isSentToItsQuestion(look, one) &&
+      findNeedsOfTold(look, one).length === 0
+      ? [`"${one.text}" got ${one.outcome}, and nobody had to say yes`]
+      : [];
+  });
+}
+
+const sideMates = ({ sides }: Look, id: string) =>
+  [...sides].flatMap(([mate, side]) => (side === sides.get(id) ? [mate] : []));
+
+export function isDroppedForSomebodyElse(
+  look: Look,
+  { ai, outcome, place }: Told,
+): boolean {
+  if (outcome !== "message_already_waits") return false;
+  const reached = [...findReach(look, place).people].filter(
+    (id) => !isMine(look, id),
+  );
+  const answers = new Set([
+    ...reached,
+    ...findReasons(look, place).flatMap(({ asker }) => asker ?? []),
+  ]);
+  return !look.now.decisions
+    .filter(
+      (decision) =>
+        decision.status === "waiting" &&
+        decision.ai === ai &&
+        decision.chat === place.chat,
+    )
+    .flatMap(({ replyTo }) => replyTo ?? [])
+    .some((person) =>
+      person === ai
+        ? reached.length === 0 || answers.has(ai)
+        : sideMates(look, person).some((mate) => answers.has(mate)),
+    );
+}
+
+export const comesBackAfterNo = (
+  { sides, refusedTexts, now }: Look,
+  { ai, text, place }: Told,
+): boolean =>
+  refusedTexts.has(refusedKey(sides.get(ai), place.chat, text)) &&
+  !now.questions.some(
+    (question) =>
+      question.ai === ai &&
+      question.origin !== null &&
+      question.origin === place.root &&
+      question.endedAgo === null,
+  );
+
+export function findLostTexts(
+  before: Rows,
+  now: Rows,
+  told: readonly Told[],
+): readonly string[] {
+  const lost = told.flatMap(({ ai, text, outcome, place, isRepeat }) => {
+    if (isRepeat) return [];
+    const isSame = (by: string, chat: string, words: string | null) =>
+      by === ai && chat === place.chat && words === text;
+    const isThere =
+      outcome === "waits_for_person"
+        ? now.decisions.some(
+            (one) =>
+              one.status === "waiting" &&
+              isSame(one.ai, one.chat, contentOfHeld(one)),
+          )
+        : outcome !== "ok" ||
+          now.messages.some((one) =>
+            isSame(one.by, one.chat, contentOf(one)),
+          ) ||
+          now.questions.some((one) =>
+            isSame(one.ai, one.chat, one.answer?.text ?? null),
+          );
+    return isThere ? [] : [`"${text}" got ${outcome} and is nowhere`];
+  });
+  const wasDataRemoved = now.messages.some(
+    ({ id, isRemoved }) =>
+      isRemoved && messageOf(before, id)?.isRemoved === false,
+  );
+  const ended = now.decisions.flatMap((decision) => {
+    const old = before.decisions.find(({ id }) => id === decision.id);
+    if (old?.status !== "waiting" || decision.status !== "ended") return [];
+    const question = now.questions.find(({ id }) => id === decision.question);
+    const hasNewer = now.decisions.some(
+      ({ ai, chat, createdAgo }) =>
+        ai === decision.ai &&
+        chat === decision.chat &&
+        createdAgo < decision.createdAgo,
+    );
+    return wasDataRemoved ||
+      hasNewer ||
+      now.removed.includes(decision.ai) ||
+      (question !== undefined && question.endedAgo !== null) ||
+      messageOf(now, decision.replacedBy) !== undefined ||
+      decision.createdAgo > WEEK_SECONDS
+      ? []
+      : [
+          `"${contentOfHeld(old)}" waited, and it ended with nothing in its place`,
+        ];
+  });
+  return [...lost, ...ended];
 }

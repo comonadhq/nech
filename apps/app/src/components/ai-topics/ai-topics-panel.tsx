@@ -32,6 +32,8 @@ function describeQuestion(
       return `${aiName} did not answer. Ask it again, or write the text yourself.`;
     case "no_text":
       return `${aiName} did not say what others can ask it. Ask it again, or write the text yourself.`;
+    case "no_topics":
+      return `${aiName} replied, but it wrote no topics yet. Ask it again, or write the text yourself.`;
     case "waiting":
       return `Nech asked ${aiName}. The answer shows here when ${aiName} looks into Nech.`;
     case "answered":
@@ -51,6 +53,7 @@ function readableAnswer(known: TopicsQuestion | undefined): string | null {
     case "answered":
       return known.answer;
     case "waiting":
+    case "no_topics":
     case "no_answer":
     case "no_text":
       return known.earlierAnswer;
@@ -83,7 +86,9 @@ function FindTopics({
         fetchTopicsQuestion({ workspaceSlug, participantId, signal }),
       retry: false,
       refetchInterval: ({ state }) =>
-        state.data?.status === "waiting" ? ANSWER_POLL_MS : false,
+        state.data?.status === "waiting" || state.data?.status === "no_topics"
+          ? ANSWER_POLL_MS
+          : false,
     },
     client,
   );

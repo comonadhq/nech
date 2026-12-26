@@ -176,7 +176,8 @@ export function AiSetupView({
           pollFailed={pollFailed}
         />
       ) : null}
-      {showsProgress && question?.kind === "failed" ? (
+      {showsProgress &&
+      (question?.kind === "failed" || progress.kind === "no_topics") ? (
         <Button
           type="button"
           variant="secondary"

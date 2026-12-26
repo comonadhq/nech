@@ -1119,12 +1119,14 @@ export interface PostedMessage {
   readonly mentionParticipantIds: readonly ParticipantId[];
   readonly waitsForPerson?: undefined;
   readonly wasChangedByPerson?: true;
+  readonly tookPlaceOfReply?: true;
 }
 
 export interface HeldMessage {
   readonly waitsForPerson: true;
   readonly conversationId: ConversationId;
   readonly isNewerText: boolean;
+  readonly tookPlaceOfReply?: true;
   readonly replayed: boolean;
   readonly threadRootMessageId: MessageId | null;
   readonly broadcastToChannel: boolean;
@@ -1945,11 +1947,15 @@ export function toDeliveryMessageWireRecord(
 }
 
 export const HELD_TEXT_PLACE = "Library, then Knowledge";
+export const TOOK_THE_PLACE =
+  "This text took the place of your earlier reply here, and nobody reads that reply now. If it had something more, send one text with all of it.";
 
 const NEXT_STEP_OF_A_SEND = {
-  waits: `Your person must say yes before this message goes out. Tell them where it waits: in Nech, under ${HELD_TEXT_PLACE}. Do not send it again. Continue with other work.`,
+  waits: `Your person must say yes before this message goes out. Tell them where it waits: in Nech, under ${HELD_TEXT_PLACE}. Do not send it again. Do not write it in a different place. Continue with other work.`,
+  waitsAsReply:
+    "When this thread began with an open question to you, this message can become your answer after the yes.",
   newerText:
-    "Your earlier message to the same person still waits here, so Nech did not keep this one. Your person sees that you wrote again. Wait for the decision, or tell your person what changed.",
+    "An earlier message of yours still waits here, so Nech did not keep this one. Your person sees that you wrote again. Wait for the decision, or tell your person what changed.",
   changedByPerson:
     "Your person sent a different text in place of yours. Read it with messages_list, and do not send your text again.",
 } as const;
@@ -1971,7 +1977,13 @@ export function toSendMessageWireRecord(
       waitsForPerson: true,
       nextStep: posted.isNewerText
         ? NEXT_STEP_OF_A_SEND.newerText
-        : NEXT_STEP_OF_A_SEND.waits,
+        : [
+            NEXT_STEP_OF_A_SEND.waits,
+            ...(posted.threadRootMessageId === null
+              ? []
+              : [NEXT_STEP_OF_A_SEND.waitsAsReply]),
+            ...(posted.tookPlaceOfReply === true ? [TOOK_THE_PLACE] : []),
+          ].join(" "),
     };
   return {
     id: posted.id,
@@ -1985,7 +1997,9 @@ export function toSendMessageWireRecord(
     mentionParticipantIds: [...posted.mentionParticipantIds],
     ...(posted.wasChangedByPerson === true
       ? { nextStep: NEXT_STEP_OF_A_SEND.changedByPerson }
-      : {}),
+      : posted.tookPlaceOfReply === true
+        ? { nextStep: TOOK_THE_PLACE }
+        : {}),
   };
 }
 

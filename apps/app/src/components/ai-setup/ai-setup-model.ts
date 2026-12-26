@@ -12,12 +12,14 @@ export type AiSetupQuestionState =
       readonly kind: "failed";
       readonly message: string;
       readonly sendAgain: boolean;
+      readonly earlierQuestionId?: string;
     }
   | {
       readonly kind: "sent";
       readonly conversationId: string;
       readonly knowledgeRequestId: string;
       readonly question: AiSetupQuestion;
+      readonly sendAgain?: boolean;
     };
 
 export interface AiSetupSnapshot {
@@ -77,6 +79,7 @@ const STEP_STATES = {
   sign_in_stopped: ["done", "stopped", "next"],
   cannot_answer: ["done", "done", "stopped"],
   signed_in: ["done", "done", "now"],
+  no_topics: ["done", "done", "stopped"],
   question_closed: ["done", "done", "stopped"],
   answered: ["done", "done", "done"],
 } as const satisfies Readonly<Record<AiSetupProgress["kind"], StepStates>>;
@@ -123,6 +126,8 @@ export function resolveAiSetupFailure(
       return "rights_missing";
     case "signed_in":
       return progress.quiet && question === "sent" ? "tools_missing" : null;
+    case "no_topics":
+      return "topics_missing";
     case "question_closed":
       return "question_closed";
     case "allowed":

@@ -3,6 +3,7 @@ import {
   AI_SETUP_QUESTION_PURPOSE,
   type AskKnowledgeResponseDto,
 } from "@nech/contracts";
+import { isEarlyTopicsReply } from "../../lib/early-topics-reply";
 import { parseGetParticipantResponse } from "../../lib/m5-client-model";
 import { readApiError, readJsonSafe } from "../../lib/shared";
 import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
@@ -60,7 +61,7 @@ export async function askForTopics({
 export type TopicsQuestion =
   | { readonly status: "not_asked" }
   | {
-      readonly status: "waiting" | "no_answer" | "no_text";
+      readonly status: "waiting" | "no_topics" | "no_answer" | "no_text";
       readonly earlierAnswer: string | null;
     }
   | { readonly status: "answered"; readonly answer: string };
@@ -110,19 +111,13 @@ async function readTopicsQuestion(
   older: readonly TopicsRequest[],
   signal: AbortSignal,
 ): Promise<TopicsQuestion> {
-  const readAnswer = async (
-    question: TopicsRequest | undefined,
-  ): Promise<string | null> => {
-    if (question === undefined) return null;
-    const { response } = await fetchKnowledgeDetail({
-      workspaceSlug,
-      knowledgeRequestId: question.id,
-      signal,
-    });
-    return response?.answer ?? null;
+  const read = ({ id }: TopicsRequest) =>
+    fetchKnowledgeDetail({ workspaceSlug, knowledgeRequestId: id, signal });
+  const readEarlier = async (): Promise<string | null> => {
+    const earlier = older.find(({ status }) => status === "responded");
+    if (earlier === undefined) return null;
+    return (await read(earlier)).response?.answer ?? null;
   };
-  const readEarlier = () =>
-    readAnswer(older.find(({ status }) => status === "responded"));
   switch (newest.status) {
     case "cancelled":
     case "expired":
@@ -130,7 +125,10 @@ async function readTopicsQuestion(
     case "open":
       return { status: "waiting", earlierAnswer: await readEarlier() };
     case "responded": {
-      const answer = await readAnswer(newest);
+      const detail = await read(newest);
+      if (isEarlyTopicsReply(detail, Date.now()))
+        return { status: "no_topics", earlierAnswer: await readEarlier() };
+      const answer = detail.response?.answer ?? null;
       return answer === null
         ? { status: "no_text", earlierAnswer: await readEarlier() }
         : { status: "answered", answer };

@@ -31,6 +31,8 @@ interface Asked {
   readonly source?: MessageId | null;
   readonly sources?: readonly (MessageId | null)[];
   readonly url?: string;
+  readonly note?: string;
+  readonly uncertainties?: readonly string[];
 }
 
 const toSources = (messageIds: readonly (MessageId | null)[]) =>
@@ -65,14 +67,14 @@ export async function askAndAnswer(
       knowledgeRequestId: request.id,
       outcome,
       answer: outcome === "unknown" ? null : (options.text ?? ANSWER),
-      note: null,
+      note: options.note ?? null,
       sources: [
         ...toSources(options.sources ?? [options.source ?? null]),
         ...(options.url === undefined
           ? []
           : [{ kind: "url" as const, url: options.url }]),
       ],
-      uncertainties: [],
+      uncertainties: options.uncertainties ?? [],
       asOfAt: null,
       idempotencyKey: key(),
     }),

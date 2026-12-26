@@ -17,14 +17,17 @@ import {
 import {
   canAnswerKnowledgeRequest,
   canCancelKnowledgeRequest,
+  questionThreadHref,
+  type ChatNames,
 } from "./knowledge-model";
 import { decisionText } from "./pending-answer-text";
 import { SourceList } from "./source-controls";
 
 export function KnowledgeDetailCard({
-  workspaceSlug,
-  viewerParticipantId,
   answers,
+  workspaceSlug,
+  chats,
+  viewerParticipantId,
   detail,
   detailError,
   cancelBusy,
@@ -32,9 +35,10 @@ export function KnowledgeDetailCard({
   onSaved,
   onCancel,
 }: {
-  readonly workspaceSlug: string;
-  readonly viewerParticipantId: string;
   readonly answers: ItemMemory<KnowledgeDraft>;
+  readonly workspaceSlug: string;
+  readonly chats: ChatNames;
+  readonly viewerParticipantId: string;
   readonly detail: GetKnowledgeRequestResponseDto | undefined;
   readonly detailError: string;
   readonly cancelBusy: boolean;
@@ -66,6 +70,17 @@ export function KnowledgeDetailCard({
                 </p>
               ) : null}
               <p className="whitespace-pre-wrap">{response.answer}</p>
+              {response.laterReplyMessageId === undefined ? null : (
+                <p className="text-sm">
+                  A later reply is in the thread.{" "}
+                  <Link
+                    className="underline"
+                    href={questionThreadHref(workspaceSlug, request, chats)}
+                  >
+                    Open the thread
+                  </Link>
+                </p>
+              )}
               <p>{response.note}</p>
               {response.asOfAt ? (
                 <time>{formatUtcDateTime(response.asOfAt)} UTC</time>
@@ -84,12 +99,16 @@ export function KnowledgeDetailCard({
               ))}
             </>
           ) : null}
-          {canAnswerKnowledgeRequest(request, viewerParticipantId) ? (
+          {request.recipientParticipantId === viewerParticipantId ? (
             <KnowledgeAnswerForm
               key={request.id}
               memory={answers}
               workspaceSlug={workspaceSlug}
               knowledgeRequestId={request.id}
+              isClosed={
+                !canAnswerKnowledgeRequest(request, viewerParticipantId)
+              }
+              response={response ?? null}
               onSaved={() => {
                 void forgetDecidedItem(queryClient, workspaceScope, request.id);
                 onSaved();

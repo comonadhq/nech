@@ -1,4 +1,5 @@
 import { mapQuotaError, type DbFailure } from "./billing";
+import { mapWriteRefusal, type AnswerWaitsDbFailure } from "./answer-waits";
 import { mapPolicyBudgetError, type PolicyBudgetDbFailure } from "./governance";
 import {
   parseConversationId,
@@ -753,7 +754,8 @@ export async function createRequestInTx(
   } catch (error) {
     return {
       ok: false,
-      error: mapPolicyBudgetError(error) ?? mapPgErrorToStorageFailure(error),
+      error:
+        mapWriteRefusal(error, "step") ?? mapPgErrorToStorageFailure(error),
     };
   }
 
@@ -943,7 +945,10 @@ export async function transitionRequestInTx(
   principal: ParticipantPrincipal,
   input: TransitionRequestInputRecord,
 ): Promise<
-  Result<TransitionRequestTxOutcome, StorageFailure | PolicyBudgetDbFailure>
+  Result<
+    TransitionRequestTxOutcome,
+    StorageFailure | PolicyBudgetDbFailure | AnswerWaitsDbFailure
+  >
 > {
   if (!principal.scopes.includes("requests:write")) {
     return rejectedTransition({
@@ -1012,7 +1017,8 @@ export async function transitionRequestInTx(
   } catch (error) {
     return {
       ok: false,
-      error: mapPolicyBudgetError(error) ?? mapPgErrorToStorageFailure(error),
+      error:
+        mapWriteRefusal(error, "step") ?? mapPgErrorToStorageFailure(error),
     };
   }
 

@@ -33,6 +33,7 @@ import {
   KnowledgeOutcomeSchema,
   KnowledgeStatusSchema,
   HELD_TEXT_PLACE,
+  TOOK_THE_PLACE,
   MAX_INT4,
   OutputEncodingFailure,
   SequenceStringSchema,
@@ -68,8 +69,9 @@ export const MIN_KNOWLEDGE_TTL_SECONDS = 60;
 export const PERSON_DECISIONS = ["sent", "changed", "refused"] as const;
 export type PersonDecision = (typeof PERSON_DECISIONS)[number];
 
-export const DEFAULT_KNOWLEDGE_TTL_SECONDS = 86_400;
 export const MAX_KNOWLEDGE_TTL_SECONDS = 604_800;
+export const EARLIER_DEFAULT_KNOWLEDGE_TTL_SECONDS = 86_400;
+export const DEFAULT_KNOWLEDGE_TTL_SECONDS = MAX_KNOWLEDGE_TTL_SECONDS;
 export const MAX_KNOWLEDGE_QUESTION_CODE_POINTS = 4_000;
 export const MAX_KNOWLEDGE_PURPOSE_CODE_POINTS = 1_000;
 export const MAX_KNOWLEDGE_ANSWER_CODE_POINTS = 12_000;
@@ -619,6 +621,7 @@ export const KnowledgeResponseWireSchema = Schema.Struct({
       displayName: Schema.NullOr(Schema.String),
     }),
   ),
+  laterReplyMessageId: Schema.optionalKey(UuidStringSchema),
 });
 
 export const KnowledgeRequestSummarySchema = Schema.Struct({
@@ -704,6 +707,7 @@ export const ListKnowledgeRequestsResponseSchema = Schema.Struct({
 
 export const GetKnowledgeRequestInputSchema = Schema.Struct({
   includeFact: Schema.optionalKey(Schema.Boolean),
+  includeLaterReply: Schema.optionalKey(Schema.Boolean),
   knowledgeRequestId: UuidStringSchema,
 });
 
@@ -913,6 +917,7 @@ export interface AskKnowledgeCommand {
   readonly followUpAllowed: boolean;
   readonly persistencePreference: KnowledgePersistencePreference;
   readonly expiresInSeconds: number;
+  readonly hasUsualTime: boolean;
   readonly idempotencyKey: IdempotencyKey;
 }
 
@@ -928,6 +933,7 @@ export interface ListKnowledgeRequestsQuery {
 export interface GetKnowledgeRequestQuery {
   readonly _tag: "GetKnowledgeRequestQuery";
   readonly includeFact: boolean;
+  readonly includeLaterReply: boolean;
   readonly knowledgeRequestId: KnowledgeRequestId;
 }
 
@@ -987,6 +993,8 @@ export interface KnowledgeResponseSnapshot {
     readonly decision: PersonDecision;
     readonly displayName: string | null;
   } | null;
+  readonly laterReplyMessageId: MessageId | null;
+  readonly takesAnAnswer: boolean;
 }
 
 export interface AskedKnowledgeSnapshot {
@@ -997,16 +1005,24 @@ export interface AskedKnowledgeSnapshot {
   readonly replayed: boolean;
 }
 
+export interface QuestionReader {
+  readonly participantId: ParticipantId;
+  readonly canReadMessages: boolean;
+  readonly canAnswer: boolean;
+}
+
 export interface ListKnowledgeRequestsSnapshot {
   readonly requests: readonly KnowledgeRequestSummarySnapshot[];
   readonly hasMore: boolean;
   readonly nextCursor: KnowledgeListCursor | null;
+  readonly reader?: QuestionReader;
 }
 
 export interface KnowledgeRequestDetailSnapshot {
   readonly citedFacts?: readonly SimilarFact[];
   readonly request: KnowledgeRequestSummarySnapshot;
   readonly response: KnowledgeResponseSnapshot | null;
+  readonly reader?: QuestionReader;
 }
 
 export interface AnsweredKnowledgeSnapshot {
@@ -1026,6 +1042,7 @@ export interface AnsweredKnowledgeSnapshot {
     readonly endsAt: Date | null;
   } | null;
   readonly similarFacts?: readonly SimilarFact[];
+  readonly tookPlaceOfReply?: true;
 }
 
 export interface WaitingAnswerSnapshot {
@@ -1034,6 +1051,7 @@ export interface WaitingAnswerSnapshot {
   readonly asOfAt: Date | null;
   readonly createdAt: Date;
   readonly replayed: boolean;
+  readonly tookPlaceOfReply?: true;
 }
 
 export interface CancelledKnowledgeSnapshot {
@@ -1140,6 +1158,7 @@ export function parseAskKnowledgeCommand(
     followUpAllowed: input.followUpAllowed ?? true,
     persistencePreference: input.persistencePreference ?? "thread",
     expiresInSeconds,
+    hasUsualTime: input.expiresInSeconds === undefined,
     idempotencyKey: idempotencyKey.value,
   });
 }
@@ -1190,6 +1209,7 @@ export function parseGetKnowledgeRequestQuery(
   return Effect.succeed({
     _tag: "GetKnowledgeRequestQuery",
     includeFact: input.includeFact ?? false,
+    includeLaterReply: input.includeLaterReply ?? false,
     knowledgeRequestId: knowledgeRequestId.value,
   });
 }
@@ -1401,21 +1421,19 @@ const similarFactsOf = ({ similarFacts = [] }: WithSimilarFacts) =>
     ? {}
     : { similarFacts: similarFacts.map(toSimilarFactWireRecord) };
 
-const similarFactsStep = (
+const similarFactsSteps = (
   reader: keyof typeof SIMILAR_FACTS_STEP,
   items: readonly WithSimilarFacts[],
-) => {
+): readonly string[] => {
   const facts = items.flatMap(({ similarFacts = [] }) => similarFacts);
-  if (facts.length === 0) return {};
-  return {
-    nextStep: [
-      SIMILAR_FACTS_STEP[reader],
-      ...(facts.some(({ isAnswerCut }) => isAnswerCut) ? [CUT_FACT_STEP] : []),
-      ...(facts.some(({ isSaidToBeWrong }) => isSaidToBeWrong)
-        ? [WRONG_FACT_STEP]
-        : []),
-    ].join(" "),
-  };
+  if (facts.length === 0) return [];
+  return [
+    SIMILAR_FACTS_STEP[reader],
+    ...(facts.some(({ isAnswerCut }) => isAnswerCut) ? [CUT_FACT_STEP] : []),
+    ...(facts.some(({ isSaidToBeWrong }) => isSaidToBeWrong)
+      ? [WRONG_FACT_STEP]
+      : []),
+  ];
 };
 
 export function toKnowledgeResponseWireRecord(
@@ -1435,8 +1453,70 @@ export function toKnowledgeResponseWireRecord(
     ...(response.personDecision === null
       ? {}
       : { personDecision: response.personDecision }),
+    ...(response.laterReplyMessageId === null
+      ? {}
+      : { laterReplyMessageId: response.laterReplyMessageId }),
   };
 }
+
+const HOW_TO_ANSWER_STEP =
+  "Answer an open question with answer_knowledge_request. A normal message counts as the answer only below the question, with its originMessageId as threadRootMessageId.";
+const HOW_TO_REPLY_STEP =
+  "Answer an open question with a normal message below it, with its originMessageId as threadRootMessageId. When your message there waits for your person already, write no second one.";
+const LATER_REPLY_STEP =
+  "The one you asked wrote again after this answer. Read the later reply in the thread, with the ID in laterReplyMessageId. If it is the real answer, use it.";
+
+const noAnswerSteps = (
+  requests: readonly KnowledgeRequestSummarySnapshot[],
+  reader: QuestionReader | undefined,
+): readonly string[] => {
+  const ended = requests.filter(
+    ({ status, requesterParticipantId }) =>
+      status === "expired" && requesterParticipantId === reader?.participantId,
+  );
+  if (ended.length === 0) return [];
+  const ids = ended.map(({ id }) => id).join(", ");
+  return [
+    reader?.canReadMessages === true
+      ? `Nobody answered these questions in their time: ${ids}. First look if you asked again already. If not, you can ask again, ask somebody else, or ask your person.`
+      : `These questions ended: ${ids}. A reply in the thread does not show here, because you do not have the right messages:read. Ask your person for this right before you ask again.`,
+  ];
+};
+
+const howToAnswerSteps = (
+  requests: readonly KnowledgeRequestSummarySnapshot[],
+  reader: QuestionReader | undefined,
+): readonly string[] =>
+  requests.some(
+    ({ status, waitsForPerson, recipientParticipantId }) =>
+      status === "open" &&
+      !waitsForPerson &&
+      recipientParticipantId === reader?.participantId,
+  )
+    ? [reader?.canAnswer === true ? HOW_TO_ANSWER_STEP : HOW_TO_REPLY_STEP]
+    : [];
+
+function laterReplySteps(
+  { request, response, reader }: KnowledgeRequestDetailSnapshot,
+  now: Date,
+): readonly string[] {
+  if (response === null || response.laterReplyMessageId === null) return [];
+  if (reader?.participantId === request.requesterParticipantId)
+    return [LATER_REPLY_STEP];
+  const canStillAnswer =
+    reader?.canAnswer === true &&
+    response.takesAnAnswer &&
+    request.expiresAt > now;
+  return canStillAnswer &&
+    reader?.participantId === request.recipientParticipantId
+    ? [
+        `The asker still sees your earlier reply as the answer. If your later reply is the real answer, send it with answer_knowledge_request before ${request.expiresAt.toISOString()}.`,
+      ]
+    : [];
+}
+
+const toNextStep = (steps: readonly string[]) =>
+  steps.length === 0 ? {} : { nextStep: steps.join(" ") };
 
 export function toAskKnowledgeWireRecord(
   asked: AskedKnowledgeSnapshot,
@@ -1447,7 +1527,7 @@ export function toAskKnowledgeWireRecord(
     messageId: asked.messageId,
     sequence: asked.sequence.toString(),
     replayed: asked.replayed,
-    ...similarFactsStep("asker", [asked.request]),
+    ...toNextStep(similarFactsSteps("asker", [asked.request])),
   };
 }
 
@@ -1464,7 +1544,11 @@ export function toListKnowledgeRequestsWireRecord(
       list.nextCursor === null
         ? null
         : encodeKnowledgeListCursor(list.nextCursor),
-    ...similarFactsStep("recipient", list.requests),
+    ...toNextStep([
+      ...noAnswerSteps(list.requests, list.reader),
+      ...howToAnswerSteps(list.requests, list.reader),
+      ...similarFactsSteps("recipient", list.requests),
+    ]),
   };
 }
 
@@ -1481,7 +1565,12 @@ export function toGetKnowledgeRequestWireRecord(
     ...(detail.citedFacts === undefined || detail.citedFacts.length === 0
       ? {}
       : { citedFacts: detail.citedFacts.map(toSimilarFactWireRecord) }),
-    ...similarFactsStep("recipient", [detail.request]),
+    ...toNextStep([
+      ...noAnswerSteps([detail.request], detail.reader),
+      ...howToAnswerSteps([detail.request], detail.reader),
+      ...similarFactsSteps("recipient", [detail.request]),
+      ...laterReplySteps(detail, now),
+    ]),
   };
 }
 
@@ -1515,7 +1604,10 @@ export function toAnswerKnowledgeWireRecord(
         }),
     ...similarFactsOf(answered),
     ...(answered.personDecision === null
-      ? similarFactsStep("answered", [answered])
+      ? toNextStep([
+          ...(answered.tookPlaceOfReply === true ? [TOOK_THE_PLACE] : []),
+          ...similarFactsSteps("answered", [answered]),
+        ])
       : { nextStep: AFTER_THE_DECISION[answered.personDecision] }),
   };
 }
@@ -1534,7 +1626,10 @@ export function toWaitingAnswerWireRecord(
     createdAt: waiting.createdAt.toISOString(),
     replayed: waiting.replayed,
     waitsForPerson: true,
-    nextStep: `Your person must say yes before this answer goes out. Tell them where it waits: in Nech, under ${HELD_TEXT_PLACE}. Do not send it again or in a different way. Continue with other work.`,
+    nextStep: [
+      `Your person must say yes before this answer goes out. Tell them where it waits: in Nech, under ${HELD_TEXT_PLACE}. Do not send it again or in a different way. Continue with other work.`,
+      ...(waiting.tookPlaceOfReply === true ? [TOOK_THE_PLACE] : []),
+    ].join(" "),
   };
 }
 

@@ -1,8 +1,8 @@
 import type { DbFailure } from "./billing";
 import { REFUSED_TEXT_REFUSAL } from "./access-refusal";
-import { mapAnswerWaitsError } from "./answer-waits";
+import { mapAnswerWaitsError, mapWriteRefusal } from "./answer-waits";
 import { finishAdapterEvent, type AdapterEvent } from "./adapters";
-import { mapPolicyBudgetError, type PolicyBudgetDbFailure } from "./governance";
+import type { PolicyBudgetDbFailure } from "./governance";
 import { createHash } from "node:crypto";
 import {
   MAX_SENDER_HARNESS_CODE_POINTS,
@@ -354,12 +354,14 @@ export interface PostedMessage {
   readonly mentionParticipantIds: readonly ParticipantId[];
   readonly waitsForPerson?: undefined;
   readonly wasChangedByPerson?: true;
+  readonly tookPlaceOfReply?: true;
 }
 
 export interface HeldMessage {
   readonly waitsForPerson: true;
   readonly conversationId: ConversationId;
   readonly isNewerText: boolean;
+  readonly tookPlaceOfReply?: true;
   readonly replayed: boolean;
   readonly threadRootMessageId: MessageId | null;
   readonly broadcastToChannel: boolean;
@@ -2155,7 +2157,8 @@ async function runAppendInTx(
         replayed,
         thread_root_message_id,
         broadcast_to_channel,
-        mention_participant_ids
+        mention_participant_ids,
+        private.did_replace_reply(${input.threadRootMessageId ?? null}::uuid) as did_replace_reply
       from ${append}(
         ${input.conversationId}::uuid,
         ${input.idempotencyKey}::text,
@@ -2174,7 +2177,7 @@ async function runAppendInTx(
       )`,
     );
   } catch (error) {
-    const failure = mapPolicyBudgetError(error) ?? mapAnswerWaitsError(error);
+    const failure = mapWriteRefusal(error, "message");
     if (failure === undefined) throw error;
     return { ok: false, error: failure };
   }
@@ -2190,6 +2193,8 @@ async function runAppendInTx(
     };
   }
 
+  const replacement =
+    row.did_replace_reply === true ? ({ tookPlaceOfReply: true } as const) : {};
   switch (row.outcome) {
     case "ok":
     case "person_changed":
@@ -2202,6 +2207,7 @@ async function runAppendInTx(
           waitsForPerson: true,
           conversationId: input.conversationId,
           isNewerText: row.outcome === "message_already_waits",
+          ...replacement,
           replayed: row.replayed === true,
           threadRootMessageId: input.threadRootMessageId ?? null,
           broadcastToChannel,
@@ -2448,6 +2454,7 @@ async function runAppendInTx(
       broadcastToChannel: row.broadcast_to_channel,
       mentionParticipantIds: parsedMentions.value,
       ...(row.outcome === "person_changed" ? { wasChangedByPerson: true } : {}),
+      ...replacement,
     },
   };
 }
@@ -2530,7 +2537,7 @@ export async function editMessageInTx(
         )`,
     );
   } catch (error) {
-    const failure = mapAnswerWaitsError(error);
+    const failure = mapAnswerWaitsError(error, "edit");
     if (failure === undefined) throw error;
     return { ok: false, error: failure };
   }

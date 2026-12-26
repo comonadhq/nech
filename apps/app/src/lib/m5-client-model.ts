@@ -797,6 +797,7 @@ export const parseGetKnowledgeRequestInput = parser(
   exact<Dto.GetKnowledgeRequestInputDto>({
     knowledgeRequestId: id,
     includeFact: optional(bool),
+    includeLaterReply: optional(bool),
   }),
 );
 const answer = exact<KnowledgeAnswer>({
@@ -816,6 +817,7 @@ const answer = exact<KnowledgeAnswer>({
       displayName: nullable(string),
     }),
   ),
+  laterReplyMessageId: optional(id),
 });
 const knowledgeDetail = exact<Dto.GetKnowledgeRequestResponseDto>({
   request: knowledgeSummary,

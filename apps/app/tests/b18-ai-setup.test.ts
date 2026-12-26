@@ -41,6 +41,7 @@ const AI_ID = "22222222-2222-4222-8222-222222222222";
 const CONNECTION_ID = "33333333-3333-4333-8333-333333333333";
 const CHAT_ID = "44444444-4444-4444-8444-444444444444";
 const REQUEST_ID = "55555555-5555-4555-8555-555555555555";
+const SECOND_REQUEST_ID = "88888888-8888-4888-8888-888888888888";
 const MESSAGE_ID = "66666666-6666-4666-8666-666666666666";
 const RESPONSE_ID = "77777777-7777-4777-8777-777777777777";
 const OPENED_MS = Date.parse("2026-12-24T10:00:00.000Z");
@@ -82,6 +83,8 @@ function makeServer() {
     now: number;
     approvals: readonly ClientApproval[];
     answer: string | null;
+    isReply: boolean;
+    secondAnswer: string | null;
     approvalsStatus: number;
     questionStatus: number;
     held: Promise<void> | null;
@@ -89,19 +92,24 @@ function makeServer() {
     now: 0,
     approvals: [],
     answer: null,
+    isReply: false,
+    secondAnswer: null,
     approvalsStatus: 200,
     questionStatus: 201,
     held: null,
   };
   const calls: Recorded[] = [];
-  const request = () => ({
-    id: REQUEST_ID,
+  const request = (
+    id: string = REQUEST_ID,
+    given: string | null = state.answer,
+  ) => ({
+    id,
     conversationId: CHAT_ID,
     correlationId: REQUEST_ID,
     requesterParticipantId: VIEWER_ID,
     recipientParticipantId: AI_ID,
     originMessageId: MESSAGE_ID,
-    status: state.answer === null ? "open" : "responded",
+    status: given === null ? "open" : "responded",
     question: AI_SETUP_QUESTION,
     purpose: AI_SETUP_QUESTION_PURPOSE,
     domains: [],
@@ -109,8 +117,8 @@ function makeServer() {
     followUpAllowed: false,
     sourcesRequested: false,
     overdue: false,
-    responseOutcome: state.answer === null ? null : "answered",
-    terminalAt: state.answer === null ? null : at(20),
+    responseOutcome: given === null ? null : "answered",
+    terminalAt: given === null ? null : at(20),
     createdAt: at(10),
     updatedAt: at(10),
     expiresAt: at(86_400),
@@ -121,7 +129,14 @@ function makeServer() {
       { error: { code: "CONFLICT", message: "The service is busy." } },
       { status },
     );
-  const handle = (path: string, method: string): Response => {
+  const handle = (path: string, method: string, body: unknown): Response => {
+    const isSecond =
+      path.endsWith(SECOND_REQUEST_ID) ||
+      JSON.stringify(body).includes(`:after:${REQUEST_ID}"`);
+    const asked = isSecond
+      ? request(SECOND_REQUEST_ID, state.secondAnswer)
+      : request();
+    const answer = isSecond ? state.secondAnswer : state.answer;
     if (path === "/api/workspaces/team/connection-approvals") {
       return state.approvalsStatus === 200
         ? Response.json({
@@ -139,25 +154,25 @@ function makeServer() {
             {
               messageId: MESSAGE_ID,
               sequence: "1",
-              request: request(),
+              request: asked,
               replayed: false,
             },
             { status: 201 },
           )
         : failure(state.questionStatus);
     }
-    if (path === `/api/workspaces/team/knowledge/${REQUEST_ID}`) {
+    if (path === `/api/workspaces/team/knowledge/${asked.id}`) {
       return Response.json({
-        request: request(),
+        request: asked,
         response:
-          state.answer === null
+          answer === null
             ? null
             : {
-                id: RESPONSE_ID,
+                id: state.isReply ? MESSAGE_ID : RESPONSE_ID,
                 messageId: MESSAGE_ID,
                 createdAt: at(20),
                 responderParticipantId: AI_ID,
-                answer: state.answer,
+                answer,
                 note: null,
                 asOfAt: null,
                 outcome: "answered",
@@ -178,7 +193,7 @@ function makeServer() {
       typeof init?.body === "string" ? JSON.parse(init.body) : null;
     calls.push({ method, path, body });
     await state.held;
-    return handle(path, method);
+    return handle(path, method, body);
   };
   return {
     state,
@@ -602,6 +617,102 @@ describe("B18 Add your AI dialog", () => {
       await settle();
       expect(late.data()).toMatchObject({ startedAt: at(3_710) });
       late.close();
+    } finally {
+      restoreWindow();
+    }
+  });
+
+  test("[control:b18-early-reply] a first reply with no topics ends neither the open dialog nor a dialog that opens again", async () => {
+    const restoreWindow = installStoredWindow();
+    const progress = (dialog: ReturnType<typeof openDialog>) =>
+      resolveSnapshotProgress(dialog.data() ?? null).kind;
+    try {
+      const first = openDialog();
+      await settle();
+      server.state.now = 8;
+      server.state.approvals = [makeApproval({ signedInAt: at(7) })];
+      await nextPoll();
+      server.state.isReply = true;
+      server.state.answer = "I look into it.";
+      await nextPoll();
+      expect(progress(first)).toBe("no_topics");
+      first.close();
+
+      server.state.now = 100;
+      const again = openDialog(1);
+      await settle();
+      expect(again.data()).toMatchObject({
+        startedAt: at(0),
+        approval: { participantId: AI_ID },
+        question: { kind: "sent", question: { status: "no_topics" } },
+      });
+      server.state.answer = "I see the mail of Mia.\n\n**Topics:** mail";
+      await nextPoll();
+      expect(progress(again)).toBe("answered");
+      again.close();
+    } finally {
+      restoreWindow();
+    }
+  });
+
+  test("[control:b18-send-again-with-no-topics] after a reply with no topics, Send again asks the question one more time, and the new answer counts", async () => {
+    const restoreWindow = installStoredWindow();
+    const approval = makeApproval({ signedInAt: at(7) });
+    const open = async (session: number) => {
+      const dialog = openDialog(session);
+      await settle();
+      return dialog;
+    };
+    const press = async (dialog: ReturnType<typeof openDialog>) => {
+      const again = sendTestQuestionAgain(client, dialog.setup);
+      await settle();
+      await again;
+    };
+    try {
+      const dialog = await open(0);
+      server.state.now = 8;
+      server.state.approvals = [approval];
+      await nextPoll();
+      server.state.isReply = true;
+      server.state.answer = "Hello! I am ready.";
+      server.state.now = 100;
+      await nextPoll();
+      expect(stepStates(dialog.data())[2]).toBe(
+        "It says what others can ask it about: stopped",
+      );
+      const html = renderView({
+        initialChoice: "coding",
+        snapshot: dialog.data() ?? null,
+      });
+      expect(html).toContain(AI_SETUP_FAILURES.topics_missing.title);
+      expect(html).toContain("Send again</button>");
+      expect(html).not.toContain(AI_SETUP_FAILURES.tools_missing.title);
+
+      server.state.questionStatus = 503;
+      await press(dialog);
+      expect(dialog.data()?.question).toMatchObject({ kind: "failed" });
+      server.state.questionStatus = 201;
+      await press(dialog);
+      expect(dialog.data()?.question).toMatchObject({
+        kind: "sent",
+        knowledgeRequestId: SECOND_REQUEST_ID,
+        question: { status: "open" },
+      });
+      const first = buildAiSetupQuestionKey(approval);
+      const second = buildAiSetupQuestionKey(approval, REQUEST_ID);
+      expect(second).not.toBe(first);
+      expect(
+        server
+          .questions()
+          .map((body) => JSON.stringify(body).includes(`"${second}"`)),
+      ).toEqual([false, true, true]);
+      server.state.secondAnswer = "I see the mail of Mia.\nTopics: mail";
+      await nextPoll();
+      expect(resolveSnapshotProgress(dialog.data() ?? null)).toMatchObject({
+        kind: "answered",
+        answer: "I see the mail of Mia.\nTopics: mail",
+      });
+      dialog.close();
     } finally {
       restoreWindow();
     }

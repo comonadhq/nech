@@ -85,7 +85,7 @@ test("[control:pending-answer-tools] an AI with only the tools of Nech cannot te
       idempotencyKey: randomUUID(),
     });
     expect(again.isError).toBe(true);
-    expect(again.text).toContain("waits for your person");
+    expect(again.text).toContain("already wait for your person");
 
     const seen = await useTool(f, visitor.token, "get_knowledge_request", {
       knowledgeRequestId: question,
