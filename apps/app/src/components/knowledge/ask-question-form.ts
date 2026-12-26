@@ -1,0 +1,124 @@
+"use client";
+
+import type { ParticipantProfileDto } from "@nech/contracts";
+import { toast } from "@nech/ui";
+import * as React from "react";
+import { HAS_NEWER_TEXT } from "../../lib/decision-news";
+import {
+  buildQuestionMessage,
+  findQuestionFormProblem,
+  type QuestionDraft,
+} from "../../lib/new-question";
+import { EMPTY_TAG_LIST } from "../../lib/tag-list";
+import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import { useDecisionStores, useShownItem } from "../home/decision-store";
+import { useIsOnPage } from "../use-is-on-page";
+import { useNewWork, type CreateWork } from "../work/use-new-work";
+import { submitKnowledgeQuestion } from "./knowledge-api";
+
+const createQuestion: CreateWork = async (send) => {
+  const result = await submitKnowledgeQuestion(send);
+  return result.ok ? { ok: true, itemId: result.data.request.id } : result;
+};
+
+const readAddress = (): string =>
+  typeof window === "undefined"
+    ? ""
+    : `${window.location.pathname}${window.location.search}`;
+
+interface Discarded {
+  readonly text: string;
+  readonly bringBack: () => boolean;
+}
+
+export function useQuestionForm({
+  view,
+  recipient,
+  conversationId,
+  firstChatId,
+  onSent,
+}: {
+  readonly view: WorkspaceShellView;
+  readonly recipient: ParticipantProfileDto | undefined;
+  readonly conversationId: string | undefined;
+  readonly firstChatId: string;
+  readonly onSent: (knowledgeRequestId: string) => void;
+}) {
+  const isDirect = recipient !== undefined;
+  const recipientId = recipient?.participantId ?? "";
+  const empty = React.useMemo(
+    (): QuestionDraft => ({
+      conversationId: firstChatId,
+      participantId: recipientId,
+      question: "",
+      purpose: "",
+      domains: EMPTY_TAG_LIST,
+      sourcesRequested: true,
+      followUpAllowed: true,
+      persistencePreference: "none",
+    }),
+    [firstChatId, recipientId],
+  );
+  const itemId = `question ${recipient?.participantId ?? conversationId ?? "anybody"}`;
+  const [href] = React.useState(readAddress);
+  const tellNotSent = useShownItem({
+    workspaceId: view.workspace.id,
+    itemId,
+    href,
+  });
+  const store = useDecisionStores().find(
+    view.workspace.id,
+    view.viewer.participantId,
+  );
+  const isOnPage = useIsOnPage();
+  const [discarded, setDiscarded] = React.useState<Discarded | null>(null);
+  const [problem, setProblem] = React.useState<string | null>(null);
+  const work = useNewWork<QuestionDraft>({
+    memory: store.newQuestions,
+    draftId: itemId,
+    empty,
+    workspaceSlug: view.workspace.slug,
+    create: createQuestion,
+    onSent: (id) => {
+      if (isOnPage.current) onSent(id);
+      else toast("Your question is sent.");
+    },
+    onNotSent: tellNotSent,
+    onDiscarded: (bringBack) =>
+      setDiscarded({ text: "Your text is gone.", bringBack }),
+  });
+  const { draft } = work;
+
+  return {
+    draft,
+    isBusy: work.isBusy,
+    isUnknown: work.isUnknown,
+    refusal: problem ?? work.refusal,
+    goneText: discarded?.text ?? null,
+    change: (next: Partial<QuestionDraft>) => {
+      setProblem((shown) =>
+        shown === null
+          ? null
+          : findQuestionFormProblem({ ...draft, ...next }, isDirect),
+      );
+      work.change(next);
+    },
+    send: () => {
+      const found = findQuestionFormProblem(draft, isDirect);
+      setProblem(found);
+      if (found === null)
+        work.send(buildQuestionMessage(draft, isDirect), "Your question");
+    },
+    sendAgain: work.sendAgain,
+    discard: () => {
+      setProblem(null);
+      work.discard();
+    },
+    bringBack: () => {
+      if (discarded === null) return;
+      setDiscarded(
+        discarded.bringBack() ? null : { ...discarded, text: HAS_NEWER_TEXT },
+      );
+    },
+  };
+}

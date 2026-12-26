@@ -8,14 +8,16 @@ import {
   buildRequestMessage,
   EMPTY_REQUEST,
   findRequestProblem,
+  MAX_CAPABILITIES,
   pickChat,
   REQUEST_ENDS,
 } from "../../lib/new-work";
 import type { WorkFilters } from "../../lib/work-address";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import { TagListField } from "../chrome/tag-field";
 import type { DecisionStore } from "../home/decision-store";
 import { submitRequestCreate } from "../requests/requests-api";
-import { Check, Choice, MultiChoice } from "../workspace-chrome";
+import { Check, Choice } from "../workspace-chrome";
 import {
   ChatField,
   FormText,
@@ -50,7 +52,7 @@ export function NewRequest({
   readonly onClose: () => void;
   readonly onSent: (itemId: string, title: string) => void;
   readonly onNotSent: (news: NotDecided) => void;
-  readonly onDiscarded: (bringBack: () => void) => void;
+  readonly onDiscarded: (bringBack: () => boolean) => void;
 }): React.JSX.Element {
   const whoId = React.useId();
   const viewerId = view.viewer.participantId;
@@ -138,11 +140,18 @@ export function NewRequest({
               </SegmentedControlItem>
             </SegmentedControl>
             {draft.isForAnyone ? (
-              <MultiChoice
+              <TagListField
+                name="capabilities"
                 label="What they must know, if anything"
-                limit={16}
-                values={draft.capabilities}
-                onChange={(capabilities) => change({ capabilities })}
+                limit={MAX_CAPABILITIES}
+                list={{
+                  tags: draft.capabilities,
+                  typed: draft.typedCapability,
+                }}
+                problem={problemOf("capabilities")}
+                onChange={({ tags, typed }) =>
+                  change({ capabilities: tags, typedCapability: typed })
+                }
               />
             ) : (
               <PersonField

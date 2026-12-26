@@ -78,7 +78,7 @@ export function useNewWork<Draft>({
   readonly repair?: (raw: unknown, draft: Draft) => Promise<Draft | null>;
   readonly onSent: (itemId: string, title: string) => void;
   readonly onNotSent: (news: NotDecided) => void;
-  readonly onDiscarded: (bringBack: () => void) => void;
+  readonly onDiscarded: (bringBack: () => boolean) => void;
 }): NewWork<Draft> {
   const start = React.useMemo(() => startNewWork(empty), [empty]);
   const {
@@ -136,7 +136,12 @@ export function useNewWork<Draft>({
     discard: () => {
       const discarded = read();
       forget();
-      onDiscarded(() => write(discarded));
+      onDiscarded(() => {
+        if (JSON.stringify(read().draft) !== JSON.stringify(empty))
+          return false;
+        write(discarded);
+        return true;
+      });
     },
   };
 }

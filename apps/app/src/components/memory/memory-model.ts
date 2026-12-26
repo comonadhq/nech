@@ -1,3 +1,4 @@
+import { addTypedTags } from "../../lib/tag-list";
 import type { GetMemoryResponseDto, MemoryRecordDto } from "@nech/contracts";
 import * as model from "../../lib/m5-client-model";
 import type { Source } from "../knowledge/knowledge-model";
@@ -34,6 +35,7 @@ export interface MemoryHeadDraft extends Pick<
 > {
   readonly sources: readonly Source[];
   readonly sourcesEdited: boolean;
+  readonly typed: { readonly tags: string; readonly knowledgeDomains: string };
 }
 
 export const EMPTY_MEMORY_HEAD: MemoryHeadDraft = {
@@ -44,7 +46,24 @@ export const EMPTY_MEMORY_HEAD: MemoryHeadDraft = {
   knowledgeDomains: [],
   sources: [],
   sourcesEdited: false,
+  typed: { tags: "", knowledgeDomains: "" },
 };
+
+export const TAG_LIMITS = { tags: 16, knowledgeDomains: 8 } as const;
+
+export function takeTypedTags({ typed, ...head }: MemoryHeadDraft): {
+  readonly head: Omit<MemoryHeadDraft, "typed">;
+  readonly problem: string | null;
+} {
+  const add = (field: keyof typeof TAG_LIMITS) =>
+    addTypedTags({ tags: head[field], typed: typed[field] }, TAG_LIMITS[field]);
+  const tags = add("tags");
+  const domains = add("knowledgeDomains");
+  return {
+    head: { ...head, tags: tags.tags, knowledgeDomains: domains.tags },
+    problem: tags.problem ?? domains.problem,
+  };
+}
 
 export interface KnowledgeMemoryAgentsSurfaceState {
   readonly memoryVersionDrift: boolean;
@@ -109,6 +128,7 @@ export function editableMemoryHead({
     knowledgeDomains,
     sources: model.extractVisibleMemorySources(latestSources),
     sourcesEdited: false,
+    typed: EMPTY_MEMORY_HEAD.typed,
   };
 }
 

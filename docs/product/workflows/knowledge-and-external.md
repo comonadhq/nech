@@ -31,12 +31,15 @@ Trigger: **Ask question** on the Knowledge page, in the Knowledge tab of a conve
 4. The person can add domains, a persistence preference, a source request and a follow-up permission.
 5. The person selects **Send question**. From People and AI, the app first creates or finds the direct message.
 
+A closed dialog keeps its text until the person sends it, selects **Discard** or signs out. After **Discard**, **Bring back** returns the text, but never over a newer one. Before a reload, the browser asks if the person wants to leave.
+
 Result: the dialog closes and the new request becomes the selected request. From People and AI, the page stays, and **Open** shows the new request in Knowledge. The dialog sets no expiry, and the server default is 24 hours.
 
 Failure paths:
 
 - The dialog stays open and shows the server message or a network message.
-- After an uncertain failure, the same content reuses the same idempotency key.
+- After an unknown result, the fields are locked, and **Send again** uses the same key. So the server stores one request.
+- When a question fails after the dialog closed, a notice says so. The text is still in the dialog.
 - A recipient who is not a member of the selected conversation gets no check in the dialog. On the Knowledge page the recipient list holds all workspace participants. The server refuses the wrong pair on submit.
 
 ### Answer a Knowledge Request
@@ -112,7 +115,7 @@ Trigger: **Create memory** on the Memory page or in the Memory tab of a conversa
 2. The person selects a kind and enters a title. The title is necessary.
 3. The person can add a summary, a body, tags, knowledge domains and sources.
 4. The person selects a requested status, `active` or `proposed`. A proposed record can name the record that it replaces.
-5. The person selects **Save memory**.
+5. The person selects **Save memory**. A typed tag also counts with no Enter. A word that is not possible stops the save, and the form says why.
 
 **Save as memory** fills the title with the first 200 characters of the root message. It fills the body with the root text and adds the root message as a source.
 
@@ -386,12 +389,13 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 | Recipient                     | Finds a participant by name. Excludes the viewer                          | Requester        | None                                               |
 | Question                      | Holds the question. Necessary                                             | Requester        | None                                               |
 | Purpose                       | Holds the purpose. Necessary                                              | Requester        | None                                               |
-| Domains                       | Adds up to 8 tags with Enter or comma                                     | Requester        | None                                               |
+| Domains                       | Adds up to 8 tags. A typed tag also counts with no Enter                  | Requester        | None                                               |
 | Persistence                   | Selects `none`, `thread`, `personal` or `shared`                          | Requester        | None                                               |
 | Request sources               | Asks for sources. On by default                                           | Requester        | None                                               |
 | Allow follow-up               | Records the follow-up permission. On by default                           | Requester        | None                                               |
 | Send question                 | Sends the request. Creates the direct message first for a fixed recipient | Requester        | `POST {ws}/direct-messages`, `POST {ws}/knowledge` |
-| Cancel                        | Closes the dialog and discards the form                                   | Requester        | None                                               |
+| Discard                       | Empties the form. **Bring back** returns the text                         | Requester        | None                                               |
+| Close                         | Closes the dialog and keeps the text                                      | Requester        | None                                               |
 
 ### Memory page and Memory tab
 

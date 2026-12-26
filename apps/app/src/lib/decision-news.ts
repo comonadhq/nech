@@ -1,3 +1,6 @@
+export const HAS_NEWER_TEXT =
+  "You have a newer text here. Nech did not replace it.";
+
 export interface NotDecided {
   readonly itemName: string;
   readonly refusal: string | null;

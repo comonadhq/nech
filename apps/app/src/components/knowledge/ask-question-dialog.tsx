@@ -16,22 +16,18 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@nech/ui";
-import { useMutation } from "@tanstack/react-query";
-import * as React from "react";
-import {
-  isAmbiguousSubmissionStatus,
-  resolveSubmissionKey,
-  type PendingSubmissionKey,
-} from "../../lib/m4-client-model";
+import type * as React from "react";
+import { hasQuestionText } from "../../lib/new-question";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import { TagListField } from "../chrome/tag-field";
+import { DecisionNotice } from "../decision-notice";
 import {
   Check,
   Choice,
   conversationOptions,
-  MultiChoice,
   TextField,
 } from "../workspace-chrome";
-import { createDirectMessage, submitKnowledgeQuestion } from "./knowledge-api";
+import { useQuestionForm } from "./ask-question-form";
 
 export interface AskQuestionProps {
   readonly view: WorkspaceShellView;
@@ -49,113 +45,26 @@ export function AskQuestion({
   onClose,
 }: AskQuestionProps): React.JSX.Element {
   const choices = conversationOptions(view);
-  const [conversation, setConversation] = React.useState(
-    conversationId ?? choices[0]?.id ?? "",
-  );
-  const [participant, setParticipant] = React.useState(
-    recipient?.participantId ?? "",
-  );
-  const [question, setQuestion] = React.useState("");
-  const [purpose, setPurpose] = React.useState("");
-  const [domains, setDomains] = React.useState<readonly string[]>([]);
-  const [sourcesRequested, setSources] = React.useState(true);
-  const [followUpAllowed, setFollowUp] = React.useState(true);
-  const [persistencePreference, setPreference] = React.useState("none");
-  const [errorMessage, setErrorMessage] = React.useState("");
-
-  const resolvedDmRef = React.useRef<{
-    recipientId: string;
-    conversationId: string;
-  } | null>(null);
-  const pendingKeyRef = React.useRef<PendingSubmissionKey | null>(null);
-
+  const form = useQuestionForm({
+    view,
+    recipient,
+    conversationId,
+    firstChatId: conversationId ?? choices[0]?.id ?? "",
+    onSent: (id) => {
+      onCreated(id);
+      onClose();
+    },
+  });
+  const { draft, change, isBusy, isUnknown } = form;
+  const isReadOnly = isBusy || isUnknown;
   const members =
     (conversationId ? view.activeConversation?.members : view.participants) ??
     [];
 
-  const submitMutation = useMutation({
-    mutationFn: async () => {
-      let targetConversationId: string | null = conversation;
-      if (recipient) {
-        if (resolvedDmRef.current?.recipientId === recipient.participantId) {
-          targetConversationId = resolvedDmRef.current.conversationId;
-        } else {
-          const dmResult = await createDirectMessage({
-            workspaceSlug: view.workspace.slug,
-            participantId: recipient.participantId,
-          });
-          if (!dmResult.ok) {
-            return {
-              ok: false as const,
-              status: dmResult.status,
-              message: dmResult.message,
-            };
-          }
-          targetConversationId = dmResult.data;
-          resolvedDmRef.current = {
-            recipientId: recipient.participantId,
-            conversationId: dmResult.data,
-          };
-        }
-      }
-      if (!targetConversationId) {
-        return {
-          ok: false as const,
-          status: 400,
-          message: "Select a conversation first.",
-        };
-      }
-      const payload = {
-        conversationId: targetConversationId,
-        recipientParticipantId: participant,
-        question,
-        purpose,
-        domains,
-        sourcesRequested,
-        followUpAllowed,
-        persistencePreference,
-      };
-      const submission = resolveSubmissionKey(
-        pendingKeyRef.current,
-        JSON.stringify(payload),
-        () => crypto.randomUUID(),
-      );
-      pendingKeyRef.current = submission;
-      const result = await submitKnowledgeQuestion({
-        workspaceSlug: view.workspace.slug,
-        payload,
-        idempotencyKey: submission.key,
-      });
-      if (result.ok) {
-        pendingKeyRef.current = null;
-        return { ok: true as const, id: result.data.request.id };
-      }
-      if (!isAmbiguousSubmissionStatus(result.status)) {
-        pendingKeyRef.current = null;
-      }
-      return {
-        ok: false as const,
-        status: result.status,
-        message: result.message,
-      };
-    },
-    onMutate: () => {
-      setErrorMessage("");
-    },
-    onSuccess: (outcome) => {
-      if (outcome.ok) {
-        onCreated(outcome.id);
-        onClose();
-        return;
-      }
-      setErrorMessage(outcome.message);
-    },
-  });
-
   return (
     <Dialog
       open
-      closeOnOutsidePress={question.trim() === "" && purpose.trim() === ""}
+      closeOnOutsidePress={!hasQuestionText(draft)}
       onOpenChange={(value) => {
         if (!value) onClose();
       }}
@@ -168,81 +77,115 @@ export function AskQuestion({
             ? "Ask @" + recipient.handle + " in a direct message."
             : "Send a knowledge request to a conversation member."}
         </DialogDescription>
-        {!recipient && !conversationId ? (
-          <Choice
-            label="Ask in conversation"
-            options={choices}
-            value={conversation}
-            onChange={setConversation}
-          />
-        ) : null}
-        {!recipient ? (
-          <Combobox<string>
-            value={participant || null}
-            onValueChange={(id) => setParticipant(id ?? "")}
-            itemToLabel={(id) =>
-              members.find((p) => p.participantId === id)?.displayName ?? id
-            }
-          >
-            <ComboboxInput
-              aria-label="Recipient"
-              placeholder="Find a recipient"
+        <fieldset disabled={isReadOnly} className="min-w-0 space-y-3">
+          {!recipient && !conversationId ? (
+            <Choice
+              label="Ask in conversation"
+              options={choices}
+              value={draft.conversationId}
+              disabled={isReadOnly}
+              onChange={(chatId) => change({ conversationId: chatId })}
             />
-            <ComboboxContent>
-              <ComboboxList aria-label="Recipients">
-                {members
-                  .filter((p) => p.participantId !== view.viewer.participantId)
-                  .map((p) => (
-                    <ComboboxItem
-                      key={p.participantId}
-                      value={p.participantId}
-                      label={p.displayName}
-                    >
-                      {p.displayName} · @{p.handle}
-                    </ComboboxItem>
-                  ))}
-              </ComboboxList>
-            </ComboboxContent>
-          </Combobox>
-        ) : null}
-        <TextField
-          label="Question"
-          multiline
-          value={question}
-          onChange={setQuestion}
+          ) : null}
+          {!recipient ? (
+            <Combobox<string>
+              value={draft.participantId || null}
+              onValueChange={(id) => change({ participantId: id ?? "" })}
+              itemToLabel={(id) =>
+                members.find((p) => p.participantId === id)?.displayName ?? id
+              }
+            >
+              <ComboboxInput
+                aria-label="Recipient"
+                placeholder="Find a recipient"
+              />
+              <ComboboxContent>
+                <ComboboxList aria-label="Recipients">
+                  {members
+                    .filter(
+                      (p) => p.participantId !== view.viewer.participantId,
+                    )
+                    .map((p) => (
+                      <ComboboxItem
+                        key={p.participantId}
+                        value={p.participantId}
+                        label={p.displayName}
+                      >
+                        {p.displayName} · @{p.handle}
+                      </ComboboxItem>
+                    ))}
+                </ComboboxList>
+              </ComboboxContent>
+            </Combobox>
+          ) : null}
+          <TextField
+            label="Question"
+            multiline
+            value={draft.question}
+            onChange={(question) => change({ question })}
+          />
+          <TextField
+            label="Purpose"
+            value={draft.purpose}
+            onChange={(purpose) => change({ purpose })}
+          />
+          <TagListField
+            label="Domains"
+            list={draft.domains}
+            onChange={(domains) => change({ domains })}
+          />
+          <Choice
+            label="Persistence"
+            value={draft.persistencePreference}
+            options={["none", "thread", "personal", "shared"]}
+            disabled={isReadOnly}
+            onChange={(persistencePreference) =>
+              change({ persistencePreference })
+            }
+          />
+          <Check
+            label="Request sources"
+            checked={draft.sourcesRequested}
+            onChange={(sourcesRequested) => change({ sourcesRequested })}
+          />
+          <Check
+            label="Allow follow-up"
+            checked={draft.followUpAllowed}
+            onChange={(followUpAllowed) => change({ followUpAllowed })}
+          />
+        </fieldset>
+        <DecisionNotice
+          isUnknown={isUnknown}
+          refusal={form.refusal}
+          canSend={!isBusy}
+          onSendAgain={form.sendAgain}
         />
-        <TextField label="Purpose" value={purpose} onChange={setPurpose} />
-        <MultiChoice label="Domains" values={domains} onChange={setDomains} />
-        <Choice
-          label="Persistence"
-          value={persistencePreference}
-          options={["none", "thread", "personal", "shared"]}
-          onChange={setPreference}
-        />
-        <Check
-          label="Request sources"
-          checked={sourcesRequested}
-          onChange={setSources}
-        />
-        <Check
-          label="Allow follow-up"
-          checked={followUpAllowed}
-          onChange={setFollowUp}
-        />
-        {errorMessage ? <Alert tone="danger">{errorMessage}</Alert> : null}
-        <div className="flex gap-3">
+        {form.goneText === null ? null : (
+          <Alert className="flex flex-wrap items-center gap-2">
+            {form.goneText}{" "}
+            <Button variant="secondary" onClick={form.bringBack}>
+              Bring back
+            </Button>
+          </Alert>
+        )}
+        <div className="flex flex-wrap gap-3">
           <Button
             disabled={
-              submitMutation.isPending ||
-              !participant ||
-              !question.trim() ||
-              !purpose.trim()
+              isReadOnly ||
+              !draft.participantId ||
+              !draft.question.trim() ||
+              !draft.purpose.trim()
             }
-            onClick={() => void submitMutation.mutateAsync()}
+            onClick={form.send}
           >
             Send question
           </Button>
-          <DialogClose>Cancel</DialogClose>
+          <DialogClose>Close</DialogClose>
+          {hasQuestionText(draft) ? (
+            <Button variant="ghost" disabled={isBusy} onClick={form.discard}>
+              Discard
+            </Button>
+          ) : null}
         </div>
       </DialogContent>
     </Dialog>

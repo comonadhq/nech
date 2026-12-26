@@ -134,11 +134,11 @@ export function TasksPage({
           void readNewOrder();
         },
         onNotSent: frame.tellNotDecided,
-        onDiscarded: (bringBack: () => void) => {
+        onDiscarded: (bringBack: () => boolean) => {
           goBack();
           news.showDiscarded(() => {
-            bringBack();
             address.open({ open: openTask, form });
+            return bringBack();
           });
         },
       };

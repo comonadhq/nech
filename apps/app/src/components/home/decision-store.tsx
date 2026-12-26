@@ -11,9 +11,11 @@ import {
 } from "../../lib/decision-news";
 import type { ItemDraft } from "../../lib/item-draft";
 import { createItemMemory, type ItemMemory } from "../../lib/item-memory";
-import type { NewWorkDrafts } from "../../lib/new-work-state";
+import { hasQuestionText, type QuestionDraft } from "../../lib/new-question";
+import type { NewWorkDrafts, NewWorkState } from "../../lib/new-work-state";
 import type { KnowledgeDraft } from "../knowledge/knowledge-answer-form";
-import type { ProfileDraft } from "../people/profile-draft";
+import { hasUnsavedText, type ProfileDraft } from "../people/profile-draft";
+import { useAskBeforeLoss } from "../use-ask-before-loss";
 
 export interface DecisionStore {
   readonly approvals: ItemMemory<DecisionDraft>;
@@ -23,6 +25,7 @@ export interface DecisionStore {
   readonly newRequests: ItemMemory<NewWorkDrafts["request"]>;
   readonly newHandoffs: ItemMemory<NewWorkDrafts["handoff"]>;
   readonly profiles: ItemMemory<ProfileDraft>;
+  readonly newQuestions: ItemMemory<NewWorkState<QuestionDraft>>;
 }
 
 interface OpenHome {
@@ -33,6 +36,7 @@ interface OpenHome {
 interface DecisionStores {
   readonly find: (workspaceId: string, participantId: string) => DecisionStore;
   readonly clear: () => void;
+  readonly hasTextToKeep: () => boolean;
   readonly tellNotDecided: (item: NotDecidedItem) => void;
   readonly tellOnHome: (home: OpenHome) => () => void;
   readonly forgetNotDecided: (itemId: string) => void;
@@ -48,8 +52,16 @@ export function createDecisionStore(): DecisionStore {
     newRequests: createItemMemory(),
     newHandoffs: createItemMemory(),
     profiles: createItemMemory(),
+    newQuestions: createItemMemory(),
   };
 }
+
+export const hasTextToKeep = ({
+  profiles,
+  newQuestions,
+}: DecisionStore): boolean =>
+  profiles.entries().some(([, draft]) => hasUnsavedText(draft)) ||
+  newQuestions.entries().some(([, { draft }]) => hasQuestionText(draft));
 
 const DecisionStoresContext = React.createContext<DecisionStores | null>(null);
 
@@ -75,6 +87,7 @@ export function DecisionStoresProvider({
         return store;
       },
       clear: () => byPerson.clear(),
+      hasTextToKeep: () => [...byPerson.values()].some(hasTextToKeep),
       tellNotDecided: (item) => {
         const { itemId, href } = item;
         if (shownItems.has(itemId)) return;
@@ -120,6 +133,7 @@ export function DecisionStoresProvider({
       },
     };
   });
+  useAskBeforeLoss(stores.hasTextToKeep);
   return (
     <DecisionStoresContext.Provider value={stores}>
       {children}

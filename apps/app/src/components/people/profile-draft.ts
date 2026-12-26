@@ -1,11 +1,8 @@
-import {
-  readTopicList,
-  topicLabel,
-  type ParticipantProfileDto,
-} from "@nech/contracts";
+import { topicLabel, type ParticipantProfileDto } from "@nech/contracts";
 import { handle as isHandle } from "../../lib/dto-guards";
 import { findLimitProblem } from "../../lib/item-actions";
 import { findFirst, type FieldProblem } from "../../lib/new-work";
+import { addTypedTags, type AddedTags } from "../../lib/tag-list";
 import { resolveProfileSavePatch } from "../agents/agents-model";
 
 export type ProfileForm = "details" | "name";
@@ -102,6 +99,9 @@ export const hasTyped = ({
   FIELDS.some((field) => !isSame(observed[field], edited[field])) ||
   `${typed.capabilities}${typed.knowledgeDomains}`.trim() !== "";
 
+export const hasUnsavedText = (draft: ProfileDraft): boolean =>
+  draft.kind === "ask" ? draft.text.trim() !== "" : hasTyped(draft);
+
 export const isBusy = ({ save }: ProfileFormDraft): boolean =>
   save.kind === "saving" || save.kind === "checking";
 
@@ -120,31 +120,11 @@ export function changeProfileDraft(
   };
 }
 
-interface AddedTags {
-  readonly tags: readonly string[];
-  readonly rest: string;
-  readonly problem: string | null;
-}
-
-export function addTypedTags(
-  known: readonly string[],
-  typed: string,
-): AddedTags {
-  const { topics, dropped } = readTopicList(typed);
-  const all = [...new Set([...known, ...topics])];
-  const rest = [...all.slice(MAX_TAGS), ...dropped].join(", ");
-  const isFull = all.length > MAX_TAGS || topics.length === MAX_TAGS;
-  return {
-    tags: all.slice(0, MAX_TAGS),
-    rest,
-    problem:
-      rest === ""
-        ? null
-        : isFull
-          ? `Nech keeps ${MAX_TAGS} here at most. Remove one before you add ${rest}.`
-          : `Nech cannot save ${rest}. Use only the letters a to z, digits and hyphens, and 64 characters at most.`,
-  };
-}
+export const addProfileTags = (
+  { edited, typed }: Pick<ProfileFormDraft, "edited" | "typed">,
+  field: TagName,
+): AddedTags =>
+  addTypedTags({ tags: edited[field], typed: typed[field] }, MAX_TAGS);
 
 export function typeTags(
   draft: ProfileFormDraft,
@@ -164,7 +144,7 @@ export function takeTypedTags(
   field: TagName,
 ): ProfileFormDraft {
   if (draft.typed[field].trim() === "") return draft;
-  const { tags, rest } = addTypedTags(draft.edited[field], draft.typed[field]);
+  const { tags, rest } = addProfileTags(draft, field);
   return typeTags(changeProfileDraft(draft, { [field]: tags }), field, rest);
 }
 
@@ -234,10 +214,10 @@ export function settleConflict(
 }
 
 export function cleanProfileDraft(draft: ProfileFormDraft): ProfileFormDraft {
-  const { observed, edited, typed } = draft;
+  const { observed, edited } = draft;
   const description = edited.description?.trim() ?? "";
-  const topics = addTypedTags(edited.knowledgeDomains, typed.knowledgeDomains);
-  const skills = addTypedTags(edited.capabilities, typed.capabilities);
+  const topics = addProfileTags(draft, "knowledgeDomains");
+  const skills = addProfileTags(draft, "capabilities");
   return {
     ...draft,
     typed: { capabilities: skills.rest, knowledgeDomains: topics.rest },
@@ -268,7 +248,7 @@ export function findProfileProblem(
   draft: ProfileFormDraft,
   isSelf: boolean,
 ): FieldProblem<ProfileField | null> | null {
-  const { form, observed, edited, typed } = draft;
+  const { form, observed, edited } = draft;
   if (!hasTyped(draft)) return { field: null, text: "You changed nothing." };
   if (form === "name")
     return findFirst<ProfileField>([
@@ -285,14 +265,8 @@ export function findProfileProblem(
       "description",
       findLimitProblem(edited.description ?? "", MAX_DESCRIPTION),
     ],
-    [
-      "knowledgeDomains",
-      addTypedTags(edited.knowledgeDomains, typed.knowledgeDomains).problem,
-    ],
-    [
-      "capabilities",
-      addTypedTags(edited.capabilities, typed.capabilities).problem,
-    ],
+    ["knowledgeDomains", addProfileTags(draft, "knowledgeDomains").problem],
+    ["capabilities", addProfileTags(draft, "capabilities").problem],
   ]);
   if (problem !== null) return problem;
   return resolveProfileSavePatch({ self: isSelf, observed, edited }) ===

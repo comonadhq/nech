@@ -6,6 +6,7 @@ import * as React from "react";
 import { showStoredText } from "../../lib/approval-text";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { OwnerChangeDialog } from "../agents/owner-change-dialog";
+import { TagField } from "../chrome/tag-field";
 import { DecisionNotice } from "../decision-notice";
 import { FormText } from "../work/new-work-fields";
 import { Choice } from "../workspace-chrome";
@@ -13,12 +14,12 @@ import {
   describeSavedValue,
   isBusy,
   isLocked,
+  MAX_TAGS,
   type ProfileField,
   type ProfileFormDraft,
   type TagName,
 } from "./profile-draft";
 import type { ProfileFormState } from "./profile-save";
-import { TagField } from "./tag-field";
 
 export const FIRST_FIELD = "input:not([type=hidden]), textarea";
 const NOBODY = "nobody";
@@ -81,6 +82,7 @@ export function ProfileForm({
   const tagsOf = (field: TagName) => ({
     tags: edited[field],
     typed: draft.typed[field],
+    limit: MAX_TAGS,
     problem: problemOf(field),
     onChange: (tags: readonly string[]) => change({ [field]: tags }),
     onType: (text: string) => form.type(field, text),
@@ -174,7 +176,6 @@ export function ProfileForm({
               {...tagsOf("capabilities")}
               label="Skills that a task can ask for"
               placeholder="Type a skill and press Enter"
-              nameOf={(skill) => skill}
             />
             {savedNow("capabilities")}
           </fieldset>

@@ -97,4 +97,5 @@ D21 of the plan also waits. The search "Who knows about" goes into the one bar o
 - The names of the four old pages stand in Messages that Nech already sent. Their addresses must work too.
 - A new parameter needs its entry in `people-address.ts`. Without it, a person loses it after a sign-in.
 - The parser of the app ignores a field that it does not know. So the API can send a new field before the page uses it.
-- An unsaved text lives in the memory of the page. It stays for a different row, and it goes away with the page.
+- An unsaved text lives in the store of the root, like the texts of Home and Work. It stays for each way out of the page, and the browser asks before a reload.
+- A field must not change its height while the person presses a button. The button then moves away, and the press does nothing. `use-after-press.ts` waits for the end of the press.

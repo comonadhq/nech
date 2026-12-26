@@ -24,6 +24,7 @@ import type { PendingSubmission } from "../lib/pending-send";
 import {
   AiTopicsDraftsProvider,
   useForgetAiTopicsDrafts,
+  isTyped,
   type AiTopicsDraft,
 } from "./ai-topics/ai-topics-draft";
 import { ChatMemoryProvider, useChatMemory } from "./chat-memory-provider";
@@ -31,6 +32,7 @@ import {
   DecisionStoresProvider,
   useDecisionStores,
 } from "./home/decision-store";
+import { useAskBeforeLoss } from "./use-ask-before-loss";
 
 interface PendingSendContextValue {
   readonly getPending: (workspaceId: string) => PendingSubmission | null;
@@ -175,6 +177,11 @@ export function Providers({
   const [queryClient] = React.useState(createAppQueryClient);
   const [aiTopicsDrafts] = React.useState(
     createItemMemory<AiTopicsDraft | null>,
+  );
+  useAskBeforeLoss(() =>
+    aiTopicsDrafts
+      .entries()
+      .some(([, draft]) => draft !== null && isTyped(draft)),
   );
 
   const [pendingByWorkspace, setPendingByWorkspace] = React.useState<

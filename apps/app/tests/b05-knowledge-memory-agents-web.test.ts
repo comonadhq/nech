@@ -19,6 +19,7 @@ import {
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { DecisionStoresProvider } from "../src/components/home/decision-store";
 import { submitProfilePatch } from "../src/components/agents/agents-api";
 import {
   canAdminEditProfile,
@@ -799,11 +800,15 @@ describe("B05 Memory, Knowledge, Agents, and Conversation Panels", () => {
     expect(sourceEditorHtml).toContain("Add source");
 
     const askHtml = renderWithProviders(
-      React.createElement(AskQuestion, {
-        view: CHROME_VIEW,
-        onCreated: () => undefined,
-        onClose: () => undefined,
-      }),
+      React.createElement(
+        DecisionStoresProvider,
+        null,
+        React.createElement(AskQuestion, {
+          view: CHROME_VIEW,
+          onCreated: () => undefined,
+          onClose: () => undefined,
+        }),
+      ),
       { withNuqs: false },
     );
     expect(askHtml).toContain("Ask question");

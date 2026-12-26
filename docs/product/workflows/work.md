@@ -55,8 +55,8 @@ Result: the Request starts as `requested`, and its item opens. A Message with a 
 Rules of the form:
 
 - With no chosen chat, the form takes the direct message, because it has the fewest readers.
-- **The first one who can** goes only to a channel. The person can name what the other person or AI must know, 16 tags at most.
-- A closed form keeps its text until the person sends it, selects **Discard** or signs out. After **Discard**, the line below the list has **Bring it back**.
+- **The first one who can** goes only to a channel. The person can name what the other person or AI must know, 16 tags at most. A typed tag also counts with no Enter.
+- A closed form keeps its text until the person sends it, selects **Discard** or signs out. After **Discard**, the line below the list has **Bring it back**. It never replaces a newer text.
 - After an unknown result, **Send again** uses the same key, so the server stores one Request.
 - `Ctrl+Enter` sends. `Esc` closes the form.
 

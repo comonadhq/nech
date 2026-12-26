@@ -2,6 +2,7 @@
 
 import type { ParticipantProfileDto } from "@nech/contracts";
 import * as React from "react";
+import { HAS_NEWER_TEXT } from "../../lib/decision-news";
 import { isAmbiguousSubmissionStatus } from "../../lib/m4-client-model";
 import {
   parseGetParticipantResponse,
@@ -22,7 +23,7 @@ import { useItemDraft } from "../use-item-draft";
 import { useWorkspaceChrome } from "../workspace-chrome";
 import type { ParticipantPaneProps } from "./pane-props";
 import {
-  addTypedTags,
+  addProfileTags,
   changeProfileDraft,
   cleanProfileDraft,
   EMPTY_ASK,
@@ -282,7 +283,7 @@ export function useProfileForm({
     const now = readForm(read());
     if (now !== null && hasTyped(cleanProfileDraft(now)))
       onNews({
-        text: "You have a newer text here. Nech did not replace it.",
+        text: HAS_NEWER_TEXT,
         action: { label: "Bring back", onPress: () => bringBack(discarded) },
       });
     else {
@@ -344,7 +345,7 @@ export function useProfileForm({
     endTyping: (field: TagName) => {
       const now = readForm(read());
       if (now === null || now.typed[field].trim() === "") return;
-      const text = addTypedTags(now.edited[field], now.typed[field]).problem;
+      const text = addProfileTags(now, field).problem;
       write(takeTypedTags(now, field));
       setProblem(text === null ? null : { field, text });
     },

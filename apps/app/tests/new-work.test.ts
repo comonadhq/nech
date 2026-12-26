@@ -166,6 +166,30 @@ describe("a new request", () => {
     });
   });
 
+  test("[control:typed-tag-counts] a typed skill counts with no Enter, and one that is not possible stops the request and says why", () => {
+    const typed = {
+      ...draft,
+      isForAnyone: true,
+      capabilities: ["taxes"],
+      typedCapability: "Car insurance",
+    };
+    expect(findRequestProblem(typed, channel)).toBeNull();
+    expect(buildRequestMessage(typed, channel).payload).toMatchObject({
+      requiredCapabilities: ["taxes", "car-insurance"],
+    });
+    const impossible = { ...typed, typedCapability: "c++" };
+    expect(findRequestProblem(impossible, channel)).toEqual({
+      field: "capabilities",
+      text: "Nech cannot save c++. Use only the letters a to z, digits and hyphens, and 64 characters at most.",
+    });
+    expect(
+      findRequestProblem(
+        { ...impossible, isForAnyone: false, personId: "bob" },
+        channel,
+      ),
+    ).toBeNull();
+  });
+
   test.each([
     [EMPTY_REQUEST, null, "title", "Write what you need."],
     [

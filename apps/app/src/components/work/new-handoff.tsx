@@ -58,7 +58,7 @@ interface NewHandoffProps {
   readonly onClose: () => void;
   readonly onSent: (itemId: string, title: string) => void;
   readonly onNotSent: (news: NotDecided) => void;
-  readonly onDiscarded: (bringBack: () => void) => void;
+  readonly onDiscarded: (bringBack: () => boolean) => void;
 }
 
 const createHandoff: CreateWork = async (send) => {

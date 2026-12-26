@@ -1,5 +1,6 @@
 import type { ListWorkChatsResponseDto } from "@nech/contracts";
 import { findLimitProblem } from "./item-actions";
+import { addTypedTags } from "./tag-list";
 
 export const NEW_CHAT_ID = "new-chat";
 export const MAX_TITLE = 200;
@@ -38,6 +39,7 @@ export interface NewRequestDraft {
   readonly personId: string | null;
   readonly chatId: string | null;
   readonly capabilities: readonly string[];
+  readonly typedCapability: string;
   readonly endsInSeconds: number;
   readonly isChecked: boolean;
 }
@@ -49,6 +51,7 @@ export const EMPTY_REQUEST: NewRequestDraft = {
   personId: null,
   chatId: null,
   capabilities: [],
+  typedCapability: "",
   endsInSeconds: 259_200,
   isChecked: true,
 };
@@ -148,6 +151,14 @@ export function buildMessage(
       };
 }
 
+export const MAX_CAPABILITIES = 16;
+
+const addCapabilities = ({ capabilities, typedCapability }: NewRequestDraft) =>
+  addTypedTags(
+    { tags: capabilities, typed: typedCapability },
+    MAX_CAPABILITIES,
+  );
+
 export function buildRequestMessage(
   draft: NewRequestDraft,
   chat: ChatChoice,
@@ -156,7 +167,7 @@ export function buildRequestMessage(
   const details = draft.details.trim();
   return buildMessage(draft.personId, chat, {
     ...(draft.isForAnyone
-      ? { claimable: true, requiredCapabilities: draft.capabilities }
+      ? { claimable: true, requiredCapabilities: addCapabilities(draft).tags }
       : { assigneeParticipantId: draft.personId }),
     title,
     body: details === "" ? title : details,
@@ -181,7 +192,8 @@ export const findTextRule = (
 ): string | null =>
   text.trim() === "" ? missing : findLimitProblem(text, limit);
 
-export type RequestField = "title" | "details" | "person" | "chat";
+export type RequestField =
+  "title" | "details" | "person" | "capabilities" | "chat";
 
 export function findRequestProblem(
   draft: NewRequestDraft,
@@ -196,6 +208,7 @@ export function findRequestProblem(
         ? null
         : "Choose who does it.",
     ],
+    ["capabilities", draft.isForAnyone ? addCapabilities(draft).problem : null],
     ["chat", chat === null ? "Choose a chat." : null],
   ]);
 }

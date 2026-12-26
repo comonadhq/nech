@@ -15,7 +15,7 @@ import type {
   PeopleNews,
 } from "../src/components/people/pane-props";
 import { ParticipantPane } from "../src/components/people/participant-pane";
-import { addTypedTags } from "../src/components/people/profile-draft";
+import { addTypedTags } from "../src/lib/tag-list";
 import {
   createAppQueryClient,
   useClearUnsent,
@@ -888,19 +888,29 @@ describe("the form of a profile", () => {
   });
 
   test("[control:people-topic-words] words become topics, and what cannot be one stays with its reason", () => {
-    expect(addTypedTags(["offers"], " Late Parcels, offers, Zürich ")).toEqual({
+    expect(
+      addTypedTags(
+        { tags: ["offers"], typed: " Late Parcels, offers, Zürich " },
+        32,
+      ),
+    ).toEqual({
       tags: ["offers", "late-parcels", "zurich"],
       rest: "",
       problem: null,
     });
     const long = "a".repeat(65);
-    expect(addTypedTags([], `${long.slice(1)}, ${long}, 請求書`)).toEqual({
+    expect(
+      addTypedTags(
+        { tags: [], typed: `${long.slice(1)}, ${long}, 請求書` },
+        32,
+      ),
+    ).toEqual({
       tags: [long.slice(1)],
       rest: `${long}, 請求書`,
       problem: `Nech cannot save ${long}, 請求書. Use only the letters a to z, digits and hyphens, and 64 characters at most.`,
     });
     const many = Array.from({ length: 31 }, (_, place) => `topic-${place}`);
-    expect(addTypedTags(many, "one, two")).toEqual({
+    expect(addTypedTags({ tags: many, typed: "one, two" }, 32)).toEqual({
       tags: [...many, "one"],
       rest: "two",
       problem: "Nech keeps 32 here at most. Remove one before you add two.",
