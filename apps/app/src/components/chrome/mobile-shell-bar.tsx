@@ -34,6 +34,7 @@ import {
   SIDEBAR_MODE_STORAGE_KEY,
 } from "./mobile-shell-model";
 import { DesktopSidebarRestoreBar, SidebarRail } from "./sidebar-rail";
+import { usePageNameFocus } from "./use-page-name-focus";
 import { WorkspacePageTabs } from "./workspace-page-tabs";
 import { WorkspaceSidebar, WorkspaceSidebarContent } from "./workspace-sidebar";
 
@@ -261,18 +262,18 @@ export function WorkspaceChromeShell({
     dispatchNav({ type: "route_changed" });
   }, [pathname]);
 
+  const frameRef = usePageNameFocus(pathname, navState);
+
   const showAgentDms = hasOwnedAgents || agentDms.length > 0;
   const mobileTitle = resolveMobileHeaderTitle(pathname, view, agentDms);
   const desktopRenderMode = resolveDesktopSidebarRenderMode(navState);
   const frameSidebarMode =
     desktopRenderMode === "unmounted" ? "collapsed" : desktopRenderMode;
-  const handleOpenQuickSwitch = () =>
-    dispatchNav({ type: "quick_set", open: true });
-
   const frameNavigation = React.useMemo(
     () => ({
       isOpen: navState.drawerOpen,
       open: () => dispatchNav({ type: "drawer_set", open: true }),
+      openQuickSwitch: () => dispatchNav({ type: "quick_set", open: true }),
     }),
     [navState.drawerOpen],
   );
@@ -287,7 +288,7 @@ export function WorkspaceChromeShell({
           agentDms={agentDms}
           realtimeStatus={realtimeStatus}
           signingOut={signingOut}
-          onOpenQuickSwitch={handleOpenQuickSwitch}
+          onOpenQuickSwitch={frameNavigation.openQuickSwitch}
           onMinimizeSidebar={() =>
             dispatchNav({ type: "desktop_sidebar_set", mode: "minimized" })
           }
@@ -302,7 +303,7 @@ export function WorkspaceChromeShell({
           agentDms={agentDms}
           realtimeStatus={realtimeStatus}
           signingOut={signingOut}
-          onOpenQuickSwitch={handleOpenQuickSwitch}
+          onOpenQuickSwitch={frameNavigation.openQuickSwitch}
           onExpandSidebar={() =>
             dispatchNav({ type: "desktop_sidebar_set", mode: "expanded" })
           }
@@ -321,7 +322,7 @@ export function WorkspaceChromeShell({
         agentDms={agentDms}
         realtimeStatus={realtimeStatus}
         signingOut={signingOut}
-        onOpenQuickSwitch={handleOpenQuickSwitch}
+        onOpenQuickSwitch={frameNavigation.openQuickSwitch}
         onNavigate={() => dispatchNav({ type: "nav_link_tapped" })}
         onChannelJoinResult={(outcome) =>
           dispatchNav({
@@ -342,6 +343,7 @@ export function WorkspaceChromeShell({
         agentDms={agentDms}
       />
       <div
+        ref={frameRef}
         className={cn(
           "group/frame min-w-0 max-md:[--shell-top:3rem] max-md:has-[[data-slot=frame-page-bar]]:[--shell-top:0rem]",
           desktopRenderMode === "collapsed"
@@ -359,7 +361,7 @@ export function WorkspaceChromeShell({
             onMinimizeSidebar={() =>
               dispatchNav({ type: "desktop_sidebar_set", mode: "minimized" })
             }
-            onOpenQuickSwitch={handleOpenQuickSwitch}
+            onOpenQuickSwitch={frameNavigation.openQuickSwitch}
           />
         ) : null}
         <MobileShellBar
@@ -367,7 +369,7 @@ export function WorkspaceChromeShell({
           title={mobileTitle}
           drawerOpen={navState.drawerOpen}
           onOpenDrawer={frameNavigation.open}
-          onOpenQuickSwitch={handleOpenQuickSwitch}
+          onOpenQuickSwitch={frameNavigation.openQuickSwitch}
         />
         {realtimeStatus === "revoked" ? (
           <div

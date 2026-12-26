@@ -510,14 +510,14 @@ for (const { width, opener } of [
     await expect(page.getByText("Which bank?").first()).toBeVisible();
   });
 
-test("[control:b22-e2e-one-home] on a phone the word Home stands one time, and the bar above has the Workspace", async ({
+test("[control:b22-e2e-one-home] on a phone the word Home stands one time", async ({
   page,
   board,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await board.alice.login(page);
   await openHome(page, board);
-  await expect(page.getByTestId("mobile-shell-bar")).toHaveText("Board");
+  await expect(page.getByTestId("mobile-shell-bar")).toBeHidden();
   await expect(
     page.getByText("Home", { exact: true }).filter({ visible: true }),
   ).toHaveCount(1);
