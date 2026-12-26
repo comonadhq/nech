@@ -115,6 +115,30 @@ test("[control:held-text-away] the person sees a held text also when they are no
     expect(await heldBy(f, alice)).toEqual([]);
   }));
 
+test("[control:held-text-asker-left] Home still opens with the entry after the guest, the person and the AI that asked left the Workspace", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat, guest } = await office(f);
+    const bob = await person();
+    const claude = await ai(alice);
+    const gemini = await ai(bob);
+    const room = await chat(alice, bob, claude, gemini);
+    const dana = await guest(room);
+    expect(await fateOf(say(f, claude, room, { mentions: [dana.id] }))).toBe(
+      "waits",
+    );
+    for (const asker of [bob, gemini]) {
+      const question = await ask(f, asker, claude, room);
+      await answer(f, claude, question.id, SECRET);
+    }
+    const askers = [gemini.id, bob.id, dana.id];
+    const before = await heldBy(f, alice);
+    expect(before.map(({ asker }) => asker.participantId)).toEqual(askers);
+
+    await f.admin`update public.conversation_members set revoked_at = now() where participant_id in ${f.admin(askers)}`;
+    await f.admin`update public.participants set revoked_at = now() where id in ${f.admin(askers)}`;
+    expect(await heldBy(f, alice)).toEqual(before);
+  }));
+
 test("[control:held-text-gone] a held text leaves the list after the decision, after its time and when its question ends", () =>
   fixture(async (f) => {
     const { alice, person, ai, chat, guest } = await office(f);
