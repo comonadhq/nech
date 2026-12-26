@@ -37,6 +37,8 @@ export function usePeopleAddress() {
   const openKey = namePeoplePlace(open);
   const history = useOpenItemHistory<PeoplePlace>({
     openKey,
+    readKey: (search) =>
+      namePeoplePlace(readPeopleAddress(Object.fromEntries(search)).open),
     addressOf: (base, place) =>
       serializePeople(
         base,

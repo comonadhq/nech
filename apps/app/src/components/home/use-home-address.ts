@@ -48,6 +48,7 @@ export function useHomeAddress(): HomeAddress {
   const openId = parseReportId(url.report);
   const history = useOpenItemHistory<string>({
     openKey: openId,
+    readKey: (search) => parseReportId(search.get("report") ?? ""),
     addressOf: (base, id) => serializeHome(base, { ...url, report: id }),
     write: (id) =>
       void setUrl(id === null ? { report: null } : { ...url, report: id }),
@@ -74,7 +75,7 @@ export function useHomeAddress(): HomeAddress {
     lookInAll: () =>
       void setUrl({ whose: "all", ai: null, in: null, stage: null }),
     open: history.open,
-    moveOpenTo: (id) => void setUrl({ report: id }),
+    moveOpenTo: history.moveTo,
     goToList: history.goToList,
   };
 }
