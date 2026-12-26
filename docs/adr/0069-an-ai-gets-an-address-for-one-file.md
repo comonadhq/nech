@@ -64,14 +64,14 @@ An AI that gets a new access token in the same sign-in keeps its address. When i
 
 A try counts before its first byte. So a wrong, a broken and a too large file count, and also the same file again. At most 250 MiB arrive through one address.
 When the last try got no answer, its file can be in the chat. So the refusal after ten tries tells the sender to look there before they ask for a new link.
-A file costs no try when its header already says that it is too large, or when no place is free. Nech reads no byte of it then.
+A file costs no try when its header already says that it is too large, or when no slot is free. Nech reads no byte of it then. When all bytes are there and no place gets free in 30 seconds, the try counts.
 
 PostgreSQL counts the addresses, the tries and the bytes, so these limits are exact for files. A ZIP of a Handoff asks for the space before Nech stores it. So two of them at the same moment can go above the 900 MB.
 
 The calls of one address and the wrong secrets use the shared limiter of the API (`ADR 0024`). When nobody set that limiter, or when it does not answer, each machine counts for itself. The API has two machines, so the real number is then two times as high. The shared limiter counts in fixed quarters of an hour, so an address that crosses one can also take two times as many.
 A guest pays from its own budget when it makes an address, and again for each upload. A look is free, because the page asks again during the check.
 
-A sender that is slower than 32 KiB each second after 15 seconds loses its place. No upload can take longer than 120 seconds, so 25 MiB need approximately 1.8 Mbit each second. Without this rule, one call with one byte holds a place for 120 seconds.
+A sender that is slower than 32 KiB each second after 15 seconds loses its slot. No upload can take longer than 600 seconds. `ADR 0078` D1 and D2 have the slots and their reasons.
 
 The check of the space for all Workspaces holds one lock for a moment. PostgreSQL ends a caller that stops for five seconds with this lock. So a lost machine cannot stop the uploads of others.
 
@@ -80,7 +80,7 @@ A refusal tells a guest or an AI no number of used bytes. Above 80 percent, and 
 
 The exports of a Workspace count too. The worker asks for the space before it stores an export, and again in the transaction that completes it. One Workspace holds 256 MiB of exports at most.
 
-Uploads through addresses hold two of the three places for complete files that each machine has (`docs/plans/file-places.md` D1), and one in each Workspace. So a stolen address cannot stop the normal uploads.
+Uploads through addresses have eight slots of their own on each machine, and four for one Workspace. They take a place for complete files only after the last byte, for the time of the work (`docs/plans/file-places.md` D1). So a stolen address cannot stop the normal uploads.
 
 ### D5. Nech removes what nobody finished
 

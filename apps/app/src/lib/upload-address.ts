@@ -65,7 +65,7 @@ export type UploadAnswer =
 
 const UPLOAD_SENDER_KINDS = ["person", "ai", "guest"] as const;
 const TOKEN_PATTERN = /^#(nech_upl_[A-Za-z0-9_-]{65})$/;
-const SLOW_UPLOAD_MS = 100_000;
+const FIRST_LOOK_AT_THE_SPEED_MS = 15_000;
 export const SENT_HASH = "#sent";
 
 export function uploadTokenOf(hash: string): string | null {
@@ -151,8 +151,8 @@ function tooManyWords(retryAfter: string | null): string {
 
 export function uploadProblem(answer: UploadAnswer): string {
   if (answer.kind === "no_answer")
-    return answer.afterMs >= SLOW_UPLOAD_MS
-      ? "Your connection is too slow for this file. Use Wi-Fi or a smaller file."
+    return answer.afterMs >= FIRST_LOOK_AT_THE_SPEED_MS
+      ? "The connection broke, or it is too slow for this file. Use Wi-Fi, or send the file again. Nech never saves it two times."
       : "The connection broke. Send the file again. Nech never saves it two times.";
   switch (answer.status) {
     case 409:

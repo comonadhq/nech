@@ -163,12 +163,12 @@ describe("[control:upload-address-page] the page behind an upload link", () => {
     expect(words("private_channel")).not.toContain(hint);
   });
 
-  test("a slow connection and a broken one get different advice", () => {
-    expect(uploadProblem({ kind: "no_answer", afterMs: 100_000 })).toContain(
-      "Use Wi-Fi or a smaller file",
+  test("[control:upload-address-slow-words] a line that ends before 15 seconds is broken, and later it can also be too slow", () => {
+    expect(uploadProblem({ kind: "no_answer", afterMs: 15_000 })).toBe(
+      "The connection broke, or it is too slow for this file. Use Wi-Fi, or send the file again. Nech never saves it two times.",
     );
-    expect(uploadProblem({ kind: "no_answer", afterMs: 99_999 })).toContain(
-      "Send the file again",
+    expect(uploadProblem({ kind: "no_answer", afterMs: 14_999 })).toBe(
+      "The connection broke. Send the file again. Nech never saves it two times.",
     );
     expect(uploadProblem(answer(409))).toBe(
       "This link has a file already. Ask your AI to look at it. Your AI can also give you a new link.",
