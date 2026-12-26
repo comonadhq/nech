@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { refusedKey } from "./law";
+import { contentOf, newestOf, refusedKey } from "./law";
 import {
   as,
   outcomeOf,
@@ -65,10 +65,15 @@ function newCall(scene: Scene, by: Somebody): Call {
   const root = random.chance(0.4)
     ? (random.pick(said.filter((message) => message.root === null))?.id ?? null)
     : null;
+  const own = rows.files.filter((file) => file.by === by.id);
+  const file =
+    chat === place.room && random.chance(0.5)
+      ? (random.pick([...rows.files, ...own, ...own])?.id ?? null)
+      : null;
   return {
     by,
     chat,
-    text: textFrom(scene),
+    text: file !== null && random.chance(0.5) ? null : textFrom(scene),
     root,
     isBroadcast: root !== null && random.chance(0.25),
     cause: random.chance(0.2) ? (random.pick(said)?.id ?? null) : null,
@@ -76,20 +81,30 @@ function newCall(scene: Scene, by: Somebody): Call {
       .filter((member) => member.chat === chat && member.id !== by.id)
       .filter(() => random.chance(0.2))
       .map(({ id }) => id),
+    file,
   };
 }
+
+const nameOfFile = ({ rows }: Scene, version: string) =>
+  `file ${rows.files.findIndex(({ id }) => id === version) + 1}`;
+
+const sourceOf = (version: string) =>
+  JSON.stringify([{ kind: "artefact_version", artefactVersionId: version }]);
 
 const tellNames = (scene: Scene, ids: readonly string[]) =>
   ids.map((id) => nameOf(scene, id)).join(" and ");
 
 const tell = (scene: Scene, call: Call) =>
   [
-    `${nameOf(scene, call.by.id)} writes "${call.text}"`,
+    `${nameOf(scene, call.by.id)} ${call.text === null ? "sends" : `writes "${call.text}"`}`,
     call.chat === scene.place.directChat ? "in the direct chat" : "",
     call.root === null ? "" : `below ${numberOf(scene, call.root)}`,
     call.isBroadcast ? "and in the chat" : "",
     call.cause === null ? "" : `because of ${numberOf(scene, call.cause)}`,
     call.mentions.length === 0 ? "" : `to ${tellNames(scene, call.mentions)}`,
+    call.file === null
+      ? ""
+      : `${call.text === null ? "only" : "with"} ${nameOfFile(scene, call.file)}`,
   ]
     .filter((part) => part !== "")
     .join(" ");
@@ -155,14 +170,17 @@ async function answer(scene: Scene) {
   const isAnswer = outcome === "answered" || outcome === "partial";
   const text = isAnswer ? textFrom(scene) : null;
   const note = !isAnswer && random.chance(0.3) ? textFrom(scene) : null;
+  const file =
+    isAnswer && random.chance(0.5) ? random.pick(rows.files) : undefined;
   const result = await as(
     scene,
     place.claude,
     (sp) => sp<Outcome[]>`
       select outcome from private.answer_knowledge_request_in_tx(
-        ${question.id}::uuid, ${outcome}, ${text}, ${note}, '[]'::jsonb, '{}'::text[], null, ${randomUUID()})`,
+        ${question.id}::uuid, ${outcome}, ${text}, ${note},
+        ${file === undefined ? "[]" : sourceOf(file.id)}::text::jsonb, '{}'::text[], null, ${randomUUID()})`,
   );
-  return `Claude answers ${numberOf(scene, question.origin)} with ${outcome} "${text ?? note ?? ""}": ${outcomeOf(result)}`;
+  return `Claude answers ${numberOf(scene, question.origin)} with ${outcome} "${text ?? note ?? ""}"${file === undefined ? "" : ` from ${nameOfFile(scene, file.id)}`}: ${outcomeOf(result)}`;
 }
 
 async function writeAsAi(scene: Scene) {
@@ -185,7 +203,8 @@ async function writeAgain(scene: Scene) {
 async function writeAsPerson(scene: Scene) {
   const { alice, bob, dana, eli } = scene.place;
   const by = pickPresent(scene, [dana, dana, eli, bob, alice]);
-  const call = { ...newCall(scene, by), text: "Any news?" };
+  const said = newCall(scene, by);
+  const call = said.text === null ? said : { ...said, text: "Any news?" };
   return `${tell(scene, call)}: ${await send(scene, randomUUID(), call)}`;
 }
 
@@ -198,7 +217,8 @@ async function edit(scene: Scene) {
     ),
   );
   if (message === undefined) return null;
-  const text = random.chance(0.3) ? message.text : textFrom(scene);
+  const text =
+    random.chance(0.3) && message.text !== "" ? message.text : textFrom(scene);
   const mentions = random.chance(0.6)
     ? newCall(scene, place.claude).mentions
     : null;
@@ -214,8 +234,14 @@ async function edit(scene: Scene) {
 }
 
 async function deleteMessage(scene: Scene) {
+  const live = scene.rows.messages.filter(
+    ({ kind, isDeleted }) => kind === "message" && !isDeleted,
+  );
+  const withOwnFile = live.filter(({ by, files }) =>
+    scene.rows.files.some((file) => file.by === by && files?.includes(file.id)),
+  );
   const message = scene.random.pick(
-    scene.rows.messages.filter(({ isDeleted }) => !isDeleted),
+    withOwnFile.length > 0 && scene.random.chance(0.8) ? withOwnFile : live,
   );
   const by = personOf(scene, message?.by);
   if (message === undefined || by === undefined) return null;
@@ -223,9 +249,83 @@ async function deleteMessage(scene: Scene) {
     scene,
     by,
     (sp) => sp<Outcome[]>`
-      select outcome from private.delete_message_in_tx(${message.chat}::uuid, ${message.id}::uuid)`,
+      select outcome || ' ' || files::text as outcome
+        from private.delete_message_with_files_in_tx(${message.chat}::uuid, ${message.id}::uuid, true, null)`,
   );
   return `${nameOf(scene, by.id)} deletes #${message.sequence}: ${outcomeOf(result)}`;
+}
+
+const USES = ["fact", "approval", "handoff", "answer", "answer"] as const;
+
+async function answerFromFile(scene: Scene, version: string) {
+  const { alice, bob, room } = scene.place;
+  const asked = await as(
+    scene,
+    bob,
+    (sp) => sp<(Outcome & { readonly id: string })[]>`
+      select outcome, knowledge_request_id as id
+        from private.ask_knowledge_in_tx(${room}::uuid, ${alice.id}::uuid, 'Which sign?', 'Print it',
+          '{}'::text[], true, true, 'none', 3600, ${randomUUID()})`,
+  );
+  if (typeof asked === "string" || asked.outcome !== "ok") return asked;
+  return as(
+    scene,
+    alice,
+    (sp) => sp<Outcome[]>`
+      select outcome from private.answer_knowledge_request_in_tx(
+        ${asked.id}::uuid, 'answered', 'This one.', null, ${sourceOf(version)}::text::jsonb, '{}'::text[], null,
+        ${randomUUID()})`,
+  );
+}
+
+async function useFile(scene: Scene) {
+  const { alice, bob, room } = scene.place;
+  const file = scene.random.pick(scene.rows.files);
+  const use = scene.random.pick(USES);
+  if (file === undefined || use === undefined) return null;
+  const { artefact, id: version } = file;
+  if (use === "answer")
+    return `Alice answers Bob from ${nameOfFile(scene, version)}: ${outcomeOf(await answerFromFile(scene, version))}`;
+  const result = await as(scene, bob, (sp) => {
+    switch (use) {
+      case "fact":
+        return sp<Outcome[]>`
+          select outcome from private.create_memory_in_tx('personal', null, 'fact', 'active', 'The sign', null, null,
+            '{}', '{}', ${sourceOf(version)}::text::jsonb, null, ${randomUUID()})`;
+      case "approval":
+        return sp<Outcome[]>`
+          select outcome from private.request_approval_in_tx(${room}::uuid, ${alice.id}::uuid, 'publish', '{}',
+            ${"a".repeat(64)}, 'Publish', 'Everybody sees it', ${randomUUID()}, ${version}::uuid, ${"a".repeat(64)})`;
+      case "handoff":
+        return sp<Outcome[]>`
+          select outcome from private.create_handoff_in_tx(${room}::uuid, ${alice.id}::uuid, null, 'The sign', 'Print it',
+            'It is done', 'A printed sign', '[]', '[]', '[]', '[]', jsonb_build_array(jsonb_build_object(
+              'itemKind', 'artefact_version', 'sourceConversationId', ${room}::uuid, 'artefactId', ${artefact}::uuid,
+              'artefactVersionId', ${version}::uuid)), ${randomUUID()})`;
+    }
+  });
+  return `Bob uses ${nameOfFile(scene, version)} for a ${use}: ${outcomeOf(result)}`;
+}
+
+async function addVersion(scene: Scene) {
+  const { rows, random, tx, place } = scene;
+  const open = rows.files.filter(({ isOpen }) => isOpen);
+  const said = open.filter(({ uses }) => uses.includes("a message"));
+  const file = random.pick(said.length > 0 ? said : open);
+  if (file === undefined) return null;
+  const newest = newestOf(rows.files, file) ?? file;
+  const by = random.chance(0.7) ? file.by : place.bob.id;
+  const id = randomUUID();
+  await tx`
+    insert into public.artefact_versions (id, workspace_id, conversation_id, artefact_id, version_number,
+      uploaded_by_participant_id, filename, declared_mime_type, detected_mime_type, size_bytes, sha256, storage_bucket,
+      storage_object_key, scan_status, scanned_at, idempotency_key, payload_hash)
+    select ${id}, workspace_id, conversation_id, artefact_id, version_number + 1, ${by}, filename, declared_mime_type,
+        detected_mime_type, size_bytes, sha256, storage_bucket, concat_ws('/', workspace_id, artefact_id, ${id}::text), 'clean', now(),
+        ${randomUUID()}, payload_hash
+      from public.artefact_versions where id = ${newest.id}`;
+  await tx`update public.artefacts set latest_version_number = ${newest.number + 1} where id = ${file.artefact}`;
+  return `${nameOf(scene, by)} adds a version of ${nameOfFile(scene, newest.id)}`;
 }
 
 interface WaitingText {
@@ -250,6 +350,8 @@ async function decide(scene: Scene) {
   });
   const item = typeof list === "string" ? undefined : random.pick(list.items);
   if (item === undefined) return null;
+  const files = scene.rows.decisions.find(({ id }) => id === item.id)?.files;
+  const content = contentOf({ text: item.answer, files: files ?? null });
   const isYes = random.chance(0.7);
   const decision = isYes ? "send" : "refuse";
   const changed = isYes && random.chance(0.3) ? textFrom(scene) : null;
@@ -269,11 +371,11 @@ async function decide(scene: Scene) {
     ),
   );
   if (result === "ok" && isYes)
-    scene.approvedTexts.set(item.id, changed ?? item.answer);
+    scene.approvedTexts.set(item.id, changed ?? content);
   if (result === "ok" && !isYes)
-    scene.refusedTexts.add(refusedKey(item.chat, item.answer));
+    scene.refusedTexts.add(refusedKey(item.chat, content));
   return [
-    `Alice says ${isYes ? "yes" : "no"} to "${item.answer}"`,
+    `Alice says ${isYes ? "yes" : "no"} to "${content}"`,
     changed === null ? "" : `and changes it to "${changed}"`,
     always === null ? "" : `and always for the ${always}`,
     result,
@@ -402,9 +504,11 @@ export const STEPS: readonly Step[] = [
   { weight: 4, take: answer },
   { weight: 9, take: writeAsAi },
   { weight: 2, take: writeAgain },
-  { weight: 5, take: writeAsPerson },
+  { weight: 6, take: writeAsPerson },
   { weight: 3, take: edit },
-  { weight: 1, take: deleteMessage },
+  { weight: 6, take: deleteMessage },
+  { weight: 5, take: useFile },
+  { weight: 2, take: addVersion },
   { weight: 6, take: decide },
   { weight: 3, take: endPermission },
   { weight: 1, take: joinGuest },

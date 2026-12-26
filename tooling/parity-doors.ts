@@ -310,7 +310,7 @@ async function main(): Promise<number> {
     const toolCount = doors.filter((d) => "mcp" in d.meta).length;
     if (
       !report.ok ||
-      doors.length !== 171 ||
+      doors.length !== 172 ||
       toolCount !== 93 ||
       report.cases.length !== 152
     ) {

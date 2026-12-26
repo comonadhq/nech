@@ -1,6 +1,11 @@
-import { addTypedTags, describeWrongWord } from "../../lib/tag-list";
-import type { GetMemoryResponseDto, MemoryRecordDto } from "@nech/contracts";
+import {
+  nameMessageFiles,
+  type GetMemoryResponseDto,
+  type MemoryRecordDto,
+} from "@nech/contracts";
 import * as model from "../../lib/m5-client-model";
+import { addTypedTags, describeWrongWord } from "../../lib/tag-list";
+import type { WebConversationMessage } from "../../lib/workspace-shell-model";
 import type { Source } from "../knowledge/knowledge-model";
 
 export const MEMORY_STATUSES = [
@@ -68,6 +73,19 @@ export function takeTypedTags({ typed, ...head }: MemoryHeadDraft): {
           ? describeWrongWord("Knowledge domains")
           : null,
   };
+}
+
+export function describeThreadMessage({
+  blocks,
+}: Pick<WebConversationMessage, "blocks">): {
+  readonly name: string;
+  readonly text: string;
+} {
+  const text = blocks
+    .map((block) => (block.type === "text" ? block.text : ""))
+    .join(" ")
+    .trim();
+  return { name: text || nameMessageFiles(blocks), text };
 }
 
 export interface KnowledgeMemoryAgentsSurfaceState {

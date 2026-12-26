@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "bun:test";
 import { fixture } from "./b17-schema-counts.test";
+import { storeFile } from "./message-files-fixture";
 import { office } from "./pending-messages-fixture";
 import type { Place } from "./random-ways/scene";
 import { walk, type Breach } from "./random-ways/walk";
@@ -14,10 +15,13 @@ const FIRST_SEED = Number(process.env.NECH_RANDOM_SEED ?? 1);
 class Undo extends Error {}
 
 test(
-  "[control:pending-message-law] in random sequences, no text of an AI reaches an outsider with no permission and no yes",
+  "[control:pending-message-law] [control:message-file-law] in random sequences, no text and no file of an AI reaches an outsider with no permission and no yes, and no deletion closes a file that something uses",
   async () => {
     const breaches: Breach[] = [];
     let written = 0;
+    let onlyFiles = 0;
+    let closedFiles = 0;
+    const keptBy: string[] = [];
     await Promise.all(
       Array.from({ length: LANES }, (_, lane) =>
         fixture(async (f) => {
@@ -34,6 +38,10 @@ test(
           for (const { id } of [bob, claude])
             await f.admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role)
               values (${f.ws}, ${directChat}, ${id}, 'member')`;
+          await f.admin`update private.credentials set scopes = scopes || '{artefacts:write}'
+            where participant_id = ${claude.id}`;
+          for (const somebody of [claude, dana])
+            await storeFile(f, somebody, room);
           const place: Place = {
             workspaceId: f.ws,
             room,
@@ -54,6 +62,9 @@ test(
               .begin(async (tx) => {
                 const result = await walk(tx, place, seed, STEPS);
                 written += result.written;
+                onlyFiles += result.onlyFiles;
+                closedFiles += result.closedFiles;
+                keptBy.push(...result.keptBy);
                 if (result.breach !== null) breaches.push(result.breach);
                 throw new Undo();
               })
@@ -64,9 +75,20 @@ test(
       ),
     );
     expect(written).toBeGreaterThan(WALKS);
+    expect(onlyFiles).toBeGreaterThan(WALKS / 20);
+    expect(closedFiles).toBeGreaterThan(WALKS / 20);
     expect(
       breaches.sort((a, b) => a.steps.length - b.steps.length).slice(0, 3),
     ).toEqual([]);
+    if (WALKS >= 400)
+      expect([...new Set(keptBy)].sort()).toEqual([
+        "a fact",
+        "a handoff",
+        "a held text",
+        "a message",
+        "an answer",
+        "an open approval",
+      ]);
   },
   LIMIT_MS,
 );

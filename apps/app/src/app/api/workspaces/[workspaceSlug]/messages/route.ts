@@ -19,6 +19,7 @@ import {
   requireUniqueQueryParams,
   resolveWorkspaceRouteContext,
 } from "../../../../../lib/route-helpers";
+import { UUID_PATTERN } from "../../../../../lib/return-url";
 import { isRecord } from "../../../../../lib/shared";
 
 interface RouteParams {
@@ -83,8 +84,6 @@ function parseSendBody(raw: unknown): SendMessageInputDto | undefined {
   ) {
     return undefined;
   }
-  const blocks = parseNonEmptyBlocks(raw.blocks);
-  if (blocks === undefined) return undefined;
   if (
     raw.threadRootMessageId !== undefined &&
     typeof raw.threadRootMessageId !== "string"
@@ -106,6 +105,12 @@ function parseSendBody(raw: unknown): SendMessageInputDto | undefined {
   ) {
     return undefined;
   }
+  const isWithoutText = Array.isArray(raw.blocks) && raw.blocks.length === 0;
+  const blocks =
+    isWithoutText && (artefactVersions.value?.length ?? 0) > 0
+      ? []
+      : parseNonEmptyBlocks(raw.blocks);
+  if (blocks === undefined) return undefined;
 
   return {
     conversationId: raw.conversationId,
@@ -186,7 +191,7 @@ export async function POST(
     return jsonError(
       400,
       "INVALID_INPUT",
-      "conversationId, idempotencyKey, and non-empty text blocks are required",
+      "conversationId, idempotencyKey, and a text block or an artefact version are required",
     );
   }
 
@@ -264,6 +269,29 @@ export async function DELETE(
       "conversationId and messageId query parameters are required",
     );
   }
+  const deleteFiles = request.nextUrl.searchParams.get("deleteFiles");
+  if (deleteFiles !== null && deleteFiles !== "true") {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      "deleteFiles can only have the value true",
+    );
+  }
+  const artefactIds = request.nextUrl.searchParams
+    .get("artefactIds")
+    ?.split(",");
+  if (
+    artefactIds !== undefined &&
+    (deleteFiles === null ||
+      artefactIds.length > 10 ||
+      !artefactIds.every((id) => UUID_PATTERN.test(id)))
+  ) {
+    return jsonError(
+      400,
+      "INVALID_INPUT",
+      "artefactIds needs deleteFiles and takes 1 to 10 file IDs",
+    );
+  }
 
   const { workspaceSlug } = await context.params;
   const ctx = await resolveWorkspaceRouteContext(workspaceSlug, request.signal);
@@ -275,7 +303,10 @@ export async function DELETE(
       ctx.workspaceId,
       conversationId,
       messageId,
-      { signal: request.signal },
+      {
+        signal: request.signal,
+        ...(deleteFiles === "true" ? { deleteFiles: true, artefactIds } : {}),
+      },
     ),
   );
 }

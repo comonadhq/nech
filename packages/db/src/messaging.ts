@@ -29,7 +29,10 @@ import {
   type WorkspaceId,
 } from "@nech/auth";
 import {
+  FILE_STAYS_BECAUSE_VALUES,
   sharedFileState,
+  type DeletedFileResult,
+  type FileStaysBecause,
   type PictureShape,
   type SharedFileState,
 } from "@nech/domain";
@@ -401,6 +404,14 @@ export interface EditedMessageRecord {
 export interface DeleteMessageInput {
   readonly conversationId: ConversationId;
   readonly messageId: MessageId;
+  readonly deleteFiles?: boolean | undefined;
+  readonly artefactIds?: readonly string[] | undefined;
+}
+
+export interface DeletedFileRecord {
+  readonly artefactId: string;
+  readonly filename: string;
+  readonly result: DeletedFileResult;
 }
 
 export interface DeletedMessageRecord {
@@ -410,6 +421,18 @@ export interface DeletedMessageRecord {
   readonly deletedAt: Date;
   readonly deletedByParticipantId: ParticipantId;
   readonly alreadyDeleted: boolean;
+  readonly files?: readonly DeletedFileRecord[] | undefined;
+}
+
+export interface MessageDeletionFileRecord {
+  readonly artefactId: string;
+  readonly filename: string;
+  readonly staysBecause: FileStaysBecause | null;
+  readonly uploadedByParticipantId: ParticipantId | null;
+}
+
+export interface MessageDeletionPreviewRecord {
+  readonly files: readonly MessageDeletionFileRecord[];
 }
 
 export type MessageMutationFailure =
@@ -2744,48 +2767,11 @@ export async function editMessage(
   );
 }
 
-export async function deleteMessageInTx(
-  tx: RlsTx,
-  principal: ParticipantPrincipal,
-  input: DeleteMessageInput,
-): Promise<
-  Result<DeletedMessageRecord, MessageMutationFailure | StorageFailure>
-> {
-  if (!principal.scopes.includes("messages:send")) {
-    return {
-      ok: false,
-      error: { _tag: "Forbidden", reason: "missing messages:send scope" },
-    };
-  }
-
-  const rows = await tx.execute(
-    sql`select
-        outcome,
-        message_id,
-        sequence::text as sequence,
-        deleted_at,
-        deleted_by_participant_id,
-        already_deleted
-      from private.delete_message_in_tx(
-        ${input.conversationId}::uuid,
-        ${input.messageId}::uuid
-      )`,
-  );
-
-  const row = rows[0];
-  if (!isRecord(row) || typeof row.outcome !== "string") {
-    return {
-      ok: false,
-      error: {
-        _tag: "StorageUnavailable",
-        reason: "corrupt delete_message_in_tx response",
-      },
-    };
-  }
-
-  switch (row.outcome) {
-    case "ok":
-      break;
+function refuseDeletion(outcome: string): {
+  readonly ok: false;
+  readonly error: MessageMutationFailure | StorageFailure;
+} {
+  switch (outcome) {
     case "forbidden_scope":
       return {
         ok: false,
@@ -2874,10 +2860,88 @@ export async function deleteMessageInTx(
         ok: false,
         error: {
           _tag: "StorageUnavailable",
-          reason: `unexpected delete outcome "${row.outcome}"`,
+          reason: `unexpected delete outcome "${outcome}"`,
         },
       };
   }
+}
+
+const KEPT_FILE_RESULTS = ["kept", ...FILE_STAYS_BECAUSE_VALUES] as const;
+
+function parseDeletedFiles(
+  value: unknown,
+): readonly DeletedFileRecord[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const files: DeletedFileRecord[] = [];
+  for (const item of value) {
+    if (
+      !isRecord(item) ||
+      Object.keys(item).length !== 3 ||
+      typeof item.artefactId !== "string" ||
+      !STORED_UUID_PATTERN.test(item.artefactId) ||
+      typeof item.filename !== "string" ||
+      item.filename.length === 0
+    )
+      return undefined;
+    const result =
+      item.staysBecause === null
+        ? "gone"
+        : KEPT_FILE_RESULTS.find((known) => known === item.staysBecause);
+    if (result === undefined) return undefined;
+    files.push({
+      artefactId: item.artefactId,
+      filename: item.filename,
+      result,
+    });
+  }
+  return files;
+}
+
+export async function deleteMessageInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  input: DeleteMessageInput,
+): Promise<
+  Result<DeletedMessageRecord, MessageMutationFailure | StorageFailure>
+> {
+  if (!principal.scopes.includes("messages:send")) {
+    return {
+      ok: false,
+      error: { _tag: "Forbidden", reason: "missing messages:send scope" },
+    };
+  }
+  await tx.execute(sql`set local lock_timeout = '2s'`);
+  await tx.execute(sql`set local statement_timeout = '5s'`);
+
+  const rows = await tx.execute(
+    sql`select
+        outcome,
+        message_id,
+        sequence::text as sequence,
+        deleted_at,
+        deleted_by_participant_id,
+        already_deleted,
+        files
+      from private.delete_message_with_files_in_tx(
+        ${input.conversationId}::uuid,
+        ${input.messageId}::uuid,
+        ${input.deleteFiles === true}::boolean,
+        ${input.artefactIds === undefined ? null : `{${input.artefactIds.join(",")}}`}::uuid[]
+      )`,
+  );
+
+  const row = rows[0];
+  if (!isRecord(row) || typeof row.outcome !== "string") {
+    return {
+      ok: false,
+      error: {
+        _tag: "StorageUnavailable",
+        reason: "corrupt delete_message_with_files_in_tx response",
+      },
+    };
+  }
+
+  if (row.outcome !== "ok") return refuseDeletion(row.outcome);
 
   const parsedId =
     typeof row.message_id === "string"
@@ -2889,6 +2953,7 @@ export async function deleteMessageInTx(
     typeof row.deleted_by_participant_id === "string"
       ? parseParticipantId(row.deleted_by_participant_id)
       : { ok: false as const, error: "missing deleted_by_participant_id" };
+  const files = parseDeletedFiles(row.files);
 
   if (
     !parsedId.ok ||
@@ -2896,13 +2961,14 @@ export async function deleteMessageInTx(
     !parsedDeletedAt.ok ||
     parsedDeletedAt.value === null ||
     !parsedDeletedBy.ok ||
-    typeof row.already_deleted !== "boolean"
+    typeof row.already_deleted !== "boolean" ||
+    files === undefined
   ) {
     return {
       ok: false,
       error: {
         _tag: "StorageUnavailable",
-        reason: "corrupt delete_message_in_tx receipt",
+        reason: "corrupt delete_message_with_files_in_tx receipt",
       },
     };
   }
@@ -2916,8 +2982,74 @@ export async function deleteMessageInTx(
       deletedAt: parsedDeletedAt.value,
       deletedByParticipantId: parsedDeletedBy.value,
       alreadyDeleted: row.already_deleted,
+      ...(files.length > 0 ? { files } : {}),
     },
   };
+}
+
+const corruptDeletionPreview = {
+  ok: false,
+  error: {
+    _tag: "StorageUnavailable",
+    reason: "corrupt preview_message_deletion_in_tx row",
+  },
+} as const;
+
+function parseDeletionFile(
+  row: unknown,
+  mayCloseFiles: boolean,
+): MessageDeletionFileRecord | undefined {
+  if (
+    !isRecord(row) ||
+    typeof row.artefact_id !== "string" ||
+    typeof row.filename !== "string" ||
+    row.filename.length === 0
+  )
+    return undefined;
+  const staysBecause =
+    row.stays_because === null
+      ? null
+      : FILE_STAYS_BECAUSE_VALUES.find((known) => known === row.stays_because);
+  const uploader =
+    row.uploaded_by_participant_id === null
+      ? { ok: true as const, value: null }
+      : typeof row.uploaded_by_participant_id === "string"
+        ? parseParticipantId(row.uploaded_by_participant_id)
+        : undefined;
+  if (staysBecause === undefined || uploader?.ok !== true) return undefined;
+  return {
+    artefactId: row.artefact_id,
+    filename: row.filename,
+    staysBecause: staysBecause ?? (mayCloseFiles ? null : "no_right"),
+    uploadedByParticipantId: uploader.value,
+  };
+}
+
+export async function previewMessageDeletionInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  input: Pick<DeleteMessageInput, "conversationId" | "messageId">,
+): Promise<
+  Result<MessageDeletionPreviewRecord, MessageMutationFailure | StorageFailure>
+> {
+  if (!principal.scopes.includes("messages:send")) {
+    return refuseDeletion("forbidden_scope");
+  }
+  const mayCloseFiles = principal.scopes.includes("artefacts:write");
+  const rows = await tx.execute(
+    sql`select artefact_id, filename, stays_because, uploaded_by_participant_id
+      from private.preview_message_deletion_in_tx(
+        ${input.conversationId}::uuid,
+        ${input.messageId}::uuid
+      )`,
+  );
+  const files: MessageDeletionFileRecord[] = [];
+  for (const row of rows) {
+    const file = parseDeletionFile(row, mayCloseFiles);
+    if (file === undefined) return corruptDeletionPreview;
+    files.push(file);
+  }
+  return { ok: true, value: { files } };
 }
 
 export async function deleteMessage(

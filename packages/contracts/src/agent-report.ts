@@ -18,6 +18,7 @@ import {
 import {
   collectBlockParts,
   flattenInlines,
+  nameMessageFiles,
   stripDisallowedPreviewChars,
   toPlainMessagePreview,
   truncateCodePoints,
@@ -498,7 +499,12 @@ export function summarizeAgentReport(input: {
           maxCodePoints: MAX_REPORT_TITLE_CODE_POINTS,
         })
           .replace(`[${report.tag}]`, "")
-          .trim() || "Task without a title"
+          .trim() ||
+        truncateCodePoints(
+          nameMessageFiles(input.blocks),
+          MAX_REPORT_TITLE_CODE_POINTS,
+        ) ||
+        "Task without a title"
       : truncateCodePoints(report.title, MAX_REPORT_TITLE_CODE_POINTS);
   return {
     tag: report.tag,

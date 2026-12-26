@@ -55,11 +55,13 @@ import type {
   ListThreadMessagesQuery,
   LoadWorkspaceShellQuery,
   MarkConversationReadCommand,
+  MessageDeletionPreviewSnapshot,
   MessageMutationFailure,
   MessageQueryFailure,
   MessageRevisionsListSnapshot,
   HeldMessage,
   PostedMessage,
+  PreviewMessageDeletionQuery,
   PublishChannelInstructionsCommand,
   ReadCursorSnapshot,
   RemoveConversationMemberCommand,
@@ -144,6 +146,12 @@ export interface MessageReadScope {
   ) => Effect.Effect<
     ThreadMessagesSnapshot,
     MessageQueryFailure | StorageUnavailable
+  >;
+  readonly previewMessageDeletion: (
+    query: PreviewMessageDeletionQuery,
+  ) => Effect.Effect<
+    MessageDeletionPreviewSnapshot,
+    MessageMutationFailure | StorageUnavailable
   >;
   readonly listHomeFacts: (query: AgentReportQuery) => Effect.Effect<
     {
@@ -440,6 +448,23 @@ export function deleteMessage(
   });
 }
 
+export function previewMessageDeletion(
+  query: PreviewMessageDeletionQuery,
+): Effect.Effect<
+  MessageDeletionPreviewSnapshot,
+  Unauthenticated | MessageMutationFailure | StorageUnavailable,
+  ParticipantInvocation | UnitOfWork
+> {
+  return Effect.gen(function* () {
+    const invocation = yield* ParticipantInvocation;
+    const principal = yield* invocation.currentPrincipal;
+    const unitOfWork = yield* UnitOfWork;
+    return yield* unitOfWork.readSnapshot(principal, (scope) =>
+      scope.previewMessageDeletion(query),
+    );
+  });
+}
+
 export function listThreadMessages(
   query: ListThreadMessagesQuery,
 ): Effect.Effect<
@@ -547,6 +572,13 @@ export interface MessagingServiceShape {
     Unauthenticated | MessageMutationFailure | StorageUnavailable,
     ParticipantInvocation
   >;
+  readonly previewDeletion: (
+    query: PreviewMessageDeletionQuery,
+  ) => Effect.Effect<
+    MessageDeletionPreviewSnapshot,
+    Unauthenticated | MessageMutationFailure | StorageUnavailable,
+    ParticipantInvocation
+  >;
   readonly list: (
     query: ListMessagesQuery,
   ) => Effect.Effect<
@@ -630,6 +662,10 @@ export const MessagingServiceLive: Layer.Layer<
         ),
       delete: (command) =>
         deleteMessage(command).pipe(
+          Effect.provideService(UnitOfWork, unitOfWork),
+        ),
+      previewDeletion: (query) =>
+        previewMessageDeletion(query).pipe(
           Effect.provideService(UnitOfWork, unitOfWork),
         ),
       list: (query) =>

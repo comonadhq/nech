@@ -1526,13 +1526,10 @@ export type ConversationMessageDto = {
 
 export interface SendMessageInputDto {
   readonly artefactVersionIds?: readonly (string)[];
-  readonly blocks: readonly [{
+  readonly blocks: readonly ({
     readonly text: string;
     readonly type: "text";
-  }, ...({
-    readonly text: string;
-    readonly type: "text";
-  })[]];
+  })[];
   readonly broadcastToChannel?: boolean;
   readonly causationId?: string;
   readonly conversationId: string;
@@ -1658,7 +1655,9 @@ export interface EditMessageResponseDto {
 }
 
 export interface DeleteMessageInputDto {
+  readonly artefactIds?: readonly (string)[];
   readonly conversationId: string;
+  readonly deleteFiles?: boolean;
   readonly messageId: string;
 }
 
@@ -1667,8 +1666,27 @@ export interface DeleteMessageResponseDto {
   readonly conversationId: string;
   readonly deletedAt: string;
   readonly deletedByParticipantId: string;
+  readonly files?: readonly ({
+    readonly artefactId: string;
+    readonly filename: string;
+    readonly result: "gone" | "kept" | "closed" | "other_person" | "task" | "message" | "approval" | "elsewhere" | "newer_version" | "no_right";
+  })[];
   readonly id: string;
   readonly sequence: string;
+}
+
+export interface PreviewMessageDeletionInputDto {
+  readonly conversationId: string;
+  readonly messageId: string;
+}
+
+export interface PreviewMessageDeletionResponseDto {
+  readonly files: readonly ({
+    readonly artefactId: string;
+    readonly filename: string;
+    readonly staysBecause: "closed" | "other_person" | "task" | "message" | "approval" | "elsewhere" | "newer_version" | "no_right" | null;
+    readonly uploadedByParticipantId: string | null;
+  })[];
 }
 
 export interface ListThreadMessagesInputDto {
@@ -8699,6 +8717,7 @@ export type DoorName = "trpc" | "rest" | "mcp";
 export const SEND_MESSAGE_INPUT_JSON_SCHEMA = {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "description": "Write a text or add a file",
   "properties": {
     "artefactVersionIds": {
       "description": "at most 10 deduplicated artefact version attachments",
@@ -8733,30 +8752,6 @@ export const SEND_MESSAGE_INPUT_JSON_SCHEMA = {
         "type": "object"
       },
       "maxItems": 64,
-      "minItems": 1,
-      "prefixItems": [
-        {
-          "additionalProperties": false,
-          "properties": {
-            "text": {
-              "maxLength": 16000,
-              "minLength": 1,
-              "type": "string"
-            },
-            "type": {
-              "enum": [
-                "text"
-              ],
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "text"
-          ],
-          "type": "object"
-        }
-      ],
       "type": "array"
     },
     "broadcastToChannel": {

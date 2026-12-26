@@ -68,6 +68,7 @@ export {
   MessagingServiceLive,
   ParticipantInvocation,
   pollInbox,
+  previewMessageDeletion,
   searchMessages,
   sendMessage,
   UnitOfWork,

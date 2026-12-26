@@ -1,6 +1,6 @@
 begin;
 
-select plan(1175);
+select plan(1193);
 
 select is(
   (
@@ -8027,6 +8027,12 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.list_pending_messages_in_tx(integer)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
     ('private.decide_pending_message_in_tx(uuid, text, text, text, text, text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
     ('private.list_held_texts_in_tx(integer)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
+    ('private.hash_message_content(jsonb, uuid[])'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
+    ('private.lock_files_of_message_in_tx(uuid, uuid)'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer,nech_message_writer}'::text[]),
+    ('private.find_file_fates(uuid, uuid[])'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer,nech_message_writer}'::text[]),
+    ('private.close_files_of_message_in_tx(uuid, uuid[], text, uuid[])'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer,nech_message_writer}'::text[]),
+    ('private.delete_message_with_files_in_tx(uuid, uuid, boolean, uuid[])'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.preview_message_deletion_in_tx(uuid, uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
     ('private.lookup_held_wake_for_worker(uuid, uuid)'::regprocedure, 'nech_delivery_writer', true, '{nech_delivery_writer,nech_worker_runtime}'::text[])
   ) expected(signature,owner_name,definer,roles) join pg_proc p on p.oid = expected.signature;
 
@@ -10953,6 +10959,170 @@ select ok(
   pg_catalog.pg_get_functiondef('private.oversight_list_messages_in_tx(uuid,bigint,integer)'::regprocedure) like '%''senderHarness'', case when pr.deleted_at is not null or pr.redacted_at is not null%'
     and pg_catalog.pg_get_functiondef('private.oversight_list_messages_in_tx(uuid,bigint,integer)'::regprocedure) like '%''senderHarness'', case when rm.deleted_at is not null or rm.redacted_at is not null%',
   '[control:ce-sql-oversight] oversight_list_messages_in_tx masks senderHarness on both deleted_at and redacted_at per ADR 0035 D1'
+);
+
+insert into public.workspaces (id, slug, name) values
+  ('10000000-0000-4000-8000-0000000000f1', 'pgtap-files-a', 'Files Workspace'),
+  ('10000000-0000-4000-8000-0000000000f2', 'pgtap-files-b', 'Other Files Workspace');
+
+insert into public.participants (id, workspace_id, kind, role, user_id, display_name) values
+  ('20000000-0000-4000-8000-0000000000f1', '10000000-0000-4000-8000-0000000000f1', 'human', 'member', '30000000-0000-4000-8000-0000000000f1', 'Files Sender'),
+  ('20000000-0000-4000-8000-0000000000f2', '10000000-0000-4000-8000-0000000000f1', 'human', 'member', '30000000-0000-4000-8000-0000000000f2', 'Files Leaver'),
+  ('20000000-0000-4000-8000-0000000000f3', '10000000-0000-4000-8000-0000000000f1', 'external_contact', 'contact', null, 'Files Guest'),
+  ('20000000-0000-4000-8000-0000000000f4', '10000000-0000-4000-8000-0000000000f2', 'human', 'owner', '30000000-0000-4000-8000-0000000000f4', 'Other Owner');
+
+insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes) values
+  ('50000000-0000-4000-8000-0000000000f1', '10000000-0000-4000-8000-0000000000f1', '20000000-0000-4000-8000-0000000000f3', 'files-guest@external.test', array['messages:send', 'messages:read', 'artefacts:write']);
+
+insert into private.credentials (id, workspace_id, participant_id, contact_id, principal_kind, token_hash, scopes) values
+  ('60000000-0000-4000-8000-0000000000f1', '10000000-0000-4000-8000-0000000000f1', '20000000-0000-4000-8000-0000000000f3', '50000000-0000-4000-8000-0000000000f1', 'external-contact', repeat('f', 63) || '1', array['messages:send', 'messages:read', 'artefacts:write']),
+  ('60000000-0000-4000-8000-0000000000f2', '10000000-0000-4000-8000-0000000000f1', '20000000-0000-4000-8000-0000000000f3', '50000000-0000-4000-8000-0000000000f1', 'external-contact', repeat('f', 63) || '2', array['messages:read']),
+  ('60000000-0000-4000-8000-0000000000f3', '10000000-0000-4000-8000-0000000000f1', '20000000-0000-4000-8000-0000000000f3', '50000000-0000-4000-8000-0000000000f1', 'external-contact', repeat('f', 63) || '3', array['messages:send']);
+
+insert into public.conversations (id, workspace_id, kind, last_sequence) values
+  ('70000000-0000-4000-8000-0000000000f1', '10000000-0000-4000-8000-0000000000f1', 'private_channel', 0);
+
+insert into public.channels (conversation_id, workspace_id, slug, name) values
+  ('70000000-0000-4000-8000-0000000000f1', '10000000-0000-4000-8000-0000000000f1', 'files', 'Files');
+
+insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence) values
+  ('10000000-0000-4000-8000-0000000000f1', '70000000-0000-4000-8000-0000000000f1', '20000000-0000-4000-8000-0000000000f1', 'member', 'authorised', 0),
+  ('10000000-0000-4000-8000-0000000000f1', '70000000-0000-4000-8000-0000000000f1', '20000000-0000-4000-8000-0000000000f2', 'member', 'authorised', 0),
+  ('10000000-0000-4000-8000-0000000000f1', '70000000-0000-4000-8000-0000000000f1', '20000000-0000-4000-8000-0000000000f3', 'guest', 'none', 1);
+
+insert into public.artefacts (id, workspace_id, conversation_id, created_by_participant_id, title, latest_version_number)
+  select ('a0000000-0000-4000-8000-0000000000' || f.place)::uuid, '10000000-0000-4000-8000-0000000000f1', '70000000-0000-4000-8000-0000000000f1',
+      ('20000000-0000-4000-8000-0000000000' || f.place)::uuid, 'Photo', 1
+    from unnest(array['f1', 'f2', 'f3']) f(place);
+insert into public.artefact_versions (id, workspace_id, conversation_id, artefact_id, version_number, uploaded_by_participant_id, filename, declared_mime_type, detected_mime_type, size_bytes, sha256, storage_bucket, storage_object_key, scan_status, scanned_at, idempotency_key, payload_hash)
+  select ('b0000000-0000-4000-8000-0000000000' || f.place)::uuid, '10000000-0000-4000-8000-0000000000f1', '70000000-0000-4000-8000-0000000000f1',
+      ('a0000000-0000-4000-8000-0000000000' || f.place)::uuid, 1, ('20000000-0000-4000-8000-0000000000' || f.place)::uuid,
+      f.place || '.png', 'image/png', 'image/png', 128, repeat('a', 64), 'artefacts',
+      '10000000-0000-4000-8000-0000000000f1/a0000000-0000-4000-8000-0000000000' || f.place || '/b0000000-0000-4000-8000-0000000000' || f.place,
+      'clean', now(), 'files-' || f.place, repeat('b', 64)
+    from unnest(array['f1', 'f2', 'f3']) f(place);
+insert into public.messages (id, workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks)
+  select ('80000000-0000-4000-8000-0000000000' || f.place)::uuid, '10000000-0000-4000-8000-0000000000f1', '70000000-0000-4000-8000-0000000000f1',
+      ('20000000-0000-4000-8000-0000000000' || f.place)::uuid, f.sequence, 'files-' || f.place, repeat('c', 64),
+      jsonb_build_array(jsonb_build_object('type', 'artefact_ref',
+        'artefactId', 'a0000000-0000-4000-8000-0000000000' || f.place, 'versionId', 'b0000000-0000-4000-8000-0000000000' || f.place,
+        'versionNumber', 1, 'filename', f.place || '.png', 'detectedMimeType', 'image/png', 'sizeBytes', 128, 'sha256', repeat('a', 64)))
+    from unnest(array['f1', 'f2', 'f3']) with ordinality f(place, sequence);
+insert into private.message_artefact_refs (workspace_id, conversation_id, message_id, artefact_id)
+  select workspace_id, conversation_id, id, (blocks -> 0 ->> 'artefactId')::uuid
+    from public.messages where conversation_id = '70000000-0000-4000-8000-0000000000f1';
+update public.conversation_members set revoked_at = now(), removal_reason = 'voluntary_leave'
+ where conversation_id = '70000000-0000-4000-8000-0000000000f1' and participant_id = '20000000-0000-4000-8000-0000000000f2';
+
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-0000000000f2', true);
+select set_config('nech.participant_id', '20000000-0000-4000-8000-0000000000f4', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-0000000000f4', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.connection_id', '', true);
+select set_config('nech.contact_id', '', true);
+select set_config('nech.auth_mode', 'supabase-jwt', true);
+set local role nech_tenant;
+select is(
+  (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1', true, null))
+    || ':' || (select count(*) from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1')),
+  'forbidden_membership:0',
+  '[control:message-files-isolation] the owner of a different Workspace deletes nothing and sees no file'
+);
+reset role;
+select set_config('nech.workspace_id', '10000000-0000-4000-8000-0000000000f1', true);
+set local role nech_tenant;
+select is(
+  (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1', true, null))
+    || ':' || (select count(*) from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1')),
+  'forbidden_scope:0',
+  '[control:message-files-isolation] a Participant of a different Workspace gets nothing with the claim of this one'
+);
+reset role;
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-0000000000f2', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-0000000000f2', true);
+set local role nech_tenant;
+select is(
+  (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f2', true, null))
+    || ':' || (select count(*) from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f2')),
+  'forbidden_membership:0',
+  '[control:message-files-isolation] a person who left cannot delete the own Message and sees no file of it'
+);
+reset role;
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-0000000000f3', true);
+select set_config('nech.principal_kind', 'external-contact', true);
+select set_config('nech.user_id', '', true);
+select set_config('nech.credential_id', '60000000-0000-4000-8000-0000000000f1', true);
+select set_config('nech.contact_id', '50000000-0000-4000-8000-0000000000f1', true);
+select set_config('nech.auth_mode', 'external-contact-token', true);
+set local role nech_tenant;
+select is(
+  (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f2', true, null))
+    || ':' || (select count(*) from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f2')),
+  'forbidden_moderator:1',
+  '[control:message-files-isolation] an External Contact cannot delete the Message of a member'
+);
+select is(
+  (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1', true, null))
+    || ':' || (select count(*) from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1')),
+  'message_unavailable:0',
+  '[control:message-files-isolation] an External Contact gets nothing for a Message before its history'
+);
+reset role;
+select set_config('nech.credential_id', '60000000-0000-4000-8000-0000000000f2', true);
+set local role nech_tenant;
+select is(
+  (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f3', true, null))
+    || ':' || (select count(*) from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f3')),
+  'forbidden_scope:1',
+  '[control:message-files-isolation] an External Contact with no right to send cannot delete the own Message'
+);
+reset role;
+select set_config('nech.credential_id', '60000000-0000-4000-8000-0000000000f3', true);
+set local role nech_tenant;
+select is(
+  (select count(*)::integer from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f3')),
+  0,
+  '[control:message-files-isolation] an External Contact with no right to read sees no file'
+);
+reset role;
+select is(
+  (select count(*) filter (where revoked_at is null) from public.artefacts where conversation_id = '70000000-0000-4000-8000-0000000000f1')
+    || ':' || (select count(*) filter (where deleted_at is null) from public.messages where conversation_id = '70000000-0000-4000-8000-0000000000f1'),
+  '3:3',
+  '[control:message-files-isolation] a refused deletion keeps each Message and each file'
+);
+
+select set_config('nech.participant_id', '20000000-0000-4000-8000-0000000000f1', true);
+select set_config('nech.principal_kind', 'human', true);
+select set_config('nech.user_id', '30000000-0000-4000-8000-0000000000f1', true);
+select set_config('nech.credential_id', '', true);
+select set_config('nech.contact_id', '', true);
+select set_config('nech.auth_mode', 'supabase-jwt', true);
+set local role nech_tenant;
+select is(
+  (select p::text from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1') p),
+  '(a0000000-0000-4000-8000-0000000000f1,f1.png,,)',
+  '[control:message-files-isolation] the preview shows a person that the own file goes'
+);
+select is(
+  (select p::text from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f2') p),
+  '(a0000000-0000-4000-8000-0000000000f2,f2.png,other_person,20000000-0000-4000-8000-0000000000f2)',
+  '[control:message-files-isolation] the preview names the person who uploaded the file'
+);
+select is(
+  (select outcome || ':' || already_deleted || ':' || files::text from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1', true, null)),
+  'ok:false:[{"filename": "f1.png", "artefactId": "a0000000-0000-4000-8000-0000000000f1", "staysBecause": null}]',
+  '[control:message-files-isolation] a member deletes the own Message with its file'
+);
+reset role;
+select is(
+  (select count(*) filter (where revoked_at is null) from public.artefacts where conversation_id = '70000000-0000-4000-8000-0000000000f1')
+    || ':' || (select count(*) filter (where deleted_at is null) from public.messages where conversation_id = '70000000-0000-4000-8000-0000000000f1'),
+  '2:2',
+  '[control:message-files-isolation] the deletion closes only the file of its Message'
 );
 
 select * from finish();

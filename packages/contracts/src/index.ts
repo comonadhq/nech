@@ -108,6 +108,8 @@ export {
   type DeclineRequestInputDto,
   type DeleteMessageInputDto,
   type DeleteMessageResponseDto,
+  type PreviewMessageDeletionInputDto,
+  type PreviewMessageDeletionResponseDto,
   type DeliverySummaryDto,
   type DisputeMemoryInputDto,
   type DoorName,
@@ -498,6 +500,7 @@ export {
   type WorkspaceHref,
 } from "./rich-text";
 export {
+  nameMessageFiles,
   toPlainMessagePreview,
   type PlainMessagePreviewInput,
   type PreviewMentionLike,

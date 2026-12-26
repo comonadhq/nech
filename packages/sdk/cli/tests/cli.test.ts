@@ -1368,3 +1368,29 @@ test("[control:sh-cli-flag] messages send passes --sender-harness and rejects bl
   expect(blankSpaces.exit).toBe(2);
   expect(f.calls).toHaveLength(1);
 });
+
+describe("[control:message-files-cli] a message with only a file", () => {
+  const file = {
+    type: "artefact_ref",
+    artefactId: other,
+    filename: "window.jpg",
+  };
+  test("the list and the thread print it, with and without --json", async () => {
+    const page = { messages: [{ id, blocks: [file] }], hasMore: false };
+    for (const args of [
+      ["messages", "list", "--conversation", id],
+      ["messages", "thread", other, "--conversation", id],
+    ])
+      for (const human of [true, false]) {
+        const result = await setup().run(args, () => Response.json(page), {
+          human,
+        });
+        expect({ args, exit: result.exit, stderr: result.stderr }).toEqual({
+          args,
+          exit: 0,
+          stderr: "",
+        });
+        expect(result.stdout).toContain("window.jpg");
+      }
+  });
+});

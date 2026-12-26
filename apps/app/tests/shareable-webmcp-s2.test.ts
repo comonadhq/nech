@@ -475,10 +475,12 @@ describe("shareable-webmcp-links S2", () => {
 
     const originalFetch = globalThis.fetch;
     const calls: { readonly path: string; readonly method: string }[] = [];
+    let lastBody: BodyInit | null | undefined;
     let nextHandlers: Array<() => Response> = [];
     globalThis.fetch = Object.assign(
       async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
         const url = new URL(String(input), ORIGIN);
+        lastBody = init?.body;
         calls.push({
           path: url.pathname + url.search,
           method: init?.method ?? "GET",
@@ -991,6 +993,31 @@ describe("shareable-webmcp-links S2", () => {
       );
       expect(wrongThreadWrite.status).toBe(403);
       expect(calls).toHaveLength(0);
+
+      const writeWithoutText = (artefactVersionIds: readonly string[]) =>
+        guestMessagesPost(
+          new NextRequest(`${ORIGIN}/api/guest/messages`, {
+            method: "POST",
+            headers: {
+              origin: ORIGIN,
+              cookie: cookieHeader,
+              [GUEST_CONTACT_HEADER]: CONTACT_ID,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ text: " ", artefactVersionIds }),
+          }),
+        );
+      expect((await writeWithoutText([])).status).toBe(400);
+      expect(calls).toHaveLength(0);
+      nextHandlers = [
+        () => Response.json({ error: { code: "TEST" } }, { status: 409 }),
+      ];
+      expect((await writeWithoutText([OTHER_ROOT_ID])).status).toBe(409);
+      expect(JSON.parse(String(lastBody))).toMatchObject({
+        blocks: [],
+        artefactVersionIds: [OTHER_ROOT_ID],
+      });
+      calls.length = 0;
 
       const wrongThreadRead = await guestThreadGet(
         new NextRequest(

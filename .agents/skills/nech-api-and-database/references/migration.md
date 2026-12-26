@@ -81,7 +81,7 @@ A `create or replace` with the same parameters keeps its owner and grants.
 - **Test the old state too.** A database test starts with a row from before the rule. Then it tests an insert and an update, at the limit and one above it.
 - **Rows that a test leaves behind.** A database test ends each open Request that it makes. The files share one database, so an open row makes the sweep of the worker or the pgTAP suite red in a different file.
 - **A helper needs its own grant.** A writer role that calls `private.is_workspace_admin` or a similar function needs `grant execute` on it.
-- **The words of a grant.** The drift check reads `grant select on table public.x to role;`. Other forms look like no grant.
+- **The words of a grant.** The drift check reads `grant select on table public.x to role;`. Other forms, such as one grant for two functions, look like no grant.
 - **The order of locks** is credential, connection or contact, participants, conversation, channel, members, messages, dependent rows, and then the outbox (ADR 0005 D1). Prove a new write with two sessions.
 - **The type of a present column, parameter or result does not change** (ADR 0057 D2). The live API remembers the types, and PostgreSQL can then store a wrong value with no error. Add a new column or a new function name. `packages/db/tests/stable-parameter-types.test.ts` refuses the rest. A removed name can come back only after the migration that removed it is live. Then set `LAST_MIGRATION_OF_AN_EARLIER_RELEASE` in that test.
 
@@ -121,6 +121,7 @@ Each of these files applies or counts all migrations by itself.
 - `packages/db/tests/rls-pool.test.ts`: the file, two times
 - `packages/db/tests/b09-delivery-inbox.test.ts`: one more block
 - `packages/db/tests/b02-oversight.test.ts`, `packages/db/tests/b19-governance-sql.test.ts` and `packages/db/tests/b20-adapters-sql.test.ts`: the count
+- `tests/migration-old-rows.test.ts`: the file, the table and a reason, but only for a check or a foreign key on a table that is new and small
 - `packages/supabase/supabase/tests/rls_isolation.test.sql`: `select plan(...)`, and one row for each new function with its owner and its roles
 
 Pull request 116 changes all of them for one small migration. Copy its form.

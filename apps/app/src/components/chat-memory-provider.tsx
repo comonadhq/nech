@@ -18,6 +18,7 @@ import {
 } from "../lib/file-sending";
 import { browserFileEffects, sendWithFiles } from "../lib/file-upload";
 import type { Outbox } from "../lib/outbox";
+import type { PendingSubmission } from "../lib/pending-send";
 import { sendChatMessage } from "../lib/send-message";
 import type { AttachableArtefactOption } from "../lib/m4-client-model";
 import type { WorkspaceShellView } from "../lib/workspace-shell-model";
@@ -26,6 +27,17 @@ import { useAskBeforeLoss } from "./use-ask-before-loss";
 interface ChatStores {
   readonly memory: ChatMemory;
   readonly files: FileSending;
+}
+
+function describeRefused({ text, files = [] }: PendingSubmission): string {
+  const names = files.map(({ name }) => name).join(", ");
+  return [
+    "You cannot write there any more.",
+    ...(files.length === 0
+      ? []
+      : [`Your ${files.length === 1 ? "file" : "files"}: ${names}.`]),
+    ...(text === "" ? [] : [`Your text: ${text}`]),
+  ].join(" ");
 }
 
 const ChatMemoryContext = React.createContext<ChatStores | null>(null);
@@ -76,21 +88,26 @@ export function ChatMemoryProvider({
           queryKey: ["workspace-shell", workspaceId],
         });
       },
-      tellRefused: ({ label }, text) => {
+      tellRefused: ({ label }, submission) => {
+        const { text } = submission;
         toast.error(`Nech did not send your message to ${label}`, {
-          description: `You cannot write there any more. Your text: ${text}`,
+          description: describeRefused(submission),
           duration: Infinity,
-          action: {
-            label: "Copy the text",
-            onAction: () => void navigator.clipboard.writeText(text),
-          },
+          ...(text === ""
+            ? {}
+            : {
+                action: {
+                  label: "Copy the text",
+                  onAction: () => void navigator.clipboard.writeText(text),
+                },
+              }),
         });
       },
       tellFailedElsewhere: (scope) => {
         const { label, href } = scope;
         toast.error(`A Message to ${label} was not sent`, {
           id: `unsent:${href}`,
-          description: "The text waits there with Retry and Delete.",
+          description: "It waits there with Retry and Delete.",
           duration: Infinity,
           action: {
             label: "Open",

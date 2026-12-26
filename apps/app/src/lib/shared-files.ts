@@ -67,6 +67,20 @@ export interface FileAddresses {
   readonly page: string | null;
 }
 
+export function libraryAddressOf(
+  workspaceSlug: string,
+  artefactId: string,
+): string {
+  return `/w/${encodeURIComponent(workspaceSlug)}/artefacts?artefactId=${encodeURIComponent(artefactId)}`;
+}
+
+export function chatFilesAddressOf(
+  workspaceSlug: string,
+  conversationId: string,
+): string {
+  return `/w/${encodeURIComponent(workspaceSlug)}/artefacts?conversationId=${encodeURIComponent(conversationId)}`;
+}
+
 export function fileAddressesOf(
   file: Pick<ArtefactRefBlockDto, "artefactId" | "versionNumber">,
   surface: FileSurface,
@@ -84,7 +98,9 @@ export function fileAddressesOf(
     chatPicture: picture("chat"),
     fullPicture: picture("full"),
     download: `${root}/artefacts/${id}/download?version=${file.versionNumber}${guest}`,
-    page: isGuest ? null : `/w/${slug}/artefacts?artefactId=${id}`,
+    page: isGuest
+      ? null
+      : libraryAddressOf(surface.workspaceSlug, file.artefactId),
   };
 }
 

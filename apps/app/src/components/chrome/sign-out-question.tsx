@@ -24,14 +24,14 @@ function endOfWait(): Promise<void> {
   });
 }
 
-function describeLostMessages(unsentCount: number): string {
+export function lossWords(unsentCount: number): string {
   switch (unsentCount) {
     case 0:
       return "Files that you chose for a message did not go out yet. Nech forgets them when you sign out.";
     case 1:
-      return "1 message did not go out yet. When you sign out, Nech deletes its text and takes its files back.";
+      return "1 message did not go out yet. When you sign out, Nech deletes it and takes its files back.";
     default:
-      return `${unsentCount} messages did not go out yet. When you sign out, Nech deletes their texts and takes their files back.`;
+      return `${unsentCount} messages did not go out yet. When you sign out, Nech deletes them and takes their files back.`;
   }
 }
 
@@ -81,9 +81,7 @@ export function useSignOutQuestion(signOut: () => Promise<void>): {
       ...(hasTypedAiTopics() ? [TOPICS] : []),
     ];
     return [
-      ...(memory.hasUnsentWork()
-        ? [describeLostMessages(memory.countUnsent())]
-        : []),
+      ...(memory.hasUnsentWork() ? [lossWords(memory.countUnsent())] : []),
       ...(texts.length > 0 ? [describeLostTexts(texts)] : []),
     ];
   };

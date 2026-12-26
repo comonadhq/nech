@@ -1,6 +1,10 @@
 "use client";
 
-import { readAgentReport, type AgentReportDto } from "@nech/contracts";
+import {
+  nameMessageFiles,
+  readAgentReport,
+  type AgentReportDto,
+} from "@nech/contracts";
 import { Alert, Button } from "@nech/ui";
 import Link from "next/link";
 import * as React from "react";
@@ -112,14 +116,20 @@ export function ReportDetail({
     content !== null &&
     (content.facts.length > 0 || content.nextAction !== null);
 
-  const wholeText = (source: ReportMessage) =>
-    source.documents.map((document, index) => (
-      <RichTextView
-        key={`${source.message.id}-${index}`}
-        document={document}
-        participantsById={participantsById}
-      />
-    ));
+  const wholeText = ({ message, documents }: ReportMessage) =>
+    documents.length === 0 ? (
+      <p className="[overflow-wrap:anywhere]">
+        {nameMessageFiles(message.blocks)}
+      </p>
+    ) : (
+      documents.map((document, index) => (
+        <RichTextView
+          key={`${message.id}-${index}`}
+          document={document}
+          participantsById={participantsById}
+        />
+      ))
+    );
 
   return (
     <PaneFrame
