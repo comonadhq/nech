@@ -16,6 +16,7 @@ export function Textarea({
 }: TextareaProps): React.JSX.Element | null {
   return (
     <UiTextarea
+      autoComplete="off"
       className={cn(
         "flex min-h-[84px] w-full rounded-md border border-edge bg-surface px-3 py-2.5 text-sm text-ink placeholder:text-ink-muted transition-colors hover:border-edge-strong focus-visible:border-accent disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:opacity-60",
         className,

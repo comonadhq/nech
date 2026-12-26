@@ -59,6 +59,7 @@ export function ConnectJoinForm({
         <Input
           id={id + "displayName"}
           name="displayName"
+          autoComplete="name"
           required
           maxLength={80}
           placeholder={namePlaceholder}

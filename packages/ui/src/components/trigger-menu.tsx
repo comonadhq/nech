@@ -42,6 +42,7 @@ export function TriggerMenuInput({
 }: TriggerMenuInputProps): React.JSX.Element | null {
   return (
     <UiTriggerMenuInput
+      autoComplete="off"
       className={cn(
         "flex w-full text-sm text-ink placeholder:text-ink-muted transition-colors disabled:cursor-not-allowed disabled:opacity-60",
         isFramed ? FRAME_OF_FIELD : OWN_FRAME,
