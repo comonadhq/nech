@@ -39,7 +39,7 @@ Result: the dialog closes and the new request becomes the selected request. From
 Failure paths:
 
 - The dialog stays open and shows the server message or a network message.
-- After an unknown result, the fields are locked, and **Send again** uses the same key. So the server stores one request. A later refusal keeps this key.
+- After an unknown result, the fields are locked, and **Send again** uses the same key. So the server stores one request. A later refusal keeps this key, because the first try can have arrived. When the refusal shows that the server stored nothing, the form opens again and the next send has a new key.
 - When a question fails after the dialog closed, a notice says so. **Open** opens the dialog with its text.
 - When the AI has a different person than the dialog named, nothing goes out. The dialog names the new person, and the next press sends.
 - A recipient who is not a member of the selected conversation gets no check in the dialog. On the Knowledge page the recipient list holds all workspace participants. The server refuses the wrong pair on submit.
@@ -284,11 +284,11 @@ What the pane says:
 
 Failure paths:
 
-- The reason shows in the pane of the guest, and its buttons stay. When the pane is closed, a notice stays with the reason, and **Open** leads back to the guest.
+- The reason shows in the pane of the guest until the person selects **Dismiss** or tries again, and its buttons stay. When the pane is closed, a notice stays with the reason, and **Open** leads back to the guest.
 - While the page reads the guests, the pane says so. After a failed read it says "Nech could not read this guest." with **Try again**.
 - When the manager leaves the page before the new key comes, a notice says that nobody saw it. The old key does not work any more.
 - A blocked guest whose time is over counts as ended. The question before **Unblock it** says that it stays out.
-- When the server gives no clear answer, the pane says "The result is unknown. Look here again before you try it a second time."
+- When the server gives no clear answer, the page reads the guest again. If the guest already has the wanted state, the page says that it is done. If not, the pane says "The result is unknown. Look here again before you try it a second time."
 - A guest whose time is over has no **Let it in** and no **Make a new key**.
 - The server refuses a new key for a person who does not manage each channel of the guest, also an archived one. The message says who can help, and the present key stays.
 - The server refuses a second check of the address for a short time after the last check.

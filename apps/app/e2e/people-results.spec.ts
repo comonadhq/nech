@@ -255,8 +255,14 @@ test("[control:people-e2e-guests-unread] a person who manages a guest reads that
   await peopleRowLink(page, "Northwind Bot").click();
   await expect(paneButton(page, "Try again")).toBeVisible();
   await expect(pane(page)).not.toContainText("The person who manages");
+  const pressed = Promise.withResolvers<void>();
   await page.unroute(guests);
+  await page.route(guests, async (route) => {
+    await pressed.promise;
+    await route.continue();
+  });
   await paneButton(page, "Try again").click();
+  pressed.resolve();
   await expect(paneButton(page, "Stop its access")).toBeVisible();
 });
 
