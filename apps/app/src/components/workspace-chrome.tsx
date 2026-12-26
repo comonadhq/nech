@@ -88,6 +88,7 @@ export type WorkspaceChromeValue = { readonly workspaceSlug: string } & (
       readonly viewer: WorkspaceShellView["viewer"];
       readonly workspace: WorkspaceShellView["workspace"];
       readonly realtimeStatus: RealtimeConnectionStatus;
+      readonly retryOversight?: (() => void) | undefined;
       readonly refreshSidebar: () => Promise<void>;
       readonly listeners: Set<RefreshConsumer>;
     })
@@ -362,6 +363,9 @@ function LiveWorkspace({
           sidebar: view,
           viewerRole: initial.viewerRole,
           initialOversight: oversightSidebarQuery.data,
+          retryOversight: oversightSidebarQuery.isLoadingError
+            ? () => void oversightSidebarQuery.refetch()
+            : undefined,
           realtimeStatus,
           refreshSidebar,
           listeners,

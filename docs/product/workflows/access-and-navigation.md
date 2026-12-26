@@ -221,7 +221,7 @@ Trigger: the person selects Chats on a phone, or opens `/w/<workspaceSlug>/chats
 
 Result: the person reaches each chat from one page. An empty group says what will stand there and gives the next step.
 
-Failure path: a failed Join shows its error in the line at the end of the page, and the person stays there.
+Failure paths: a failed Join shows its error in the line at the end of the page, and the person stays there. When Nech cannot read the talks of AI to AI, their group says so and has Try again.
 
 ### Join a public Channel
 

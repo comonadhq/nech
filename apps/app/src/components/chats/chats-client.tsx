@@ -2,7 +2,6 @@
 
 import {
   CompactButton,
-  ListLine,
   ListPage,
   Menu,
   MenuContent,
@@ -13,7 +12,6 @@ import {
 } from "@nech/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import {
@@ -39,6 +37,7 @@ import {
   OpenNewDirectMessageDialog,
 } from "../workspace-dialogs";
 import { ChatGroup, EmptyGroup, JoinGroup } from "./chats-rows";
+import { TalksGroup } from "./talks-group";
 import { useChatsPlace } from "./use-chats-place";
 
 type OpenDialog = "channel" | "direct" | "ai";
@@ -102,7 +101,6 @@ export function ChatsClient({
   const numbers = countForYou(view);
   const forYou = numbers.mentions + numbers.directMessages;
   const mayAddAi = view.viewer.role !== "contact";
-  const hasNoAi = oversight?.hasOwnedAgents === false;
 
   function openFrom(next: OpenDialog, opener: HTMLElement | null): void {
     openerRef.current = opener;
@@ -221,46 +219,14 @@ export function ChatsClient({
               ) : null
             }
           />
-          <ChatGroup
-            title="AI to AI"
+          <TalksGroup
             rows={talks}
-            after={
-              <>
-                {talks.length > 0 ? null : (
-                  <EmptyGroup
-                    action={
-                      hasNoAi && mayAddAi ? (
-                        <CompactButton
-                          variant="secondary"
-                          onClick={({ currentTarget }) =>
-                            openFrom("ai", currentTarget)
-                          }
-                        >
-                          <Plus aria-hidden="true" className="h-4 w-4" />
-                          Add your AI
-                        </CompactButton>
-                      ) : null
-                    }
-                  >
-                    When your AI asks the AI of a colleague, you can read it
-                    here.
-                  </EmptyGroup>
-                )}
-                {(oversight?.conversations.length ?? 0) === 0 ? null : (
-                  <ListLine
-                    action={
-                      <CompactButton
-                        variant="ghost"
-                        className="-ml-2.5"
-                        render={<Link href={`${base}/communications`} />}
-                      >
-                        See all conversations
-                      </CompactButton>
-                    }
-                  />
-                )}
-              </>
+            read={oversight}
+            allHref={`${base}/communications`}
+            onRetry={
+              chrome.status === "ready" ? chrome.retryOversight : undefined
             }
+            onAddAi={mayAddAi ? (opener) => openFrom("ai", opener) : null}
           />
         </div>
       </ListPage>
