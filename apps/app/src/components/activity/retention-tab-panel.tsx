@@ -44,7 +44,12 @@ export function RetentionTabPanel({
       <Button
         disabled={busy && !change.isRunning}
         data-pending={change.isRunning ? "" : undefined}
-        onClick={() => onSave(false)}
+        onKeyDown={(event) => {
+          if (event.repeat) event.preventDefault();
+        }}
+        onClick={() => {
+          if (change.mayStart()) onSave(false);
+        }}
       >
         Save retention
       </Button>

@@ -12,6 +12,7 @@ import {
   type RetentionValues,
   type RetentionWindow,
 } from "../../lib/retention-change";
+import { READY_AFTER_MS } from "../../lib/decision-guard";
 
 export interface RetentionQuestion {
   readonly fields: readonly RetentionWindow[];
@@ -21,6 +22,7 @@ export interface RetentionQuestion {
 export interface RetentionSave {
   readonly question: RetentionQuestion | null;
   readonly isRunning: boolean;
+  readonly mayStart: () => boolean;
   readonly close: () => void;
   readonly save: (mayDelete: boolean) => Promise<void>;
   readonly readText: (field: RetentionWindow) => string;
@@ -49,6 +51,7 @@ export function useRetentionSave({
   );
   const [isRunning, setIsRunning] = React.useState(false);
   const runsRef = React.useRef(false);
+  const warnedAtMs = React.useRef(Number.NEGATIVE_INFINITY);
 
   async function store(values: RetentionValues): Promise<void> {
     try {
@@ -73,6 +76,7 @@ export function useRetentionSave({
       case "invalid":
         throw new Error("Invalid retention window: " + result.field);
       case "moved":
+        warnedAtMs.current = performance.now();
         setDraft(seeLatest(draft, latest));
         throw new Error(describeMoved(result.fields, draft, latest));
       case "same":
@@ -96,6 +100,7 @@ export function useRetentionSave({
   return {
     question,
     isRunning,
+    mayStart: () => performance.now() - warnedAtMs.current >= READY_AFTER_MS,
     close: () => setQuestion(null),
     save: async (mayDelete) => {
       if (runsRef.current) return;

@@ -262,7 +262,7 @@ Result: the page shows "Retention saved." A worker purges revoked blobs, deleted
 Failure paths:
 
 - A value outside the range shows "Invalid retention window: " and the field key.
-- When somebody else changed the same number in the meantime, the page shows the new number and saves nothing. A second press on **Save retention** uses the number of the person.
+- When somebody else changed the same number in the meantime, the page shows the new number and saves nothing. The next press on **Save retention** uses the number of the person. A held key or a quick second press does not count.
 - While a save runs, the fields are closed. When its answer gets lost, the page reads the numbers again and says what Nech stored.
 - When two admins save the same number in the same moment, the last one wins.
 

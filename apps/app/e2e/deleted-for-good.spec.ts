@@ -106,6 +106,7 @@ test("[control:retention-two-admins] a save changes only the number of the perso
   ).toBeVisible();
   expect(await keptDays(board)).toEqual({ files: 45, messages: 75 });
 
+  await page.waitForTimeout(PLACE_IS_STEADY_MS);
   await save.click();
   await expect(question(page)).toContainText(
     "The earlier versions of messages that somebody deleted more than 50 days ago.",
@@ -190,4 +191,43 @@ test("[control:retention-lost-answer] while a save runs the numbers are closed, 
   await expect(page.locator("main").getByRole("alert")).toBeVisible();
   expect(await keptDays(board)).toEqual({ files: 30, messages: 60 });
   await expect(messages).toHaveValue("80");
+});
+
+test("[control:retention-held-key] a held key and a quick second press do not count for a number that the person did not see yet", async ({
+  page,
+  board,
+}) => {
+  await board.alice.login(page, "activity?tab=retention");
+  const messages = days(page, "deletedMessage");
+  const save = page.getByRole("button", { name: "Save retention" });
+  const warning = page.getByText(
+    "deletedMessageRetentionDays changed to 45 days after you opened this page. You wrote 60.",
+  );
+  await messages.fill("60");
+  const elsewhere = await page.request.patch(
+    `${webOrigin}${board.base}compliance/retention`,
+    {
+      headers: {
+        origin: webOrigin,
+        [EXPECTED_PERSON_ID_HEADER]: board.alice.user,
+      },
+      data: { deletedMessageRetentionDays: 45 },
+    },
+  );
+  expect(elsewhere.status()).toBe(200);
+  await save.focus();
+  await page.keyboard.down("Enter");
+  await expect(warning).toBeVisible();
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await save.click();
+  await page.waitForTimeout(PLACE_IS_STEADY_MS);
+  await expect(warning).toBeVisible();
+  expect(await keptDays(board)).toEqual({ files: 30, messages: 45 });
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Retention saved." }),
+  ).toBeVisible();
+  expect(await keptDays(board)).toEqual({ files: 30, messages: 60 });
 });
