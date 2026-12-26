@@ -197,3 +197,24 @@ for (const { form, path, texts } of [
       await expect(field).toHaveValue(`${text}x`);
     }
   });
+
+test("[control:early-press-focus] the focus stays on the button after an early press with the keyboard", async ({
+  board,
+  page,
+}) => {
+  await board.alice.login(page);
+  const release = await holdScripts(page);
+  await page.goto(`${board.url}work?new=request`, { waitUntil: "commit" });
+  const send = page.getByRole("button", { name: "Send request", exact: true });
+  await page.getByLabel("Task", { exact: true }).fill("The fair");
+  await send.press("Enter");
+  release();
+  await waitUntilReady(send);
+  await expect(page.getByTestId("realtime-status")).toHaveText("Live");
+  await expect(send).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Details", { exact: true })).toHaveValue("");
+  await expect(page.locator("[data-slot=side-pane]")).toContainText(
+    "Choose who does it.",
+  );
+});
