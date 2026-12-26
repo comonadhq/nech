@@ -111,6 +111,7 @@ export async function fetchKnowledgeDetail(params: {
 export async function createDirectMessage(params: {
   readonly workspaceSlug: string;
   readonly participantId: string;
+  readonly signal?: AbortSignal | undefined;
 }): Promise<KnowledgeWriteOutcome<string>> {
   let res: Response;
   try {
@@ -122,6 +123,7 @@ export async function createDirectMessage(params: {
           "content-type": "application/json",
           accept: "application/json",
         },
+        signal: params.signal ?? null,
         body: JSON.stringify({ participantIds: [params.participantId] }),
       },
     );
@@ -159,6 +161,7 @@ export async function submitKnowledgeQuestion(params: {
   readonly workspaceSlug: string;
   readonly payload: Readonly<Record<string, unknown>>;
   readonly idempotencyKey: string;
+  readonly signal?: AbortSignal | undefined;
 }): Promise<KnowledgeWriteOutcome<AskKnowledgeResponseDto>> {
   let res: Response;
   try {
@@ -170,6 +173,7 @@ export async function submitKnowledgeQuestion(params: {
           "content-type": "application/json",
           accept: "application/json",
         },
+        signal: params.signal ?? null,
         body: JSON.stringify({
           ...params.payload,
           idempotencyKey: params.idempotencyKey,

@@ -18,6 +18,7 @@ import {
 } from "./ai-setup-model";
 
 export const AI_SETUP_POLL_MS = 2_000;
+const READ_LIMIT_MS = 30_000;
 
 export interface AiSetupSession {
   readonly workspaceSlug: string;
@@ -83,12 +84,14 @@ async function sendTestQuestion(
   approval: ClientApproval,
   earlierQuestionId: string | undefined,
   signal: AbortSignal,
+  limit: AbortSignal,
 ): Promise<AiSetupQuestionState> {
   const asked = await askForTopics({
     workspaceSlug,
     participantId: approval.participantId,
     idempotencyKey: buildAiSetupQuestionKey(approval, earlierQuestionId),
     signal,
+    limit,
   });
   if (!asked.ok) {
     return {
@@ -136,11 +139,13 @@ export async function advanceAiSetup({
   openedAtMs,
   previous,
   signal,
+  limit,
 }: {
   readonly workspaceSlug: string;
   readonly openedAtMs: number;
   readonly previous: AiSetupSnapshot | undefined;
   readonly signal: AbortSignal;
+  readonly limit: AbortSignal;
 }): Promise<AiSetupSnapshot> {
   const view = await fetchConnectionApprovals({ workspaceSlug, signal });
   const openForMs = Math.max(0, Date.now() - openedAtMs);
@@ -170,6 +175,7 @@ export async function advanceAiSetup({
     progress.approval,
     findEarlierQuestion(question),
     signal,
+    limit,
   );
   if (sent.kind !== "sent" || sent.question.status !== "responded") {
     return { ...snapshot, question: sent };
@@ -194,6 +200,29 @@ function isAnswered(snapshot: AiSetupSnapshot | undefined): boolean {
   );
 }
 
+async function withinLimit<Value>(
+  closed: AbortSignal,
+  run: (signals: {
+    readonly signal: AbortSignal;
+    readonly limit: AbortSignal;
+  }) => Promise<Value>,
+): Promise<Value> {
+  const limit = new AbortController();
+  const read = new AbortController();
+  const stopRead = () => read.abort();
+  closed.addEventListener("abort", stopRead);
+  const timer = setTimeout(() => {
+    limit.abort();
+    stopRead();
+  }, READ_LIMIT_MS);
+  try {
+    return await run({ signal: read.signal, limit: limit.signal });
+  } finally {
+    clearTimeout(timer);
+    closed.removeEventListener("abort", stopRead);
+  }
+}
+
 export function aiSetupQueryOptions({
   workspaceSlug,
   session,
@@ -204,12 +233,14 @@ export function aiSetupQueryOptions({
   return queryOptions({
     queryKey,
     queryFn: ({ client, signal }) =>
-      advanceAiSetup({
-        workspaceSlug,
-        openedAtMs: readOpenedAtMs(),
-        previous: client.getQueryData<AiSetupSnapshot>(queryKey),
-        signal,
-      }),
+      withinLimit(signal, (signals) =>
+        advanceAiSetup({
+          workspaceSlug,
+          openedAtMs: readOpenedAtMs(),
+          previous: client.getQueryData<AiSetupSnapshot>(queryKey),
+          ...signals,
+        }),
+      ),
     enabled: open,
     gcTime: 0,
     retry: false,

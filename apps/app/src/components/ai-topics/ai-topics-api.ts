@@ -29,14 +29,20 @@ export async function askForTopics({
   participantId,
   idempotencyKey,
   signal,
+  limit,
 }: {
   readonly workspaceSlug: string;
   readonly participantId: string;
   readonly idempotencyKey: string;
   readonly signal?: AbortSignal | undefined;
+  readonly limit?: AbortSignal | undefined;
 }): Promise<AskedForTopics> {
   signal?.throwIfAborted();
-  const chat = await createDirectMessage({ workspaceSlug, participantId });
+  const chat = await createDirectMessage({
+    workspaceSlug,
+    participantId,
+    signal: limit,
+  });
   if (!chat.ok) return { ok: false, message: chat.message };
   signal?.throwIfAborted();
   const sent = await submitKnowledgeQuestion({
@@ -52,6 +58,7 @@ export async function askForTopics({
       persistencePreference: "none",
     },
     idempotencyKey,
+    signal: limit,
   });
   return sent.ok
     ? { ok: true, conversationId: chat.data, request: sent.data.request }

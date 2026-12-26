@@ -34,6 +34,7 @@ import {
 import { readSetupChoice, rememberSetupChoice } from "./ai-setup-memory";
 import {
   resolveAiSetupFailure,
+  resolveSendAgain,
   resolveSnapshotProgress,
   type AiSetupSnapshot,
 } from "./ai-setup-model";
@@ -103,6 +104,7 @@ export function AiSetupView({
     choice !== "automation" &&
     (progress.kind !== "waiting" || (!picking && app?.connects !== false));
   const failureId = resolveAiSetupFailure(progress);
+  const sendAgain = resolveSendAgain(progress.kind, question);
   const choseJustNow =
     chosenAt !== null &&
     snapshot !== null &&
@@ -173,18 +175,21 @@ export function AiSetupView({
           progress={progress}
           failure={failure}
           sendError={question?.kind === "failed" ? question.message : null}
+          isSendingAgain={sendAgain === "sending"}
           pollFailed={pollFailed}
         />
       ) : null}
-      {showsProgress &&
-      (question?.kind === "failed" || progress.kind === "no_topics") ? (
+      {showsProgress && sendAgain !== "hidden" ? (
         <Button
           type="button"
           variant="secondary"
           size="sm"
+          className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+          disabled={sendAgain === "sending"}
+          focusableWhenDisabled
           onClick={onSendAgain}
         >
-          Send again
+          {sendAgain === "sending" ? "Sending" : "Send again"}
         </Button>
       ) : null}
       {describing ? (

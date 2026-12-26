@@ -250,6 +250,7 @@ Failure paths. The dialog, the Allow page and the guide use the same words:
 - When the access has no knowledge rights, the dialog says that the AI cannot answer questions.
 - When Nech cannot send the question, "Send again" uses the same key, so the AI gets one question.
 - When the AI replied with no line of topics, the dialog says so. "Send again" asks one more time with a new key, because the first question has a reply already.
+- While Nech sends its question again, the button says "Sending" and the steps say so. With no answer after 30 seconds, the person can press again.
 - A failed read keeps the last step and tries again.
 
 Notes:
