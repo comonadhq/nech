@@ -43,35 +43,45 @@ Change(word) ==
   /\ field' = <<field[1], word>>
   /\ UNCHANGED <<nextWriting, nextKey, keys, stored, answered, access, isAsking, hasLostUnasked>>
 
-KeysOfAnEmptyForm == NoKeys
-
 EmptyTheField ==
   /\ CanUse
   /\ field # Nothing
   /\ field' = Nothing
-  /\ keys' = KeysOfAnEmptyForm
+  /\ keys' = NoKeys
   /\ UNCHANGED <<nextWriting, nextKey, stored, answered, access, isAsking, hasLostUnasked>>
 
 KeyFor(word) == IF keys[word] # 0 THEN keys[word] ELSE nextKey
 
-Press(hasArrived, hasAnswer) ==
+Store(text, key) ==
+  /\ nextKey' = IF key = nextKey THEN nextKey + 1 ELSE nextKey
+  /\ stored' = IF \E one \in stored : one.key = key
+               THEN stored
+               ELSE stored \cup {[text |-> text, key |-> key]}
+
+SendWithAnswer ==
   /\ CanUse
   /\ field # Nothing
-  /\ LET key == KeyFor(field[2])
-         isNew == ~\E one \in stored : one.key = key
-     IN /\ stored' = IF hasArrived /\ isNew
-                     THEN stored \cup {[text |-> field, key |-> key]}
-                     ELSE stored
-        /\ nextKey' = IF key = nextKey THEN nextKey + 1 ELSE nextKey
-        /\ keys' = IF hasAnswer THEN KeysOfAnEmptyForm
-                   ELSE [keys EXCEPT ![field[2]] = key]
-  /\ answered' = IF hasAnswer THEN answered \cup {field} ELSE answered
-  /\ field' = IF hasAnswer THEN Nothing ELSE field
+  /\ Store(field, KeyFor(field[2]))
+  /\ answered' = answered \cup {field}
+  /\ field' = Nothing
+  /\ keys' = NoKeys
   /\ UNCHANGED <<nextWriting, access, isAsking, hasLostUnasked>>
 
-SendWithAnswer == Press(TRUE, TRUE)
-LoseTheAnswer == Press(TRUE, FALSE)
-LoseTheMessage == Press(FALSE, FALSE)
+LoseTheAnswer ==
+  /\ CanUse
+  /\ field # Nothing
+  /\ LET key == KeyFor(field[2]) IN
+       /\ Store(field, key)
+       /\ keys' = [keys EXCEPT ![field[2]] = key]
+  /\ UNCHANGED <<field, nextWriting, answered, access, isAsking, hasLostUnasked>>
+
+LoseTheMessage ==
+  /\ CanUse
+  /\ field # Nothing
+  /\ LET key == KeyFor(field[2]) IN
+       /\ nextKey' = IF key = nextKey THEN nextKey + 1 ELSE nextKey
+       /\ keys' = [keys EXCEPT ![field[2]] = key]
+  /\ UNCHANGED <<field, nextWriting, stored, answered, access, isAsking, hasLostUnasked>>
 
 BrowserAsks == field # Nothing
 
@@ -110,10 +120,13 @@ EndTheAccess ==
   /\ hasLostUnasked' = (hasLostUnasked \/ field' # field)
   /\ UNCHANGED <<nextWriting, nextKey, keys, stored, answered>>
 
+RestAfterLeaving == access = "left" /\ UNCHANGED vars
+
 Next ==
   \/ \E word \in Words : Write(word) \/ Change(word)
   \/ EmptyTheField \/ SendWithAnswer \/ LoseTheAnswer \/ LoseTheMessage
   \/ GoToAnotherPage \/ PressLeave \/ GoBack \/ Leave \/ EndTheAccess
+  \/ RestAfterLeaving
 
 Spec == Init /\ [][Next]_vars
 
