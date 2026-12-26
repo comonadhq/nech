@@ -62,6 +62,7 @@ An AI that gets a new access token in the same sign-in keeps its address. When i
 | All files and exports of all Workspaces together               | 900 MB                                               |
 
 A try counts before its first byte. So a wrong, a broken and a too large file count, and also the same file again. At most 250 MiB arrive through one address.
+When the last try got no answer, its file can be in the chat. So the refusal after ten tries tells the sender to look there before they ask for a new link.
 A file costs no try when its header already says that it is too large, or when no place is free. Nech reads no byte of it then.
 
 PostgreSQL counts the addresses, the tries and the bytes, so these limits are exact for files. A ZIP of a Handoff asks for the space before Nech stores it. So two of them at the same moment can go above the 900 MB.

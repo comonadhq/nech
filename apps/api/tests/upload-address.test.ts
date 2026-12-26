@@ -46,6 +46,13 @@ const TRIED_OUT = {
       "This upload link had too many tries, so it ended. Ask for a new one.",
   },
 };
+const LAST_TRY_CAN_BE_THERE = {
+  error: {
+    code: "ARTEFACT_UNAVAILABLE",
+    message:
+      "This upload link had too many tries, so it ended. If your last try got no answer, look in the chat first. If the file is not there, ask for a new link.",
+  },
+};
 const latin1 = (value: string): Buffer<ArrayBuffer> =>
   Buffer.from(value, "latin1");
 const PLACE = "51.5074N 0.1278W";
@@ -553,12 +560,42 @@ test("[control:upload-address-tries] ten bodies of any kind end an address, and 
 
     for (let turn = 0; turn < 10; turn += 1)
       expect((await api.put(other, "")).status).toBe(400);
-    for (const response of [await api.put(other, "x"), await api.look(other)])
-      expect(await answer(response)).toEqual({ status: 404, body: TRIED_OUT });
+    expect(await answer(await api.look(other))).toEqual({
+      status: 404,
+      body: TRIED_OUT,
+    });
+    expect(await answer(await api.put(other, "x"))).toEqual({
+      status: 404,
+      body: LAST_TRY_CAN_BE_THERE,
+    });
     expect(
       await f.admin`select id from public.artefacts where workspace_id = ${f.ws}`,
     ).toHaveLength(1);
   }));
+
+test("[control:upload-address-tenth-try] while the tenth try still saves, the same file again reads that it can be there already", async () => {
+  const inStore = Promise.withResolvers<void>();
+  const go = Promise.withResolvers<void>();
+  await withApi(
+    async (api) => {
+      const token = await api.secret();
+      for (let turn = 0; turn < 9; turn += 1)
+        expect((await api.put(token, "")).status).toBe(400);
+      const tenth = api.put(token, "chair;240");
+      await inStore.promise;
+      const again = await answer(await api.put(token, "chair;240"));
+      go.resolve();
+      expect((await tenth).status).toBe(201);
+      expect(again).toEqual({ status: 404, body: LAST_TRY_CAN_BE_THERE });
+    },
+    {
+      beforeStore: () => {
+        inStore.resolve();
+        return go.promise;
+      },
+    },
+  );
+});
 
 test("one address takes sixty calls in fifteen minutes", () =>
   withApi(async (api) => {

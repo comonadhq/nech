@@ -42,6 +42,11 @@ const TRIED_OUT: ApiErrorSpec = {
   ...ENDED,
   message: uploadRefusalMessage("tries"),
 };
+const LAST_TRY_CAN_BE_THERE: ApiErrorSpec = {
+  ...ENDED,
+  message:
+    "This upload link had too many tries, so it ended. If your last try got no answer, look in the chat first. If the file is not there, ask for a new link.",
+};
 const HAS_A_FILE: ApiErrorSpec = {
   code: "CONFLICT",
   message: "This upload link already has a file. Ask for a new link.",
@@ -278,7 +283,11 @@ export function mountUploadAddressRoutes(
 
   app.put(UPLOAD_ADDRESS_PATH, async (c) => {
     const admitted = await admit(c);
-    if ("code" in admitted) return jsonApiError(c, admitted);
+    if ("code" in admitted)
+      return jsonApiError(
+        c,
+        admitted === TRIED_OUT ? LAST_TRY_CAN_BE_THERE : admitted,
+      );
     const { token, address: owned } = admitted;
     const filename = filenameOf(c);
     if (filename === undefined)
@@ -309,9 +318,11 @@ export function mountUploadAddressRoutes(
         place.release();
         const refusal = refusalOf(taken.error);
         tries.refusal =
-          refusal === TRIED_OUT && owned.state !== "open"
-            ? HAS_THIS_FILE_PERHAPS
-            : refusal;
+          refusal !== TRIED_OUT
+            ? refusal
+            : owned.state === "open"
+              ? LAST_TRY_CAN_BE_THERE
+              : HAS_THIS_FILE_PERHAPS;
         return null;
       },
     });
