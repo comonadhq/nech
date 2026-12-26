@@ -76,6 +76,14 @@
       "obligation": "GUEST-BACK-01"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "GUEST-BACK-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "GUEST-BACK-01"
+    },
+    {
       "path": "apps/web/tests/merged-pull-requests.generated.ts",
       "obligation": "GUEST-BACK-01"
     },
