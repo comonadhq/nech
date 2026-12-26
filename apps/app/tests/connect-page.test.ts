@@ -2,11 +2,16 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { NextRequest } from "next/server";
 import { createElement } from "react";
 import { GET } from "../src/app/api/connect/[token]/manifest/route";
-import ConnectNotFound from "../src/app/connect/[token]/not-found";
 import { redeemConnectInvitation } from "../src/components/connect/connect-api";
+import { LostLink } from "../src/components/connect/lost-link";
 import { ConnectRedeemClient } from "../src/components/connect-redeem-client";
 import { CONNECT_TOKEN_HEADER } from "../src/lib/connect-route";
 import type { ConnectPageManifest } from "../src/lib/contacts-model";
+import { findGuestChatHere } from "../src/lib/find-guest-chat-here";
+import {
+  encodeGuestSessionCookie,
+  getGuestSessionCookieName,
+} from "../src/lib/guest-session-cookie";
 import { getCanonicalWebOrigin } from "../src/lib/origin";
 import { renderPage } from "./render-page";
 
@@ -218,9 +223,68 @@ describe("[control:b13-app-guide] the guide of the app link", () => {
 });
 
 test("[control:b13-lost-page] the page for a link that does not open names each possible cause and shows the brand", () => {
-  const html = renderPage(createElement(ConnectNotFound));
+  const html = renderPage(createElement(LostLink, { chatHere: null }));
   expect(html).toContain("This link does not open a chat");
   expect(html).toContain("The link can be cut short, used, ended or stopped.");
   expect(html).toContain('src="/icon.svg"');
   expect(html).not.toContain("<a ");
+});
+
+const HERE = { conversationName: "office", workspaceName: "Northwind Studio" };
+const textOf = (html: string): string =>
+  html
+    .replaceAll(/<style.*?<\/style>/gs, "")
+    .replaceAll(/<[^>]+>/g, " ")
+    .replaceAll(/\s+/g, " ");
+
+test("[control:guest-chat-here-lost] a dead link leads to the chat of this browser and names no cause", () => {
+  const html = renderPage(createElement(LostLink, { chatHere: HERE }));
+  expect(textOf(html)).toContain(
+    "Your chat is in this browser You joined #office of Northwind Studio here. Open the chat",
+  );
+  expect(html).toContain('href="/guest"');
+  expect(html).not.toContain("used, ended or stopped");
+});
+
+test("[control:guest-chat-here-cookie] only a cookie of this server that is not over names a chat", () => {
+  const seal = (hardExpiresAt: string, nowMs: number): string => {
+    const sealed = encodeGuestSessionCookie(
+      {
+        version: 1,
+        accessMode: "web_view",
+        contactId: "60000000-0000-4000-8000-000000000001",
+        participantId: "60000000-0000-4000-8000-000000000002",
+        workspaceId: "60000000-0000-4000-8000-000000000003",
+        conversationId: "60000000-0000-4000-8000-000000000004",
+        token: `nech_ext_${"a".repeat(43)}`,
+        handle: "dana",
+        displayName: "Dana Reed",
+        ...HERE,
+        historyMode: "authorised",
+        pinnedThreadRootId: null,
+        scopes: ["messages:read"],
+        hardExpiresAt,
+        issuedAtMs: nowMs,
+      },
+      nowMs,
+    );
+    if (!sealed.ok) throw new Error(sealed.reason);
+    return sealed.value;
+  };
+  const read = (value: string | undefined) =>
+    findGuestChatHere({
+      get: (name) =>
+        name === getGuestSessionCookieName() && value !== undefined
+          ? { value }
+          : undefined,
+    });
+  const nowMs = Date.now();
+  const hour = 3_600_000;
+  const good = seal(new Date(nowMs + hour).toISOString(), nowMs);
+  expect(read(good)).toEqual(HERE);
+  expect(read(`${good.slice(0, -4)}AAAA`)).toBeNull();
+  expect(
+    read(seal(new Date(nowMs - hour).toISOString(), nowMs - 2 * hour)),
+  ).toBeNull();
+  expect(read(undefined)).toBeNull();
 });
