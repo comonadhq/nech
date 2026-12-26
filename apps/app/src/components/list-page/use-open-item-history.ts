@@ -63,9 +63,9 @@ export function useOpenItemHistory<Item>({
     ownAddress.current = window.location.href;
     queueMicrotask(() => write(item));
   }
-  const latest = React.useRef({ open, readKey });
+  const latest = React.useRef({ open, readKey, write });
   React.useLayoutEffect(() => {
-    latest.current = { open, readKey };
+    latest.current = { open, readKey, write };
   });
 
   function openWhatWaits() {
@@ -94,8 +94,10 @@ export function useOpenItemHistory<Item>({
       const key = latest.current.readKey(searchParams);
       if (key === null) return;
       latestOpenKey.current = key;
-      setClosingKey(null);
+      const hasNext = opensNext.current !== null;
+      setClosingKey(hasNext ? null : key);
       latestOpenWhatWaits.current();
+      if (!hasNext) latest.current.write(null);
     };
     window.addEventListener("popstate", endOnAnItem);
     return () => window.removeEventListener("popstate", endOnAnItem);
