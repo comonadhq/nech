@@ -106,10 +106,12 @@ const tryEach = () =>
   );
 
 const CALLS_WITH_A_RULE = [56, CLOCK_GETTIME, 234];
+const TRACE_CALLS_THAT_LINUX_NEVER_FILTERS = [335, 336];
 const listOtherPermittedCalls = (): number[] => {
   const known = new Set<number>([
     ...Object.values(PERMITTED_CALLS),
     ...CALLS_WITH_A_RULE,
+    ...TRACE_CALLS_THAT_LINUX_NEVER_FILTERS,
   ]);
   return Array.from({ length: 1000 }, (_, number) => number).filter(
     (number) => !known.has(number) && isPermitted(number),
