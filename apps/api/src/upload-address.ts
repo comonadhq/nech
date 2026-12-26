@@ -2,9 +2,12 @@ import { hashBearerToken, type OpenedUploadAddress } from "@nech/auth";
 import {
   MAX_ARTEFACT_UPLOAD_BYTES,
   UPLOAD_ADDRESS_LATE_BYTES_SECONDS,
+  UPLOAD_PARTS,
   UPLOAD_SENDER_KINDS,
   uploadRefusalMessage,
   type ArtefactOperationFailure,
+  type OnUploadPart,
+  type UploadPart,
 } from "@nech/domain";
 import { isCommitOutcomeUnknown } from "@nech/contracts";
 import type { Context, Hono } from "hono";
@@ -24,6 +27,11 @@ import { fileReceiver, type Received } from "./file-receiver";
 import { resolveClientIp, routeLimit } from "./ip-limit";
 import type { ApiAppDeps } from "./main";
 import { jsonApiError } from "./router";
+
+export interface UploadMetrics {
+  readonly increment: (name: string) => void;
+  readonly observe: (name: string, value: number) => void;
+}
 
 export const UPLOAD_ADDRESS_PATH = "/v1/artefacts/upload-address";
 export const UPLOAD_FILENAME_HEADER = "X-Nech-Filename";
@@ -108,6 +116,39 @@ const NOT_RECEIVED: Record<
   too_slow: TOO_SLOW,
   late: ENDED_WHILE_IT_CAME,
 };
+const COUNTED: Partial<Record<Received["kind"], string>> = {
+  broken: "uploads_broken_total",
+  too_slow: "uploads_too_slow_total",
+  no_slot: "uploads_without_slot_total",
+};
+
+function startUploadTimes() {
+  const times = new Map<UploadPart, number>();
+  const onPart: OnUploadPart = (part, milliseconds) => {
+    times.set(part, (times.get(part) ?? 0) + milliseconds);
+  };
+  const measure = async <T>(part: UploadPart, work: Promise<T>): Promise<T> => {
+    const startedAt = performance.now();
+    try {
+      return await work;
+    } finally {
+      onPart(part, performance.now() - startedAt);
+    }
+  };
+  return {
+    onPart,
+    measure,
+    tell: (metrics: UploadMetrics) => {
+      for (const [part, time] of times)
+        metrics.observe(`upload_${part}_ms`, time);
+    },
+    header: () =>
+      UPLOAD_PARTS.map(
+        (part) => `${part};dur=${Math.round(times.get(part) ?? 0)}`,
+      ).join(", "),
+  };
+}
+
 const WORKSPACE_FULL =
   "This Workspace has no space for new files. Nothing was saved. Its owner can make space.";
 
@@ -158,6 +199,11 @@ function refusalOf(failure: ArtefactOperationFailure): ApiErrorSpec {
   }
 }
 
+const NO_METRICS: UploadMetrics = {
+  increment: () => {},
+  observe: () => {},
+};
+
 function isAllowedOrigin(c: Context, webOrigin: string): boolean {
   const origin = c.req.header("origin");
   return origin === undefined || origin === webOrigin;
@@ -200,10 +246,12 @@ export function mountUploadAddressRoutes(
     | "trustProxy"
     | "now"
     | "fileReceiver"
+    | "uploadMetrics"
   > & { readonly webOrigin: string },
 ): void {
   const { runtime, webOrigin } = deps;
   const receiver = deps.fileReceiver ?? fileReceiver;
+  const metrics = deps.uploadMetrics ?? NO_METRICS;
   const limit = (name: string, budget: typeof WRONG_TOKENS) =>
     routeLimit(deps.sharedLimiter, name, budget);
   const wrongTokens = limit("upload-address-wrong", WRONG_TOKENS);
@@ -322,6 +370,7 @@ export function mountUploadAddressRoutes(
 
     const request = c.req.raw;
     const tries: { refusal: ApiErrorSpec } = { refusal: ENDED };
+    const startedAt = performance.now();
     const received = await receiver.receive(request, {
       sender: {
         workspaceId: owned.principal.workspaceId,
@@ -346,20 +395,29 @@ export function mountUploadAddressRoutes(
         return false;
       },
     });
-    if (received.kind !== "received")
+    if (received.kind !== "received") {
+      const counter = COUNTED[received.kind];
+      if (counter !== undefined) metrics.increment(counter);
       return jsonApiError(
         c,
         received.kind === "refused"
           ? tries.refusal
           : NOT_RECEIVED[received.kind],
       );
+    }
+    metrics.observe("upload_receiving_ms", performance.now() - startedAt);
     const { file } = received;
+    const times = startUploadTimes();
     let place: FilePlace | null = null;
     try {
       if (file.sizeBytes === 0)
         return jsonApiError(c, invalid("This file is empty."));
-      const address = await open(token, UPLOAD_ADDRESS_LATE_BYTES_SECONDS);
+      const address = await times.measure(
+        "rights",
+        open(token, UPLOAD_ADDRESS_LATE_BYTES_SECONDS),
+      );
       if ("code" in address) return jsonApiError(c, address);
+      const waitsSince = performance.now();
       place = await takePlaceAndMemory(
         fileCallerOf(address.principal),
         file.sizeBytes,
@@ -367,17 +425,20 @@ export function mountUploadAddressRoutes(
       );
       if (place === null || !(await place.startWork(file.sizeBytes)))
         return jsonApiError(c, NO_FREE_FILE_PLACE);
-      const bytes = await file.read().catch(() => null);
+      metrics.observe("upload_place_wait_ms", performance.now() - waitsSince);
+      const bytes = await times.measure("read", file.read()).catch(() => null);
       if (bytes === null) return jsonApiError(c, NO_DISK);
       await file.close();
       const uploaded = await runtime.runUploadToAddress(
         address,
         address.state === "open" ? filename : null,
         bytes,
-        { signal: endOfFile(request, place) },
+        { signal: endOfFile(request, place), onPart: times.onPart },
       );
       if (!uploaded.ok) return jsonApiError(c, refusalOf(uploaded.error));
       const { artefact, version, replayed } = uploaded.value;
+      if (!replayed && address.principal.kind !== "external-contact")
+        c.header("Server-Timing", times.header());
       return c.json(
         {
           artefactId: artefact.id,
@@ -390,6 +451,7 @@ export function mountUploadAddressRoutes(
         replayed ? 200 : 201,
       );
     } finally {
+      times.tell(metrics);
       place?.release();
       await file.close();
     }

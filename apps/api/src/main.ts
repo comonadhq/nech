@@ -3,6 +3,7 @@ import { UPLOAD_LIMITS } from "@nech/domain";
 import {
   mountUploadAddressHeaders,
   mountUploadAddressRoutes,
+  type UploadMetrics,
 } from "./upload-address";
 import { createLogger } from "@nech/observability/logger";
 import { createMetrics } from "@nech/observability/metrics";
@@ -256,6 +257,7 @@ export interface ApiAppDeps extends AdapterRouteDeps {
   readonly connectManifestRateLimit?: ConnectRateLimit | undefined;
   readonly connectRedeemRateLimit?: ConnectRateLimit | undefined;
   readonly fileReceiver?: FileReceiver | undefined;
+  readonly uploadMetrics?: UploadMetrics | undefined;
   readonly webOrigin?: string | undefined;
   readonly trustProxy?: boolean | undefined;
   readonly internalClientIpSecret?: string | undefined;
@@ -1973,6 +1975,7 @@ export function createApiServerFromEnv(
     drain,
     sharedLimiter,
     logger,
+    uploadMetrics: metrics,
     onUnhandledError: (error, context) => {
       metrics.increment("http_errors_total");
       sentryClient?.captureEvent({

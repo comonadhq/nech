@@ -38,6 +38,16 @@ export const UPLOAD_LIMITS: UploadLimits = {
   bytesInAllWorkspaces: 900_000_000,
 };
 
+export const UPLOAD_PARTS = [
+  "read",
+  "rights",
+  "check",
+  "storage",
+  "transaction",
+] as const;
+export type UploadPart = (typeof UPLOAD_PARTS)[number];
+export type OnUploadPart = (part: UploadPart, milliseconds: number) => void;
+
 export const UPLOAD_ADDRESS_LIFE_SECONDS = 15 * 60;
 export const UPLOAD_ADDRESS_TRIES = 10;
 export const UPLOAD_ADDRESS_LATE_BYTES_SECONDS = 3 * 60;

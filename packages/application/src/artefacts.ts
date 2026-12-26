@@ -58,6 +58,7 @@ import {
   type ListArtefactsSnapshot,
   type MalwareScanInput,
   type MalwareScanOutcome,
+  type OnUploadPart,
   type PictureShape,
   type PictureSize,
   type CreatedUploadAddressSnapshot,
@@ -72,6 +73,7 @@ import {
   type ViewArtefactQuery,
   type ViewedArtefact,
   type UploadAddressOwner,
+  type UploadPart,
 } from "@nech/domain";
 import { Context, Data, Effect, Layer } from "effect";
 import { createCallLimit } from "./call-limit";
@@ -304,9 +306,21 @@ export class ArtefactUnitOfWork extends Context.Service<
   ArtefactUnitOfWorkService
 >()("@nech/application/ArtefactUnitOfWork") {}
 
+export const measurePart =
+  (part: UploadPart, onPart: OnUploadPart) =>
+  <A, E, R>(work: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+    Effect.suspend(() => {
+      const startedAt = performance.now();
+      return Effect.ensuring(
+        work,
+        Effect.sync(() => onPart(part, performance.now() - startedAt)),
+      );
+    });
+
 export interface ArtefactServiceShape {
   readonly publish: (
     command: PublishArtefactCommand,
+    onPart?: OnUploadPart,
   ) => Effect.Effect<
     PublishedArtefactSnapshot,
     Unauthenticated | ArtefactMutationTxFailure | PayloadTooLarge,
@@ -520,7 +534,7 @@ export const ArtefactServiceLive: Layer.Layer<
         .pipe(Effect.catch(() => Effect.void));
 
     return {
-      publish: (command) =>
+      publish: (command, onPart = () => {}) =>
         Effect.gen(function* () {
           const invocation = yield* ParticipantInvocation;
           const principal = yield* invocation.currentPrincipal;
@@ -532,24 +546,29 @@ export const ArtefactServiceLive: Layer.Layer<
 
           const versionId = generateArtefactVersionId();
           const uploadAddressId = command.uploadAddress?.addressId ?? null;
-          const preflight = yield* uow.transaction(principal, (repo) =>
-            repo.preflightPublish({
-              conversationId: command.conversationId,
-              artefactId: command.artefactId,
-              isNewArtefact: command.isNewArtefact,
-              requestId: command.requestId,
-              sourceMessageId: command.sourceMessageId,
-              title: command.title,
-              description: command.description,
-              filename: command.filename,
-              declaredMimeType: command.declaredMimeType,
-              detectedMimeType: command.detectedMimeType,
-              sizeBytes: command.sizeBytes,
-              sha256: command.sha256,
-              idempotencyKey: command.idempotencyKey,
-              versionId,
-              uploadAddressId,
-            }),
+          const preflight = yield* measurePart(
+            "rights",
+            onPart,
+          )(
+            uow.transaction(principal, (repo) =>
+              repo.preflightPublish({
+                conversationId: command.conversationId,
+                artefactId: command.artefactId,
+                isNewArtefact: command.isNewArtefact,
+                requestId: command.requestId,
+                sourceMessageId: command.sourceMessageId,
+                title: command.title,
+                description: command.description,
+                filename: command.filename,
+                declaredMimeType: command.declaredMimeType,
+                detectedMimeType: command.detectedMimeType,
+                sizeBytes: command.sizeBytes,
+                sha256: command.sha256,
+                idempotencyKey: command.idempotencyKey,
+                versionId,
+                uploadAddressId,
+              }),
+            ),
           );
           if (preflight._tag === "Replayed") {
             return preflight.value;
@@ -578,6 +597,7 @@ export const ArtefactServiceLive: Layer.Layer<
                   contentType: command.detectedMimeType,
                 })
                 .pipe(
+                  measurePart("storage", onPart),
                   Effect.tapError((error) =>
                     error._tag === "StorageUnavailable"
                       ? cleanupOrphanBestEffort(objectKey)
@@ -627,6 +647,7 @@ export const ArtefactServiceLive: Layer.Layer<
                   }),
                 )
                 .pipe(
+                  measurePart("transaction", onPart),
                   Effect.onError((cause) =>
                     provesThatNothingWasSaved(cause)
                       ? cleanupOrphanBestEffort(objectKey)

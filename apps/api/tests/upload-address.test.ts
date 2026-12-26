@@ -13,6 +13,7 @@ import {
 import { createPgCredentialLookupStore } from "@nech/db";
 import { UPLOAD_LIMITS, type UploadLimits } from "@nech/domain";
 import { createLogger } from "@nech/observability/logger";
+import { createMetrics } from "@nech/observability/metrics";
 import {
   createMemoryArtefactObjectStore,
   createProcessRuntime,
@@ -32,6 +33,7 @@ import {
   type FileReceiver,
 } from "../src/file-receiver";
 import { atMostOncePerDay, createApiApp, serveApi } from "../src/main";
+import type { UploadMetrics } from "../src/upload-address";
 import { createAppRouter, listProjectedDoors } from "../src/router";
 import { field, record } from "./b17-connect-routes.test";
 
@@ -88,6 +90,7 @@ interface Options {
   readonly onStorageNearlyFull?: () => void;
   readonly log?: (line: unknown) => void;
   readonly fileReceiver?: FileReceiver;
+  readonly uploadMetrics?: UploadMetrics;
 }
 
 async function withApi(
@@ -155,6 +158,7 @@ async function openApi(f: Fixture, options: Options) {
     webOrigin: WEB_ORIGIN,
     trustProxy: true,
     fileReceiver: options.fileReceiver,
+    uploadMetrics: options.uploadMetrics,
     ...(options.log
       ? {
           logger: createLogger({
@@ -1016,6 +1020,70 @@ test("[control:file-receiver-late] the bytes stop three minutes after the end of
       expect([api.objects(), inner.senders()]).toEqual([[], 0]);
     },
     { fileReceiver },
+  );
+});
+
+test("[control:file-receiver-times] a member and their AI read the time of each part, and nobody else does", async () => {
+  const metrics = createMetrics();
+  await withApi(
+    async (api, f) => {
+      const timesOf = (response: Response) => {
+        const header = response.headers.get("server-timing");
+        return header === null
+          ? null
+          : header.split(", ").map((part) => {
+              const [name = "", time = ""] = part.split(";dur=");
+              expect(time).toMatch(/^[0-9]+$/);
+              return [name, Number(time)] as const;
+            });
+      };
+      const ai = await agentToken(f);
+      const ofTheAi = await api.secret(ai.token);
+      for (const token of [ofTheAi, await api.secret()]) {
+        const stored = await api.put(token, "x");
+        expect(stored.status).toBe(201);
+        const times = timesOf(stored);
+        expect(times?.map(([name]) => name)).toEqual([
+          "read",
+          "rights",
+          "check",
+          "storage",
+          "transaction",
+        ]);
+        expect(new Map(times).get("storage")).toBeGreaterThanOrEqual(120);
+      }
+      const again = await api.put(ofTheAi, "x");
+      expect([again.status, timesOf(again)]).toEqual([200, null]);
+      const other = await api.put(ofTheAi, "y");
+      expect([other.status, timesOf(other)]).toEqual([409, null]);
+      const guest = (await f.joinContact()).token;
+      const ofTheGuest = await api.put(await api.secret(guest), "x");
+      expect([ofTheGuest.status, timesOf(ofTheGuest)]).toEqual([201, null]);
+
+      const broken = new ReadableStream({
+        start: (c) => c.error(new Error("the line broke")),
+      });
+      expect((await api.put(await api.secret(), broken)).status).toBe(400);
+      const { counters, histograms } = metrics.snapshot();
+      expect(counters).toEqual({ uploads_broken_total: 1 });
+      expect(
+        Object.fromEntries(
+          Object.entries(histograms).map(([name, { count }]) => [name, count]),
+        ),
+      ).toEqual({
+        upload_receiving_ms: 5,
+        upload_place_wait_ms: 5,
+        upload_read_ms: 5,
+        upload_rights_ms: 5,
+        upload_check_ms: 5,
+        upload_storage_ms: 3,
+        upload_transaction_ms: 3,
+      });
+    },
+    {
+      beforeStore: () => Bun.sleep(130),
+      uploadMetrics: metrics,
+    },
   );
 });
 
