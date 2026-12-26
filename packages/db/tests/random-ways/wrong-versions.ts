@@ -24,7 +24,7 @@ export const WRONG_VERSIONS = [
   },
   {
     name: "only the asked AI must ask, below the question",
-    foundFrom: 56,
+    foundFrom: 99,
     in: "find_outsiders_of_message",
     right: "and kr.recipient_participant_id = any(v_mine)",
     wrong: "and kr.recipient_participant_id = p_agent_participant_id",
@@ -47,7 +47,7 @@ export const WRONG_VERSIONS = [
   },
   {
     name: "a no does not count",
-    foundFrom: 267,
+    foundFrom: 1406,
     in: "questions_that_hold",
     right: "or last_word.no_at > coalesce(last_word.yes_at, '-infinity')",
     wrong: "",
@@ -102,7 +102,7 @@ export const WRONG_VERSIONS = [
   },
   {
     name: "an AI that is removed is no part of its side",
-    foundFrom: 56,
+    foundFrom: 99,
     in: "side_of",
     right: "on other.workspace_id = me.workspace_id",
     wrong:
@@ -110,7 +110,7 @@ export const WRONG_VERSIONS = [
   },
   {
     name: "a held file counts only when it stands alone",
-    foundFrom: 71,
+    foundFrom: 100,
     in: "find_held_file",
     right: "where file.id = any(h.artefact_version_ids)",
     wrong: "where false",
