@@ -268,6 +268,28 @@ begin
 end;
 $$;
 
+create or replace function private.notify_pending_message()
+returns trigger
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  perform pg_catalog.pg_notify('nech_realtime', pg_catalog.jsonb_build_object(
+      't', 'pending_message.updated', 'w', new.workspace_id, 'p', person.id)::text)
+    from public.participants ai
+    join public.participants person
+      on person.workspace_id = ai.workspace_id
+     and person.kind = 'human'
+     and person.revoked_at is null
+     and private.may_act_as_participant(person.id, person.role, ai.kind, ai.owner_participant_id)
+   where ai.workspace_id = new.workspace_id
+     and ai.id = new.agent_participant_id;
+  return null;
+end;
+$$;
+
 create or replace function private.list_held_texts_in_tx(p_limit integer)
 returns table (
   held_text_id uuid,

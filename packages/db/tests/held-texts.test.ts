@@ -134,6 +134,32 @@ test("[control:held-text-away] the person sees a held text also when they are no
     expect(await heldBy(f, alice)).toEqual([]);
   }));
 
+test("[control:held-text-live] the person who decides gets a live event for a held answer, also outside its chat", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat } = await office(f);
+    const bob = await person();
+    const claude = await ai(bob);
+    const room = await chat(alice, claude);
+    const heard: unknown[] = [];
+    const { unlisten } = await f.admin.listen("nech_realtime", (payload) =>
+      heard.push(JSON.parse(payload)),
+    );
+    const question = await ask(f, alice, claude, room);
+    await answer(f, claude, question.id, SECRET);
+    await f.admin.notify(
+      "nech_realtime",
+      JSON.stringify({ t: "end", w: f.ws }),
+    );
+    while (!JSON.stringify(heard).includes(`"end","w":"${f.ws}"`))
+      await new Promise((done) => setTimeout(done, 5));
+    await unlisten();
+    expect(
+      heard.filter((event) =>
+        JSON.stringify(event).includes("pending_message.updated"),
+      ),
+    ).toContainEqual({ t: "pending_message.updated", w: f.ws, p: bob.id });
+  }));
+
 test("[control:held-text-asker-left] Home still opens with the entry after the guest, the person and the AI that asked left the Workspace", () =>
   fixture(async (f) => {
     const { alice, person, ai, chat, guest } = await office(f);
