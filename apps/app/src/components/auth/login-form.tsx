@@ -24,6 +24,7 @@ import { LockKeyhole } from "lucide-react";
 import * as React from "react";
 import { BrandIcon } from "../brand-mark";
 import { useOptionalQueryClient } from "../providers";
+import { useEarlyText } from "../use-early-text";
 import { startGoogleAuth, submitEmailAuth } from "./auth-api";
 
 export interface LoginFormProps {
@@ -39,21 +40,9 @@ export function LoginForm({
 }: LoginFormProps): React.JSX.Element {
   const queryClient = useOptionalQueryClient();
   const [mode, setMode] = React.useState<"signin" | "signup">(initialMode);
-  const [email, setEmail] = React.useState("");
-  const [password, setPassword] = React.useState("");
+  const [email, setEmail] = useEarlyText(`${initialMode}-email`);
+  const [password, setPassword] = useEarlyText(`${initialMode}-password`);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
-  const formRef = React.useRef<HTMLFormElement>(null);
-  React.useLayoutEffect(() => {
-    if (formRef.current === null) return;
-    const typedEarly = new FormData(formRef.current);
-    for (const [name, keep] of [
-      ["email", setEmail],
-      ["password", setPassword],
-    ] as const) {
-      const text = typedEarly.get(name);
-      if (typeof text === "string" && text !== "") keep(text);
-    }
-  }, []);
 
   const googleMutation = useMutation(
     {
@@ -206,7 +195,6 @@ export function LoginForm({
 
               <TabsPanel value="signin">
                 <form
-                  ref={formRef}
                   method="post"
                   onSubmit={handleSubmit}
                   className="space-y-4"
@@ -255,7 +243,6 @@ export function LoginForm({
 
               <TabsPanel value="signup">
                 <form
-                  ref={formRef}
                   method="post"
                   onSubmit={handleSubmit}
                   className="space-y-4"
