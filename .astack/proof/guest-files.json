@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "guest-files",
-  "base": "1649f95386fd5faab6c7d455975a2361a2f95546",
+  "base": "7dc3df3ee211056874e989221e90e86272b59d50",
   "scope": [
     {
-      "path": ".astack/archive/answer-becomes-fact.json",
+      "path": ".astack/archive/people-page.json",
       "obligation": "GUEST-FILES-03"
     },
     {
@@ -12,11 +12,11 @@
       "obligation": "GUEST-FILES-03"
     },
     {
-      "path": ".astack/proof/answer-becomes-fact.json",
+      "path": ".astack/proof/guest-files.json",
       "obligation": "GUEST-FILES-03"
     },
     {
-      "path": ".astack/proof/guest-files.json",
+      "path": ".astack/proof/people-page.json",
       "obligation": "GUEST-FILES-03"
     },
     {
@@ -57,6 +57,10 @@
     },
     {
       "path": "apps/web/src/content/artefacts.ts",
+      "obligation": "GUEST-FILES-03"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
       "obligation": "GUEST-FILES-03"
     },
     {
