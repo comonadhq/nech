@@ -81,6 +81,27 @@ test("[control:one-bar-calm] with nothing open, Home cuts no words at any width 
   }
 });
 
+test("[control:one-bar-focus] after a page change on a phone, the focus is on the name of the new page", async ({
+  page,
+  board,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await board.alice.login(page);
+  await page.goto(board.url);
+  await menu(page).press("Enter");
+  await drawer(page)
+    .getByRole("link", { name: "Work", exact: true })
+    .press("Enter");
+  const title = (name: string) =>
+    page.getByRole("heading", { level: 1, name, exact: true });
+  await expect(title("Work")).toBeFocused();
+  await menu(page).press("Enter");
+  await drawer(page)
+    .getByRole("link", { name: "People and AI", exact: true })
+    .press("Enter");
+  await expect(title("People and AI")).toBeFocused();
+});
+
 test("[control:one-bar-search] on a phone the search of Home is one press away, at each width below the sidebar", async ({
   page,
   board,

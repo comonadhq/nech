@@ -34,6 +34,7 @@ import {
   SIDEBAR_MODE_STORAGE_KEY,
 } from "./mobile-shell-model";
 import { DesktopSidebarRestoreBar, SidebarRail } from "./sidebar-rail";
+import { usePageNameFocus } from "./use-page-name-focus";
 import { WorkspacePageTabs } from "./workspace-page-tabs";
 import { WorkspaceSidebar, WorkspaceSidebarContent } from "./workspace-sidebar";
 
@@ -261,6 +262,8 @@ export function WorkspaceChromeShell({
     dispatchNav({ type: "route_changed" });
   }, [pathname]);
 
+  const frameRef = usePageNameFocus(pathname, navState);
+
   const showAgentDms = hasOwnedAgents || agentDms.length > 0;
   const mobileTitle = resolveMobileHeaderTitle(pathname, view, agentDms);
   const desktopRenderMode = resolveDesktopSidebarRenderMode(navState);
@@ -340,6 +343,7 @@ export function WorkspaceChromeShell({
         agentDms={agentDms}
       />
       <div
+        ref={frameRef}
         className={cn(
           "group/frame min-w-0 max-md:[--shell-top:3rem] max-md:has-[[data-slot=frame-page-bar]]:[--shell-top:0rem]",
           desktopRenderMode === "collapsed"

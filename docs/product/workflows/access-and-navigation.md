@@ -203,7 +203,7 @@ Trigger: a member opens a Workspace page on a screen narrower than 48rem.
 
 1. One bar shows the menu button and the name of the page. Home, Work, People and AI, and a chat have their own bar with their numbers and buttons. Home also has the quick switch button there. Each other page has a bar with the page title, the Workspace name and the quick switch button. An open item covers the list, and its bar has Back in place of the menu button.
 2. The menu button opens a drawer with the full sidebar content. The drawer also has Quick switch.
-3. A link closes the drawer and opens the page.
+3. A link closes the drawer and opens the page. The focus goes to the name of the page.
 
 Result: the page opens at full width. A failed Channel join keeps the drawer open and shows the error.
 
