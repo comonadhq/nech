@@ -37,6 +37,8 @@
       "controls": [
         "chat-files-one-fails",
         "chat-files-access-again",
+        "chat-files-endless-answer",
+        "chat-files-refused-later",
         "chat-files-own-check",
         "chat-files-check-waiting",
         "chat-files-e2e-refused",

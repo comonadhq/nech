@@ -265,6 +265,7 @@ function notificationIds(event: RealtimeNotification): RealtimeObjectIds {
     case "auth.credential":
     case "auth.connection":
     case "auth.contact":
+    case "pending_message.updated":
     case "revoke_all":
       return empty;
     default: {
@@ -443,6 +444,7 @@ export function matchesAuthNotification(
     case "handoff.updated":
     case "knowledge_request.updated":
     case "memory.updated":
+    case "pending_message.updated":
       return false;
     default:
       return event satisfies never;
@@ -945,6 +947,21 @@ export function createRealtimeBroker(
               );
             }
             break;
+          case "pending_message.updated":
+            if (
+              evt.p === sub.participantId &&
+              verified.value.canReadKnowledge
+            ) {
+              collectFrame(
+                formatSseFrame("pending_message.updated", {
+                  workspaceId: evt.w,
+                  participantId: evt.p,
+                }),
+                null,
+                "knowledge:read",
+              );
+            }
+            break;
           case "membership.changed":
             if (canAccessConversation(evt.c)) {
               collectFrame(
@@ -1277,6 +1294,19 @@ export function createRealtimeBroker(
         ) {
           sub.pendingAuthCheck = true;
           triggerImmediateFlush(sub);
+        }
+      }
+      return;
+    }
+
+    if (event.t === "pending_message.updated") {
+      for (const sub of wsSubs) {
+        if (
+          sub.participantId === event.p &&
+          sub.scopedConversationId === null
+        ) {
+          pushPendingNotification(sub, event);
+          scheduleCoalescedFlush(sub);
         }
       }
       return;

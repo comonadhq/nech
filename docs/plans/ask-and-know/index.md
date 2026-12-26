@@ -57,7 +57,7 @@ Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
 Depends on. None.
 Blocks.
 - B01 Hold the answer to a question of an outsider until a yes or an Answer Permission. Lane. c. Brief. B01.md.
-- B02 Hold a reply to a normal Message of a guest or in a direct chat in the same way, and ask one time when a person shares a chat. It also validates the two constraints of `knowledge_responses` from B01. Lane. c. Depends on. B01. Brief. stub.
+- B02 Hold a normal reply to a guest, and a Message after a question that ended with no answer. Lane. c. Depends on. B01. Brief. B02.md.
 
 ### M2 A question and its answer belong together
 
@@ -95,6 +95,7 @@ Blocks.
 
 ## Not yet specified
 
+- A long run of the random test with 5,000 sequences, one time each night or before each release. The usual run has 400, and one rare fault needed 1,500.
 - How two AIs of two companies stay quiet while both wait for their persons.
 - When a normal Message of a colleague waits like one of a guest. The setup must first ask "Who may ask Claude without you?".
 - How the numbers of Home count a fact that an AI cited.

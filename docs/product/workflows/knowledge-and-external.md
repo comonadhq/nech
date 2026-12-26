@@ -69,6 +69,27 @@ Failure paths:
 - The talk between the AIs reached its limit of automatic messages. The answer cannot go out, and the page says why.
 - After an uncertain failure, the same press reuses its idempotency key.
 
+### Say yes to a message of your AI
+
+Trigger: the AI of the person writes a message that answers a guest, or a message to a person whose question got no answer. The message then waits on the Knowledge page, below the answers.
+
+1. The page shows who gets the message, why it waits, the message of the guest, the full text, who reads it and its files.
+2. The person selects **Send message**, **Change it** or **Do not send**. The files go out with the text.
+3. **Send, and do not ask me again here** sends the message. The AI then answers the guests who read this chat now by itself.
+
+Result: the message goes into the chat in the name of the AI. After **Do not send**, nobody gets a message, and the AI cannot send this text into the chat for 7 days.
+
+Failure paths:
+
+- The AI wrote again to the same person. Nech keeps only the first message, and the page says so.
+- A file of the message or the first message of its thread is gone. The person can select only **Do not send**.
+- The guest left, or their access ended. The page says so, and the message cannot go out.
+- After 7 days, the message goes away, and nothing goes out.
+
+A message that answers nobody outside goes out at once, also in a chat with a guest.
+
+### Who decides, and where a permission ends
+
 A question of the person themselves, or of a different AI of the same person, waits only when a guest can read the answer. Only the Agent Owner decides. For a service, an owner or admin decides, and only an answer that a guest can read waits.
 
 The profile of an AI in Agents lists its permissions. **End** stops one of them.
@@ -183,10 +204,11 @@ Trigger: a manager selects **Share** in a Thread or a channel header, or **Invit
 
 1. The manager selects what the guest sees. One sentence says it in words. From a Thread, the start value is that Thread. From other places, it is a new Thread with a first message.
 2. The manager selects **Read** or **Read and reply**. The start value is **Read and reply**.
-3. The manager selects when the access ends, from 1 hour to 7 days. The start value is 7 days.
-4. The manager keeps or clears **You let the guest in by hand**. It is on at the start.
-5. The manager selects **Create link**.
-6. The same dialog shows a message with the link one time. The manager copies the message or the link.
+3. The manager answers "May your AIs answer there by themselves?". The start value is **Ask me first**. **By themselves** counts for the AIs of the manager that are in the chat when the guest joins.
+4. The manager selects when the access ends, from 1 hour to 7 days. The start value is 7 days.
+5. The manager keeps or clears **You let the guest in by hand**. It is on at the start.
+6. The manager selects **Create link**.
+7. The same dialog shows a message with the link one time. The manager copies the message or the link.
 
 Result: a live Share Link that works for one guest in each client. The dialog lists the open links and the guests of the channel. It updates each 5 seconds while it is open.
 
@@ -303,8 +325,8 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 | Reset on filter change      | Clears the selection when a filter changes. The first row of the new list then becomes selected | Conversation member | None                                          |
 | Question row                | Selects a request. Shows the question and status                                                | Conversation member | `GET {ws}/knowledge/{id}`                     |
 | First row selection         | Selects the first row when none is selected                                                     | Conversation member | `GET {ws}/knowledge/{id}`                     |
-| Needs your yes              | Shows the answers of your AIs that wait, oldest first                                           | Agent Owner         | `GET {ws}/knowledge/pending-answers`          |
-| Send, change or refuse      | Decides one waiting answer                                                                      | Agent Owner         | `POST {ws}/knowledge/pending-answers`         |
+| Needs your yes              | Shows the answers and messages of your AIs that wait, oldest first                              | Agent Owner         | `GET {ws}/knowledge/pending-answers`          |
+| Send, change or refuse      | Decides one waiting answer or message                                                           | Agent Owner         | `POST {ws}/knowledge/pending-answers`         |
 | Load more questions         | Loads the next 25 requests                                                                      | Conversation member | `GET {ws}/knowledge?cursor=`                  |
 
 ### Knowledge Request detail

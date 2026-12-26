@@ -92,6 +92,7 @@ import {
   createRlsDb,
   expandOutbox,
   expandAdapterOutbox,
+  endDuePendingMessagesForWorker,
   expireKnowledgeRequest,
   expireRequest,
   listDueArtefactWorkForWorker,
@@ -1587,6 +1588,25 @@ export function makeKnowledgeSweepUnitOfWorkService(
         ),
       );
     },
+
+    endDueMessages: (limit) =>
+      Effect.tryPromise({
+        try: () => endDuePendingMessagesForWorker(workerDb, limit),
+        catch: (error) =>
+          new StorageUnavailable({
+            reason: redactSecrets(
+              error instanceof Error ? error.message : String(error),
+            ),
+          }),
+      }).pipe(
+        Effect.flatMap((result) =>
+          result.ok
+            ? Effect.succeed(result.value)
+            : Effect.fail(
+                new StorageUnavailable({ reason: result.error._tag }),
+              ),
+        ),
+      ),
   };
 }
 

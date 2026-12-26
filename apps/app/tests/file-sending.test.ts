@@ -1043,7 +1043,7 @@ describe("A message with files", () => {
       },
       {
         answer: { kind: "failed", reason: "No answer", mayHaveArrived: true },
-        callsAfter: [],
+        callsAfter: ["still there a.jpg"],
       },
       {
         answer: { kind: "failed", reason: "Refused", mayHaveArrived: false },
@@ -1076,6 +1076,72 @@ describe("A message with files", () => {
     await settle();
     expect(run.messages).toHaveLength(1);
     expect(run.calls).toEqual(["upload a:0", "message"]);
+  });
+
+  test("[control:chat-files-refused-later] a message that perhaps arrived keeps its files, also when the chat ends before the next try", async () => {
+    const run = createHarness({
+      answers: [
+        { kind: "failed", reason: "No answer", mayHaveArrived: true },
+        {
+          kind: "failed",
+          reason: "Archived",
+          mayHaveArrived: false,
+          isRefused: true,
+        },
+      ],
+    });
+    run.write("a");
+    await settle();
+    run.memory.retry(office, "key");
+    await settle();
+    expect(run.memory.getOutbox(office)).toEqual([]);
+    expect(run.listOpenFiles()).toEqual(["a"]);
+    expect(run.calls).toEqual([
+      "upload a:0",
+      "message",
+      "message",
+      "still there a.jpg",
+      "refused in #office: The window of today",
+    ]);
+  });
+
+  test("[control:chat-files-endless-answer] Stop and the time limit end an answer whose text never ends", async () => {
+    const browserFetch = globalThis.fetch;
+    globalThis.fetch = Object.assign(
+      async (_input: Parameters<typeof fetch>[0], init?: RequestInit) =>
+        new Response(
+          new ReadableStream({
+            start: (stream) => {
+              init?.signal?.addEventListener("abort", () => {
+                stream.error(new DOMException("Stopped", "AbortError"));
+              });
+            },
+          }),
+          { status: 201 },
+        ),
+      { preconnect: browserFetch.preconnect },
+    );
+    try {
+      for (const ask of [
+        (signal: AbortSignal) =>
+          browserFileEffects.upload(office, fileOf("a"), "a:0", signal),
+        (signal: AbortSignal) =>
+          browserFileEffects.readScans(office, [storedOf("a")], signal),
+      ]) {
+        const control = new AbortController();
+        const answer = ask(control.signal);
+        await Bun.sleep(20);
+        control.abort();
+        expect(
+          await Promise.race([
+            answer,
+            Bun.sleep(500).then(() => "it still reads"),
+          ]),
+        ).toEqual({ kind: "no-answer" });
+      }
+    } finally {
+      globalThis.fetch = browserFetch;
+    }
   });
 
   test("[control:chat-files-changed] a file that changed on the disk after the choice says so and reaches no server", async () => {
