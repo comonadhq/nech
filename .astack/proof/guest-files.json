@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "guest-files",
-  "base": "7dc3df3ee211056874e989221e90e86272b59d50",
+  "base": "cdaac7cb6d4cecbce28570038e9b6c22c35541d9",
   "scope": [
     {
-      "path": ".astack/archive/people-page.json",
+      "path": ".astack/archive/deploy-needs-no-token.json",
       "obligation": "GUEST-FILES-03"
     },
     {
@@ -12,11 +12,11 @@
       "obligation": "GUEST-FILES-03"
     },
     {
-      "path": ".astack/proof/guest-files.json",
+      "path": ".astack/proof/deploy-needs-no-token.json",
       "obligation": "GUEST-FILES-03"
     },
     {
-      "path": ".astack/proof/people-page.json",
+      "path": ".astack/proof/guest-files.json",
       "obligation": "GUEST-FILES-03"
     },
     {
