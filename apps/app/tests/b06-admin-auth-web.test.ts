@@ -1453,8 +1453,8 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       expect(page.container.textContent).not.toContain("raw text");
 
       answer = refuse(409);
+      expect(field()).toBeUndefined();
       await press("Send back");
-      expect(field()?.value).toBe("Add a test");
       await press("Send back");
       expect(bodies).toHaveLength(3);
       expect(bodies[2]).not.toBe(bodies[0]);
@@ -1546,16 +1546,17 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       expect(page.container.textContent).toContain(
         "This changed after you opened it. Read it again.",
       );
+      expect(field()).toBe(sameField);
       await wait(READY_AFTER_MS + 50);
       expect(isOff()).toBe(false);
-      await clickNode(button("Send back"));
       expect(field()?.value).toBe("Do not start");
 
       read = show(4, false);
       await readAgain();
       expect(button("Accept result")).toBeUndefined();
       expect(page.container.textContent).toContain("read-only now");
-      expect(field()?.defaultValue).toBe("Do not start");
+      expect(field()).toBe(sameField);
+      expect(field()?.value).toBe("Do not start");
       expect(field()?.hasAttribute("readOnly")).toBe(true);
 
       await page.rerender(decision(true));
@@ -1680,7 +1681,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       expect(page.container.textContent).not.toContain(
         "The result is unknown.",
       );
-      expect(field()?.defaultValue).toBe("A test is missing");
+      expect(field()?.value).toBe("A test is missing");
       expect(field()?.hasAttribute("readOnly")).toBe(true);
       await page.unmount();
     });
@@ -8126,7 +8127,6 @@ class FakeDomNode {
   ownerDocument: FakeDomDocument | null;
   parentNode: FakeDomNode | null = null;
   readonly childNodes: FakeDomNode[] = [];
-  defaultValue = "";
   readonly attrs = new Map<string, string>();
   readonly listeners = new Map<
     string,

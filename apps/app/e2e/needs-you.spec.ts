@@ -43,7 +43,10 @@ const LONG_SCRIPT = Array.from({ length: 40 }, (_, n) => `step ${n}`).join(
 const needsYou = (page: Page) => homeGroup(page, "needs_you");
 const pane = (page: Page) =>
   page.locator("[data-slot=side-pane]").filter({
-    has: page.getByTestId("waiting-detail").or(page.getByTestId("work-item")),
+    has: page
+      .getByTestId("waiting-detail")
+      .or(page.getByTestId("work-item"))
+      .or(page.getByTestId("work-approval")),
   });
 const navCount = (page: Page) => page.getByTestId("needs-you-count");
 const approve = (page: Page, action = DEPLOY.action) =>
@@ -446,10 +449,11 @@ test("[control:b05-e2e-text-on-other-page] a note and an unknown result stay whe
   await press(approve(page));
   await expect(pane(page)).toContainText("The result is unknown.");
   await page.getByRole("link", { name: "Open the full page" }).click();
-  await expect(
-    page.getByRole("dialog", { name: "Approval details" }),
-  ).toBeVisible();
+  await page.waitForURL((url) => url.pathname.endsWith("/work"));
+  await expect(page.getByTestId("work-approval")).toBeVisible();
+  await expect(pane(page)).toContainText("The result is unknown.");
   await page.goBack();
+  await page.waitForURL((url) => url.pathname === `/w/${board.slug}`);
   await expect(pane(page)).toContainText("The result is unknown.");
   await expect(page.getByLabel(/^Note or question/)).toHaveValue("Ship it");
   await page.unroute("**/decide");
@@ -537,19 +541,17 @@ test("[control:b22-e2e-news-on-home] news about a decision that is not done move
   await expect(dismiss).toHaveCount(0);
 });
 
-test("[control:b05-e2e-other-page] a decision on the page Approvals changes the number in the navigation at once", async ({
+test("[control:b05-e2e-other-page] a decision on Work changes the number in the navigation at once", async ({
   page,
   board,
 }) => {
   const approval = await requestApproval(board, DEPLOY);
   await requestApproval(board, INVOICE);
-  await board.alice.login(page, `approvals?approvalId=${approval.id}`);
+  await board.alice.login(page, `work?approvalId=${approval.id}`);
   await expect(navCount(page)).toHaveText("2");
   await expect(approve(page)).toBeEnabled();
   await press(approve(page));
-  await expect(
-    page.getByRole("dialog", { name: "Approval details" }),
-  ).toContainText("Approved deploy.production.");
+  await expect(homeNotice(page)).toContainText("Approved deploy.production.");
   await expect(navCount(page)).toHaveText("1");
 });
 
@@ -876,7 +878,8 @@ test("[control:b05-e2e-cancelled-while-typing] when the other side cancels, the 
   await openHome(page, board);
   await row(page, "Check the invoice text").click();
   const text = pane(page).locator("textarea");
-  await text.click();
+  await press(page.getByRole("button", { name: "Decline", exact: true }));
+  await expect(text).toBeFocused();
   await page.keyboard.type("Not today");
   await board.bob.write("requests/cancel", {
     requestId: field(request.request),
@@ -932,8 +935,8 @@ test("[control:b05-e2e-page-jumps] when the page jumps under the finger, a press
 }) => {
   const action = "delete.customer.database.backups.in.europe";
   const approval = await requestApproval(board, { ...DEPLOY, action });
-  await page.setViewportSize({ width: 390, height: 620 });
-  await board.alice.login(page, `approvals?approvalId=${approval.id}`);
+  await page.setViewportSize({ width: 390, height: 460 });
+  await board.alice.login(page, `work?approvalId=${approval.id}`);
   const decline = page.getByRole("button", { name: "Decline", exact: true });
   await expect(decline).toBeEnabled();
   await decline.scrollIntoViewIfNeeded();
@@ -945,7 +948,7 @@ test("[control:b05-e2e-page-jumps] when the page jumps under the finger, a press
     place.y + place.height / 2,
   ] as const;
   await page.evaluate(() => {
-    document.querySelector("[role=dialog]")?.scrollBy(0, -48);
+    document.querySelector("[data-slot=side-pane]")?.scrollBy(0, -12);
   });
   await page.mouse.click(...middle);
   await expect(readiness(page)).toHaveText("The page moved. Select again.");
@@ -1241,8 +1244,8 @@ test("[control:b05-e2e-start-of-text] a different row opens at its start, and ea
     await expect(pane(page)).toContainText("Line 89");
   }
   await page
-    .getByRole("button", { name: "Accept work" })
-    .scrollIntoViewIfNeeded();
+    .locator("[data-slot=side-pane-body]")
+    .evaluate((body) => body.scrollTo(0, body.scrollHeight));
   await expect(title).not.toBeInViewport();
   await row(page, "Second long Request").click();
   await expect(title).toHaveText("Second long Request");
@@ -1457,9 +1460,8 @@ test("[control:b05-e2e-question] a question goes to the AI, and the Approval com
   await expect(page.getByTestId("home-summary")).toHaveText(
     "Nothing needs you",
   );
-  await page.goto(`${board.url}approvals?approvalId=${approval.id}`);
-  const dialog = page.getByRole("dialog", { name: "Approval details" });
-  await expect(dialog).toContainText(
+  await page.goto(`${board.url}work?approvalId=${approval.id}`);
+  await expect(pane(page)).toContainText(
     "Waits for an answer from Alpha Bot. You can decide at any time.",
   );
   await expect(approve(page)).toBeEnabled();
@@ -1801,6 +1803,8 @@ test("[control:b05-e2e-long-name] a long name with no space never makes a decisi
       await openHome(page, board);
       expect(await findExtraWidth()).toBe(0);
       await row(page, title).click();
+      if (title !== DEPLOY.consequences)
+        await press(page.getByRole("button", { name: "Decline", exact: true }));
       await expect(pane(page).locator("textarea")).toBeVisible();
       expect(await findExtraWidth()).toBe(0);
       const field = await pane(page).locator("textarea").boundingBox();

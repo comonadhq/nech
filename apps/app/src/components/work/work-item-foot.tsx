@@ -104,7 +104,7 @@ export function WorkItemFoot({
   readonly isFresh: boolean;
   readonly workspaceSlug: string;
   readonly store: DecisionStore;
-  readonly onChoose: (action: WorkActionId | null) => void;
+  readonly onChoose: (action: WorkActionId | null | "usual") => void;
   readonly onDone: (text: string) => void;
   readonly onNotDecided: (news: NotDecided) => void;
   readonly onChanged: () => Promise<void>;
@@ -176,7 +176,7 @@ export function WorkItemFoot({
       expectOwnChange();
       write(EMPTY_DRAFT);
       forget();
-      onChoose(null);
+      onChoose("usual");
       onDone(`${unsent.action.done}. ${item.title}`);
     } else if (isAmbiguousSubmissionStatus(result.status)) {
       write({ ...EMPTY_DRAFT, unresolved: unsent });
@@ -224,31 +224,26 @@ export function WorkItemFoot({
             ? describeButtons(isReady)
             : "The buttons work after the next refresh."));
   const isForReaderOnly = doButtonsShow(words);
+  const activeLabel = active?.fieldLabel ?? null;
+  const field =
+    textLeft !== ""
+      ? { label: "Your text, to copy", text: textLeft }
+      : activeLabel === null
+        ? null
+        : { label: activeLabel, text };
 
   return (
     <div className="min-w-0 basis-full py-2">
       <div className="relative flex flex-col gap-2">
-        {textLeft === "" ? null : (
+        {field === null ? null : (
           <div className="space-y-1">
-            <Label htmlFor={textId}>Your text, to copy</Label>
-            <Textarea
-              id={textId}
-              rows={2}
-              value={textLeft}
-              readOnly
-              className="field-sizing-content max-h-60 min-h-16"
-            />
-          </div>
-        )}
-        {active === null || active.fieldLabel === null ? null : (
-          <div className="space-y-1">
-            <Label htmlFor={textId}>{active.fieldLabel}</Label>
+            <Label htmlFor={textId}>{field.label}</Label>
             <Textarea
               ref={textRef}
               id={textId}
               rows={2}
-              value={text}
-              readOnly={isBusy || unresolved !== null}
+              value={field.text}
+              readOnly={isBusy || unresolved !== null || textLeft !== ""}
               className="field-sizing-content max-h-60 min-h-16"
               onChange={(event) => {
                 writeText(event.target.value);

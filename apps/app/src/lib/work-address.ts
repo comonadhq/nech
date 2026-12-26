@@ -1,4 +1,3 @@
-import type { ReadWorkResponseDto } from "@nech/contracts";
 import { statuses, type ApprovalStatus } from "./approvals-model";
 import { UUID_PATTERN } from "./uuid-pattern";
 import {
@@ -257,10 +256,4 @@ function describeShow(
       return unhandled;
     }
   }
-}
-
-export function countWork(page: ReadWorkResponseDto): number {
-  return page.groups
-    .filter(({ group }) => group !== "finished" && group !== "closed")
-    .reduce((sum, { count }) => sum + count, 0);
 }

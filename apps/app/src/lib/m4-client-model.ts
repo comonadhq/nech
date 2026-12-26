@@ -1365,39 +1365,6 @@ export function handoffStatusTone(status: HandoffStatus): BadgeTone {
   }
 }
 
-export function handoffExportTone(status: HandoffExportStatus): BadgeTone {
-  switch (status) {
-    case "ready":
-      return "success";
-    case "pending":
-    case "exporting":
-      return "warning";
-    case "failed":
-      return "danger";
-    default: {
-      const unhandled: never = status;
-      return unhandled;
-    }
-  }
-}
-
-export function memoryStatusTone(status: MemoryStatus): BadgeTone {
-  switch (status) {
-    case "active":
-      return "success";
-    case "disputed":
-      return "warning";
-    case "superseded":
-    case "archived":
-    case "proposed":
-      return "neutral";
-    default: {
-      const unhandled: never = status;
-      return unhandled;
-    }
-  }
-}
-
 export interface AttachableArtefactOption {
   readonly artefactId: string;
   readonly versionId: string;
@@ -1435,22 +1402,6 @@ export function filterAttachableCleanArtefacts(
   return out;
 }
 
-export function isRequestTerminal(status: RequestStatus): boolean {
-  return (
-    status === "completed" ||
-    status === "declined" ||
-    status === "failed" ||
-    status === "cancelled" ||
-    status === "expired"
-  );
-}
-
-export function isHandoffTerminal(status: HandoffStatus): boolean {
-  return (
-    status === "completed" || status === "declined" || status === "cancelled"
-  );
-}
-
 export function parseNewlineItems(raw: string): readonly string[] {
   return raw
     .split("\n")
@@ -1477,50 +1428,6 @@ export function resolveSubmissionKey(
 export function isAmbiguousSubmissionStatus(status: number | null): boolean {
   if (status === null) return true;
   return status === 408 || status === 429 || status >= 500;
-}
-
-export interface AssigneeRequestActions {
-  readonly canAccept: boolean;
-  readonly canDecline: boolean;
-  readonly canRespond: boolean;
-  readonly canAskInput: boolean;
-  readonly canFail: boolean;
-}
-
-export function getAssigneeRequestActions(
-  status: RequestStatus,
-): AssigneeRequestActions {
-  return {
-    canAccept: status === "requested",
-    canDecline: status === "requested",
-    canRespond: status === "accepted" || status === "needs_input",
-    canAskInput: status === "accepted",
-    canFail: status === "accepted" || status === "needs_input",
-  };
-}
-
-export interface RecipientHandoffActions {
-  readonly canAccept: boolean;
-  readonly canAskClarification: boolean;
-  readonly canReturnResult: boolean;
-  readonly canDecline: boolean;
-}
-
-export function getRecipientHandoffActions(
-  status: HandoffStatus,
-): RecipientHandoffActions {
-  return {
-    canAccept: status === "open",
-    canAskClarification: status === "open" || status === "accepted",
-    canReturnResult:
-      status === "open" ||
-      status === "accepted" ||
-      status === "needs_clarification",
-    canDecline:
-      status === "open" ||
-      status === "accepted" ||
-      status === "needs_clarification",
-  };
 }
 
 export function realtimeStatusBadgeTone(

@@ -100,10 +100,14 @@ export function WorkItemPane({
     opened === undefined || content === undefined
       ? []
       : listWorkActions(opened, content.leaseToken);
-  const [chosen, choose] = useStateForKey<WorkActionId | null>(
-    `${open.itemId} ${content?.version ?? ""} ${findFirstField(actions)}`,
-    findFirstField(actions),
+  const [wanted, choose] = useStateForKey<WorkActionId | null | "usual">(
+    open.itemId,
+    "usual",
   );
+  const chosen =
+    wanted === null || actions.some(({ action }) => action === wanted)
+      ? (actions.find(({ action }) => action === wanted)?.action ?? null)
+      : findFirstField(actions);
   const menu = actions.filter(({ place }) => place === "menu");
   const isRequest = open.kind === "request";
   const passOnLabel =

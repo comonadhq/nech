@@ -340,7 +340,8 @@ test("[control:b06-e2e-many] with 1,000 tasks and an open one, 100 changes move 
         .filter((_, place) => first + place !== 29)
         .map((requestId) => board.bob.write("requests/cancel", { requestId })),
     );
-  await expect(notice(page)).toHaveText("99 tasks changed.", {
+  await expect(rows(page, "Needs you").first()).toHaveText("Task 1, needs you");
+  await expect(notice(page)).toHaveText("98 tasks changed.", {
     timeout: 30_000,
   });
   expect(await open.boundingBox()).toEqual(before);
