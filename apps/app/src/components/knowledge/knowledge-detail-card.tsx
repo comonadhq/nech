@@ -2,11 +2,13 @@
 
 import type { GetKnowledgeRequestResponseDto } from "@nech/contracts";
 import { Alert, Badge } from "@nech/ui";
+import Link from "next/link";
 import * as React from "react";
 import { formatUtcDateTime } from "../../lib/shared";
 import { forgetDecidedItem } from "../home/use-agent-reports";
 import { useOptionalQueryClient, useOptionalWorkspaceId } from "../providers";
 import { ConfirmAction } from "../workspace-chrome";
+import { citedFactText } from "../memory/fact-text";
 import { KnowledgeAnswerForm } from "./knowledge-answer-form";
 import {
   canAnswerKnowledgeRequest,
@@ -64,6 +66,16 @@ export function KnowledgeDetailCard({
               ) : null}
               <p>{response.uncertainties.join(" · ")}</p>
               <SourceList sources={response.sources} />
+              {(detail?.citedFacts ?? []).map((fact) => (
+                <p key={fact.memoryId} className="text-sm">
+                  <Link
+                    className="underline"
+                    href={`/w/${encodeURIComponent(workspaceSlug)}/memory?scope=conversation&memoryId=${fact.memoryId}`}
+                  >
+                    {citedFactText(fact)}
+                  </Link>
+                </p>
+              ))}
             </>
           ) : null}
           {canAnswerKnowledgeRequest(request, viewerParticipantId) ? (

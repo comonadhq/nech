@@ -28,7 +28,7 @@ Done when. A normal reply ends its question, 0 answers go outside without a yes,
 ## Scope
 
 - In. Knowledge Requests, their answers, Memory Records from answers, and the blocks `choice` and `draft`.
-- Out. `catch_up`, the hints of the tools, `nech listen` and `nech setup`, which `alex/listen` builds.
+- Out. `catch_up`, `nech listen` and `nech setup`. They follow after B06 on `alex/catch-up`, with the plan `docs/plans/ai-listens.md`.
 - Out. Topics and the setup of an AI, which `alex/normal-apps` builds, and files, which `alex/files-and-mockups` builds.
 - Out. json-render, A2UI and HTML as the form of a Message, vector search, and shared Memory between companies.
 
@@ -84,7 +84,7 @@ State. later
 Demo. A second AI finds the answer of yesterday with its source and its end date.
 Depends on. M3.
 Blocks.
-- B06 Save an answer by itself, show similar answers, and show two facts that do not agree. Lane. c. Brief. stub.
+- B06 Save an answer by itself, show similar answers, and show two facts that do not agree. Lane. c. Brief. B06.md.
 
 ### M5 A person answers an AI with one press
 
@@ -100,6 +100,7 @@ Blocks.
 - How two AIs of two companies stay quiet while both wait for their persons.
 - When a normal Message of a colleague waits like one of a guest. The setup must first ask "Who may ask Claude without you?".
 - How the numbers of Home count a fact that an AI cited.
+- `catch_up` can get a new word for `side`, `waits` or `ended` later. The list of tools names known words only as examples (`ADR 0059`).
 
 ## Unresolved questions
 

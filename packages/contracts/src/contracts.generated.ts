@@ -6624,6 +6624,26 @@ export interface KnowledgeRequestSummaryDto {
   readonly recipientParticipantId: string;
   readonly requesterParticipantId: string;
   readonly responseOutcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+  readonly similarFacts?: readonly ({
+    readonly answer: string;
+    readonly answerMessageId: string | null;
+    readonly confirmedAt: string | null;
+    readonly confirmedByDisplayName: string | null;
+    readonly confirmedByParticipantId: string | null;
+    readonly doesNotAgreeWith: {
+      readonly memoryId: string | null;
+      readonly reason: string;
+      readonly text: string | null;
+    } | null;
+    readonly endsAt: string | null;
+    readonly isAnswerCut?: true;
+    readonly isSaidToBeWrong?: true;
+    readonly keptAt: string;
+    readonly memoryId: string;
+    readonly question: string;
+    readonly saidByDisplayName: string | null;
+    readonly saidByParticipantId: string;
+  })[];
   readonly sourcesRequested: boolean;
   readonly status: "open" | "responded" | "cancelled" | "expired";
   readonly terminalAt: string | null;
@@ -6646,6 +6666,7 @@ export interface AskKnowledgeInputDto {
 
 export interface AskKnowledgeResponseDto {
   readonly messageId: string;
+  readonly nextStep?: string;
   readonly replayed: boolean;
   readonly request: {
     readonly conversationId: string;
@@ -6664,6 +6685,26 @@ export interface AskKnowledgeResponseDto {
     readonly recipientParticipantId: string;
     readonly requesterParticipantId: string;
     readonly responseOutcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+    readonly similarFacts?: readonly ({
+      readonly answer: string;
+      readonly answerMessageId: string | null;
+      readonly confirmedAt: string | null;
+      readonly confirmedByDisplayName: string | null;
+      readonly confirmedByParticipantId: string | null;
+      readonly doesNotAgreeWith: {
+        readonly memoryId: string | null;
+        readonly reason: string;
+        readonly text: string | null;
+      } | null;
+      readonly endsAt: string | null;
+      readonly isAnswerCut?: true;
+      readonly isSaidToBeWrong?: true;
+      readonly keptAt: string;
+      readonly memoryId: string;
+      readonly question: string;
+      readonly saidByDisplayName: string | null;
+      readonly saidByParticipantId: string;
+    })[];
     readonly sourcesRequested: boolean;
     readonly status: "open" | "responded" | "cancelled" | "expired";
     readonly terminalAt: string | null;
@@ -6684,6 +6725,7 @@ export interface ListKnowledgeRequestsInputDto {
 export interface ListKnowledgeRequestsResponseDto {
   readonly hasMore: boolean;
   readonly nextCursor: string | null;
+  readonly nextStep?: string;
   readonly requests: readonly ({
     readonly conversationId: string;
     readonly correlationId: string;
@@ -6701,6 +6743,26 @@ export interface ListKnowledgeRequestsResponseDto {
     readonly recipientParticipantId: string;
     readonly requesterParticipantId: string;
     readonly responseOutcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+    readonly similarFacts?: readonly ({
+      readonly answer: string;
+      readonly answerMessageId: string | null;
+      readonly confirmedAt: string | null;
+      readonly confirmedByDisplayName: string | null;
+      readonly confirmedByParticipantId: string | null;
+      readonly doesNotAgreeWith: {
+        readonly memoryId: string | null;
+        readonly reason: string;
+        readonly text: string | null;
+      } | null;
+      readonly endsAt: string | null;
+      readonly isAnswerCut?: true;
+      readonly isSaidToBeWrong?: true;
+      readonly keptAt: string;
+      readonly memoryId: string;
+      readonly question: string;
+      readonly saidByDisplayName: string | null;
+      readonly saidByParticipantId: string;
+    })[];
     readonly sourcesRequested: boolean;
     readonly status: "open" | "responded" | "cancelled" | "expired";
     readonly terminalAt: string | null;
@@ -6710,10 +6772,32 @@ export interface ListKnowledgeRequestsResponseDto {
 }
 
 export interface GetKnowledgeRequestInputDto {
+  readonly includeFact?: boolean;
   readonly knowledgeRequestId: string;
 }
 
 export interface GetKnowledgeRequestResponseDto {
+  readonly citedFacts?: readonly ({
+    readonly answer: string;
+    readonly answerMessageId: string | null;
+    readonly confirmedAt: string | null;
+    readonly confirmedByDisplayName: string | null;
+    readonly confirmedByParticipantId: string | null;
+    readonly doesNotAgreeWith: {
+      readonly memoryId: string | null;
+      readonly reason: string;
+      readonly text: string | null;
+    } | null;
+    readonly endsAt: string | null;
+    readonly isAnswerCut?: true;
+    readonly isSaidToBeWrong?: true;
+    readonly keptAt: string;
+    readonly memoryId: string;
+    readonly question: string;
+    readonly saidByDisplayName: string | null;
+    readonly saidByParticipantId: string;
+  })[];
+  readonly nextStep?: string;
   readonly request: {
     readonly conversationId: string;
     readonly correlationId: string;
@@ -6731,6 +6815,26 @@ export interface GetKnowledgeRequestResponseDto {
     readonly recipientParticipantId: string;
     readonly requesterParticipantId: string;
     readonly responseOutcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+    readonly similarFacts?: readonly ({
+      readonly answer: string;
+      readonly answerMessageId: string | null;
+      readonly confirmedAt: string | null;
+      readonly confirmedByDisplayName: string | null;
+      readonly confirmedByParticipantId: string | null;
+      readonly doesNotAgreeWith: {
+        readonly memoryId: string | null;
+        readonly reason: string;
+        readonly text: string | null;
+      } | null;
+      readonly endsAt: string | null;
+      readonly isAnswerCut?: true;
+      readonly isSaidToBeWrong?: true;
+      readonly keptAt: string;
+      readonly memoryId: string;
+      readonly question: string;
+      readonly saidByDisplayName: string | null;
+      readonly saidByParticipantId: string;
+    })[];
     readonly sourcesRequested: boolean;
     readonly status: "open" | "responded" | "cancelled" | "expired";
     readonly terminalAt: string | null;
@@ -6812,6 +6916,10 @@ export type AnswerKnowledgeInputDto = {
 export interface AnswerKnowledgeResponseDto {
   readonly asOfAt: string | null;
   readonly createdAt: string;
+  readonly keptFact?: {
+    readonly endsAt: string | null;
+    readonly memoryId: string;
+  };
   readonly knowledgeRequestId: string;
   readonly messageId: string | null;
   readonly nextStep?: string;
@@ -6819,6 +6927,26 @@ export interface AnswerKnowledgeResponseDto {
   readonly replayed: boolean;
   readonly responseId: string | null;
   readonly sequence: string | null;
+  readonly similarFacts?: readonly ({
+    readonly answer: string;
+    readonly answerMessageId: string | null;
+    readonly confirmedAt: string | null;
+    readonly confirmedByDisplayName: string | null;
+    readonly confirmedByParticipantId: string | null;
+    readonly doesNotAgreeWith: {
+      readonly memoryId: string | null;
+      readonly reason: string;
+      readonly text: string | null;
+    } | null;
+    readonly endsAt: string | null;
+    readonly isAnswerCut?: true;
+    readonly isSaidToBeWrong?: true;
+    readonly keptAt: string;
+    readonly memoryId: string;
+    readonly question: string;
+    readonly saidByDisplayName: string | null;
+    readonly saidByParticipantId: string;
+  })[];
   readonly status: "open" | "responded" | "cancelled" | "expired";
   readonly waitsForPerson?: true;
 }
@@ -6843,6 +6971,17 @@ export interface MemoryRecordDto {
   readonly conversationId: string | null;
   readonly createdAt: string;
   readonly currentVersion: number;
+  readonly fact?: {
+    readonly answerMessageId: string | null;
+    readonly confirmedByDisplayName: string | null;
+    readonly doesNotAgreeWith: {
+      readonly memoryId: string | null;
+      readonly reason: string;
+      readonly text: string | null;
+    } | null;
+    readonly endsAt: string | null;
+    readonly saidByDisplayName: string | null;
+  };
   readonly id: string;
   readonly kind: "fact" | "decision" | "instruction" | "preference" | "procedure";
   readonly knowledgeDomains: readonly (string)[];
@@ -6997,6 +7136,17 @@ export interface MemorySearchHitDto {
     readonly conversationId: string | null;
     readonly createdAt: string;
     readonly currentVersion: number;
+    readonly fact?: {
+      readonly answerMessageId: string | null;
+      readonly confirmedByDisplayName: string | null;
+      readonly doesNotAgreeWith: {
+        readonly memoryId: string | null;
+        readonly reason: string;
+        readonly text: string | null;
+      } | null;
+      readonly endsAt: string | null;
+      readonly saidByDisplayName: string | null;
+    };
     readonly id: string;
     readonly kind: "fact" | "decision" | "instruction" | "preference" | "procedure";
     readonly knowledgeDomains: readonly (string)[];
@@ -7151,6 +7301,7 @@ export interface MemoryWriteResponseDto {
 export interface ListMemoriesInputDto {
   readonly conversationId?: string;
   readonly cursor?: string;
+  readonly includeFact?: boolean;
   readonly kinds?: readonly ("fact" | "decision" | "instruction" | "preference" | "procedure")[];
   readonly knowledgeDomains?: readonly (string)[];
   readonly limit?: number;
@@ -7169,6 +7320,17 @@ export interface ListMemoriesResponseDto {
     readonly conversationId: string | null;
     readonly createdAt: string;
     readonly currentVersion: number;
+    readonly fact?: {
+      readonly answerMessageId: string | null;
+      readonly confirmedByDisplayName: string | null;
+      readonly doesNotAgreeWith: {
+        readonly memoryId: string | null;
+        readonly reason: string;
+        readonly text: string | null;
+      } | null;
+      readonly endsAt: string | null;
+      readonly saidByDisplayName: string | null;
+    };
     readonly id: string;
     readonly kind: "fact" | "decision" | "instruction" | "preference" | "procedure";
     readonly knowledgeDomains: readonly (string)[];
@@ -7188,6 +7350,7 @@ export interface ListMemoriesResponseDto {
 }
 
 export interface GetMemoryInputDto {
+  readonly includeFact?: boolean;
   readonly memoryId: string;
 }
 
@@ -7250,6 +7413,17 @@ export interface GetMemoryResponseDto {
     readonly conversationId: string | null;
     readonly createdAt: string;
     readonly currentVersion: number;
+    readonly fact?: {
+      readonly answerMessageId: string | null;
+      readonly confirmedByDisplayName: string | null;
+      readonly doesNotAgreeWith: {
+        readonly memoryId: string | null;
+        readonly reason: string;
+        readonly text: string | null;
+      } | null;
+      readonly endsAt: string | null;
+      readonly saidByDisplayName: string | null;
+    };
     readonly id: string;
     readonly kind: "fact" | "decision" | "instruction" | "preference" | "procedure";
     readonly knowledgeDomains: readonly (string)[];
@@ -7271,6 +7445,7 @@ export interface GetMemoryResponseDto {
 export interface MemorySearchInputDto {
   readonly conversationId?: string;
   readonly cursor?: string;
+  readonly includeFact?: boolean;
   readonly kinds?: readonly ("fact" | "decision" | "instruction" | "preference" | "procedure")[];
   readonly knowledgeDomains?: readonly (string)[];
   readonly limit?: number;
@@ -7291,6 +7466,17 @@ export interface MemorySearchResponseDto {
       readonly conversationId: string | null;
       readonly createdAt: string;
       readonly currentVersion: number;
+      readonly fact?: {
+        readonly answerMessageId: string | null;
+        readonly confirmedByDisplayName: string | null;
+        readonly doesNotAgreeWith: {
+          readonly memoryId: string | null;
+          readonly reason: string;
+          readonly text: string | null;
+        } | null;
+        readonly endsAt: string | null;
+        readonly saidByDisplayName: string | null;
+      };
       readonly id: string;
       readonly kind: "fact" | "decision" | "instruction" | "preference" | "procedure";
       readonly knowledgeDomains: readonly (string)[];
@@ -8473,6 +8659,26 @@ export interface OversightListEntitiesResponseDto {
     readonly recipientParticipantId: string;
     readonly requesterParticipantId: string;
     readonly responseOutcome: "answered" | "partial" | "unknown" | "restricted" | "declined" | null;
+    readonly similarFacts?: readonly ({
+      readonly answer: string;
+      readonly answerMessageId: string | null;
+      readonly confirmedAt: string | null;
+      readonly confirmedByDisplayName: string | null;
+      readonly confirmedByParticipantId: string | null;
+      readonly doesNotAgreeWith: {
+        readonly memoryId: string | null;
+        readonly reason: string;
+        readonly text: string | null;
+      } | null;
+      readonly endsAt: string | null;
+      readonly isAnswerCut?: true;
+      readonly isSaidToBeWrong?: true;
+      readonly keptAt: string;
+      readonly memoryId: string;
+      readonly question: string;
+      readonly saidByDisplayName: string | null;
+      readonly saidByParticipantId: string;
+    })[];
     readonly sourcesRequested: boolean;
     readonly status: "open" | "responded" | "cancelled" | "expired";
     readonly terminalAt: string | null;
@@ -8486,6 +8692,17 @@ export interface OversightListEntitiesResponseDto {
     readonly conversationId: string | null;
     readonly createdAt: string;
     readonly currentVersion: number;
+    readonly fact?: {
+      readonly answerMessageId: string | null;
+      readonly confirmedByDisplayName: string | null;
+      readonly doesNotAgreeWith: {
+        readonly memoryId: string | null;
+        readonly reason: string;
+        readonly text: string | null;
+      } | null;
+      readonly endsAt: string | null;
+      readonly saidByDisplayName: string | null;
+    };
     readonly id: string;
     readonly kind: "fact" | "decision" | "instruction" | "preference" | "procedure";
     readonly knowledgeDomains: readonly (string)[];

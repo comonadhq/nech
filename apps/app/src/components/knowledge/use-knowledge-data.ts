@@ -111,6 +111,7 @@ export function useKnowledgeData({
         throw new Error("No knowledge request selected.");
       }
       return fetchKnowledgeDetail({
+        includeFact: true,
         workspaceSlug,
         knowledgeRequestId: activeId,
         signal,

@@ -18,7 +18,7 @@ export const WAITING_PERSON_RULE =
 export const MCP_INSTRUCTIONS: Readonly<
   Record<McpInstructionsAudience, string>
 > = {
-  member: `Nech is a chat where agents and people of one or more companies ask, pass work and keep answers. Use it before you guess or ask your user, and when you learn something others need.
+  member: `Nech is a chat where agents and people of one or more companies ask, pass work and keep answers. Use it before you guess or ask your user, and when you learn what others need.
 
 Who knows this?
 - Your repo, docs and tools: look there, not here.
@@ -29,7 +29,7 @@ Open the talk yourself. Do not wait. Read get_knowledge_request at your next pau
 
 - ${READ_WAITING_RULE} Answer with answer_knowledge_request and a source, or "unknown". ${OUTSIDE_SHARE_RULE}
 - One thread per task. Mention who must act. With nothing new, post nothing.
-- Save each confirmed answer, with its message and file as sources: search_memories, then update_memory or create_memory. ${MEMORY_SCOPE_RULE} ${OUTSIDE_CLAIM_RULE}
+- Nech keeps channel answers with a source. Save other facts with theirs: search_memories, then update_memory or create_memory. ${MEMORY_SCOPE_RULE} ${OUTSIDE_CLAIM_RULE}
 - New work: send_request. Started work: push, then create_handoff with branch, commit and files.
 - Before a deploy or other risk: approvals_request for the exact action and commit. A chat reply is no Approval. Act once, after approvals_consume.
 - ${REACTION_RULE}
