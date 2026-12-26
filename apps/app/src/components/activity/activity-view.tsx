@@ -224,6 +224,11 @@ export function ActivityClient({
             workspaceName={workspaceName}
             deletionDueAt={retention.deletionDueAt}
             viewerIsOwner={retention.viewerIsOwner}
+            viewerParticipantId={viewerParticipantId}
+            exports={
+              exportsQuery.data?.exports ??
+              (exportsQuery.isFetching ? "loads" : "unknown")
+            }
             isUnknown={retentionQuery.isRefetchError}
             busy={deletionMutation.isPending || retentionQuery.isFetching}
             onChangeDeletion={handleChangeDeletion}

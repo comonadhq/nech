@@ -2,6 +2,7 @@
 
 import { Button } from "@nech/ui";
 import * as React from "react";
+import { lossOfDeletionWords, type KnownExports } from "../../lib/export-words";
 import { formatUtcDateTime } from "../../lib/shared";
 import { closeWithOnePress } from "../list-page/late-clicks";
 import { DangerQuestion } from "./danger-question";
@@ -24,6 +25,8 @@ export function DeletionTabPanel({
   workspaceName,
   deletionDueAt,
   viewerIsOwner,
+  viewerParticipantId,
+  exports,
   isUnknown,
   busy,
   onChangeDeletion,
@@ -32,12 +35,18 @@ export function DeletionTabPanel({
   readonly workspaceName: string;
   readonly deletionDueAt: string | null;
   readonly viewerIsOwner: boolean;
+  readonly viewerParticipantId: string;
+  readonly exports: KnownExports;
   readonly isUnknown: boolean;
   readonly busy: boolean;
   readonly onChangeDeletion: (cancel: boolean) => Promise<void>;
   readonly onLookAgain: () => void;
 }) {
   const [dueMs, setDueMs] = React.useState<number | null>(null);
+  const lossOfExport =
+    dueMs === null
+      ? null
+      : lossOfDeletionWords(exports, viewerParticipantId, Date.now());
   if (isUnknown)
     return (
       <div className="space-y-3">
@@ -89,8 +98,11 @@ export function DeletionTabPanel({
         </p>
         <p>
           An export keeps a copy, but not of everything. It leaves out facts and
-          files that only other people can see, and files above 100 MB in total.
+          files that only other people can see, and it holds about 100 MB of
+          files. Download it now. Nech keeps an export for 7 days at most, and
+          it deletes the exports with the Workspace.
         </p>
+        {lossOfExport === null ? null : <p>{lossOfExport}</p>}
       </DangerQuestion>
     </div>
   );

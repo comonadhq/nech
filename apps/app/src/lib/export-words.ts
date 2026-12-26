@@ -1,4 +1,9 @@
 import { NECH_COMPANY } from "@nech/contracts";
+import type { ListWorkspaceExportsResponseDto } from "@nech/contracts/schemas";
+
+type ExportRow = ListWorkspaceExportsResponseDto["exports"][number];
+
+export type KnownExports = readonly ExportRow[] | "loads" | "unknown";
 
 interface ExportEnd {
   readonly status: string;
@@ -37,4 +42,39 @@ export function exportFailureWords(
     default:
       return "Nech could not make this export. Make a new one.";
   }
+}
+
+const NAMES_OF_MISSING = "The file manifest.json in the ZIP names them.";
+
+export function exportGapWords(
+  row: Pick<ExportRow, "status" | "binariesTruncated">,
+  canDownload: boolean,
+): string | null {
+  if (row.status !== "ready" || !row.binariesTruncated) return null;
+  const words =
+    "This export is not complete. Some files did not fit, because an export holds about 100 MB of files.";
+  return canDownload ? `${words} ${NAMES_OF_MISSING}` : words;
+}
+
+export function lossOfDeletionWords(
+  exports: KnownExports,
+  viewerParticipantId: string,
+  nowMs: number,
+): string | null {
+  if (exports === "loads") return "Nech looks at your exports.";
+  if (exports === "unknown")
+    return "Nech cannot read your exports now, so it does not know if files are missing there.";
+  const newest = exports
+    .filter(
+      ({ status, requestedByParticipantId, expiresAt }) =>
+        status === "ready" &&
+        requestedByParticipantId === viewerParticipantId &&
+        expiresAt !== null &&
+        Date.parse(expiresAt) > nowMs,
+    )
+    .toSorted((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+    .at(0);
+  return newest?.binariesTruncated === true
+    ? `Your export of ${dayWords(newest.createdAt)} is without some files. Nech deletes them too. ${NAMES_OF_MISSING}`
+    : null;
 }

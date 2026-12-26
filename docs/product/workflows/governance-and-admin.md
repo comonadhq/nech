@@ -286,7 +286,7 @@ Failure paths:
 - When the list of exports fails, the page stays open and shows "The list of exports is not available now."
 - An admin sees "Only an owner of the Workspace can export it. An export has the private Conversations of each person." and no buttons.
 - A different owner sees "Only the owner of the Workspace who made this export can download it."
-- An archive above the binary limit shows "Binaries truncated: true".
+- An export holds about 100 MB of files. When some files did not fit, the row says "This export is not complete." The file `manifest.json` in the ZIP names them.
 
 ### Redact a correlated message
 
@@ -306,7 +306,7 @@ Trigger: the Workspace owner wants to remove the Workspace and its data.
 
 1. Open Activity and select **Deletion**.
 2. Select **Schedule deletion**.
-3. A question says what goes away, on which day, and that nobody can write from now. Select **Delete in 7 days**, or **Keep workspace** to stop. The first button works after a moment, so a second quick press does nothing.
+3. A question says what goes away, on which day, and that nobody can write from now. It also says when files are missing in the newest export that you can download. Select **Delete in 7 days**, or **Keep workspace** to stop. The first button works after a moment, so a second quick press does nothing.
 4. During the Deletion Grace, select **Cancel deletion** to keep the Workspace.
 
 Result: the Workspace becomes read-only immediately. The tab shows the due time and the days that remain. After 7 days, a worker deletes storage objects, rows and Audit Events.
@@ -459,15 +459,15 @@ The card has its own save, and it shows below each scope. Only an owner or admin
 
 ### Activity: Exports tab
 
-| Function                                                                                                     | What it does                                                                                                  | Who                        | Route or endpoint                                   |
-| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- | -------------------------- | --------------------------------------------------- |
-| Tab **Exports**                                                                                              | Opens the Workspace Export list                                                                               | Admin                      | `?tab=exports`                                      |
-| Text "Only an owner of the Workspace can export it. An export has the private Conversations of each person." | Replaces the buttons and the list for an admin who is not an owner                                            | Admin                      | None                                                |
-| Button **Create export**                                                                                     | Requests a new export                                                                                         | Owner                      | `POST {base}/compliance/exports`                    |
-| Button **Refresh exports**                                                                                   | Loads the list again                                                                                          | Owner                      | `GET {base}/compliance/exports`                     |
-| Export row                                                                                                   | Shows status, created time, expiry time, SHA-256 and the truncated flag. The list holds the newest 20 exports | Owner                      | Same endpoint                                       |
-| Link **Download ZIP**                                                                                        | Downloads a `ready` export                                                                                    | The owner who requested it | `GET {base}/compliance/exports/{exportId}/download` |
-| Text "Only the owner of the Workspace who made this export can download it."                                 | Replaces the link for other owners                                                                            | Other owners               | None                                                |
+| Function                                                                                                     | What it does                                                                                                                 | Who                        | Route or endpoint                                   |
+| ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------- | --------------------------------------------------- |
+| Tab **Exports**                                                                                              | Opens the Workspace Export list                                                                                              | Admin                      | `?tab=exports`                                      |
+| Text "Only an owner of the Workspace can export it. An export has the private Conversations of each person." | Replaces the buttons and the list for an admin who is not an owner                                                           | Admin                      | None                                                |
+| Button **Create export**                                                                                     | Requests a new export                                                                                                        | Owner                      | `POST {base}/compliance/exports`                    |
+| Button **Refresh exports**                                                                                   | Loads the list again                                                                                                         | Owner                      | `GET {base}/compliance/exports`                     |
+| Export row                                                                                                   | Shows status, created time, expiry time, SHA-256 and a sentence when files are missing. The list holds the newest 20 exports | Owner                      | Same endpoint                                       |
+| Link **Download ZIP**                                                                                        | Downloads a `ready` export                                                                                                   | The owner who requested it | `GET {base}/compliance/exports/{exportId}/download` |
+| Text "Only the owner of the Workspace who made this export can download it."                                 | Replaces the link for other owners                                                                                           | Other owners               | None                                                |
 
 The export statuses are `pending`, `exporting`, `ready`, `failed` and `expired`.
 

@@ -1,4 +1,9 @@
-import { exportFailureWords } from "../src/lib/export-words";
+import { MAX_EXPORT_BINARY_BYTES } from "@nech/domain";
+import {
+  exportFailureWords,
+  exportGapWords,
+  lossOfDeletionWords,
+} from "../src/lib/export-words";
 import { expect, spyOn, test } from "bun:test";
 import type {
   GetRetentionResponseDto,
@@ -194,4 +199,62 @@ test("[control:export-failure-words] an owner reads why an export failed, and wh
     expect(exportFailureWords(code, [])).toBe(
       "Nech could not make this export. Make a new one.",
     );
+});
+
+const NOT_COMPLETE =
+  "This export is not complete. Some files did not fit, because an export holds about 100 MB of files.";
+const NAMES = "The file manifest.json in the ZIP names them.";
+
+test("[control:export-not-complete] an owner reads before the download that files are missing, and a complete export says nothing", () => {
+  expect(MAX_EXPORT_BINARY_BYTES).toBe(104_857_600);
+  expect(ownerTab([{ ...READY, binariesTruncated: true }])).toEndWith(
+    `${NOT_COMPLETE} ${NAMES} Download ZIP`,
+  );
+  expect(ownerTab([READY])).not.toContain("complete");
+  expect(
+    ownerTab([
+      {
+        ...READY,
+        binariesTruncated: true,
+        requestedByParticipantId: OTHER_OWNER,
+      },
+    ]),
+  ).toEndWith(
+    `${NOT_COMPLETE} Only the owner of the Workspace who made this export can download it.`,
+  );
+  expect(exportGapWords(READY, true)).toBeNull();
+  expect(
+    exportGapWords(
+      { ...READY, status: "expired", binariesTruncated: true },
+      true,
+    ),
+  ).toBeNull();
+});
+
+test("[control:deletion-export-gap] the question before a deletion names the newest export that this owner can download and that misses files", () => {
+  const now = Date.parse("2026-12-26T12:00:00.000Z");
+  const wordsOf = (
+    exports: Parameters<typeof lossOfDeletionWords>[0],
+  ): string | null => lossOfDeletionWords(exports, VIEWER, now);
+  const gap = { ...READY, binariesTruncated: true };
+  const GAP = `Your export of 24 December is without some files. Nech deletes them too. ${NAMES}`;
+  expect(wordsOf([gap])).toBe(GAP);
+  expect(wordsOf([])).toBeNull();
+  expect(wordsOf([READY])).toBeNull();
+  const newer = { ...READY, createdAt: "2026-12-25T10:00:00.000Z" };
+  expect(wordsOf([gap, newer])).toBeNull();
+  expect(
+    wordsOf([gap, { ...newer, requestedByParticipantId: OTHER_OWNER }]),
+  ).toBe(GAP);
+  expect(wordsOf([gap, { ...newer, status: "failed" }])).toBe(GAP);
+  expect(
+    wordsOf([{ ...gap, requestedByParticipantId: OTHER_OWNER }]),
+  ).toBeNull();
+  expect(
+    wordsOf([{ ...gap, expiresAt: "2026-12-26T12:00:00.000Z" }]),
+  ).toBeNull();
+  expect(wordsOf("loads")).toBe("Nech looks at your exports.");
+  expect(wordsOf("unknown")).toBe(
+    "Nech cannot read your exports now, so it does not know if files are missing there.",
+  );
 });
