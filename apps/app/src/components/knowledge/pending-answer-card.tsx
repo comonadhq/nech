@@ -1,13 +1,21 @@
 "use client";
 
 import { Alert, Label, Textarea } from "@nech/ui";
+import { useQueryState } from "nuqs";
 import * as React from "react";
 import { showHiddenCharacters } from "../../lib/approval-text";
 import type { NotDecided } from "../../lib/decision-news";
 import type { HeldDraft } from "../../lib/held-draft";
+import {
+  HELD_PICTURE_NAME,
+  listHeldPictures,
+  lookAtFiles,
+  namesInOrder,
+} from "../../lib/held-files";
 import type { ItemMemory } from "../../lib/item-memory";
 import { useSeenEnd } from "../approvals/use-seen-end";
 import { Check } from "../workspace-chrome";
+import { HeldFiles } from "./held-files";
 import { PendingAnswerFacts } from "./pending-answer-facts";
 import { PendingAnswerFoot } from "./pending-answer-foot";
 import {
@@ -16,8 +24,14 @@ import {
   reachInChat,
   reachInWorkspace,
 } from "./pending-answer-text";
-import { readOnlyTextOf, wordsOf, type PendingItem } from "./pending-item";
+import {
+  fileNamesOf,
+  readOnlyTextOf,
+  wordsOf,
+  type PendingItem,
+} from "./pending-item";
 import { useHeldDecision } from "./use-held-decision";
+import { useHeldFiles, useWasInView } from "./use-held-files";
 
 export interface HeldPane {
   readonly title: string;
@@ -32,7 +46,7 @@ export function PendingAnswerCard({
   pending,
   isWaiting,
   workspace,
-  filesAddress,
+  isInChat,
   memory,
   pane,
   onDecided,
@@ -42,7 +56,7 @@ export function PendingAnswerCard({
   readonly pending: PendingItem;
   readonly isWaiting: boolean;
   readonly workspace: { readonly slug: string; readonly name: string };
-  readonly filesAddress: string | null;
+  readonly isInChat: boolean;
   readonly memory?: ItemMemory<HeldDraft> | undefined;
   readonly pane?: HeldPane;
   readonly onDecided: (text: string) => void;
@@ -64,9 +78,51 @@ export function PendingAnswerCard({
     onStale,
   });
   const { text, result, always, isOpen, isLocked, hasNewReaders } = decision;
+  const agentName = agentOf(item);
+  const fileNames = fileNamesOf(pending);
+  const hasFiles = fileNames.length > 0;
+  const [openPicture] = useQueryState(HELD_PICTURE_NAME);
+  const { placeRef, wasInView } = useWasInView(
+    !isInPane && hasFiles,
+    openPicture?.startsWith(`${item.id}:`) === true,
+  );
+  const files = useHeldFiles({
+    workspaceSlug: workspace.slug,
+    heldTextId: item.id,
+    hasFiles,
+    isOpened: isOpen && (isInPane || wasInView),
+  });
+  const pictures =
+    isOpen && files.state.kind === "loading"
+      ? null
+      : listHeldPictures({
+          heldTextId: item.id,
+          files:
+            isOpen && files.state.kind === "there" ? files.state.files : [],
+          sender: agentName,
+          postedAt: item.waitsSince,
+        });
+  const [settledKeys, setSettledKeys] = React.useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const addSettled = React.useCallback(
+    (key: string) =>
+      setSettledKeys((before) =>
+        before.has(key) ? before : new Set([...before, key]),
+      ),
+    [],
+  );
+  const goWithoutFiles = pending.kind === "answer" && text !== null;
+  const filesLook = lookAtFiles({
+    state: goWithoutFiles ? { kind: "none" } : files.state,
+    form: pending.kind,
+    fileCount: fileNames.length,
+    pictureKeys: (pictures ?? []).map(({ key }) => key),
+    settledKeys,
+  });
   const seenEnd = useSeenEnd(
     isInPane,
-    `${item.id} ${text === null ? "of the AI" : "own"}`,
+    `${item.id} ${text === null ? "of the AI" : "own"} ${files.state.kind}`,
   );
   const resultRef = React.useRef<HTMLDivElement>(null);
   const titleId = React.useId();
@@ -76,7 +132,6 @@ export function PendingAnswerCard({
     if (result !== null) resultRef.current?.focus();
   }, [result]);
 
-  const agentName = agentOf(item);
   const limits = pending.kind === "answer" ? limitsOf(pending.item) : null;
   const reach =
     words.blocker === null ? reachInChat(item, workspace.name) : null;
@@ -99,6 +154,25 @@ export function PendingAnswerCard({
     isInPane && pending.kind === "answer" ? words.title : words.askerText;
   const textWithMarks = text === null ? null : showHiddenCharacters(text);
   const endHere = `You can end this on the page of ${agentName}.`;
+
+  const heldFiles = hasFiles ? (
+    <HeldFiles
+      heldTextId={item.id}
+      agentName={agentName}
+      surface={{
+        kind: "held",
+        workspaceSlug: workspace.slug,
+        pendingAnswerId: item.id,
+        isInChat,
+      }}
+      state={isOpen ? files.state : { kind: "none" }}
+      fileCount={fileNames.length}
+      pictures={pictures}
+      isSending={decision.isSending}
+      onReadAgain={files.readAgain}
+      onPictureSettled={addSettled}
+    />
+  ) : null;
 
   const body = (
     <div
@@ -170,12 +244,14 @@ export function PendingAnswerCard({
           <p className="text-sm">{limits}</p>
         )}
       </div>
+      {pending.kind === "message" ? heldFiles : null}
       <PendingAnswerFacts
         pending={pending}
-        filesAddress={filesAddress}
+        filenames={namesInOrder(files.state, fileNames)}
         isChanged={text !== null}
         hasEnd={!isInPane}
       />
+      {pending.kind === "answer" ? heldFiles : null}
       {isOpen && isReadOnly ? (
         <p className="text-sm font-medium text-warning">
           {readOnlyTextOf(pending)}
@@ -224,6 +300,7 @@ export function PendingAnswerCard({
       canRefuse={!isReadOnly || pending.kind === "message"}
       isReadOnly={isReadOnly}
       seenEnd={seenEnd}
+      filesLook={filesLook}
       mayAskNoMore={mayAskNoMore}
       onChangeText={() => {
         decision.changeText(words.text);
@@ -237,6 +314,7 @@ export function PendingAnswerCard({
   );
   return pane === undefined ? (
     <article
+      ref={placeRef}
       aria-labelledby={titleId}
       data-testid="pending-answer"
       className="space-y-4 rounded-xl border border-edge bg-surface p-5"

@@ -3,7 +3,7 @@
 Status: Accepted
 Date: 2026-12-26
 Supersedes: none
-Amends: 0017, 0061, 0065, 0070
+Amends: 0012, 0017, 0061, 0062, 0065, 0070, 0072
 
 ## Context
 
@@ -68,7 +68,7 @@ A Handoff of a guest can have a version that closes later. The page of the Hando
 `ADR 0065` does not tell a guest that a text waits. The same is true for a version of a file:
 
 - The time of the last change is the time of the newest version that the guest can open.
-- The live event of a file goes to a guest when they can open its newest version, when a version that they can open changes, or when somebody closes the file.
+- A guest gets the live event of a file when they can open its newest version. They also get it when a version that they can open changes, and when somebody closes the file. After such a change, a later change of a hidden version of this file can send the event one more time. It has only the two IDs that the guest knows (issue 201).
 - The answer to an upload has the number of the newest version that the guest can open.
 - When a guest deletes a Message, a file with a version of a different Participant stays with the reason `elsewhere` (`ADR 0070 D4`).
 
@@ -77,6 +77,37 @@ A Handoff of a guest can have a version that closes later. The page of the Hando
 `private.files_of_guest` gives each file and version of one guest, with the mark if the version shows. The two read policies ask it one time for a statement (`ADR 0053`, `ADR 0066`).
 The download and each check of one version ask the same function, so no second copy of the rule exists.
 A member takes the first part of the policy, and PostgreSQL never runs the function for them.
+
+### D9. The person opens the files of a text that waits for them
+
+A yes counts only for what the person saw (`ADR 0062 D5`). So the person who can decide a held text or a held answer can also open its files.
+This is true when the person is not in the Conversation, because the text belongs to their AI (`ADR 0072 D3`).
+
+- The rule for this person is the rule of `ADR 0062 D2`, with the session of the person in the app or an API client. An AI, a service and a token never have this right.
+- The person names the text and the file. The right opens only the exact versions of this text, and never the newest version by itself.
+- The right ends with the decision and with the end of the text. It also ends when the AI gets a different person, leaves the Conversation or leaves the Workspace.
+- The ID of the text is no key. A different person gets the refusal of a file that does not exist. An AI, a service and a guest get one refusal that is the same for each ID.
+- The list, the download and the small picture take the ID of the text. No door for AIs takes it, and `view_artefact` stays as it is.
+
+### D10. A file from a different Conversation stays closed
+
+An AI can name a file from a different Conversation as a source of its answer. The person can be outside that Conversation too.
+So this file shows only its name and the reason. The answer of the server and the page do not name the other Conversation.
+A file that only the AI can open, such as its own export, shows its name and its own reason.
+When somebody took such a file back, the page says only that the file is no longer here. It then gives no name.
+
+### D11. One opening makes one record
+
+The audit gets `held_text.files_opened` when the person opens a text with files, and `held_text.file_downloaded` for each download. Both name the held text and the versions that the person can open. A text with only closed files, or files that somebody took back, makes no record. The small picture makes no record of its own, as in a chat (`ADR 0061`).
+A page reads the list one time for each opening. A change of the window or of the connection reads nothing again, and only a press on "Try again" does.
+On the Knowledge page, a text counts as opened when its card comes into view, or when the address has its large picture.
+The large picture stands in the address as `heldPicture`. It is one step of the history, by the rules of `ADR 0043 D10`.
+
+### D12. The yes waits for the look
+
+"Send" waits until the list is there and until each picture loaded or failed. "Do not send" never waits.
+A changed answer goes out with no source, so it does not wait for the files. A changed Message still waits.
+When the list does not load, "Send" works, and the page says that the person sends the files without a look. A fault of the storage must not hold the answer to a customer.
 
 ## Domain and effects
 
@@ -94,6 +125,9 @@ None. `docs/plans/guest-files.md` holds the executable domain block.
 - An Approval that a person gave stays good for the guest who asked for it, also when the version closes for them later. The file must stay in their History Window.
 - A guest who sends a version on loses it when somebody deletes the first Message with it. A second guest who got it from them keeps it.
 - The test machine read the list of a guest with 1,000 files in approximately 0.1 second, also under a high load. The rule before needed 3 to 11 seconds. With 8,000 files, the list needed 0.4 second.
+- A person can read a file of a Conversation that they are not in. Their own AI chose this file for a text in their name, and the audit has the record.
+- After the decision, the page shows only the names of the files. The bytes of a picture can stay in the browser, but each new request asks the server first.
+- An open app of the last release shows only the names, as before. A new app before the new API says that it could not show the files.
 - Between the migration and the new API, a guest can see a file without the facts of its version. Each version that opens there also opens under this rule.
 
 ## Alternatives considered
@@ -103,3 +137,6 @@ None. `docs/plans/guest-files.md` holds the executable domain block.
 - The API filters the list. Rejected because each door then needs its own copy, and a page of the list has gaps.
 - The rule asks for each file one time. Rejected because a list with 1,000 files then took more than 4 seconds.
 - An Approval opens its file. Rejected because the AI writes the Approval, and nobody says yes to its text first.
+- The person becomes a member of the Conversation for the look. Rejected because each member then sees a new reader, and the person reads all other Messages.
+- A signed address opens the files. Rejected because an address must not work for a person who lost the access (`ADR 0012`).
+- "Send" stays off when the list does not load. Rejected because a fault of the storage then stops each answer with a file.

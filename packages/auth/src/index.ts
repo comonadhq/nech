@@ -63,6 +63,7 @@ export {
   OAUTH_REFRESH_TOKEN_PREFIX,
   PARTICIPANT_SCOPES,
   PARTICIPANT_TOKEN_PREFIX,
+  isUuid,
   parseArtefactId,
   parseArtefactVersionId,
   parseChannelInstructionId,

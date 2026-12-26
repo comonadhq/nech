@@ -11,6 +11,7 @@ import {
   resolveWorkspaceExportDownloadInTx,
   requestWorkspaceDeletionInTx,
   cancelWorkspaceDeletionInTx,
+  type HeldFileRecord,
 } from "@nech/db";
 import {
   QuotaExceeded,
@@ -39,6 +40,7 @@ import {
   decidePendingAnswerInTx,
   endAnswerPermissionInTx,
   listAnswerPermissionsInTx,
+  listHeldFilesInTx,
   listPendingAnswersInTx,
   listPendingMessagesInTx,
   loadAnswerPartiesInTx,
@@ -50,6 +52,7 @@ import {
 import {
   DEFAULT_PENDING_ANSWER_LIMIT,
   type ListAnswerPermissionsResponse,
+  type ListHeldFilesResponse,
   type ListPendingAnswersResponse,
   type PendingAnswer,
   type PendingMessage,
@@ -303,6 +306,7 @@ import {
   renewRequestLeaseInTx,
   requestHandoffExportInTx,
   resolveArtefactDownloadInTx,
+  resolveHeldFileInTx,
   revokeArtefactInTx,
   revokeConnectionInTx,
   revokeConnectionSecretInTx,
@@ -2291,6 +2295,12 @@ function createArtefactRepositoryScope(rlsTx: RlsTx): ArtefactRepository {
         mapArtefactDownloadFailure,
       ),
 
+    resolveHeldFile: (input) =>
+      runDbCall(
+        () => resolveHeldFileInTx(rlsTx, input),
+        mapArtefactDownloadFailure,
+      ),
+
     listArtefacts: (query) =>
       runDbCall(
         () =>
@@ -3325,6 +3335,21 @@ function toPendingMessage(
   };
 }
 
+const toHeldFile = (
+  file: HeldFileRecord,
+): ListHeldFilesResponse["files"][number] => {
+  if (file.kind === "closed") {
+    const { kind: _, ...closed } = file;
+    return { type: "closed_file", ...closed };
+  }
+  const { kind: _, picture, ...facts } = file;
+  return {
+    type: "artefact_ref",
+    ...facts,
+    ...(picture === null ? {} : { picture }),
+  };
+};
+
 async function readPendingAnswersInTx(
   tx: RlsTx,
   limit: number,
@@ -3470,6 +3495,19 @@ function createKnowledgeRepositoryScope(
               }
             : outcome,
         ),
+      ),
+
+    listHeldFiles: ({ pendingAnswerId }) =>
+      runDbCall(
+        async (): Promise<
+          Result<ListHeldFilesResponse, PendingAnswerDbFailure>
+        > => {
+          const found = await listHeldFilesInTx(rlsTx, pendingAnswerId);
+          return found.ok
+            ? { ok: true, value: { files: found.value.map(toHeldFile) } }
+            : found;
+        },
+        mapKnowledgeMutationFailure,
       ),
 
     listPendingAnswers: ({ limit, includeMessages }) =>

@@ -28,7 +28,7 @@ Done when. A guest with each kind of History Window opens the version after the 
 
 - In. The list, the detail, the download, the picture and the text of a file, for a guest.
 - In. The page of the guest, which reads its files again with each Message.
-- Out. The files of a held text for the person who decides. A later change has them.
+- Out. The files of a held text for the person who decides. The plan `held-files` has them.
 - Out. The file of a Request, and the files that a colleague lists. `ADR 0076` names both limits.
 
 ## Decisions

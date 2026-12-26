@@ -394,6 +394,10 @@ export type QuotaRefusal =
 export class QuotaExceeded extends Data.TaggedError("QuotaExceeded")<{
   readonly refusal: QuotaRefusal;
 }> {}
+export const refusalForOutsider = (refusal: QuotaRefusal): QuotaRefusal =>
+  refusal.kind === "dimension"
+    ? { ...refusal, used: null, limit: null }
+    : refusal;
 export function quotaRefusalMessage(refusal: QuotaRefusal): string {
   switch (refusal.kind) {
     case "dimension":

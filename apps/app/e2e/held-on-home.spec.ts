@@ -299,15 +299,15 @@ test("[control:held-home-rest] Send works only after the end of a long text was 
   );
   await openHome(page, board);
   await homeRowLink(page, CHAIRS).click();
-  await expect(pane(page)).toContainText("There is more text below.");
+  await expect(pane(page)).toContainText("There is more below.");
   await expect(button(page, "Do not send")).toBeEnabled();
   await expect(button(page, "Send answer")).toBeDisabled();
   await button(page, "Change it").click();
   await expect(ownText(page)).toBeVisible();
-  await expect(pane(page)).toContainText("There is more text below.");
+  await expect(pane(page)).toContainText("There is more below.");
   await expect(button(page, "Send answer")).toBeDisabled();
   await button(page, "Undo the change").click();
-  await expect(pane(page)).toContainText("There is more text below.");
+  await expect(pane(page)).toContainText("There is more below.");
   await expect(button(page, "Send answer")).toBeDisabled();
   await button(page, "Show the rest").click();
   await expect(
@@ -404,13 +404,18 @@ test("[control:message-files-e2e-held-home] Send works only after the person saw
   await sendOnlyFiles(board, claude, names, [dana.id]);
   await openHome(page, board);
   await homeGroup(page, "needs_you").getByRole("link").first().click();
-  const files = pane(page).getByRole("listitem").filter({ hasText: "offer-" });
+  const files = page.getByTestId("held-files").getByTestId("artefact-card");
   await expect(files).toHaveCount(10);
-  await expect(pane(page)).toContainText("There is more text below.");
+  await expect(pane(page)).toContainText("There is more below.");
   await expect(button(page, "Send message")).toBeDisabled();
   await assertZeroAxeViolations(page, "a held message with ten files");
   await button(page, "Show the rest").click();
-  await expect(files.last()).toBeInViewport();
+  const lastName = page
+    .getByTestId("held-file-names")
+    .getByRole("listitem")
+    .last();
+  await expect(lastName).toHaveText(names.at(-1) ?? "");
+  await expect(lastName).toBeInViewport();
   await expect(button(page, "Send message")).toBeEnabled();
   await press(button(page, "Send message"));
   await expect(homeNotice(page)).toHaveText(

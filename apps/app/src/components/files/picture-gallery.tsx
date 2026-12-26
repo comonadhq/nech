@@ -2,6 +2,7 @@
 
 import { useQueryState } from "nuqs";
 import * as React from "react";
+import type { HELD_PICTURE_NAME } from "../../lib/held-files";
 import type { ClientTimeContext } from "../../lib/message-feed-model";
 import {
   fileAddressesOf,
@@ -22,7 +23,7 @@ const GalleryContext = React.createContext<OpenPicture | null>(null);
 export function useOpenPicture(): OpenPicture {
   const openPicture = React.useContext(GalleryContext);
   if (openPicture === null) {
-    throw new Error("A picture in a message needs a PictureGallery around it.");
+    throw new Error("A picture in a message needs a PictureLayer around it.");
   }
   return openPicture;
 }
@@ -46,22 +47,30 @@ function findPlace(
   );
 }
 
-export function PictureGallery({
-  addressName = "picture",
-  messages,
-  hasMoreMessages,
+export function PictureLayer({
+  addressName,
+  isOwnKey,
+  mayOpen = true,
+  listPictures,
+  hasMorePictures,
+  goneWords,
   surface,
   timeContext,
   children,
 }: {
-  readonly addressName?: "picture" | "threadPicture";
-  readonly messages: readonly WebConversationMessage[];
-  readonly hasMoreMessages: boolean;
+  readonly addressName: "picture" | "threadPicture" | typeof HELD_PICTURE_NAME;
+  readonly isOwnKey?: (pictureKey: string) => boolean;
+  readonly mayOpen?: boolean;
+  readonly listPictures: () => readonly SentPicture[] | null;
+  readonly hasMorePictures: boolean;
+  readonly goneWords: string;
   readonly surface: FileSurface;
   readonly timeContext: ClientTimeContext;
   readonly children: React.ReactNode;
 }): React.JSX.Element {
-  const [openKey, setOpenKey] = useQueryState(addressName);
+  const [addressKey, setOpenKey] = useQueryState(addressName);
+  const openKey =
+    addressKey === null || isOwnKey?.(addressKey) === false ? null : addressKey;
   const { isLeaving, open, close } = useAddressEntry({
     layer: addressName,
     isOpen: openKey !== null,
@@ -76,22 +85,27 @@ export function PictureGallery({
   const [shown, setShown] = React.useState<SentPicture | null>(null);
   const openPicture = React.useCallback<OpenPicture>(
     (pictureKey, picture) => {
+      if (!mayOpen) return;
       const list = picture.parentElement?.closest<HTMLElement>("[tabindex]");
       setPressed({ picture, list: list ?? null });
       open({ [addressName]: pictureKey });
     },
-    [addressName, open],
+    [addressName, mayOpen, open],
   );
 
   const key = openKey ?? shown?.key ?? null;
-  const pictures = key === null ? [] : listSentPictures(messages, surface.kind);
+  const known = key === null ? [] : listPictures();
+  const pictures = known ?? [];
   const place = pictures.findIndex((picture) => picture.key === key);
   const present = pictures[place];
   if (openKey !== null && present !== undefined && shown?.key !== present.key) {
     setShown(present);
   }
   const isUnknown =
-    openKey !== null && present === undefined && shown?.key !== openKey;
+    openKey !== null &&
+    known !== null &&
+    present === undefined &&
+    shown?.key !== openKey;
   React.useEffect(() => {
     if (isUnknown) close({ [addressName]: null });
   }, [isUnknown, close, addressName]);
@@ -106,7 +120,8 @@ export function PictureGallery({
           addresses={fileAddressesOf((present ?? shown).file, surface)}
           place={place}
           total={pictures.length}
-          hasMore={hasMoreMessages}
+          hasMore={hasMorePictures}
+          goneWords={goneWords}
           timeContext={timeContext}
           findFocus={() => findPlace(pressed, shown)}
           onStep={(step) => {
@@ -123,5 +138,34 @@ export function PictureGallery({
         />
       )}
     </GalleryContext.Provider>
+  );
+}
+
+export function PictureGallery({
+  addressName = "picture",
+  messages,
+  hasMoreMessages,
+  surface,
+  timeContext,
+  children,
+}: {
+  readonly addressName?: "picture" | "threadPicture";
+  readonly messages: readonly WebConversationMessage[];
+  readonly hasMoreMessages: boolean;
+  readonly surface: FileSurface;
+  readonly timeContext: ClientTimeContext;
+  readonly children: React.ReactNode;
+}): React.JSX.Element {
+  return (
+    <PictureLayer
+      addressName={addressName}
+      listPictures={() => listSentPictures(messages, surface.kind)}
+      hasMorePictures={hasMoreMessages}
+      goneWords="This picture is no longer in this chat."
+      surface={surface}
+      timeContext={timeContext}
+    >
+      {children}
+    </PictureLayer>
   );
 }

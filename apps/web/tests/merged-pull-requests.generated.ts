@@ -454,5 +454,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 204,
     "merged": "2026-12-26",
     "title": "fix(app): Back shows the chat that the address names, also while a different chat loads"
+  },
+  {
+    "number": 206,
+    "merged": "2026-12-26",
+    "title": "fix(api): each guest has a limit of their own, and five repairs of the page of a guest (B23/S6)"
   }
 ];

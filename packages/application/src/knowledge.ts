@@ -36,6 +36,8 @@ import {
   type ListAnswerPermissionsInput,
   type ListAnswerPermissionsResponse,
   type ListKnowledgeRequestsSnapshot,
+  type ListHeldFilesInput,
+  type ListHeldFilesResponse,
   type ListPendingAnswersInput,
   type ListPendingAnswersResponse,
   type WaitingAnswerSnapshot,
@@ -120,6 +122,9 @@ export interface KnowledgeRepository {
   readonly cancelKnowledgeRequest: (
     command: CancelKnowledgeRequestCommand,
   ) => Effect.Effect<CancelKnowledgeOutcome, KnowledgeMutationTxFailure>;
+  readonly listHeldFiles: (
+    input: ListHeldFilesInput,
+  ) => Effect.Effect<ListHeldFilesResponse, KnowledgeMutationTxFailure>;
   readonly listPendingAnswers: (
     input: ListPendingAnswersInput,
   ) => Effect.Effect<ListPendingAnswersResponse, KnowledgeMutationTxFailure>;
@@ -200,6 +205,10 @@ type HumanKnowledgeOperation<I, O> = (
 >;
 
 export interface KnowledgeServiceShape {
+  readonly listHeldFiles: HumanKnowledgeOperation<
+    ListHeldFilesInput,
+    ListHeldFilesResponse
+  >;
   readonly listPendingAnswers: HumanKnowledgeOperation<
     ListPendingAnswersInput,
     ListPendingAnswersResponse
@@ -291,6 +300,7 @@ export const KnowledgeServiceLive: Layer.Layer<
           return yield* uow.transaction(principal, (repo) => run(repo, input));
         });
     return {
+      listHeldFiles: asPerson((repo, input) => repo.listHeldFiles(input)),
       listPendingAnswers: asPerson((repo, input) =>
         repo.listPendingAnswers(input),
       ),
