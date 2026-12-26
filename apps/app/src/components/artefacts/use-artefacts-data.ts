@@ -37,6 +37,7 @@ export interface UseArtefactsDataParams {
   readonly initialArtefacts: readonly ArtefactListItemDto[];
   readonly initialHasMore: boolean;
   readonly initialNextCursor: string | null;
+  readonly initialConversationId?: string | undefined;
   readonly selectedId: string | null;
   readonly onSelectArtefact: (nextId: string | null) => void;
 }
@@ -46,13 +47,15 @@ export function useArtefactsData({
   initialArtefacts,
   initialHasMore,
   initialNextCursor,
+  initialConversationId = INITIAL_ARTEFACT_FILTER.conversationId,
   selectedId,
   onSelectArtefact,
 }: UseArtefactsDataParams) {
   const queryClient = useQueryClient();
-  const [filter, setFilter] = React.useState<ArtefactListFilter>(
-    INITIAL_ARTEFACT_FILTER,
-  );
+  const [filter, setFilter] = React.useState<ArtefactListFilter>(() => ({
+    ...INITIAL_ARTEFACT_FILTER,
+    conversationId: initialConversationId,
+  }));
   const [actionError, setActionError] = React.useState<string | null>(null);
   const [actionNotice, setActionNotice] = React.useState<string | null>(null);
   const [uploadError, setUploadError] = React.useState<string | null>(null);
@@ -63,7 +66,7 @@ export function useArtefactsData({
   const pendingUploadRef = React.useRef<PendingSubmissionKey | null>(null);
 
   const isInitialList =
-    filter.conversationId === INITIAL_ARTEFACT_FILTER.conversationId &&
+    filter.conversationId === initialConversationId &&
     filter.includeRevoked === INITIAL_ARTEFACT_FILTER.includeRevoked;
 
   const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;

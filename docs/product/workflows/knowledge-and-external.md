@@ -74,6 +74,7 @@ Failure paths:
 Trigger: the AI of the person writes a message that answers a guest, or a message to a person whose question got no answer. The message then waits in Needs you on [Home](./home.md#say-yes-to-a-text-of-your-ai) and on the Knowledge page, below the answers.
 
 1. The page shows who gets the message, why it waits, the message of the guest, the full text, who reads it and its files. A message can have only files.
+   The person cannot open the files there yet, and the page says so. A member of the chat gets a link to its files in the Library. Each other person can ask the AI what is in them.
 2. The person selects **Send message**, **Change it** or **Do not send**. The files go out with the text. For a message with only files, the button is **Add a text** in place of **Change it**.
 3. **Send, and do not ask me again here** sends the message. The AI then answers the guests who read this chat now by itself.
 

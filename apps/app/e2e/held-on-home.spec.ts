@@ -7,6 +7,7 @@ import {
   joinGeneral,
   openDm,
   say,
+  sendOnlyFiles,
   type Ai,
 } from "./support/ai";
 import {
@@ -386,3 +387,33 @@ async function picture(page: Page, name: string): Promise<void> {
   if (folder !== undefined)
     await page.screenshot({ path: `${folder}/${name}.png` });
 }
+
+test("[control:message-files-e2e-held-home] Send works only after the person saw each file and each reader of a message with only files", async ({
+  page,
+  board,
+}) => {
+  const claude = await claudeOfAlice(board);
+  await page.setViewportSize({ width: 390, height: 700 });
+  await board.alice.login(page);
+  const dana = await guestAi(board, "Dana Reed");
+  await say(dana, board.general, "Can you send me the offers?");
+  const names = Array.from(
+    { length: 10 },
+    (_, n) => `offer-${n + 1}-for-the-forty-chairs-of-the-large-room.csv`,
+  );
+  await sendOnlyFiles(board, claude, names, [dana.id]);
+  await openHome(page, board);
+  await homeGroup(page, "needs_you").getByRole("link").first().click();
+  const files = pane(page).getByRole("listitem").filter({ hasText: "offer-" });
+  await expect(files).toHaveCount(10);
+  await expect(pane(page)).toContainText("There is more text below.");
+  await expect(button(page, "Send message")).toBeDisabled();
+  await assertZeroAxeViolations(page, "a held message with ten files");
+  await button(page, "Show the rest").click();
+  await expect(files.last()).toBeInViewport();
+  await expect(button(page, "Send message")).toBeEnabled();
+  await press(button(page, "Send message"));
+  await expect(homeNotice(page)).toHaveText(
+    "You sent the message of Claude to Dana Reed (guest).",
+  );
+});

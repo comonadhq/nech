@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 import {
@@ -8,11 +7,11 @@ import {
   guestAi,
   joinGeneral,
   say,
+  sendOnlyFiles,
   type Ai,
 } from "./support/ai";
 import {
   assertZeroAxeViolations,
-  field,
   leaveBeforeSessionEnds,
   test,
   type Board,
@@ -263,32 +262,10 @@ test("[control:message-files-e2e-held] a message of an AI with only a file waits
   board,
 }) => {
   const { claude } = await shop(board);
-  await board.sql`update private.credentials set scopes = scopes || '{artefacts:read}'::text[]
-    where participant_id = ${claude.id}`;
-  const published = await board.alice.write("artefacts", {
-    conversationId: board.general,
-    filename: "offer.csv",
-    content: "Table,300",
-    encoding: "utf8",
-  });
-  const versionId = field(published.version);
-  await expect
-    .poll(async () => {
-      const [version] = await board.sql<{ status: string }[]>`
-        select scan_status as status from public.artefact_versions where id = ${versionId}`;
-      return version?.status;
-    })
-    .toBe("clean");
   await board.alice.login(page, "knowledge");
   const dana = await guestAi(board, "Dana Reed");
   await say(dana, board.general, "Can you send me the offer?");
-  await claude.write("messages", {
-    conversationId: board.general,
-    blocks: [],
-    artefactVersionIds: [versionId],
-    mentionParticipantIds: [dana.id],
-    idempotencyKey: randomUUID(),
-  });
+  await sendOnlyFiles(board, claude, ["offer.csv"], [dana.id]);
   const waiting = page.getByTestId("pending-answer");
   await expect(waiting).toHaveCount(1);
   await expect(waiting.getByRole("listitem")).toContainText(["offer.csv"]);

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { expect } from "@playwright/test";
 import {
   field,
   isRecord,
@@ -55,6 +56,46 @@ export async function addAi(
     values (${id}, ${board.id}, 'agent', 'member', ${name}, ${"ai-" + id.slice(0, 8)}, ${owner})`;
   const token = await seedAgentToken({ ...board, bot: id }, SCOPES);
   return clientOf(board, id, token);
+}
+
+export async function sendOnlyFiles(
+  board: Board,
+  from: Ai,
+  filenames: readonly string[],
+  mentionParticipantIds: readonly string[],
+): Promise<void> {
+  await board.sql`update private.credentials set scopes = scopes || '{artefacts:read}'::text[]
+    where participant_id = ${from.id}`;
+  const artefactVersionIds = await Promise.all(
+    filenames.map(async (filename) => {
+      const published = await board.alice.write("artefacts", {
+        conversationId: board.general,
+        title: filename,
+        filename,
+        content: "Table,300",
+        encoding: "utf8",
+      });
+      return field(published.version);
+    }),
+  );
+  await expect
+    .poll(
+      async () => {
+        const [row] = await board.sql<{ waiting: number }[]>`
+        select count(*)::int as waiting from public.artefact_versions
+        where id = any(${artefactVersionIds}) and scan_status <> 'clean'`;
+        return row?.waiting;
+      },
+      { timeout: 40_000 },
+    )
+    .toBe(0);
+  await from.write("messages", {
+    conversationId: board.general,
+    blocks: [],
+    artefactVersionIds,
+    mentionParticipantIds,
+    idempotencyKey: randomUUID(),
+  });
 }
 
 export async function openDm(from: Ai, to: Ai): Promise<string> {

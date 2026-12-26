@@ -272,14 +272,14 @@ The server gives Approvals in the order of their ID. The page reads all pages, 1
 
 ### Artefacts list
 
-| Function                  | What it does                                                                     | Who         | Route or endpoint                            |
-| ------------------------- | -------------------------------------------------------------------------------- | ----------- | -------------------------------------------- |
-| Item count                | Shows the number of loaded rows in `All artefacts (n)`.                          | All members | None                                         |
-| Refresh                   | Loads the list again.                                                            | All members | `GET API/artefacts`                          |
-| Conversation filter       | Limits the list to one conversation. Archived channels are in the options.       | All members | `GET API/artefacts?conversationId=`          |
-| Include revoked artefacts | Adds revoked Artefacts. It is off by default.                                    | All members | `GET API/artefacts?includeRevoked=true`      |
-| Select a row              | Shows the title, scan status, file name, version and size, and opens the detail. | All members | `GET API/artefacts/{id}?includeContent=true` |
-| Load more                 | Adds the next page.                                                              | All members | `GET API/artefacts?cursor=`                  |
+| Function                  | What it does                                                                                                                                                      | Who         | Route or endpoint                            |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | -------------------------------------------- |
+| Item count                | Shows the number of loaded rows in `All artefacts (n)`.                                                                                                           | All members | None                                         |
+| Refresh                   | Loads the list again.                                                                                                                                             | All members | `GET API/artefacts`                          |
+| Conversation filter       | Limits the list to one conversation. Archived channels are in the options. The address `/w/{slug}/artefacts?conversationId={id}` opens the page with this filter. | All members | `GET API/artefacts?conversationId=`          |
+| Include revoked artefacts | Adds revoked Artefacts. It is off by default.                                                                                                                     | All members | `GET API/artefacts?includeRevoked=true`      |
+| Select a row              | Shows the title, scan status, file name, version and size, and opens the detail.                                                                                  | All members | `GET API/artefacts/{id}?includeContent=true` |
+| Load more                 | Adds the next page.                                                                                                                                               | All members | `GET API/artefacts?cursor=`                  |
 
 ### Artefact detail
 

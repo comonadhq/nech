@@ -47,11 +47,14 @@ async function share(
   if (!isRecord(body)) throw new Error("expected an uploaded file");
   const versionId = field(body.version);
   await expect
-    .poll(async () => {
-      const [row] = await board.sql<{ status: string }[]>`
+    .poll(
+      async () => {
+        const [row] = await board.sql<{ status: string }[]>`
         select scan_status as status from public.artefact_versions where id = ${versionId}`;
-      return row?.status;
-    })
+        return row?.status;
+      },
+      { timeout: 40_000 },
+    )
     .toBe("clean");
   return { artefactId: field(body.artefact), versionId };
 }

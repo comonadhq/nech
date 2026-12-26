@@ -4,6 +4,8 @@ import { Alert, Button } from "@nech/ui";
 import * as React from "react";
 import type { HeldDraft } from "../../lib/held-draft";
 import type { ItemMemory } from "../../lib/item-memory";
+import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import { filesAddressFor } from "../list-page/conversation-name";
 import { PendingAnswerCard } from "./pending-answer-card";
 import type { PendingItem } from "./pending-item";
 import { usePendingAnswers } from "./use-pending-answers";
@@ -16,17 +18,20 @@ const countText = (count: number, hasMore: boolean): string => {
 };
 
 export function PendingAnswers({
-  workspace,
+  view,
   memory,
   onDecided,
   onChanged,
 }: {
-  readonly workspace: { readonly slug: string; readonly name: string };
+  readonly view: Pick<
+    WorkspaceShellView,
+    "workspace" | "channels" | "directMessages"
+  >;
   readonly memory?: ItemMemory<HeldDraft>;
   readonly onDecided: (itemId: string) => void;
   readonly onChanged: () => void;
 }): React.JSX.Element | null {
-  const { query, waiting, refresh } = usePendingAnswers(workspace.slug);
+  const { query, waiting, refresh } = usePendingAnswers(view.workspace.slug);
   const [decidedIds, setDecidedIds] = React.useState<ReadonlySet<string>>(
     () => new Set(),
   );
@@ -63,7 +68,8 @@ export function PendingAnswers({
           key={pending.item.id}
           pending={pending}
           isWaiting={waitingIds.has(pending.item.id)}
-          workspace={workspace}
+          workspace={view.workspace}
+          filesAddress={filesAddressFor(pending.item.chat, view)}
           memory={memory}
           onDecided={() => {
             setDecidedIds((earlier) => new Set([...earlier, pending.item.id]));

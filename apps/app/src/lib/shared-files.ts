@@ -74,6 +74,13 @@ export function libraryAddressOf(
   return `/w/${encodeURIComponent(workspaceSlug)}/artefacts?artefactId=${encodeURIComponent(artefactId)}`;
 }
 
+export function chatFilesAddressOf(
+  workspaceSlug: string,
+  conversationId: string,
+): string {
+  return `/w/${encodeURIComponent(workspaceSlug)}/artefacts?conversationId=${encodeURIComponent(conversationId)}`;
+}
+
 export function fileAddressesOf(
   file: Pick<ArtefactRefBlockDto, "artefactId" | "versionNumber">,
   surface: FileSurface,

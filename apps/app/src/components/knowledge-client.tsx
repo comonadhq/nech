@@ -75,7 +75,7 @@ function KnowledgePanelBody({
       ) : null}
       {conversationId === undefined ? (
         <PendingAnswers
-          workspace={view.workspace}
+          view={view}
           memory={heldTexts}
           onDecided={(itemId) => {
             stores.forgetNotDecided(itemId);

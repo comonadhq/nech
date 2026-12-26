@@ -32,6 +32,7 @@ export function PendingAnswerCard({
   pending,
   isWaiting,
   workspace,
+  filesAddress,
   memory,
   pane,
   onDecided,
@@ -41,6 +42,7 @@ export function PendingAnswerCard({
   readonly pending: PendingItem;
   readonly isWaiting: boolean;
   readonly workspace: { readonly slug: string; readonly name: string };
+  readonly filesAddress: string | null;
   readonly memory?: ItemMemory<HeldDraft> | undefined;
   readonly pane?: HeldPane;
   readonly onDecided: (text: string) => void;
@@ -170,6 +172,7 @@ export function PendingAnswerCard({
       </div>
       <PendingAnswerFacts
         pending={pending}
+        filesAddress={filesAddress}
         isChanged={text !== null}
         hasEnd={!isInPane}
       />

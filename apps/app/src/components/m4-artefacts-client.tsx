@@ -19,6 +19,7 @@ export interface M4ArtefactsClientProps {
   readonly initialHasMore?: boolean | undefined;
   readonly initialNextCursor?: string | null | undefined;
   readonly initialSelectedArtefactId: string | null;
+  readonly initialConversationId?: string | undefined;
 }
 
 export function M4ArtefactsClient({
@@ -30,6 +31,7 @@ export function M4ArtefactsClient({
   initialHasMore = false,
   initialNextCursor = null,
   initialSelectedArtefactId,
+  initialConversationId,
 }: M4ArtefactsClientProps): React.JSX.Element {
   const [urlArtefactId, setUrlArtefactId] = useQueryState(
     "artefactId",
@@ -62,6 +64,7 @@ export function M4ArtefactsClient({
     initialArtefacts,
     initialHasMore,
     initialNextCursor,
+    initialConversationId,
     selectedId,
     onSelectArtefact: handleSelect,
   });
