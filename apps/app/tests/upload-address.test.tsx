@@ -133,7 +133,7 @@ describe("[control:upload-address-page] the page behind an upload link", () => {
     for (const words of [
       "Codex",
       "#Partners",
-      "Everybody in this chat can open the file.",
+      "Others in this chat can open the file.",
       "Nech does not check these names.",
       "Choose a file",
       "Send the file",

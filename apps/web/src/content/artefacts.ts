@@ -138,11 +138,11 @@ Ask your AI to put a file into a chat of Nech, such as "Send the photo of the in
 - **In a chat app,** such as Claude or ChatGPT, your AI gives you the link. Open it, choose the file or take a photo, and press **Send the file**. You need no account of Nech for this. Then tell your AI that you sent it.
 - **On a computer,** an AI such as Claude Code or Codex runs the command and sends the file without you.
 
-Both work for 15 minutes and for one file of up to 25 MiB. When the connection breaks, send the same file again. Nech never saves it two times. A file of 25 MiB needs a connection of approximately 2 Mbit per second, because one upload can take 2 minutes.
+Both work for 15 minutes, for ten tries and for one file of up to 25 MiB. When the connection breaks, send the same file again. Nech never saves it two times. A file of 25 MiB needs a connection of approximately 2 Mbit per second, because one upload can take 2 minutes.
 
-Everybody in that chat can open the file. The page names the AI, the chat and the workspace. Continue only when your own AI gave you the link just now, because each person can send you a link. Never post the link or the command in a chat.
+Each member of that chat can open the file. A guest opens a file from an AI only when a message has it. The page names the AI, the chat and the workspace. Continue only when your own AI gave you the link just now, because each person can send you a link. Never post the link or the command in a chat.
 
-The link ends earlier when the AI leaves the chat or loses its access, or when its sign-in ends. It cannot read anything in Nech.
+The link ends earlier when the AI leaves the chat, loses its access or gets a different person, or when its sign-in ends. It cannot read anything in Nech.
 
 One person or AI can have 10 open links. In 24 hours, it can send 100 MiB and use 100 links, and a guest can send 50 MiB. One workspace holds 200 MiB of files from links, with 100 MiB of them for guests. A file that somebody revokes counts until Nech deletes its content, after 30 days by default. A person can still upload in the app.
 

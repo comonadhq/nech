@@ -170,7 +170,9 @@ Failure paths:
 - A broken line saves nothing. The file stays chosen, and the person selects **Send the file** again.
 - A slow connection saves nothing. One upload can take 120 seconds, and the page then asks for a faster connection or a smaller file.
 - Somebody takes the file back. The page then says `Somebody took this file back`.
-- The link also ends when the AI leaves the conversation or loses its access, or when somebody archives the conversation.
+- The link also ends when the AI leaves the conversation, loses its access or gets a different person, or when somebody archives the conversation.
+- Ten tries end the link. A wrong, a broken and a too large file each use one try.
+- Nobody uses the file. It stays in the list of files until a person takes it back.
 - The Workspace has no space for new files. The answer says so and shows no number.
 
 ### Preview, download and revoke an Artefact

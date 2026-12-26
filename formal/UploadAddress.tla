@@ -3,10 +3,11 @@ EXTENDS FiniteSets, Naturals
 
 Calls == {1, 2, 3}
 Contents == {"the invoice", "a different file"}
+MostTries == 2
 
-VARIABLES step, content, hasAccess, time, files, tries, objects
+VARIABLES step, content, hasAccess, time, files, readers, tries, objects
 
-vars == <<step, content, hasAccess, time, files, tries, objects>>
+vars == <<step, content, hasAccess, time, files, readers, tries, objects>>
 
 InWork == {"reads", "prepared", "in the store"}
 IsUsed == files /= {}
@@ -18,6 +19,7 @@ Init ==
   /\ hasAccess = TRUE
   /\ time = "open"
   /\ files = {}
+  /\ readers = {}
   /\ tries = {}
   /\ objects = {}
 
@@ -25,7 +27,9 @@ Move(call, next) == step' = [step EXCEPT ![call] = next]
 
 Arrive(call) ==
   /\ step[call] = "arrived"
-  /\ Move(call, IF hasAccess /\ time = "open" THEN "reads" ELSE "refused")
+  /\ IF hasAccess /\ time = "open" /\ Cardinality(readers) < MostTries
+     THEN Move(call, "reads") /\ readers' = readers \cup {call}
+     ELSE Move(call, "refused") /\ UNCHANGED readers
   /\ UNCHANGED <<content, hasAccess, time, files, tries, objects>>
 
 Prepare(call) ==
@@ -34,13 +38,13 @@ Prepare(call) ==
      ELSE IF IsUsed
      THEN Move(call, IF IsTheSame(call) THEN "answered" ELSE "refused") /\ UNCHANGED tries
      ELSE Move(call, "prepared") /\ tries' = tries \cup {call}
-  /\ UNCHANGED <<content, hasAccess, time, files, objects>>
+  /\ UNCHANGED <<content, hasAccess, time, files, readers, objects>>
 
 Put(call) ==
   /\ step[call] = "prepared"
   /\ Move(call, "in the store")
   /\ objects' = objects \cup {call}
-  /\ UNCHANGED <<content, hasAccess, time, files, tries>>
+  /\ UNCHANGED <<content, hasAccess, time, files, readers, tries>>
 
 Commit(call) ==
   /\ step[call] = "in the store"
@@ -51,35 +55,35 @@ Commit(call) ==
      ELSE /\ Move(call, IF hasAccess /\ IsTheSame(call) THEN "answered" ELSE "refused")
           /\ objects' = objects \ {call}
           /\ UNCHANGED files
-  /\ UNCHANGED <<content, hasAccess, time, tries>>
+  /\ UNCHANGED <<content, hasAccess, time, readers, tries>>
 
 Break(call) ==
   /\ step[call] \in InWork
   /\ Move(call, "lost")
-  /\ UNCHANGED <<content, hasAccess, time, files, tries, objects>>
+  /\ UNCHANGED <<content, hasAccess, time, files, readers, tries, objects>>
 
 LoseAccess ==
   /\ hasAccess
   /\ hasAccess' = FALSE
-  /\ UNCHANGED <<step, content, time, files, tries, objects>>
+  /\ UNCHANGED <<step, content, time, files, readers, tries, objects>>
 
 End ==
   /\ time = "open"
   /\ time' = "ended"
-  /\ UNCHANGED <<step, content, hasAccess, files, tries, objects>>
+  /\ UNCHANGED <<step, content, hasAccess, files, readers, tries, objects>>
 
 WaitOneDay ==
   /\ time = "ended"
   /\ \A call \in Calls : step[call] \notin InWork
   /\ time' = "a day later"
-  /\ UNCHANGED <<step, content, hasAccess, files, tries, objects>>
+  /\ UNCHANGED <<step, content, hasAccess, files, readers, tries, objects>>
 
 Clean ==
   /\ time = "a day later"
   /\ objects \ files /= {}
   /\ objects' = objects \cap files
   /\ tries' = tries \cap files
-  /\ UNCHANGED <<step, content, hasAccess, time, files>>
+  /\ UNCHANGED <<step, content, hasAccess, time, files, readers>>
 
 Rest ==
   /\ time = "a day later"
@@ -111,6 +115,7 @@ TypeOK ==
   /\ hasAccess \in BOOLEAN
   /\ time \in {"open", "ended", "a day later"}
   /\ files \subseteq Calls
+  /\ readers \subseteq Calls
   /\ tries \subseteq Calls
   /\ objects \subseteq Calls
 
@@ -118,6 +123,8 @@ OneAddressStoresOneFile == Cardinality(files) <= 1
 
 EachGoodAnswerIsAboutTheStoredFile ==
   \A call \in Calls : step[call] = "answered" => IsUsed /\ IsTheSame(call)
+
+TenTriesAtMost == Cardinality(readers) <= MostTries /\ tries \subseteq readers
 
 TheRowNamesEachObject == objects \subseteq tries
 

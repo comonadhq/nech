@@ -83,8 +83,8 @@ function ChooseFile({
     <>
       <AddressLine address={address} />
       <p className="text-sm text-ink-secondary">
-        Everybody in this chat can open the file. Continue only if your own AI
-        gave you this link just now. Nech does not check these names.
+        Others in this chat can open the file. Continue only if your own AI gave
+        you this link just now. Nech does not check these names.
       </p>
       {words !== null ? (
         <Alert tone="danger">
