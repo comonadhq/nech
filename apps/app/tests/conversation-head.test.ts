@@ -2,7 +2,9 @@ import { describe, expect, test } from "bun:test";
 import {
   chatKindWords,
   memberFactsOf,
-  personOfOtherAi,
+  otherAiOf,
+  personOfAi,
+  personWords,
   type OpenChat,
 } from "../src/lib/conversation-head";
 import type { SenderKind } from "../src/lib/agent-onboarding-model";
@@ -92,29 +94,77 @@ describe("the facts of a chat", () => {
     ).toBe("Group direct message");
   });
 
-  test("[control:chat-head-person] the person of an AI shows only when a message recorded this person", () => {
-    const person = (
-      directMessage: ReturnType<typeof direct>,
+  test("[control:chat-head-person] a direct message with one AI has one other side with a person, and each other chat has none", () => {
+    const other = (directMessage: ReturnType<typeof direct>) =>
+      otherAiOf({ directMessage, viewerParticipantId: "member-0" });
+    expect(other(direct("dm", "agent"))).toBe("member-1");
+    expect(other(direct("dm", "service"))).toBe("member-1");
+    expect(other(direct("dm", "human"))).toBeNull();
+    expect(other(direct("dm", "external_contact"))).toBeNull();
+    expect(other(direct("group_dm", "agent", "human"))).toBeNull();
+  });
+
+  test("[control:chat-head-person-source] a message names the person of an AI first, then the directory does, and until then the words stay true", () => {
+    const facts = (
       senderOwnerDisplayName: string | null | undefined,
-      senderParticipantId = "member-1",
+      directory?: readonly {
+        readonly participantId: string;
+        readonly directory?: { readonly ownerDisplayName: string | null };
+      }[],
     ) =>
-      personOfOtherAi({
-        directMessage,
-        viewerParticipantId: "member-0",
+      personOfAi({
+        aiId: "ai",
         messages: [
+          {
+            senderParticipantId: "viewer",
+            senderOwnerDisplayName: "Not this one",
+          },
           senderOwnerDisplayName === undefined
-            ? { senderParticipantId }
-            : { senderParticipantId, senderOwnerDisplayName },
+            ? { senderParticipantId: "ai" }
+            : { senderParticipantId: "ai", senderOwnerDisplayName },
         ],
+        directory,
       });
-    expect(person(direct("dm", "agent"), "Dana Reed")).toBe("Dana Reed");
-    expect(person(direct("dm", "service"), "Dana Reed")).toBe("Dana Reed");
-    expect(person(direct("dm", "agent"), null)).toBeNull();
-    expect(person(direct("dm", "agent"), undefined)).toBeNull();
-    expect(person(direct("dm", "agent"), "Dana Reed", "member-0")).toBeNull();
-    expect(person(direct("dm", "human"), "Dana Reed")).toBeNull();
+    const recorded = (ownerDisplayName: string | null) => [
+      { participantId: "viewer" },
+      { participantId: "ai", directory: { ownerDisplayName } },
+    ];
+    expect(facts("Dana Reed", recorded("Bob Member"))).toEqual({
+      kind: "named",
+      name: "Dana Reed",
+    });
+    expect(facts(undefined, recorded("Dana Reed"))).toEqual({
+      kind: "named",
+      name: "Dana Reed",
+    });
+    expect(facts(null, recorded("Dana Reed"))).toEqual({
+      kind: "named",
+      name: "Dana Reed",
+    });
+    expect(facts(undefined, recorded(null))).toEqual({ kind: "not_recorded" });
+    for (const unknown of [undefined, [], [{ participantId: "ai" }]])
+      expect(facts(undefined, unknown)).toEqual({ kind: "not_known" });
     expect(
-      person(direct("group_dm", "agent", "human"), "Dana Reed"),
-    ).toBeNull();
+      (
+        [
+          { kind: "named", name: "Dana Reed" },
+          { kind: "not_recorded" },
+          { kind: "not_known" },
+        ] as const
+      ).map(personWords),
+    ).toEqual([
+      {
+        bar: "AI of Dana Reed",
+        menu: "Direct message with the AI of Dana Reed",
+      },
+      {
+        bar: "No person recorded",
+        menu: "Direct message with an AI. No person recorded",
+      },
+      {
+        bar: "AI with its person",
+        menu: "Direct message with an AI and its person",
+      },
+    ]);
   });
 });

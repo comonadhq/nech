@@ -27,10 +27,10 @@ Done when. The head needs 93 px on a phone and 81 px on a desktop, and one press
 
 - In. The bar and the tabs of a chat, and the bar of the frame on a phone.
 - In. The back button above a picture and above a Thread.
+- In. The person of an AI in a direct message, also before the first Message. The people directory has this fact.
 - Out. The bar of Home and of the other pages. They can use `FramePageBar` later.
 - Out. The words of an empty chat, the page Channel Audit, and the head of a Thread, which takes 215 px on a phone on its side.
 - Out, an idea for later. The browser saves its time zone in a cookie. The server then draws the line between two days at the right place at once.
-- Out. The person of an AI in a direct message with no Message of this AI. The read of the page does not have this fact.
 
 ## Decisions
 

@@ -258,6 +258,37 @@ test("[control:chat-head-e2e-direct] a direct message with an AI names the AI, a
   await expect(page.getByRole("menuitem")).toHaveText(["Refresh"]);
 });
 
+test("[control:chat-head-e2e-first-message] before the first message, a direct message with an AI says who else can read it", async ({
+  board,
+  page,
+}) => {
+  const chat = field(
+    await board.alice.api("direct-messages", { participantIds: [board.bot] }),
+    "conversationId",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await board.sql`update public.participants set owner_participant_id = ${board.bob.id} where id = ${board.bot}`;
+  await board.alice.login(page, `dm/${chat}`);
+  await expect(barOf(page).getByText("AI of Bob Member")).toBeInViewport({
+    ratio: 1,
+  });
+  await moreOf(page).click();
+  await expect(page.getByRole("menu")).toContainText(
+    "Direct message with the AI of Bob Member",
+  );
+
+  await board.sql`update public.participants set owner_participant_id = ${board.alice.id} where id = ${board.bot}`;
+  const directory = Promise.withResolvers<void>();
+  await page.route("**/shell?directory=1", async (route) => {
+    await directory.promise;
+    await route.continue();
+  });
+  await page.reload();
+  await expect(barOf(page).getByText("AI with its person")).toBeVisible();
+  directory.resolve();
+  await expect(barOf(page).getByText("AI of Alice Owner")).toBeVisible();
+});
+
 test("[control:chat-head-e2e-turn] a thread that a person opened on the wide side closes with back after the turn", async ({
   board,
   page,

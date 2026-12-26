@@ -62,28 +62,80 @@ export function chatKindWords(chat: OpenChat): string {
   return chat.channel.archivedAt === null ? kind : `${kind}, archived`;
 }
 
-export function personOfOtherAi({
+export function otherAiOf({
   directMessage,
   viewerParticipantId,
-  messages,
 }: {
   readonly directMessage: WorkspaceShellDirectMessageDto;
   readonly viewerParticipantId: string;
-  readonly messages: readonly Pick<
-    WebConversationMessage,
-    "senderParticipantId" | "senderOwnerDisplayName"
-  >[];
 }): string | null {
   const [other, ...more] = directMessage.participants.filter(
     ({ participantId }) => participantId !== viewerParticipantId,
   );
   if (other === undefined || more.length > 0) return null;
-  if (other.kind !== "agent" && other.kind !== "service") return null;
-  return (
+  return other.kind === "agent" || other.kind === "service"
+    ? other.participantId
+    : null;
+}
+
+export type PersonOfAi =
+  | { readonly kind: "named"; readonly name: string }
+  | { readonly kind: "not_recorded" }
+  | { readonly kind: "not_known" };
+
+interface DirectoryEntry {
+  readonly participantId: string;
+  readonly directory?: { readonly ownerDisplayName: string | null } | undefined;
+}
+
+export function personOfAi({
+  aiId,
+  messages,
+  directory,
+}: {
+  readonly aiId: string;
+  readonly messages: readonly Pick<
+    WebConversationMessage,
+    "senderParticipantId" | "senderOwnerDisplayName"
+  >[];
+  readonly directory: readonly DirectoryEntry[] | undefined;
+}): PersonOfAi {
+  const facts = directory?.find(
+    ({ participantId }) => participantId === aiId,
+  )?.directory;
+  const name =
     messages.find(
       ({ senderParticipantId, senderOwnerDisplayName }) =>
-        senderParticipantId === other.participantId &&
+        senderParticipantId === aiId &&
         typeof senderOwnerDisplayName === "string",
-    )?.senderOwnerDisplayName ?? null
-  );
+    )?.senderOwnerDisplayName ?? facts?.ownerDisplayName;
+  if (typeof name === "string") return { kind: "named", name };
+  return { kind: facts === undefined ? "not_known" : "not_recorded" };
+}
+
+export function personWords(person: PersonOfAi): {
+  readonly bar: string;
+  readonly menu: string;
+} {
+  switch (person.kind) {
+    case "named":
+      return {
+        bar: `AI of ${person.name}`,
+        menu: `Direct message with the AI of ${person.name}`,
+      };
+    case "not_recorded":
+      return {
+        bar: "No person recorded",
+        menu: "Direct message with an AI. No person recorded",
+      };
+    case "not_known":
+      return {
+        bar: "AI with its person",
+        menu: "Direct message with an AI and its person",
+      };
+    default: {
+      const unhandled: never = person;
+      return unhandled;
+    }
+  }
 }

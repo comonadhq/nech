@@ -6,7 +6,8 @@ import * as React from "react";
 import {
   chatKindWords,
   memberFactsOf,
-  personOfOtherAi,
+  otherAiOf,
+  personWords,
   type CountedFact,
   type HeadMember,
   type OpenChat,
@@ -21,6 +22,7 @@ import { shareThreadRootsOf } from "../contacts/share-model";
 import { SearchDialog } from "../search-dialog";
 import { ChannelSettingsDialog } from "../workspace-dialogs";
 import { ConversationMenu } from "./conversation-menu";
+import { usePersonOfAi } from "./use-person-of-ai";
 
 interface ConversationHeaderProps {
   readonly workspaceSlug: string;
@@ -83,10 +85,14 @@ export function ConversationHeader({
   const isArchived = channel !== null && channel.archivedAt !== null;
   const canShare = canManageActiveChannel && channel !== null && !isArchived;
   const { inside, guests } = memberFactsOf(members);
-  const person =
-    directMessage === null
-      ? null
-      : personOfOtherAi({ directMessage, viewerParticipantId, messages });
+  const person = usePersonOfAi({
+    workspaceSlug,
+    aiId:
+      directMessage === null
+        ? null
+        : otherAiOf({ directMessage, viewerParticipantId }),
+    messages,
+  });
   const counts = directMessage?.kind === "dm" ? [] : inside;
   const share = (): void => setOpenDialog("share");
   const canSet = canManageActiveChannel && channel !== null;
@@ -119,7 +125,7 @@ export function ConversationHeader({
             ))
           ) : (
             <span className={cn("block truncate text-ink-muted", FACT_CLASS)}>
-              AI of {person}
+              {personWords(person).bar}
             </span>
           )
         }
@@ -162,7 +168,7 @@ export function ConversationHeader({
                 kind={
                   person === null
                     ? chatKindWords(chat)
-                    : `Direct message with the AI of ${person}`
+                    : personWords(person).menu
                 }
                 members={inWords([...inside, ...guests])}
                 purpose={channel?.purpose ?? ""}
