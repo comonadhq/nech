@@ -82,6 +82,9 @@ The new browser tests run in Chromium and in WebKit, because a phone from Apple 
 Two independent readers test the page as people. One uses a small phone, and one uses only the keyboard and reads the names for a screen reader.
 A third reader tries to refute each finding before a repair starts.
 
+**What found the two worst faults.** The first readers tested presses, sizes and names, and they found 19 points. They did not find the lost text and the page that stopped.
+A later reader tested each step of the history after a reload, a link and a second load, and found both. This question now stands in the skill for pages, for each page with layers.
+
 ## Proof
 
 - `bun run check:all && bun run build && bun run test:e2e:ui` passes on the session branch.

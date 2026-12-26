@@ -20,6 +20,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import * as React from "react";
 import { useOptionalQueryClient } from "../providers";
+import { useEarlyText } from "../use-early-text";
 import { createWorkspaceRequest } from "./auth-api";
 import { resolveWorkspaceAttemptKey } from "./auth-view-model";
 
@@ -33,10 +34,14 @@ export function CreateWorkspaceForm({
   onCreated,
 }: CreateWorkspaceFormProps): React.JSX.Element {
   const queryClient = useOptionalQueryClient();
-  const [name, setName] = React.useState("");
-  const [slug, setSlug] = React.useState("");
+  const [name, setName] = useEarlyText(`${idPrefix}-name`);
+  const [ownSlug, setOwnSlug] = useEarlyText(`${idPrefix}-slug`);
   const [slugEdited, setSlugEdited] = React.useState(false);
-  const [displayName, setDisplayName] = React.useState("");
+  const slug =
+    slugEdited || ownSlug !== "" ? ownSlug : slugifyWorkspaceName(name);
+  const [displayName, setDisplayName] = useEarlyText(
+    `${idPrefix}-display-name`,
+  );
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const attemptKeyRef = React.useRef<{
     readonly fingerprint: string;
@@ -171,12 +176,8 @@ export function CreateWorkspaceForm({
           placeholder="Acme Robotics"
           value={name}
           onChange={(e) => {
-            const nextVal = e.target.value;
-            setName(nextVal);
+            setName(e.target.value);
             setErrorMessage(null);
-            if (!slugEdited) {
-              setSlug(slugifyWorkspaceName(nextVal));
-            }
           }}
           disabled={submitting}
         />
@@ -193,7 +194,7 @@ export function CreateWorkspaceForm({
           value={slug}
           onChange={(e) => {
             setSlugEdited(true);
-            setSlug(e.target.value);
+            setOwnSlug(e.target.value);
             setErrorMessage(null);
           }}
           disabled={submitting}

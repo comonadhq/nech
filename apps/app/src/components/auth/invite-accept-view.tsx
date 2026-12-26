@@ -23,6 +23,7 @@ import * as React from "react";
 import { formatUtcDateTime } from "../../lib/shared";
 import { BrandIcon } from "../brand-mark";
 import { useOptionalQueryClient } from "../providers";
+import { useEarlyText } from "../use-early-text";
 import { redeemWorkspaceInvite, submitPendingInvite } from "./auth-api";
 
 export type InviteAcceptViewState =
@@ -41,7 +42,7 @@ export function InviteAcceptView({
   readonly state: InviteAcceptViewState;
 }): React.JSX.Element {
   const queryClient = useOptionalQueryClient();
-  const [displayName, setDisplayName] = React.useState("");
+  const [displayName, setDisplayName] = useEarlyText("invite-display-name");
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [alreadyMemberSlug, setAlreadyMemberSlug] = React.useState<
     string | null
