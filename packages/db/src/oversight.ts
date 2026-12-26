@@ -383,6 +383,12 @@ function formatOversightPreviewSnippet(
       maxCodePoints,
     });
   }
+  if (preview.rawText === "" && typeof preview.snippet === "string") {
+    return toPlainMessagePreview({
+      blocks: [{ type: "artefact_ref", filename: preview.snippet }],
+      maxCodePoints,
+    });
+  }
   if (typeof preview.rawText === "string") {
     return toPlainMessagePreview({
       text: preview.rawText,

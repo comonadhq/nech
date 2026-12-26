@@ -119,6 +119,8 @@ import {
   DeclineRequestInputSchema,
   DeleteMessageInputSchema,
   DeleteMessageResponseSchema,
+  PreviewMessageDeletionInputSchema,
+  PreviewMessageDeletionResponseSchema,
   DisputeMemoryInputSchema,
   EditMessageInputSchema,
   EditMessageResponseSchema,
@@ -278,6 +280,7 @@ import {
   parseRenameWorkspaceCommand,
   parseDeclineRequestCommand,
   parseDeleteMessageCommand,
+  parsePreviewMessageDeletionQuery,
   parseDisputeMemoryCommand,
   parseEditMessageCommand,
   parseExtractMemoriesCommand,
@@ -400,6 +403,7 @@ import {
   toCreateWorkspaceWireRecord,
   toRenameWorkspaceWireRecord,
   toDeleteMessageWireRecord,
+  toPreviewMessageDeletionWireRecord,
   toEditMessageWireRecord,
   toExportHandoffWireRecord,
   toExtractMemoriesWireRecord,
@@ -558,6 +562,10 @@ import {
   type DeleteMessageCommand,
   type DeleteMessageInput,
   type DeleteMessageResponse,
+  type MessageDeletionPreviewSnapshot,
+  type PreviewMessageDeletionInput,
+  type PreviewMessageDeletionQuery,
+  type PreviewMessageDeletionResponse,
   type DestinationPolicyOptions,
   type DestinationRejected,
   type DisputeMemoryInput,
@@ -1679,6 +1687,19 @@ export const deleteMessageContract: ContractBridge<
   DeleteMessageInputSchema,
   DeleteMessageResponseSchema,
   { input: "DeleteMessageInput", output: "DeleteMessageResponse" },
+);
+
+export const previewMessageDeletionContract: ContractBridge<
+  PreviewMessageDeletionInput,
+  PreviewMessageDeletionResponse
+> = createContractBridge(
+  "messages.previewDeletion",
+  PreviewMessageDeletionInputSchema,
+  PreviewMessageDeletionResponseSchema,
+  {
+    input: "PreviewMessageDeletionInput",
+    output: "PreviewMessageDeletionResponse",
+  },
 );
 
 export const listThreadMessagesContract: ContractBridge<
@@ -3308,6 +3329,22 @@ export function encodeDeletedMessage(
     );
   }
   return deleteMessageContract.encodeOutput(toDeleteMessageWireRecord(deleted));
+}
+
+export function decodePreviewMessageDeletionInput(
+  raw: unknown,
+): Effect.Effect<PreviewMessageDeletionQuery, InvalidInput> {
+  return previewMessageDeletionContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parsePreviewMessageDeletionQuery));
+}
+
+export function encodeMessageDeletionPreview(
+  preview: MessageDeletionPreviewSnapshot,
+): Effect.Effect<PreviewMessageDeletionResponse, OutputEncodingFailure> {
+  return previewMessageDeletionContract.encodeOutput(
+    toPreviewMessageDeletionWireRecord(preview),
+  );
 }
 
 export function decodeListThreadMessagesInput(
@@ -5783,6 +5820,14 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "DeleteMessageResponseDto",
       deleteMessageContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "PreviewMessageDeletionInputDto",
+      previewMessageDeletionContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "PreviewMessageDeletionResponseDto",
+      previewMessageDeletionContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "ListThreadMessagesInputDto",

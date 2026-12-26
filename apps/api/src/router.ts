@@ -94,6 +94,7 @@ import {
   declineHandoffContract,
   declineRequestContract,
   deleteMessageContract,
+  previewMessageDeletionContract,
   disputeMemoryContract,
   editMessageContract,
   exportHandoffContract,
@@ -923,7 +924,7 @@ export function createAppRouter() {
             title: "Send a message",
             writes: "adds",
             description:
-              "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do",
+              "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. It needs a text or a file: blocks can be [] when artefactVersionIds has a file. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do",
           },
           scope: "messages:send",
           contract: {
@@ -977,7 +978,7 @@ export function createAppRouter() {
             title: "Delete a message",
             writes: "changes",
             description:
-              "Soft-delete a Message as its author, a Workspace owner or admin, or a Channel owner",
+              "Soft-delete a Message as its author, a Workspace owner or admin, or a Channel owner. The files of the message stay. With deleteFiles true, each file that you uploaded and that nothing else uses goes for all readers. The reply names each file with gone or the reason why it stays",
           },
           scope: "messages:send",
           contract: {
@@ -990,6 +991,27 @@ export function createAppRouter() {
         .mutation(async ({ ctx, input }) =>
           unwrapResult(
             await ctx.runtime.runDeleteMessage(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      previewDeletion: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: { method: "GET", path: "/v1/messages/deletion", status: 200 },
+          description:
+            "Read what a deletion does to the files of a Message, before you delete it. A file with staysBecause null goes for all readers when you delete the Message with deleteFiles true. The list is empty when the Message has no files, or when you cannot read it",
+          contract: {
+            inputJsonSchema: previewMessageDeletionContract.inputJsonSchema,
+            outputJsonSchema: previewMessageDeletionContract.outputJsonSchema,
+          },
+        })
+        .input(previewMessageDeletionContract.inputStandardSchema)
+        .output(previewMessageDeletionContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runPreviewMessageDeletion(ctx.principal, input, {
               signal: ctx.signal,
             }),
           ),

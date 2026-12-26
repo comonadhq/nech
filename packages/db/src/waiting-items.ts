@@ -9,6 +9,7 @@ import {
 } from "@nech/auth";
 import {
   isQuestionStatus,
+  nameMessageFiles,
   WAITING_SIDE_BY_STATUS,
   WAITING_STATUSES,
   type WaitingKind,
@@ -260,7 +261,8 @@ function readText(blocks: unknown): string | null {
       isRecord(block) && typeof block.text === "string" ? [block.text] : [],
     )
     .join("\n");
-  return text === "" || text === QUESTION_WITHOUT_TEXT ? null : text;
+  if (text === "") return nameMessageFiles(blocks) || null;
+  return text === QUESTION_WITHOUT_TEXT ? null : text;
 }
 
 function readAnswer(
