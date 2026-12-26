@@ -479,5 +479,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 219,
     "merged": "2026-12-26",
     "title": "fix(app): the setup of an AI takes its topics also when they come late (B18/S2)"
+  },
+  {
+    "number": 220,
+    "merged": "2026-12-26",
+    "title": "feat: a person sends a file with a link of their AI"
   }
 ];
