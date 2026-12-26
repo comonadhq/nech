@@ -49,7 +49,7 @@ test.describe("[control:b18-e2e-contacts] Guests and their limits", () => {
     ).toHaveText([`${name}, waits for you`]);
     await peopleRowLink(page, name).click();
     await expect(pane(page)).toContainText(
-      /Let in to\s*one thread in #general/u,
+      /Invited to\s*one thread in #general/u,
     );
     await press(paneButton(page, "Let it in"));
     await expect(notice(page)).toContainText(`${name} is in now.`);

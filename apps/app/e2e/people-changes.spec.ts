@@ -141,6 +141,7 @@ test("[control:people-e2e-phone-search] on a phone the search field stays when t
   await page.keyboard.type("Bob");
   await expect(field).toHaveValue("Bob");
   await expect(peopleRows(page).first()).toHaveText("Bob Member");
+  await expect(page).toHaveURL(/[?&]about=Bob(&|$)/u);
 
   await page.reload();
   await expect(field).toHaveValue("Bob");
