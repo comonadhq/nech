@@ -5,9 +5,9 @@ import { API_ERROR_CODES } from "@nech/contracts";
 import { createAppRouter, listProjectedDoors } from "../src/router";
 const doors = listProjectedDoors(createAppRouter());
 test("[control:b22-door-counts] door totals and billing migration", () => {
-  expect(doors).toHaveLength(174);
+  expect(doors).toHaveLength(176);
   expect(doors.filter((d) => "mcp" in d.meta)).toHaveLength(94);
-  expect(doors.filter((d) => d.meta.access === "human")).toHaveLength(53);
+  expect(doors.filter((d) => d.meta.access === "human")).toHaveLength(55);
   expect(doors.filter((d) => d.meta.access === "workspace-admin")).toHaveLength(
     27,
   );

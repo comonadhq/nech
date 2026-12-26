@@ -20,7 +20,8 @@ const senderOf = (
   workspaceId: string,
   callerId: string,
   isGuest = false,
-): Sender => ({ workspaceId, callerId, isGuest });
+  isLink = true,
+): Sender => ({ workspaceId, callerId, isGuest, isLink });
 
 function senderOfParts() {
   const line =
@@ -391,6 +392,58 @@ test("[control:file-receiver-slots] eight links at the same time, four of one Wo
     expect(receiver.senders()).toBe(0);
     expect(await kindOf(senderOf("three", "a"))).toBe(holds);
     for (const line of lines.slice(-1)) line.error(new Error("reset"));
+  }));
+
+test("[control:file-receiver-app-slots] files of the app have slots that no link takes, and sixteen senders are the most", () =>
+  inFolder(async (folder) => {
+    const receiver = createFileReceiver({
+      folder,
+      limits: { ...RECEIVER_LIMITS, longestWaitMs: 10 },
+    });
+    const lines: ReadableStreamDefaultController<Uint8Array>[] = [];
+    const receiving: Promise<unknown>[] = [];
+    const kindOf = async (sender: Sender) => {
+      const { body, line } = senderOfParts();
+      const hasSlot = Promise.withResolvers<"holds a slot">();
+      const call = receive(receiver, requestWith(body), {
+        sender,
+        mayStart: () => {
+          hasSlot.resolve("holds a slot");
+          return Promise.resolve(true);
+        },
+      });
+      const first = await Promise.race([
+        call.then(({ kind }) => kind),
+        hasSlot.promise,
+      ]);
+      if (first === "holds a slot") {
+        lines.push(await line);
+        receiving.push(call);
+      }
+      return first;
+    };
+    const app = (workspace: string, caller: string) =>
+      kindOf(senderOf(workspace, caller, false, false));
+    const link = (workspace: string, caller: string) =>
+      kindOf(senderOf(workspace, caller));
+    const holds = "holds a slot";
+    for (const caller of ["a", "b", "c", "d"])
+      expect(await link("one", caller)).toBe(holds);
+    expect(await link("one", "e")).toBe("no_slot");
+    for (const caller of ["e", "f", "g", "a", "b", "c"])
+      expect(await app("one", caller)).toBe(holds);
+    expect(await app("one", "d")).toBe("no_slot");
+    expect(await app("one", "a")).toBe("no_slot");
+    for (const caller of ["a", "b", "c", "d"])
+      expect(await link("two", caller)).toBe(holds);
+    expect(await link("three", "a")).toBe("no_slot");
+    for (const caller of ["a", "b"])
+      expect(await app("three", caller)).toBe(holds);
+    expect(await app("four", "a")).toBe("no_slot");
+    expect(receiver.senders()).toBe(16);
+    for (const line of lines) line.error(new Error("reset"));
+    await Promise.all(receiving);
+    expect(receiver.senders()).toBe(0);
   }));
 
 test("[control:file-receiver-wait] a third file of one member waits for a slot, a fifth one does not, and a sender that leaves makes room", () =>

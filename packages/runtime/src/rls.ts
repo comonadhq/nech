@@ -1,7 +1,11 @@
 import {
+  APP_UPLOAD_LIMITS,
   UPLOAD_ADDRESS_LIFE_SECONDS,
   UPLOAD_LIMITS,
   uploadLimitsFor,
+  type StartedUploadSnapshot,
+  type UploadAddressPlace,
+  type UploadLimit,
   type UploadLimits,
 } from "@nech/domain";
 import { ComplianceStore } from "@nech/application";
@@ -304,7 +308,9 @@ import {
   searchOversightMessagesInTx,
   type OversightArtefactDownloadDbFailure,
   type OversightDbFailure,
+  closeAppUploadInTx,
   createUploadAddressInTx,
+  startAppUploadInTx,
   takeUploadTryInTx,
   storeUploadInTx,
   publishChannelInstructionsInTx,
@@ -2277,6 +2283,7 @@ function mapArtefactQueryFailure(
 
 export interface UploadRoom {
   readonly limits: UploadLimits;
+  readonly appLimits?: UploadLimits;
   readonly onStorageNearlyFull: () => void;
 }
 
@@ -2284,6 +2291,32 @@ const DEFAULT_UPLOAD_ROOM: UploadRoom = {
   limits: UPLOAD_LIMITS,
   onStorageNearlyFull: () => {},
 };
+
+const APP_LIMITS: Partial<Record<UploadLimit, UploadLimit>> = {
+  day: "app_day",
+  open_addresses: "app_open",
+};
+
+function nameAppLimit<T>(
+  result: Result<T, ArtefactDbFailure>,
+  isOfApp: boolean,
+): Result<T, ArtefactDbFailure> {
+  if (
+    !isOfApp ||
+    result.ok ||
+    result.error._tag !== "QuotaExceeded" ||
+    result.error.refusal.kind !== "uploads"
+  )
+    return result;
+  const { limit } = result.error.refusal;
+  return {
+    ok: false,
+    error: {
+      ...result.error,
+      refusal: { kind: "uploads", limit: APP_LIMITS[limit] ?? limit },
+    },
+  };
+}
 
 function createArtefactRepositoryScope(
   rlsTx: RlsTx,
@@ -2299,8 +2332,11 @@ function createArtefactRepositoryScope(
       room.onStorageNearlyFull();
     return result;
   };
+  const appLimits = room.appLimits ?? APP_UPLOAD_LIMITS;
+  const limitsOf = (place: UploadAddressPlace | null): UploadLimits =>
+    place?.purpose === "app" ? appLimits : room.limits;
   return {
-    preflightPublish: ({ versionId, uploadAddressId, ...input }) =>
+    preflightPublish: ({ versionId, uploadAddress, ...input }) =>
       runDbCall<
         PreflightPublishOutcome,
         ArtefactDbFailure,
@@ -2308,22 +2344,32 @@ function createArtefactRepositoryScope(
       >(
         async () =>
           warnWhenFull(
-            await prepareUploadInTx(
-              rlsTx,
-              input,
-              uploadAddressId === null
-                ? null
-                : { addressId: uploadAddressId, versionId },
-              room.limits,
+            nameAppLimit(
+              await prepareUploadInTx(
+                rlsTx,
+                input,
+                uploadAddress === null
+                  ? null
+                  : { addressId: uploadAddress.addressId, versionId },
+                limitsOf(uploadAddress),
+              ),
+              uploadAddress?.purpose === "app",
             ),
           ),
         mapArtefactMutationFailure,
       ),
 
-    publishVersion: (input) =>
+    publishVersion: ({ uploadAddress, ...input }) =>
       runDbCall(async () => {
         const stored = warnWhenFull(
-          await storeUploadInTx(rlsTx, input, room.limits),
+          nameAppLimit(
+            await storeUploadInTx(
+              rlsTx,
+              { ...input, uploadAddressId: uploadAddress?.addressId ?? null },
+              limitsOf(uploadAddress),
+            ),
+            uploadAddress?.purpose === "app",
+          ),
         );
         if (!stored.ok) return stored;
         if (stored.value.isStorageNearlyFull) room.onStorageNearlyFull();
@@ -2346,6 +2392,54 @@ function createArtefactRepositoryScope(
         () => takeUploadTryInTx(rlsTx, addressId),
         mapArtefactMutationFailure,
       ),
+
+    startUpload: (input) =>
+      runDbCall(
+        async (): Promise<Result<StartedUploadSnapshot, ArtefactDbFailure>> => {
+          const started = warnWhenFull(
+            nameAppLimit(
+              await startAppUploadInTx(rlsTx, {
+                ...input,
+                lifeSeconds: UPLOAD_ADDRESS_LIFE_SECONDS,
+                limits: appLimits,
+              }),
+              true,
+            ),
+          );
+          if (!started.ok) return started;
+          if (started.value._tag === "Started")
+            return {
+              ok: true,
+              value: { _tag: "Started", expiresAt: started.value.expiresAt },
+            };
+          const { artefactId, versionId } = started.value;
+          const stored = await getArtefactInTx(rlsTx, artefactId);
+          if (!stored.ok) return stored;
+          const version = stored.value.versions.find(
+            ({ id }) => id === versionId,
+          );
+          return version === undefined ||
+            version.revokedAt !== null ||
+            stored.value.artefact.revokedAt !== null
+            ? {
+                ok: false,
+                error: {
+                  _tag: "Conflict",
+                  reason: "somebody took this file back",
+                },
+              }
+            : { ok: true, value: { _tag: "Stored", version } };
+        },
+        mapArtefactMutationFailure,
+      ),
+
+    closeUpload: (command) =>
+      runDbCall(async () => {
+        const closed = await closeAppUploadInTx(rlsTx, command);
+        return closed.ok
+          ? { ok: true, value: closed.value.storedArtefactId }
+          : closed;
+      }, mapArtefactMutationFailure),
 
     resolveDownload: (input) =>
       runDbCall(
@@ -2430,6 +2524,10 @@ export function makeArtefactUnitOfWorkService(
                 ...room,
                 limits: uploadLimitsFor(
                   room.limits,
+                  principal.kind === "external-contact",
+                ),
+                appLimits: uploadLimitsFor(
+                  room.appLimits ?? APP_UPLOAD_LIMITS,
                   principal.kind === "external-contact",
                 ),
               });

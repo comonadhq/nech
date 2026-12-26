@@ -148,7 +148,9 @@ import {
   oversightSearchMessagesContract,
   provideHandoffClarificationContract,
   provideRequestInputContract,
+  closeUploadContract,
   createUploadAddressContract,
+  startUploadContract,
   publishArtefactContract,
   publishChannelInstructionsContract,
   redriveDeliveriesContract,
@@ -3172,6 +3174,53 @@ export function createAppRouter() {
         .mutation(async ({ ctx, input }) =>
           unwrapResult(
             await ctx.runtime.runCreateUploadAddress(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      startUpload: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: { method: "POST", path: "/v1/artefacts/uploads", status: 201 },
+          secretResponse: true,
+          description:
+            "Start the upload of one file of up to 25 MiB for a signed-in person. The answer has a secret for the bytes, or the file that this key already stored",
+          contract: {
+            inputJsonSchema: startUploadContract.inputJsonSchema,
+            outputJsonSchema: startUploadContract.outputJsonSchema,
+          },
+        })
+        .input(startUploadContract.inputStandardSchema)
+        .output(startUploadContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runStartUpload(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+
+      closeUpload: authorizedProcedure
+        .meta({
+          access: "human",
+          rest: {
+            method: "POST",
+            path: "/v1/artefacts/uploads/close",
+            status: 200,
+          },
+          description:
+            "End an upload of the signed-in person by its key. storedArtefactId names the file when it was already stored",
+          contract: {
+            inputJsonSchema: closeUploadContract.inputJsonSchema,
+            outputJsonSchema: closeUploadContract.outputJsonSchema,
+          },
+        })
+        .input(closeUploadContract.inputStandardSchema)
+        .output(closeUploadContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runCloseUpload(ctx.principal, input, {
               signal: ctx.signal,
             }),
           ),

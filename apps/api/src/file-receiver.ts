@@ -7,6 +7,7 @@ import { createTurns, type Caller } from "./turns";
 
 export interface Sender extends Caller {
   readonly isGuest: boolean;
+  readonly isLink: boolean;
 }
 
 export interface SlowestSpeed {
@@ -15,6 +16,8 @@ export interface SlowestSpeed {
 }
 
 export interface ReceiverLimits {
+  readonly slots: number;
+  readonly slotsOfOneWorkspace: number;
   readonly slotsOfLinks: number;
   readonly linksOfOneWorkspace: number;
   readonly slotsOfOneMember: number;
@@ -26,6 +29,8 @@ export interface ReceiverLimits {
 }
 
 export const RECEIVER_LIMITS: ReceiverLimits = {
+  slots: 16,
+  slotsOfOneWorkspace: 10,
   slotsOfLinks: 8,
   linksOfOneWorkspace: 4,
   slotsOfOneMember: 2,
@@ -160,11 +165,21 @@ export function createFileReceiver({
 } = {}): FileReceiver {
   const turns = createTurns<Sender>({
     ...limits,
-    isFree: ({ isGuest }, held) =>
-      held.all < limits.slotsOfLinks &&
-      held.ofWorkspace < limits.linksOfOneWorkspace &&
-      held.ofCaller <
-        (isGuest ? limits.slotsOfOneGuest : limits.slotsOfOneMember),
+    isFree: ({ isGuest, isLink, workspaceId }, held) => {
+      const links = held.callers.filter((other) => other.isLink);
+      const linksOfWorkspace = links.filter(
+        (other) => other.workspaceId === workspaceId,
+      );
+      return (
+        held.all < limits.slots &&
+        held.ofWorkspace < limits.slotsOfOneWorkspace &&
+        held.ofCaller <
+          (isGuest ? limits.slotsOfOneGuest : limits.slotsOfOneMember) &&
+        (!isLink ||
+          (links.length < limits.slotsOfLinks &&
+            linksOfWorkspace.length < limits.linksOfOneWorkspace))
+      );
+    },
   });
 
   const receiveInto = async (
