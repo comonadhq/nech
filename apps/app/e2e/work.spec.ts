@@ -4,6 +4,7 @@ import {
   assertZeroAxeViolations,
   field,
   press,
+  requestApproval,
   test,
   type Board,
 } from "./support/harness";
@@ -78,6 +79,40 @@ test("[control:b06-e2e-groups] each task has one row in its group, with who aske
   for (const fact of ["1 needs you", "1 in your hands", "1 free to take"])
     await expect(page.getByRole("button", { name: fact })).toBeVisible();
 });
+
+for (const query of ["", "?view=board", "?view=approvals"])
+  test(`[control:b06-e2e-nav-mark] the navigation marks Work on work${query}, also after a reload and beside an open item`, async ({
+    page,
+    board,
+  }) => {
+    await seedWork(board);
+    await requestApproval(board, {
+      action: "publish",
+      consequences: "Public release",
+      reason: "Review draft",
+      parameters: {},
+    });
+    await board.alice.login(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openWork(page, board, query);
+    const marked = page
+      .getByRole("navigation", { name: "Workspace navigation" })
+      .locator("[aria-current=page]");
+    await expect(marked).toHaveText(["Work"]);
+    await page.getByTestId("work-row").first().click();
+    await expect(pane(page)).toBeVisible();
+    await expect(marked).toHaveText(["Work"]);
+    await page.reload();
+    await expect(pane(page)).toBeVisible();
+    await expect(marked).toHaveText(["Work"]);
+    const filter = page.getByRole("button", { name: "Filter", exact: true });
+    await expect(filter).toBeVisible();
+    expect(
+      await filter.evaluate(
+        (button) => button.scrollWidth <= button.clientWidth,
+      ),
+    ).toBe(true);
+  });
 
 test("[control:b06-e2e-empty] a new person sees one sentence about the page, and no list", async ({
   page,
