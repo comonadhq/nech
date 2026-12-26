@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { refusedKey } from "./law";
+import { contentOf, refusedKey } from "./law";
 import {
   as,
   outcomeOf,
@@ -66,10 +66,14 @@ function newCall(scene: Scene, by: Somebody): Call {
     ? (random.pick(said.filter((message) => message.root === null))?.id ?? null)
     : null;
   const own = place.files.filter((file) => file.by === by.id);
+  const file =
+    chat === place.room && random.chance(0.5)
+      ? (random.pick([...place.files, ...own, ...own])?.version ?? null)
+      : null;
   return {
     by,
     chat,
-    text: textFrom(scene),
+    text: file !== null && random.chance(0.5) ? null : textFrom(scene),
     root,
     isBroadcast: root !== null && random.chance(0.25),
     cause: random.chance(0.2) ? (random.pick(said)?.id ?? null) : null,
@@ -77,10 +81,7 @@ function newCall(scene: Scene, by: Somebody): Call {
       .filter((member) => member.chat === chat && member.id !== by.id)
       .filter(() => random.chance(0.2))
       .map(({ id }) => id),
-    file:
-      chat === place.room && random.chance(0.5)
-        ? (random.pick([...place.files, ...own, ...own])?.version ?? null)
-        : null,
+    file,
   };
 }
 
@@ -95,13 +96,15 @@ const tellNames = (scene: Scene, ids: readonly string[]) =>
 
 const tell = (scene: Scene, call: Call) =>
   [
-    `${nameOf(scene, call.by.id)} writes "${call.text}"`,
+    `${nameOf(scene, call.by.id)} ${call.text === null ? "sends" : `writes "${call.text}"`}`,
     call.chat === scene.place.directChat ? "in the direct chat" : "",
     call.root === null ? "" : `below ${numberOf(scene, call.root)}`,
     call.isBroadcast ? "and in the chat" : "",
     call.cause === null ? "" : `because of ${numberOf(scene, call.cause)}`,
     call.mentions.length === 0 ? "" : `to ${tellNames(scene, call.mentions)}`,
-    call.file === null ? "" : `with ${nameOfFile(scene, call.file)}`,
+    call.file === null
+      ? ""
+      : `${call.text === null ? "only" : "with"} ${nameOfFile(scene, call.file)}`,
   ]
     .filter((part) => part !== "")
     .join(" ");
@@ -200,7 +203,8 @@ async function writeAgain(scene: Scene) {
 async function writeAsPerson(scene: Scene) {
   const { alice, bob, dana, eli } = scene.place;
   const by = pickPresent(scene, [dana, dana, eli, bob, alice]);
-  const call = { ...newCall(scene, by), text: "Any news?" };
+  const said = newCall(scene, by);
+  const call = said.text === null ? said : { ...said, text: "Any news?" };
   return `${tell(scene, call)}: ${await send(scene, randomUUID(), call)}`;
 }
 
@@ -213,7 +217,8 @@ async function edit(scene: Scene) {
     ),
   );
   if (message === undefined) return null;
-  const text = random.chance(0.3) ? message.text : textFrom(scene);
+  const text =
+    random.chance(0.3) && message.text !== "" ? message.text : textFrom(scene);
   const mentions = random.chance(0.6)
     ? newCall(scene, place.claude).mentions
     : null;
@@ -229,10 +234,16 @@ async function edit(scene: Scene) {
 }
 
 async function deleteMessage(scene: Scene) {
-  const message = scene.random.pick(
-    scene.rows.messages.filter(
-      ({ kind, isDeleted }) => kind === "message" && !isDeleted,
+  const live = scene.rows.messages.filter(
+    ({ kind, isDeleted }) => kind === "message" && !isDeleted,
+  );
+  const withOwnFile = live.filter(({ by, files }) =>
+    scene.place.files.some(
+      (file) => file.by === by && files?.includes(file.version),
     ),
+  );
+  const message = scene.random.pick(
+    withOwnFile.length > 0 && scene.random.chance(0.8) ? withOwnFile : live,
   );
   const by = personOf(scene, message?.by);
   if (message === undefined || by === undefined) return null;
@@ -246,7 +257,28 @@ async function deleteMessage(scene: Scene) {
   return `${nameOf(scene, by.id)} deletes #${message.sequence}: ${outcomeOf(result)}`;
 }
 
-const USES = ["fact", "approval", "handoff"] as const;
+const USES = ["fact", "approval", "handoff", "answer", "answer"] as const;
+
+async function answerFromFile(scene: Scene, version: string) {
+  const { alice, bob, room } = scene.place;
+  const asked = await as(
+    scene,
+    bob,
+    (sp) => sp<(Outcome & { readonly id: string })[]>`
+      select outcome, knowledge_request_id as id
+        from private.ask_knowledge_in_tx(${room}::uuid, ${alice.id}::uuid, 'Which sign?', 'Print it',
+          '{}'::text[], true, true, 'none', 3600, ${randomUUID()})`,
+  );
+  if (typeof asked === "string" || asked.outcome !== "ok") return asked;
+  return as(
+    scene,
+    alice,
+    (sp) => sp<Outcome[]>`
+      select outcome from private.answer_knowledge_request_in_tx(
+        ${asked.id}::uuid, 'answered', 'This one.', null, ${sourceOf(version)}::text::jsonb, '{}'::text[], null,
+        ${randomUUID()})`,
+  );
+}
 
 async function useFile(scene: Scene) {
   const { alice, bob, files, room } = scene.place;
@@ -254,6 +286,8 @@ async function useFile(scene: Scene) {
   const use = scene.random.pick(USES);
   if (file === undefined || use === undefined) return null;
   const { artefact, version } = file;
+  if (use === "answer")
+    return `Alice answers Bob from ${nameOfFile(scene, version)}: ${outcomeOf(await answerFromFile(scene, version))}`;
   const result = await as(scene, bob, (sp) => {
     switch (use) {
       case "fact":
@@ -297,6 +331,8 @@ async function decide(scene: Scene) {
   });
   const item = typeof list === "string" ? undefined : random.pick(list.items);
   if (item === undefined) return null;
+  const files = scene.rows.decisions.find(({ id }) => id === item.id)?.files;
+  const content = contentOf({ text: item.answer, files: files ?? null });
   const isYes = random.chance(0.7);
   const decision = isYes ? "send" : "refuse";
   const changed = isYes && random.chance(0.3) ? textFrom(scene) : null;
@@ -316,11 +352,11 @@ async function decide(scene: Scene) {
     ),
   );
   if (result === "ok" && isYes)
-    scene.approvedTexts.set(item.id, changed ?? item.answer);
+    scene.approvedTexts.set(item.id, changed ?? content);
   if (result === "ok" && !isYes)
-    scene.refusedTexts.add(refusedKey(item.chat, item.answer));
+    scene.refusedTexts.add(refusedKey(item.chat, content));
   return [
-    `Alice says ${isYes ? "yes" : "no"} to "${item.answer}"`,
+    `Alice says ${isYes ? "yes" : "no"} to "${content}"`,
     changed === null ? "" : `and changes it to "${changed}"`,
     always === null ? "" : `and always for the ${always}`,
     result,
@@ -449,10 +485,10 @@ export const STEPS: readonly Step[] = [
   { weight: 4, take: answer },
   { weight: 9, take: writeAsAi },
   { weight: 2, take: writeAgain },
-  { weight: 5, take: writeAsPerson },
+  { weight: 6, take: writeAsPerson },
   { weight: 3, take: edit },
-  { weight: 3, take: deleteMessage },
-  { weight: 2, take: useFile },
+  { weight: 6, take: deleteMessage },
+  { weight: 5, take: useFile },
   { weight: 6, take: decide },
   { weight: 3, take: endPermission },
   { weight: 1, take: joinGuest },

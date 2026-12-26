@@ -13,6 +13,7 @@ export interface MessageRow {
   readonly isRemoved: boolean;
   readonly question: string | null;
   readonly text: string;
+  readonly files: string | null;
   readonly mentions: readonly string[];
 }
 
@@ -39,6 +40,7 @@ export interface DecisionRow {
   readonly to: string | null;
   readonly message: string | null;
   readonly status: string;
+  readonly files: string | null;
   readonly decidedAgo: number | null;
 }
 
@@ -86,11 +88,16 @@ export async function readRows(tx: TransactionSql, workspaceId: string) {
             'isBroadcast', m.broadcast_to_channel, 'isDeleted', m.deleted_at is not null,
             'isRemoved', m.redacted_at is not null,
             'question', m.knowledge_request_id,
-            'text', coalesce((select string_agg(b ->> 'text', E'\n\n') from jsonb_array_elements(m.blocks) b
-              where b ->> 'type' = 'text'), ''),
+            'text', coalesce(said.text, ''),
+            'files', said.files,
             'mentions', array(select mm.mentioned_participant_id from public.message_mentions mm
               where mm.message_id = m.id order by 1)) order by m.sequence), '[]')
-          from public.messages m where m.workspace_id = ${workspaceId}),
+          from public.messages m
+         cross join lateral (
+           select string_agg(b ->> 'text', E'\n\n') filter (where b ->> 'type' = 'text') as text,
+               string_agg('only ' || (b ->> 'versionId'), ' ') filter (where b ->> 'type' = 'artefact_ref') as files
+             from jsonb_array_elements(m.blocks) b) said
+         where m.workspace_id = ${workspaceId}),
       'questions', (
         select coalesce(json_agg(json_build_object(
             'id', q.id, 'chat', q.conversation_id, 'asker', q.requester_participant_id,
@@ -109,6 +116,7 @@ export async function readRows(tx: TransactionSql, workspaceId: string) {
         select coalesce(json_agg(json_build_object(
             'id', d.id, 'chat', d.conversation_id, 'question', d.knowledge_request_id,
             'to', d.reply_to_participant_id, 'message', d.message_id, 'status', d.status,
+            'files', (select string_agg('only ' || file_id, ' ') from unnest(d.artefact_version_ids) file_id),
             'decidedAgo', extract(epoch from now.at - d.decided_at)) order by d.created_at), '[]')
           from private.pending_answers d where d.workspace_id = ${workspaceId}),
       'permissions', (

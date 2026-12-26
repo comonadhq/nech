@@ -25,7 +25,7 @@ export interface Place {
 export interface Call {
   readonly by: Somebody;
   readonly chat: string;
-  readonly text: string;
+  readonly text: string | null;
   readonly root: string | null;
   readonly isBroadcast: boolean;
   readonly cause: string | null;
@@ -117,7 +117,7 @@ export const send = async (scene: Scene, key: string, call: Call) =>
         .digest("hex");
       return sp<Outcome[]>`
         select outcome from private.append_or_hold_message_in_tx(
-          ${call.chat}::uuid, ${key}, ${hash}, ${JSON.stringify([{ type: "text", text: call.text }])}::text::jsonb,
+          ${call.chat}::uuid, ${key}, ${hash}, ${JSON.stringify(call.text === null ? [] : [{ type: "text", text: call.text }])}::text::jsonb,
           ${call.root}::uuid, ${call.isBroadcast}, ${`{${call.mentions.join(",")}}`}::uuid[], null, null, null,
           ${`{${call.file ?? ""}}`}::uuid[], ${call.cause}::uuid, null, null)`;
     }),

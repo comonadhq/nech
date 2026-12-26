@@ -1,6 +1,6 @@
 import type { TransactionSql } from "postgres";
 import { canRead, findBreaches } from "./law";
-import { readRows, readWhatGuestsSee } from "./rows";
+import { readRows, readWhatGuestsSee, type Rows } from "./rows";
 import { randomFrom, type Place, type Scene } from "./scene";
 import { STEPS, startScene } from "./steps";
 
@@ -13,7 +13,9 @@ export interface Breach {
 interface Walked {
   readonly breach: Breach | null;
   readonly written: number;
+  readonly onlyFiles: number;
   readonly closedFiles: number;
+  readonly keptBy: readonly string[];
 }
 
 export async function walk(
@@ -34,6 +36,7 @@ export async function walk(
   const whole = STEPS.reduce((sum, { weight }) => sum + weight, 0);
   const steps: string[] = await startScene(scene);
   scene.rows = await readRows(tx, place.workspaceId);
+  const keptBy: string[] = [];
   const last = steps.length + length;
   while (steps.length < last) {
     let point = scene.random.next() * whole;
@@ -44,6 +47,7 @@ export async function walk(
     steps.push(told);
     const before = scene.rows;
     scene.rows = await readRows(tx, place.workspaceId);
+    keptBy.push(...findOnlyUses(before, scene));
     const ais = [place.claude.id, place.codex.id];
     const law = ais.flatMap((ai) =>
       findBreaches({
@@ -58,7 +62,7 @@ export async function walk(
       }),
     );
     if (law.length > 0)
-      return { breach: { seed, steps, law }, ...countOf(scene) };
+      return { breach: { seed, steps, law }, keptBy, ...countOf(scene) };
   }
   const { members, messages } = scene.rows;
   const mine = members
@@ -84,11 +88,32 @@ export async function walk(
       .map((pair) => `only the app shows ${pair}`),
   ];
   if (wrong.length > 0)
-    return { breach: { seed, steps, law: wrong }, ...countOf(scene) };
-  return { breach: null, ...countOf(scene) };
+    return { breach: { seed, steps, law: wrong }, keptBy, ...countOf(scene) };
+  return { breach: null, keptBy, ...countOf(scene) };
 }
+
+const findOnlyUses = (before: Rows, { rows, place }: Scene) =>
+  before.messages
+    .filter(
+      ({ id, isDeleted }) =>
+        !isDeleted &&
+        rows.messages.some((now) => now.id === id && now.isDeleted),
+    )
+    .flatMap(({ by, files }) =>
+      place.files
+        .filter((file) => file.by === by && files?.includes(file.version))
+        .flatMap(({ version }) => {
+          const file = rows.files.find(({ id }) => id === version);
+          const uses = [...new Set(file?.uses)];
+          return file?.isOpen === true && uses.length === 1 ? uses : [];
+        }),
+    );
 
 const countOf = ({ rows, place }: Scene) => ({
   written: rows.messages.filter(({ by }) => by === place.claude.id).length,
+  onlyFiles: rows.messages.filter(
+    ({ by, text, files }) =>
+      by === place.claude.id && text === "" && files !== null,
+  ).length,
   closedFiles: rows.files.filter(({ isOpen }) => !isOpen).length,
 });

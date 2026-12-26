@@ -48,7 +48,7 @@ Done when. In a browser, a photo with no text arrives, and "Delete the file too"
 
 ```domain
 context Communication
-agg  FilesOfMessage @ packages/domain/src/messaging.ts: DeletedMessageFile
+agg  FilesOfMessage @ packages/domain/src/messaging.ts: DeletedFileSnapshot
 inv  MFI1 FilesOfMessage: a file that something uses stays open
 inv  MFI2 FilesOfMessage: a file closes only when the caller asked for it and uploaded it
 inv  MFI3 FilesOfMessage: a message has a text or a file

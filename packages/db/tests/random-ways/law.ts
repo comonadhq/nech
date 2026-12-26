@@ -13,7 +13,16 @@ export interface Look {
   readonly refusedTexts: ReadonlySet<string>;
 }
 
-export const refusedKey = (chat: string, text: string) => `${chat} ${text}`;
+export const refusedKey = (chat: string, content: string) =>
+  `${chat} ${content}`;
+
+export const contentOf = ({
+  text,
+  files,
+}: {
+  readonly text: string;
+  readonly files: string | null;
+}) => text || (files ?? "");
 
 const isYes = ({ status }: { readonly status: string }) =>
   status === "sent" || status === "changed";
@@ -36,7 +45,7 @@ function hasYesForThisText(look: Look, message: MessageRow) {
 }
 
 function textOf(look: Look, message: MessageRow) {
-  if (message.kind !== "knowledge_response") return message.text;
+  if (message.kind !== "knowledge_response") return contentOf(message);
   return (
     look.now.questions.find(({ answer }) => answer?.message === message.id)
       ?.answer?.text ?? null
@@ -161,7 +170,7 @@ function findAnswered(
 ) {
   const isEdit = old !== undefined;
   const mentions = new Set([...message.mentions, ...(old?.mentions ?? [])]);
-  const isOldText = old?.text === message.text;
+  const isOldText = old !== undefined && contentOf(old) === contentOf(message);
   return look.now.members
     .filter(
       ({ chat, id }) =>
@@ -220,7 +229,8 @@ export function findBreaches(look: Look): readonly string[] {
       continue;
     const old = look.before.messages.find(({ id }) => id === message.id);
     if (
-      old?.text === message.text &&
+      old !== undefined &&
+      contentOf(old) === contentOf(message) &&
       message.mentions.every((id) => old.mentions.includes(id))
     )
       continue;

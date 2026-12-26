@@ -15,11 +15,13 @@ const FIRST_SEED = Number(process.env.NECH_RANDOM_SEED ?? 1);
 class Undo extends Error {}
 
 test(
-  "[control:pending-message-law] [control:message-file-law] in random sequences, no text of an AI reaches an outsider with no permission and no yes, and no deletion closes a file that something uses",
+  "[control:pending-message-law] [control:message-file-law] in random sequences, no text and no file of an AI reaches an outsider with no permission and no yes, and no deletion closes a file that something uses",
   async () => {
     const breaches: Breach[] = [];
     let written = 0;
+    let onlyFiles = 0;
     let closedFiles = 0;
+    const keptBy: string[] = [];
     await Promise.all(
       Array.from({ length: LANES }, (_, lane) =>
         fixture(async (f) => {
@@ -63,7 +65,9 @@ test(
               .begin(async (tx) => {
                 const result = await walk(tx, place, seed, STEPS);
                 written += result.written;
+                onlyFiles += result.onlyFiles;
                 closedFiles += result.closedFiles;
+                keptBy.push(...result.keptBy);
                 if (result.breach !== null) breaches.push(result.breach);
                 throw new Undo();
               })
@@ -74,7 +78,17 @@ test(
       ),
     );
     expect(written).toBeGreaterThan(WALKS);
+    expect(onlyFiles).toBeGreaterThan(WALKS / 20);
     expect(closedFiles).toBeGreaterThan(WALKS / 20);
+    if (WALKS >= 400)
+      expect([...new Set(keptBy)].sort()).toEqual([
+        "a fact",
+        "a handoff",
+        "a held text",
+        "a message",
+        "an answer",
+        "an open approval",
+      ]);
     expect(
       breaches.sort((a, b) => a.steps.length - b.steps.length).slice(0, 3),
     ).toEqual([]);
