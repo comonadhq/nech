@@ -68,7 +68,7 @@ Exit.
 - `[criterion:ASK-FIRST-04]` Given an export without some files, when the owner looks at it or deletes the Workspace, then the page says so.
 - `[criterion:ASK-FIRST-05]` Given a press on a reason, when nobody answers the question, then no text goes away.
 - `[criterion:ASK-FIRST-06]` Given a removal with no answer, when the text is gone, then the question closes by itself.
-- `[criterion:ASK-FIRST-07]` Given a press before the scripts are ready, when the page is live, then the text stands in its field and nothing went out.
+- `[criterion:ASK-FIRST-07]` Given an early press in a chat or a sign-in, when the page is live, then the text is there and nothing went out.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
 Baseline. The tests of these places fail in 33 cases before the change.
 
