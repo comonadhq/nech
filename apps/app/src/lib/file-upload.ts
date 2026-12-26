@@ -231,9 +231,13 @@ export function sendWithFiles(
     scope: ChatScope,
     submission: PendingSubmission,
     signal: AbortSignal,
+    tellMessageGoesOut: () => void,
   ): Promise<SendOutcome> => {
     const chosen = submission.files ?? [];
-    if (chosen.length === 0) return sendMessage(scope, submission);
+    if (chosen.length === 0) {
+      tellMessageGoesOut();
+      return sendMessage(scope, submission);
+    }
     const prepared = await files.prepare(scope, chosen, signal);
     switch (prepared.kind) {
       case "stopped":
@@ -249,6 +253,8 @@ export function sendWithFiles(
       case "failed":
         return { ...prepared, mayHaveArrived: false };
       case "ready": {
+        if (signal.aborted) return { kind: "stopped" };
+        tellMessageGoesOut();
         const outcome = await sendMessage(scope, {
           ...submission,
           artefactVersionIds: [

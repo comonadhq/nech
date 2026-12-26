@@ -84,7 +84,7 @@ function createHarness({
 }: {
   readonly upload?: Upload;
   readonly scanOf?: (versionId: string, read: number) => FileScan;
-  readonly answers?: readonly SendOutcome[];
+  readonly answers?: readonly (SendOutcome | Promise<SendOutcome>)[];
   readonly isTakenBack?: boolean;
   readonly onLook?: (files: readonly StoredFile[]) => void;
 } = {}) {
@@ -855,6 +855,52 @@ describe("A message with files", () => {
     await settle();
     expect(run.status()?.kind).toBe("sent");
     expect(asked).toEqual([["version-a", "version-b"], ["version-b"]]);
+  });
+
+  test("[control:chat-files-sign-out-message] a sign-out waits for the answer to a message, and takes its files back only when Nech refused it", async () => {
+    const cases: readonly {
+      readonly answer: SendOutcome;
+      readonly callsAfter: readonly string[];
+    }[] = [
+      {
+        answer: { kind: "sent", messageId: "m1", sequence: "8" },
+        callsAfter: [],
+      },
+      {
+        answer: { kind: "failed", reason: "No answer", mayHaveArrived: true },
+        callsAfter: [],
+      },
+      {
+        answer: { kind: "failed", reason: "Refused", mayHaveArrived: false },
+        callsAfter: ["take back artefact-a"],
+      },
+    ];
+    for (const { answer, callsAfter } of cases) {
+      const gate = Promise.withResolvers<SendOutcome>();
+      const run = createHarness({ answers: [gate.promise] });
+      run.write("a");
+      await settle();
+      const end = run.memory.takeAllFilesBack();
+      await settle();
+      expect(run.calls).toEqual(["upload a:0", "message"]);
+      gate.resolve(answer);
+      await end;
+      expect(run.calls.slice(2)).toEqual([...callsAfter]);
+    }
+  });
+
+  test("[control:chat-files-sign-out-next] after the start of a sign-out, no other message goes out", async () => {
+    const gate = Promise.withResolvers<SendOutcome>();
+    const run = createHarness({ answers: [gate.promise] });
+    run.write("a");
+    run.writeAs("second", "The prices", "b");
+    await settle();
+    const end = run.memory.takeAllFilesBack();
+    gate.resolve({ kind: "sent", messageId: "m1", sequence: "8" });
+    await end;
+    await settle();
+    expect(run.messages).toHaveLength(1);
+    expect(run.calls).toEqual(["upload a:0", "message"]);
   });
 
   test("[control:chat-files-changed] a file that changed on the disk after the choice says so and reaches no server", async () => {
