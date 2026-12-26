@@ -24,6 +24,7 @@ import { LockKeyhole } from "lucide-react";
 import * as React from "react";
 import { BrandIcon } from "../brand-mark";
 import { useOptionalQueryClient } from "../providers";
+import { useEarlyText } from "../use-early-text";
 import { startGoogleAuth, submitEmailAuth } from "./auth-api";
 
 export interface LoginFormProps {
@@ -39,8 +40,8 @@ export function LoginForm({
 }: LoginFormProps): React.JSX.Element {
   const queryClient = useOptionalQueryClient();
   const [mode, setMode] = React.useState<"signin" | "signup">(initialMode);
-  const [email, setEmail] = React.useState("");
-  const [password, setPassword] = React.useState("");
+  const [email, setEmail] = useEarlyText(`${initialMode}-email`);
+  const [password, setPassword] = useEarlyText(`${initialMode}-password`);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
 
   const googleMutation = useMutation(
@@ -72,6 +73,7 @@ export function LoginForm({
           window.location.assign(outcome.url);
         } else {
           setErrorMessage(outcome.message);
+          document.getElementById(`${mode}-password`)?.focus();
         }
       },
       onSettled: () => {
@@ -209,7 +211,7 @@ export function LoginForm({
                       placeholder="alice@acme.test"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      disabled={submitting}
+                      readOnly={submitting}
                     />
                   </Field>
 
@@ -224,7 +226,7 @@ export function LoginForm({
                       placeholder="Enter your password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      disabled={submitting}
+                      readOnly={submitting}
                     />
                   </Field>
 
@@ -257,7 +259,7 @@ export function LoginForm({
                       placeholder="you@company.test"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      disabled={submitting}
+                      readOnly={submitting}
                     />
                   </Field>
 
@@ -273,7 +275,7 @@ export function LoginForm({
                       placeholder="At least 8 characters"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      disabled={submitting}
+                      readOnly={submitting}
                     />
                   </Field>
 
