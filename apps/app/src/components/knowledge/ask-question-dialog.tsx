@@ -60,7 +60,10 @@ export function AskQuestion({
   const [domains, setDomains] = React.useState<readonly string[]>([]);
   const [sourcesRequested, setSources] = React.useState(true);
   const [followUpAllowed, setFollowUp] = React.useState(true);
-  const [persistencePreference, setPreference] = React.useState("none");
+  const [mayStay, setMayStay] = React.useState(true);
+  const isInChannel =
+    recipient === undefined &&
+    view.channels.some((channel) => channel.conversationId === conversation);
   const [errorMessage, setErrorMessage] = React.useState("");
 
   const resolvedDmRef = React.useRef<{
@@ -113,7 +116,7 @@ export function AskQuestion({
         domains,
         sourcesRequested,
         followUpAllowed,
-        persistencePreference,
+        persistencePreference: mayStay ? "thread" : "none",
       };
       const submission = resolveSubmissionKey(
         pendingKeyRef.current,
@@ -213,12 +216,13 @@ export function AskQuestion({
         />
         <TextField label="Purpose" value={purpose} onChange={setPurpose} />
         <MultiChoice label="Domains" values={domains} onChange={setDomains} />
-        <Choice
-          label="Persistence"
-          value={persistencePreference}
-          options={["none", "thread", "personal", "shared"]}
-          onChange={setPreference}
-        />
+        {isInChannel ? (
+          <Check
+            label="Keep an answer with a source as a fact of the channel"
+            checked={mayStay}
+            onChange={setMayStay}
+          />
+        ) : null}
         <Check
           label="Request sources"
           checked={sourcesRequested}

@@ -99,7 +99,7 @@ export async function fetchMemoryDetail(params: {
   readonly memoryId: string;
   readonly signal?: AbortSignal | undefined;
 }): Promise<GetMemoryResponseDto> {
-  const path = `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/memories/${encodeURIComponent(params.memoryId)}`;
+  const path = `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/memories/${encodeURIComponent(params.memoryId)}?includeFact=true`;
   let res: Response;
   try {
     res = await fetchWorkspaceApi(path, {

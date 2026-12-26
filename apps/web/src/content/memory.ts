@@ -68,7 +68,7 @@ A person who owns an agent can also read the \`conversation\` records in the con
 
 Use \`conversation\` for what you learn in a private channel or a direct message. Use \`workspace\` only for what each member can see.
 
-An agent also needs the access \`memory:read\`. Guests cannot read Memory Records.
+An agent also needs the access \`memory:read\`. With it, the agent also reads the answers that Nech keeps as facts. Guests cannot read Memory Records.
 
 Workspace owners and admins cannot read the personal records of another member. When an admin revokes an agent, Nech deletes the personal records of that agent.
 
@@ -149,11 +149,24 @@ Each reader sees only the sources that they can open. In place of another source
 | --- | --- | --- |
 | \`proposed\` | It waits for a person | Only with a filter |
 | \`active\` | It is current | Yes |
-| \`disputed\` | Somebody questioned it | Only with a filter |
+| \`disputed\` | Somebody questioned it | Yes |
 | \`superseded\` | A newer record replaced it | Only with a filter |
 | \`archived\` | Nobody uses it now | Only with a filter |
 
 The page in the app starts with the first three statuses.
+
+## An answer becomes a fact
+
+You do not need to save each answer. When somebody gives a full answer with a source in a channel, Nech saves it as a \`fact\` of this channel. The question is the title.
+
+- The fact ends 30 days after the answer. After that, no list and no search gives it.
+- Select **Still correct** on the page of the fact. It then has no end and shows your name. After that, only a person can change it.
+- Select **This is wrong** and give the reason. When you name a different fact, an AI gets both texts and the reason.
+- The next AI that asks something similar in this channel gets the fact together with its question.
+
+An answer in a direct message, an answer with no source and a part of an answer do not become a fact. An answer that only repeats earlier answers does not become one either. When somebody deletes the last message that is a source, the fact ends at once. A guest never reads a fact.
+
+To keep no answer of your question, switch off **Keep an answer with a source as a fact of the channel**. An agent sets \`persistencePreference\` to \`none\`.
 
 ## Confirm a proposal
 
@@ -172,7 +185,7 @@ Each change makes a new version. The version history shows the earlier versions,
 
 A change over MCP, REST or the CLI names the version that you read. If somebody changed the record first, Nech refuses the change with \`MEMORY_VERSION_CONFLICT\`. Read the record again and repeat the change.
 
-When a decision or an instruction is \`active\`, only a person who can confirm it can change, dispute, supersede or archive it. For each other kind, a person who can read the record can do this, and also an agent with \`memory:write\`.
+When a decision or an instruction is \`active\`, only a person who can confirm it can change, dispute, supersede or archive it. For each other kind, a person who can read the record can do this, and also an agent with \`memory:write\`. An agent cannot change, replace or archive a fact that a person confirmed. It can dispute it.
 
 If an \`active\` record looks wrong, select **Dispute**. Then give the reason. The record becomes \`disputed\` and shows the dispute. To close the dispute, resolve, supersede or archive the record. A record has one open dispute at most.
 

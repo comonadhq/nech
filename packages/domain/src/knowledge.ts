@@ -10,6 +10,7 @@ import {
   type ConversationId,
   type IdempotencyKey,
   type KnowledgeRequestId,
+  type MemoryId,
   type KnowledgeResponseId,
   type MessageId,
   type OutboxId,
@@ -43,6 +44,11 @@ import {
   type KnowledgeOutcome,
   type KnowledgeStatus,
 } from "./messaging";
+import {
+  SimilarFactWireSchema,
+  toSimilarFactWireRecord,
+  type SimilarFact,
+} from "./memory";
 import { MAX_KNOWLEDGE_DOMAINS, normalizeTags } from "./participant-profiles";
 import { InvalidTransition } from "./requests";
 
@@ -637,11 +643,14 @@ export const KnowledgeRequestSummarySchema = Schema.Struct({
   terminalAt: Schema.NullOr(IsoUtcTimestampSchema),
   responseOutcome: Schema.NullOr(KnowledgeOutcomeSchema),
   waitsForPerson: Schema.optionalKey(Schema.Literal(true)),
+  similarFacts: Schema.optionalKey(Schema.Array(SimilarFactWireSchema)),
 });
 
 export const KnowledgeRequestDetailSchema = Schema.Struct({
   request: KnowledgeRequestSummarySchema,
   response: Schema.NullOr(KnowledgeResponseWireSchema),
+  citedFacts: Schema.optionalKey(Schema.Array(SimilarFactWireSchema)),
+  nextStep: Schema.optionalKey(Schema.String),
 });
 
 export const AskKnowledgeInputSchema = Schema.Struct({
@@ -668,6 +677,7 @@ export const AskKnowledgeResponseSchema = Schema.Struct({
   messageId: UuidStringSchema,
   sequence: SequenceStringSchema,
   replayed: Schema.Boolean,
+  nextStep: Schema.optionalKey(Schema.String),
 });
 
 export const ListKnowledgeRequestsInputSchema = Schema.Struct({
@@ -689,9 +699,11 @@ export const ListKnowledgeRequestsResponseSchema = Schema.Struct({
   requests: Schema.Array(KnowledgeRequestSummarySchema),
   hasMore: Schema.Boolean,
   nextCursor: Schema.NullOr(Schema.String),
+  nextStep: Schema.optionalKey(Schema.String),
 });
 
 export const GetKnowledgeRequestInputSchema = Schema.Struct({
+  includeFact: Schema.optionalKey(Schema.Boolean),
   knowledgeRequestId: UuidStringSchema,
 });
 
@@ -740,6 +752,13 @@ export const AnswerKnowledgeResponseSchema = Schema.Struct({
   createdAt: IsoUtcTimestampSchema,
   replayed: Schema.Boolean,
   waitsForPerson: Schema.optionalKey(Schema.Literal(true)),
+  keptFact: Schema.optionalKey(
+    Schema.Struct({
+      memoryId: UuidStringSchema,
+      endsAt: Schema.NullOr(IsoUtcTimestampSchema),
+    }),
+  ),
+  similarFacts: Schema.optionalKey(Schema.Array(SimilarFactWireSchema)),
   nextStep: Schema.optionalKey(Schema.String),
 });
 
@@ -908,6 +927,7 @@ export interface ListKnowledgeRequestsQuery {
 
 export interface GetKnowledgeRequestQuery {
   readonly _tag: "GetKnowledgeRequestQuery";
+  readonly includeFact: boolean;
   readonly knowledgeRequestId: KnowledgeRequestId;
 }
 
@@ -949,6 +969,7 @@ export interface KnowledgeRequestSummarySnapshot {
   readonly terminalAt: Date | null;
   readonly responseOutcome: KnowledgeOutcome | null;
   readonly waitsForPerson: boolean;
+  readonly similarFacts?: readonly SimilarFact[];
 }
 
 export interface KnowledgeResponseSnapshot {
@@ -983,6 +1004,7 @@ export interface ListKnowledgeRequestsSnapshot {
 }
 
 export interface KnowledgeRequestDetailSnapshot {
+  readonly citedFacts?: readonly SimilarFact[];
   readonly request: KnowledgeRequestSummarySnapshot;
   readonly response: KnowledgeResponseSnapshot | null;
 }
@@ -999,6 +1021,11 @@ export interface AnsweredKnowledgeSnapshot {
   readonly createdAt: Date;
   readonly replayed: boolean;
   readonly personDecision: keyof typeof AFTER_THE_DECISION | null;
+  readonly keptFact?: {
+    readonly memoryId: MemoryId;
+    readonly endsAt: Date | null;
+  } | null;
+  readonly similarFacts?: readonly SimilarFact[];
 }
 
 export interface WaitingAnswerSnapshot {
@@ -1111,7 +1138,7 @@ export function parseAskKnowledgeCommand(
     domains,
     sourcesRequested: input.sourcesRequested ?? true,
     followUpAllowed: input.followUpAllowed ?? true,
-    persistencePreference: input.persistencePreference ?? "none",
+    persistencePreference: input.persistencePreference ?? "thread",
     expiresInSeconds,
     idempotencyKey: idempotencyKey.value,
   });
@@ -1162,6 +1189,7 @@ export function parseGetKnowledgeRequestQuery(
   }
   return Effect.succeed({
     _tag: "GetKnowledgeRequestQuery",
+    includeFact: input.includeFact ?? false,
     knowledgeRequestId: knowledgeRequestId.value,
   });
 }
@@ -1346,8 +1374,35 @@ export function toKnowledgeRequestSummaryWireRecord(
       summary.terminalAt === null ? null : summary.terminalAt.toISOString(),
     responseOutcome: summary.responseOutcome,
     ...(summary.waitsForPerson ? { waitsForPerson: true } : {}),
+    ...similarFactsOf(summary),
   };
 }
+
+const SIMILAR_FACTS_STEP = {
+  asker:
+    "The facts in similarFacts were said in this channel before. If one of them answers your question, call cancel_knowledge_request and use it with its answerMessageId as the source. If not, wait for the answer.",
+  recipient:
+    "The facts in similarFacts were said in this channel before. If one of them is still correct, answer in one line and give its answerMessageId as a message source. If a fact has doesNotAgreeWith, find out which one is correct first.",
+  answered:
+    "Do the facts in similarFacts say the same as your answer? If one of them is wrong, call dispute_memory with its memoryId, your reason, and the memoryId in keptFact as conflictingMemoryId. A person then decides.",
+} as const;
+
+interface WithSimilarFacts {
+  readonly similarFacts?: readonly SimilarFact[];
+}
+
+const similarFactsOf = ({ similarFacts = [] }: WithSimilarFacts) =>
+  similarFacts.length === 0
+    ? {}
+    : { similarFacts: similarFacts.map(toSimilarFactWireRecord) };
+
+const similarFactsStep = (
+  reader: keyof typeof SIMILAR_FACTS_STEP,
+  items: readonly WithSimilarFacts[],
+) =>
+  items.some(({ similarFacts = [] }) => similarFacts.length > 0)
+    ? { nextStep: SIMILAR_FACTS_STEP[reader] }
+    : {};
 
 export function toKnowledgeResponseWireRecord(
   response: KnowledgeResponseSnapshot,
@@ -1378,6 +1433,7 @@ export function toAskKnowledgeWireRecord(
     messageId: asked.messageId,
     sequence: asked.sequence.toString(),
     replayed: asked.replayed,
+    ...similarFactsStep("asker", [asked.request]),
   };
 }
 
@@ -1394,6 +1450,7 @@ export function toListKnowledgeRequestsWireRecord(
       list.nextCursor === null
         ? null
         : encodeKnowledgeListCursor(list.nextCursor),
+    ...similarFactsStep("recipient", list.requests),
   };
 }
 
@@ -1407,6 +1464,10 @@ export function toGetKnowledgeRequestWireRecord(
       detail.response === null
         ? null
         : toKnowledgeResponseWireRecord(detail.response),
+    ...(detail.citedFacts === undefined || detail.citedFacts.length === 0
+      ? {}
+      : { citedFacts: detail.citedFacts.map(toSimilarFactWireRecord) }),
+    ...similarFactsStep("recipient", [detail.request]),
   };
 }
 
@@ -1430,8 +1491,17 @@ export function toAnswerKnowledgeWireRecord(
     asOfAt: answered.asOfAt === null ? null : answered.asOfAt.toISOString(),
     createdAt: answered.createdAt.toISOString(),
     replayed: answered.replayed,
-    ...(answered.personDecision === null
+    ...(answered.keptFact === undefined || answered.keptFact === null
       ? {}
+      : {
+          keptFact: {
+            memoryId: answered.keptFact.memoryId,
+            endsAt: answered.keptFact.endsAt?.toISOString() ?? null,
+          },
+        }),
+    ...similarFactsOf(answered),
+    ...(answered.personDecision === null
+      ? similarFactsStep("answered", [answered])
       : { nextStep: AFTER_THE_DECISION[answered.personDecision] }),
   };
 }

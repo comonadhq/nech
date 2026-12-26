@@ -1890,6 +1890,10 @@ export const memoryRecords = pgTable(
       .defaultNow()
       .notNull(),
     terminalAt: timestamp("terminal_at", { withTimezone: true }),
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+    answerMessageId: uuid("answer_message_id"),
+    standsOnMessageIds: uuid("stands_on_message_ids").array(),
+    answerKey: text("answer_key"),
   },
   (table): PgTableExtraConfigValue[] => [
     unique("memory_records_workspace_id_id_key").on(
@@ -1924,6 +1928,15 @@ export const memoryRecords = pgTable(
       columns: [table.workspaceId, table.confirmedByParticipantId],
       foreignColumns: [participants.workspaceId, participants.id],
     }).onDelete("restrict"),
+    foreignKey({
+      name: "memory_records_answer_message_fkey",
+      columns: [table.workspaceId, table.conversationId, table.answerMessageId],
+      foreignColumns: [
+        messages.workspaceId,
+        messages.conversationId,
+        messages.id,
+      ],
+    }),
     foreignKey({
       name: "memory_records_replaces_fkey",
       columns: [

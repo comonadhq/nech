@@ -16,6 +16,7 @@ import {
   QuotaExceeded,
   type BillingMode,
   QUOTA_DIMENSIONS,
+  type GetKnowledgeRequestQuery,
 } from "@nech/domain";
 import { BillingStore, ParticipantAdminStore } from "@nech/application";
 import {
@@ -205,6 +206,13 @@ import {
   renameAgentInTx,
   adminUpdateParticipantInTx,
   answerKnowledgeRequestInTx,
+  findCitedFactsInTx,
+  findFactsForQuestionsInTx,
+  findKeptFactInTx,
+  type AnswerKnowledgeInputRecord,
+  type AskKnowledgeInputRecord,
+  type KnowledgeRequestSummaryRecord,
+  type SimilarFactRecord,
   appendOrHoldMessageInTx,
   archiveChannelInTx,
   askKnowledgeInTx,
@@ -3068,6 +3076,161 @@ const parseInputId = <T>(parsed: Result<T, string>) =>
         new InvalidInput({ reason: parsed.error, issues: [parsed.error] }),
       );
 
+const readsFacts = (
+  { kind }: ParticipantPrincipal,
+  { includeFact }: { readonly includeFact: boolean },
+): boolean => kind === "machine" || includeFact;
+
+async function addSimilarFactsInTx<
+  T extends Pick<
+    KnowledgeRequestSummaryRecord,
+    "id" | "status" | "conversationId" | "question"
+  >,
+>(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  requests: readonly T[],
+  isWanted: (request: T) => boolean = () => true,
+): Promise<
+  Result<
+    readonly (T & { readonly similarFacts?: readonly SimilarFactRecord[] })[],
+    StorageFailure
+  >
+> {
+  if (principal.kind !== "machine") return { ok: true, value: requests };
+  const facts = await findFactsForQuestionsInTx(
+    tx,
+    requests.filter(
+      (request) => request.status === "open" && isWanted(request),
+    ),
+  );
+  if (!facts.ok) return facts;
+  return {
+    ok: true,
+    value: requests.map((request) => {
+      const similarFacts = facts.value.get(request.id);
+      return similarFacts === undefined
+        ? request
+        : { ...request, similarFacts };
+    }),
+  };
+}
+
+async function askWithFactsInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  input: AskKnowledgeInputRecord,
+) {
+  const asked = await askKnowledgeInTx(tx, principal, input);
+  if (!asked.ok) return asked;
+  const requests = await addSimilarFactsInTx(tx, principal, [
+    asked.value.request,
+  ]);
+  return requests.ok
+    ? {
+        ok: true as const,
+        value: {
+          ...asked.value,
+          request: requests.value[0] ?? asked.value.request,
+        },
+      }
+    : requests;
+}
+
+async function listQuestionsWithFactsInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  query: Parameters<typeof listKnowledgeRequestsInTx>[2],
+) {
+  const list = await listKnowledgeRequestsInTx(tx, principal, query);
+  if (!list.ok) return list;
+  const requests = await addSimilarFactsInTx(
+    tx,
+    principal,
+    list.value.requests,
+    ({ recipientParticipantId }) =>
+      recipientParticipantId === principal.participantId,
+  );
+  return requests.ok
+    ? { ok: true as const, value: { ...list.value, requests: requests.value } }
+    : requests;
+}
+
+async function getQuestionWithFactsInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  query: GetKnowledgeRequestQuery,
+) {
+  const detail = await getKnowledgeRequestInTx(
+    tx,
+    principal,
+    query.knowledgeRequestId,
+  );
+  if (!detail.ok || !readsFacts(principal, query)) return detail;
+  const { request, response } = detail.value;
+  const citedFacts = await findCitedFactsInTx(
+    tx,
+    (response?.sources ?? []).flatMap((source) =>
+      !source.redacted && source.kind === "message" ? [source.messageId] : [],
+    ),
+  );
+  if (!citedFacts.ok) return citedFacts;
+  const requests = await addSimilarFactsInTx(
+    tx,
+    principal,
+    [request],
+    ({ recipientParticipantId }) =>
+      recipientParticipantId === principal.participantId,
+  );
+  return requests.ok
+    ? {
+        ok: true as const,
+        value: {
+          request: requests.value[0] ?? request,
+          response,
+          citedFacts: citedFacts.value,
+        },
+      }
+    : requests;
+}
+
+async function answerWithFactsInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  input: AnswerKnowledgeInputRecord,
+) {
+  const answered = await answerKnowledgeRequestInTx(tx, principal, input);
+  if (
+    !answered.ok ||
+    principal.kind !== "machine" ||
+    answered.value._tag !== "Answered"
+  )
+    return answered;
+  const { value } = answered.value;
+  const keptFact = await findKeptFactInTx(tx, value.messageId);
+  if (!keptFact.ok) return keptFact;
+  if (keptFact.value === null) return answered;
+  const { memoryId, endsAt, conversationId, question } = keptFact.value;
+  const facts = await findFactsForQuestionsInTx(
+    tx,
+    [{ id: value.knowledgeRequestId, conversationId, question }],
+    memoryId,
+  );
+  return facts.ok
+    ? {
+        ok: true as const,
+        value: {
+          _tag: "Answered" as const,
+          value: {
+            ...value,
+            keptFact: { memoryId, endsAt },
+            similarFacts: facts.value.get(value.knowledgeRequestId) ?? [],
+          },
+        },
+      }
+    : facts;
+}
+
 type AnswerParties = ReadonlyMap<ParticipantId, AnswerPartyRecord>;
 
 const UNREADABLE_PARTY = {
@@ -3250,7 +3413,7 @@ function createKnowledgeRepositoryScope(
     askKnowledge: (command) =>
       runDbCall(
         () =>
-          askKnowledgeInTx(rlsTx, principal, {
+          askWithFactsInTx(rlsTx, principal, {
             conversationId: command.conversationId,
             recipientParticipantId: command.recipientParticipantId,
             question: command.question,
@@ -3268,7 +3431,7 @@ function createKnowledgeRepositoryScope(
     listKnowledgeRequests: (query) =>
       runDbCall(
         () =>
-          listKnowledgeRequestsInTx(rlsTx, principal, {
+          listQuestionsWithFactsInTx(rlsTx, principal, {
             role: query.role,
             status: query.status,
             conversationId: query.conversationId,
@@ -3280,15 +3443,14 @@ function createKnowledgeRepositoryScope(
 
     getKnowledgeRequest: (query) =>
       runDbCall(
-        () =>
-          getKnowledgeRequestInTx(rlsTx, principal, query.knowledgeRequestId),
+        () => getQuestionWithFactsInTx(rlsTx, principal, query),
         mapKnowledgeQueryFailure,
       ),
 
     answerKnowledge: (command) =>
       runDbCall(
         () =>
-          answerKnowledgeRequestInTx(rlsTx, principal, {
+          answerWithFactsInTx(rlsTx, principal, {
             knowledgeRequestId: command.knowledgeRequestId,
             outcome: command.outcome,
             answer: command.answer,
@@ -3732,7 +3894,13 @@ function createMemoryRepositoryScope(
 
     getMemory: (query) =>
       runDbCall(
-        () => getMemoryInTx(rlsTx, principal, query.memoryId),
+        () =>
+          getMemoryInTx(
+            rlsTx,
+            principal,
+            query.memoryId,
+            readsFacts(principal, query),
+          ),
         mapMemoryQueryFailure,
       ),
 
@@ -3740,6 +3908,7 @@ function createMemoryRepositoryScope(
       runDbCall(
         () =>
           listMemoriesInTx(rlsTx, principal, {
+            includeFact: readsFacts(principal, query),
             filters: query.filters,
             limit: query.limit,
             cursor:
@@ -3928,6 +4097,7 @@ export function makeSemanticSearchService(
       runDbCall(
         () =>
           searchMemories(rlsDb, principal, {
+            includeFact: readsFacts(principal, query),
             text: query.text,
             filters: query.filters,
             limit: query.limit,

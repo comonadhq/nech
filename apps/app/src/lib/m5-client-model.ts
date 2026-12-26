@@ -89,7 +89,8 @@ function queryParser<T extends ListInput>(check: Guard<T>) {
       } else if (
         key === "includeWaiting" ||
         key === "includeHeld" ||
-        key === "includeSteps"
+        key === "includeSteps" ||
+        key === "includeFact"
       ) {
         if (raw !== "true") return undefined;
         fields[key] = true;
@@ -693,7 +694,40 @@ const outcome = oneOf(
   "declined",
 );
 const persistence = oneOf("none", "thread", "personal", "shared");
+type FactState = NonNullable<Dto.MemoryRecordDto["fact"]>;
+type SimilarFact = NonNullable<
+  Dto.KnowledgeRequestSummaryDto["similarFacts"]
+>[number];
+const factState = {
+  endsAt: nullable(timestamp),
+  answerMessageId: nullable(id),
+  saidByDisplayName: nullable(string),
+  confirmedByDisplayName: nullable(string),
+  doesNotAgreeWith: nullable(
+    exact<NonNullable<FactState["doesNotAgreeWith"]>>({
+      memoryId: nullable(id),
+      text: nullable(string),
+      reason: string,
+    }),
+  ),
+};
+const similarFacts = optional(
+  array(
+    exact<SimilarFact>({
+      ...factState,
+      memoryId: id,
+      question: string,
+      answer: string,
+      saidByParticipantId: id,
+      keptAt: timestamp,
+      confirmedByParticipantId: nullable(id),
+      confirmedAt: nullable(timestamp),
+    }),
+  ),
+);
+const nextStep = optional(string);
 const knowledgeSummary = exact<Dto.KnowledgeRequestSummaryDto>({
+  similarFacts,
   id,
   conversationId: id,
   correlationId: id,
@@ -737,6 +771,7 @@ export const parseAskKnowledgeResponse = parser(
     sequence,
     request: knowledgeSummary,
     replayed: bool,
+    nextStep,
   }),
 );
 export const parseListKnowledgeRequestsInput = queryParser(
@@ -753,10 +788,14 @@ export const parseListKnowledgeRequestsResponse = parser(
   exact<Dto.ListKnowledgeRequestsResponseDto>({
     ...page,
     requests: array(knowledgeSummary),
+    nextStep,
   }),
 );
 export const parseGetKnowledgeRequestInput = parser(
-  exact<Dto.GetKnowledgeRequestInputDto>({ knowledgeRequestId: id }),
+  exact<Dto.GetKnowledgeRequestInputDto>({
+    knowledgeRequestId: id,
+    includeFact: optional(bool),
+  }),
 );
 const answer = exact<KnowledgeAnswer>({
   id,
@@ -779,6 +818,8 @@ const answer = exact<KnowledgeAnswer>({
 const knowledgeDetail = exact<Dto.GetKnowledgeRequestResponseDto>({
   request: knowledgeSummary,
   response: nullable(answer),
+  citedFacts: similarFacts,
+  nextStep,
 });
 export function parseGetKnowledgeRequestResponse(
   raw: unknown,
@@ -854,7 +895,14 @@ export const parseAnswerKnowledgeResponse = parser(
     asOfAt: nullable(timestamp),
     createdAt: timestamp,
     waitsForPerson: optional(isTrue),
-    nextStep: optional(string),
+    keptFact: optional(
+      exact<NonNullable<Dto.AnswerKnowledgeResponseDto["keptFact"]>>({
+        memoryId: id,
+        endsAt: nullable(timestamp),
+      }),
+    ),
+    similarFacts,
+    nextStep,
   }),
 );
 export const parseCancelKnowledgeRequestResponse = parser(
@@ -1091,6 +1139,7 @@ const record = exact<Dto.MemoryRecordDto>({
   createdAt: timestamp,
   updatedAt: timestamp,
   terminalAt: nullable(timestamp),
+  fact: optional(exact<FactState>(factState)),
 });
 export const parseMemoryRecord = parser(record);
 const snapshot = exact<Dto.MemoryVersionSnapshotDto>({
@@ -1147,13 +1196,14 @@ const memoryFilters = {
   ...paging,
   scope: optional(scope),
   conversationId: optional(id),
+  includeFact: optional(bool),
   statuses: array(isMemoryStatus, 5, 1),
   kinds: optional(array(isMemoryKind, 5, 1)),
   tags: optional(array(tag, 16, 1)),
   knowledgeDomains: optional(array(tag, 8, 1)),
 };
 export const parseGetMemoryInput = parser(
-  exact<Dto.GetMemoryInputDto>({ memoryId: id }),
+  exact<Dto.GetMemoryInputDto>({ memoryId: id, includeFact: optional(bool) }),
 );
 export const parseListMemoriesInput = queryParser(
   exact<Dto.ListMemoriesInputDto>(memoryFilters),

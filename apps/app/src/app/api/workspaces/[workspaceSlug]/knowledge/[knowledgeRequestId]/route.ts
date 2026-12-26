@@ -27,7 +27,7 @@ export async function GET(request: NextRequest, context: RouteParams) {
   const query = new URLSearchParams(request.nextUrl.searchParams);
   if (!UUID_PATTERN.test(knowledgeRequestId) || query.has("knowledgeRequestId"))
     return jsonError(400, "INVALID_INPUT", "Invalid path id");
-  if (query.size !== 0)
+  if (query.size !== (query.get("includeFact") === "true" ? 1 : 0))
     return jsonError(400, "INVALID_INPUT", "Unexpected detail query");
   query.set("knowledgeRequestId", knowledgeRequestId);
   const ctx = await resolveWorkspaceRouteContext(workspaceSlug, request.signal);

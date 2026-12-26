@@ -120,6 +120,11 @@ A versioned, source-linked unit of shared or personal knowledge with explicit sc
 _Avoid_: Context blob, agent note
 _Code_: `memory_records`
 
+**Fact**:
+A Memory Record of the kind `fact`. An answer with a source in a Channel becomes one by itself, and it ends after 30 days when no person confirms it.
+_Avoid_: Knowledge entry, saved answer
+_Code_: `memory_records.ends_at`, `memory_records.answer_message_id`
+
 **Handoff**:
 A portable work package that bundles an objective, original messages, versioned artefacts, citations, decisions, open questions, and a return destination.
 _Avoid_: Context dump, work transfer

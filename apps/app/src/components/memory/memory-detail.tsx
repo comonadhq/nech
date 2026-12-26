@@ -24,6 +24,7 @@ import {
   fetchMemoryVersionsPage,
   MemoryHttpError,
 } from "./memory-api";
+import { FactState } from "./fact-state";
 import { MemoryEditor } from "./memory-editor";
 import {
   availableMemoryActions,
@@ -152,6 +153,20 @@ export function MemoryDetail({
           <p className="whitespace-pre-wrap break-words">{record.body}</p>
           <p>{[...record.tags, ...record.knowledgeDomains].join(" · ")}</p>
           <SourceList sources={detailData.latestSources} />
+          {record.fact !== undefined && human && !action ? (
+            <FactState
+              record={record}
+              fact={record.fact}
+              onConfirmed={() => {
+                void reload();
+                onChange();
+              }}
+              onWrong={() => {
+                setAction(record.status === "proposed" ? "reject" : "dispute");
+                setOpened(detailData);
+              }}
+            />
+          ) : null}
           {detailData.openConflict ? (
             <Alert tone="warning">
               Open dispute · {detailData.openConflict.reason}{" "}

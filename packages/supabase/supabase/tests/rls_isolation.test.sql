@@ -1,6 +1,6 @@
 begin;
 
-select plan(1193);
+select plan(1207);
 
 select is(
   (
@@ -7914,7 +7914,7 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.consume_adapter_link_code(uuid,text,bigint,bigint,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_runtime}'::text[]),
     ('private.create_adapter_link_code_in_tx(uuid,text,integer)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
     ('private.current_adapter_delivery_id()'::regprocedure, 'postgres', false, '{postgres,nech_tenant,nech_worker,nech_audit_reader,nech_auth_helper,nech_adapter_writer}'::text[]),
-    ('private.current_auth_mode()'::regprocedure, 'postgres', false, '{postgres,nech_ticket_writer,nech_message_writer,nech_governance_writer,nech_tenant,nech_worker,nech_auth_helper,nech_adapter_writer,nech_knowledge_writer,nech_compliance_writer,nech_audit_reader,nech_mcp_events_writer,nech_oversight_reader,nech_connection_writer,nech_oauth_writer,nech_connect_writer,nech_delivery_writer}'::text[]),
+    ('private.current_auth_mode()'::regprocedure, 'postgres', false, '{postgres,nech_ticket_writer,nech_message_writer,nech_governance_writer,nech_tenant,nech_worker,nech_auth_helper,nech_adapter_writer,nech_knowledge_writer,nech_compliance_writer,nech_audit_reader,nech_mcp_events_writer,nech_oversight_reader,nech_connection_writer,nech_oauth_writer,nech_connect_writer,nech_delivery_writer,nech_memory_writer}'::text[]),
     ('private.expand_adapter_outbox_in_tx(uuid)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_worker}'::text[]),
     ('private.freeze_adapter_email_payload_in_tx(uuid,bigint,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_worker}'::text[]),
     ('private.has_idempotent_message_in_tx(uuid,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
@@ -8033,6 +8033,20 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.close_files_of_message_in_tx(uuid, uuid[], text, uuid[])'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer,nech_message_writer}'::text[]),
     ('private.delete_message_with_files_in_tx(uuid, uuid, boolean, uuid[])'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
     ('private.preview_message_deletion_in_tx(uuid, uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.refuse_change_of_confirmed_fact()'::regprocedure, 'nech_memory_writer', true, '{nech_memory_writer}'::text[]),
+    ('private.uploader_of_file(uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_knowledge_writer}'::text[]),
+    ('private.save_kept_answer_in_tx(uuid, uuid, text, uuid, uuid, text, text, text[], jsonb, uuid[], boolean, timestamptz)'::regprocedure, 'nech_memory_writer', true, '{nech_memory_writer,nech_knowledge_writer}'::text[]),
+    ('private.keep_answer_in_tx(uuid, uuid, text, jsonb, timestamptz)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.confirm_fact_in_tx(uuid, integer, text)'::regprocedure, 'nech_memory_writer', true, '{nech_memory_writer,nech_tenant}'::text[]),
+    ('private.find_similar_facts(uuid[], text[], integer)'::regprocedure, 'nech_memory_writer', true, '{nech_memory_writer,nech_tenant}'::text[]),
+    ('private.open_disagreement(uuid)'::regprocedure, 'postgres', false, '{postgres,nech_tenant}'::text[]),
+    ('private.describe_facts(uuid[])'::regprocedure, 'postgres', false, '{postgres,nech_tenant}'::text[]),
+    ('private.author_of_text(uuid)'::regprocedure, 'postgres', false, '{postgres,nech_tenant,nech_memory_writer}'::text[]),
+    ('private.lost_its_sources(uuid, uuid[])'::regprocedure, 'postgres', false, '{postgres,nech_memory_writer}'::text[]),
+    ('private.sources_that_count(jsonb, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_memory_writer}'::text[]),
+    ('private.move_sources_of_fact()'::regprocedure, 'nech_memory_writer', true, '{nech_memory_writer}'::text[]),
+    ('private.end_facts_without_source()'::regprocedure, 'nech_memory_writer', true, '{nech_memory_writer}'::text[]),
+    ('private.redact_facts_of_answer()'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer}'::text[]),
     ('private.lookup_held_wake_for_worker(uuid, uuid)'::regprocedure, 'nech_delivery_writer', true, '{nech_delivery_writer,nech_worker_runtime}'::text[])
   ) expected(signature,owner_name,definer,roles) join pg_proc p on p.oid = expected.signature;
 

@@ -64,7 +64,7 @@ export async function office(f: Fixture) {
     const token = generateParticipantToken();
     await f.admin`insert into public.participants (id, workspace_id, kind, role, display_name, owner_participant_id) values (${id}, ${f.ws}, 'agent', 'member', 'Claude', ${owner.id})`;
     await f.admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values (${connection}, ${f.ws}, ${id}, 'mcp', 'claude')`;
-    await f.admin`insert into private.credentials (workspace_id, participant_id, connection_id, principal_kind, token_prefix, token_hash, scopes) values (${f.ws}, ${id}, ${connection}, 'machine', 'nech_pat_', ${token.tokenHash}, ${["messages:read", "messages:send", "artefacts:read", "requests:read", "requests:write", "approvals:read", "approvals:write", "invitations:write", "knowledge:read", "knowledge:write"]})`;
+    await f.admin`insert into private.credentials (workspace_id, participant_id, connection_id, principal_kind, token_prefix, token_hash, scopes) values (${f.ws}, ${id}, ${connection}, 'machine', 'nech_pat_', ${token.tokenHash}, ${["messages:read", "messages:send", "artefacts:read", "requests:read", "requests:write", "approvals:read", "approvals:write", "invitations:write", "knowledge:read", "knowledge:write", "memory:read", "memory:write"]})`;
     return {
       id,
       principal: must(
