@@ -690,6 +690,7 @@ as $$
      and a.artefact_id = p_artefact_id
      and a.used_at is not null
      and private.is_artefact_visible_to_principal(a.workspace_id, a.conversation_id, a.artefact_id)
+     and private.is_version_visible_to_principal(a.workspace_id, a.conversation_id, a.used_version_id)
 $$;
 
 create or replace function private.artefact_ids_in_messages(p_artefact_ids uuid[])

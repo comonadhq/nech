@@ -1171,6 +1171,95 @@ test("the list says which file no message shows, and only a message that the rea
     expect((await listed()).get(String(shared.id))).toBe(false);
   }));
 
+test("[control:upload-address-guest-mark] a guest reads the name only with the first version, and a version that waits changes nothing for the guest", () =>
+  withAddresses(async (f) => {
+    const ai = await agent(f);
+    const guest = await f.joinContact();
+    const address = must(await open(f, must(await make(f, ai)).rawToken));
+    const version = generateArtefactVersionId();
+    must(await begin(f, address, version));
+    must(await store(f, address, version));
+    const allClean = () =>
+      f.admin`update public.artefact_versions set scan_status = 'clean', scanned_at = now() where workspace_id = ${f.ws} and scan_status = 'pending'`;
+    await allClean();
+    const seenBy = async (principal: ParticipantPrincipal) => ({
+      file: await withRlsTransaction(f.db, principal, (tx) =>
+        getArtefactInTx(tx, address.artefactId),
+      ),
+      list: must(
+        await withRlsTransaction(f.db, principal, (tx) =>
+          listArtefactsInTx(tx, {
+            conversationId: f.conv,
+            requestId: undefined,
+            includeRevoked: false,
+            cursor: undefined,
+            limit: 50,
+          }),
+        ),
+      ).artefacts,
+    });
+    const addVersion = async (letter: string) => {
+      const versionId = generateArtefactVersionId();
+      must(
+        await withRlsTransaction(f.db, ai, (tx) =>
+          storeUploadInTx(
+            tx,
+            {
+              conversationId: f.conv,
+              artefactId: address.artefactId,
+              isNewArtefact: false,
+              versionId,
+              requestId: null,
+              sourceMessageId: null,
+              title: null,
+              description: null,
+              filename: "second.png",
+              declaredMimeType: "image/png",
+              detectedMimeType: "image/png",
+              sizeBytes: 128,
+              sha256: letter.repeat(64),
+              idempotencyKey: must(parseIdempotencyKey(randomUUID())),
+              picture: null,
+              uploadAddressId: null,
+            },
+            LIMITS,
+          ),
+        ),
+      );
+      await allClean();
+      return versionId;
+    };
+    expect((await seenBy(guest.principal)).list).toEqual([]);
+
+    const message = await f.post(null, f.conv, [version]);
+    const before = await seenBy(guest.principal);
+    expect(must(before.file).artefact.uploadAddressOwner).toBe("Codex");
+    expect(before.list.map((item) => item.uploadAddressOwner)).toEqual([
+      "Codex",
+    ]);
+    expect(before.list[0]).not.toHaveProperty("isInMessage");
+    await addVersion("c");
+    expect(await seenBy(guest.principal)).toEqual(before);
+    const member = await seenBy(f.human);
+    expect(must(member.file).artefact).not.toHaveProperty("uploadAddressOwner");
+    expect(member.list[0]).not.toHaveProperty("uploadAddressOwner");
+
+    const third = await addVersion("d");
+    await f.post(null, f.conv, [third]);
+    await f.tenant(
+      (tx) =>
+        tx`select outcome from private.delete_message_in_tx(${f.conv}, ${message.id})`,
+    );
+    const later = await seenBy(guest.principal);
+    expect(must(later.file).versions.map((v) => v.versionNumber)).toEqual([3]);
+    const [row] = await f.tenant(
+      (tx) =>
+        tx`select private.upload_address_owner_name(${address.artefactId}) as name`,
+      guest.principal,
+    );
+    expect(row).toEqual({ name: null });
+  }));
+
 test("[control:upload-address-list-unknown] a reader with no right to messages gets no word about them", () =>
   withAddresses(async (f) => {
     const address = must(await open(f, must(await make(f)).rawToken));

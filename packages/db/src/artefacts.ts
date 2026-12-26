@@ -1063,7 +1063,7 @@ export const nameOfFile = (
     : Array.from(filename).slice(0, MAX_ARTEFACT_TITLE_CODE_POINTS).join("");
 
 function asReaderSees(
-  artefact: ArtefactSummaryRecord,
+  { uploadAddressOwner, ...artefact }: ArtefactSummaryRecord,
   newest: Pick<
     ArtefactVersionRecord,
     "filename" | "updatedAt" | "versionNumber"
@@ -1081,6 +1081,9 @@ function asReaderSees(
     updatedAt: isGuest
       ? (artefact.revokedAt ?? newest.updatedAt)
       : artefact.updatedAt,
+    ...(uploadAddressOwner === undefined || newest.versionNumber > 1
+      ? {}
+      : { uploadAddressOwner }),
   };
 }
 
@@ -1101,7 +1104,7 @@ const PUBLIC_ARTEFACT_COLUMNS = {
   updatedAt: artefacts.updatedAt,
   uploadAddressOwner: sql<
     string | null
-  >`case when ${artefacts.latestVersionNumber} = 1 then private.upload_address_owner_name(${artefacts.id}) end`,
+  >`private.upload_address_owner_name(${artefacts.id})`,
 };
 
 const PUBLIC_ARTEFACT_VERSION_COLUMNS = {
@@ -1154,7 +1157,8 @@ export async function listArtefactsInTx(
       };
     }
 
-    const readsMessages = firstCheck.reads_messages === true;
+    const readsMessages =
+      firstCheck.reads_messages === true && firstCheck.is_guest !== true;
     const conditions: SQL[] = [];
     if (query.conversationId !== undefined) {
       conditions.push(eq(artefacts.conversationId, query.conversationId));
