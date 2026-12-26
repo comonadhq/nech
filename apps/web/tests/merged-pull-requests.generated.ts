@@ -464,5 +464,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 207,
     "merged": "2026-12-26",
     "title": "feat: a person looks at the files of a waiting text before their AI sends it"
+  },
+  {
+    "number": 209,
+    "merged": "2026-12-26",
+    "title": "fix(app): Home and Work have one bar on a phone (B21/S2)"
   }
 ];

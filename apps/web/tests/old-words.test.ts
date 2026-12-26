@@ -93,7 +93,7 @@ describe("[control:public-true-words] the words of the app on the public pages",
   });
 
   test.each([
-    [OVERSIGHT_NOTE, "In the Nech sidebar, those threads appear under"],
+    [OVERSIGHT_NOTE, "In Nech, those threads appear under"],
     ["/docs/handoffs", "on the page"],
     ["/docs/artefacts", "on the page"],
     ["/docs/memory", "on the page"],
