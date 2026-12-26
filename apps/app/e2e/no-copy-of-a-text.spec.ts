@@ -210,4 +210,24 @@ test.describe("[control:no-copy-while-loading] while the page still loads", () =
     );
     await expect(page.getByRole("textbox")).toHaveValue("b");
   });
+
+  test("an email from a password manager stays in a browser that does not know the wish of the field", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(HTMLInputElement.prototype, "autocomplete", {
+        get: () => "",
+      });
+    });
+    await onAPageThatStillLoads(
+      page,
+      '<input type="email" autocomplete="email">',
+      (field) =>
+        field.evaluate((element) => {
+          if (element instanceof HTMLInputElement)
+            element.value = "alice@example.com";
+        }),
+    );
+    await expect(page.getByRole("textbox")).toHaveValue("alice@example.com");
+  });
 });
