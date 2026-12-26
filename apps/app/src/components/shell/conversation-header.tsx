@@ -95,7 +95,7 @@ export function ConversationHeader({
             }
           >
             <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
-            Work
+            <span className="max-md:sr-only">Work</span>
           </Button>
         )}
         {activeChannel !== null ? (
