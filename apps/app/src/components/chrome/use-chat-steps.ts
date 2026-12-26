@@ -28,11 +28,13 @@ export function useChatSteps(
 ): ChatSteps {
   const chatsHref = `/w/${workspaceSlug}/chats`;
   const isStepRef = React.useRef(false);
+  const goesBackRef = React.useRef(false);
   const lastPathRef = React.useRef(pathname);
   const placeRef = React.useRef<ChatsPlace | null>(null);
 
   React.useEffect(() => {
     const noteStep = () => {
+      goesBackRef.current = false;
       isStepRef.current = window.location.pathname !== lastPathRef.current;
     };
     window.addEventListener("popstate", noteStep);
@@ -73,6 +75,8 @@ export function useChatSteps(
         }
         if (!isStepBelow(chatsHref)) return;
         press.preventDefault();
+        if (goesBackRef.current) return;
+        goesBackRef.current = true;
         window.history.back();
       },
       readPlace: () => (isStepRef.current ? placeRef.current : null),

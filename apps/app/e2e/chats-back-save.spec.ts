@@ -243,7 +243,11 @@ for (const link of ["the chat", "a thread", "nothing"] as const)
       await page.getByRole("tab", { name: "Members" }).click();
       await expect(page).toHaveURL(`${chat}?view=members`);
     }
-    await backToChats(page).click();
+    await backToChats(page).evaluate((control) => {
+      if (!(control instanceof HTMLElement)) return;
+      control.click();
+      control.click();
+    });
     await expect(page).toHaveURL(addressOf(board, "chats"));
     if (link !== "nothing") return;
     await page.waitForTimeout(PLACE_IS_STEADY_MS);
