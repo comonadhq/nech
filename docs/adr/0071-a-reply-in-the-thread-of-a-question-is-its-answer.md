@@ -231,7 +231,7 @@ These times are for 300,000 Messages in 60 chats that both sides read:
 | --------------------------------------------- | ----------- | --------------------------- |
 | No index                                      | 3,300 ms    | no result after 100 seconds |
 | `coalesce(edited_at, posted_at)` in the index | 60 to 77 ms | 2,900 ms                    |
-| `greatest(posted_at, edited_at)` in the index | 23 ms       | 212 ms                      |
+| `greatest(posted_at, edited_at)` in the index | 12 to 23 ms | 210 to 320 ms               |
 
 Keep `greatest`. With row level security, PostgreSQL 17 does not use `coalesce` as a condition of an index. It then reads each Message of the AI.
 The migration builds the index in 0.5 seconds for 400,000 Messages. Nobody can write a Message in this time.
