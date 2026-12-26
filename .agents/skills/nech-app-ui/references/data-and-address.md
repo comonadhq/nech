@@ -31,7 +31,18 @@ A new field or flag must go through each layer: the contract, the API, `apps/app
 
 - Use `useQueryStates` from `nuqs` with `history: "replace"`. Set `shallow: false` only when the server must read again.
 - Add each new parameter and page to `apps/app/src/lib/return-url.ts`. It removes what it does not know, so a person loses the place after a sign-in.
-- When an action must make its own step for the Back button, copy `open` and `close` from Home. `nuqs` writes late, and a person can go back before that.
+- When an action must make its own step for the Back button, use `apps/app/src/components/use-address-entry.ts`. `nuqs` writes late, and a person can go back before that.
+
+### A page with layers
+
+A layer is an open item, a thread or a picture that has its own step for the Back button (`ADR 0043` D10). Try each step of the history in a browser, and ask these questions:
+
+1. What does Back do after a reload? Go two steps back, and then open a layer again.
+2. What does Close do when a link opened a layer above an open layer?
+3. What does Close do after a second load, when the person put the link into the address bar? A text that nobody sent must stay.
+4. What does the same page do when `window.navigation` is not there?
+
+Questions about one press at a time did not find the two worst faults of the chat. The first and the third question found them.
 
 ## A new page touches these places
 
