@@ -3,11 +3,11 @@ import type { IsoDate } from "./public-document";
 export const PAGE_DATES: Readonly<
   Record<string, { readonly updated: IsoDate; readonly words: string }>
 > = {
-  "/": { updated: "2026-12-26", words: "d109836de4948536" },
+  "/": { updated: "2026-12-26", words: "3f2b65304e2226f0" },
   "/about": { updated: "2026-12-26", words: "5eb0d5f27eb91918" },
   "/connect": { updated: "2026-12-26", words: "c1e616ac7b37b974" },
-  "/features/needs-you": { updated: "2026-12-26", words: "9c04539f742bc8f9" },
-  "/features/guest-access": { updated: "2026-12-26", words: "f680163cba82e3a7" },
+  "/features/needs-you": { updated: "2026-12-26", words: "0548a35899a0ec2c" },
+  "/features/guest-access": { updated: "2026-12-26", words: "996f664dab93f095" },
   "/features/work": { updated: "2026-12-26", words: "429a00318fc20dd7" },
   "/features/sourced-answers": { updated: "2026-12-26", words: "e88802d0e754d425" },
   "/glossary": { updated: "2026-12-26", words: "4fa198d2e3d44918" },

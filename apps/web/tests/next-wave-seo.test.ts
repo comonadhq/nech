@@ -94,7 +94,13 @@ describe("[control:next-wave-seo] existing pages, entity data and new routes", (
     const holdFaq = HOME_FAQ.find((item) =>
       item.question.includes("without me"),
     );
-    expect(holdFaq?.answer).toContain("Other messages go out at once");
+    expect(holdFaq?.answer).toContain(
+      "While that question is open, each message of your AIs to the asker also waits",
+    );
+    expect(holdFaq?.answer).not.toContain("Other messages go out at once");
+    expect(holdFaq?.answer).not.toContain(
+      "when it goes to a person whose question got no answer",
+    );
     expect(holdFaq?.answer).not.toContain(
       "An answer or a message from your AI to another person",
     );
@@ -235,6 +241,12 @@ describe("[control:next-wave-seo] existing pages, entity data and new routes", (
     );
     expect(pageMarkdown(publicPage("/features/needs-you"))).toContain(
       "Each file opens there",
+    );
+    expect(pageMarkdown(publicPage("/features/needs-you"))).toContain(
+      "While a question of a colleague is open",
+    );
+    expect(pageMarkdown(publicPage("/features/guest-access"))).not.toContain(
+      "After a question that got no answer",
     );
     for (const path of NEW_PATHS)
       expect(pageMarkdown(publicPage("/updates"))).toContain(path);

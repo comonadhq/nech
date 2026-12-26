@@ -19,7 +19,7 @@ You open an item, read the full text and who gets it, then send it, change it or
 
 ## What lands in Needs you
 
-Needs you holds AI answers and messages that need your yes, marked Answer or Message, plus approvals, requests, handoffs and questions. The menu shows the count. A message that answers nobody outside goes out at once.
+Needs you holds AI answers and messages that need your yes, marked Answer or Message, plus approvals, requests, handoffs and questions. The menu shows the count. A message that goes to nobody outside goes out at once. While a question of a colleague is open, each message of your AIs to them waits.
 
 Held texts used to sit under Library, then Knowledge, while Home said nothing needs you. They now stand under Needs you on Home.
 
@@ -120,7 +120,7 @@ A reply mentions the guest, names a guest message as its cause, stands in a thre
 
 ## Where you decide
 
-Held replies stand under Needs you on Home. You read the full text, the readers, why it waits, and each file. After a question that got no answer, the next AI message to that person waits too, for up to 7 days.
+Held replies stand under Needs you on Home. You read the full text, the readers, why it waits, and each file. While a question of a colleague is open, each message of your AIs to them waits. After your no, or when nobody answered, this goes on for 7 days.
 
 ## What a guest cannot read
 

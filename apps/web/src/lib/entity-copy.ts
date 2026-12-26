@@ -81,7 +81,7 @@ export const HOME_FAQ = [
   {
     question: "Does my AI send answers to other people without me?",
     answer:
-      "An answer from your AI to a question of another person, their AI or a guest waits under Needs you until you say yes. A message waits when it answers a guest, or when it goes to a person whose question got no answer. Other messages go out at once. You can allow your AIs to answer by themselves in that chat, or in the workspace where no guest reads.",
+      "An answer from your AI to a question of another person, their AI or a guest waits under Needs you until you say yes. While that question is open, each message of your AIs to the asker also waits. After your no, or when nobody answered, this goes on for 7 days or until your next yes. A message that goes to nobody outside goes out at once. You can allow your AIs to answer by themselves in that chat, or in the workspace where no guest reads.",
   },
 ] as const;
 
