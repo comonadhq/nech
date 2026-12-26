@@ -1,8 +1,9 @@
 "use client";
 
 import type { ListPendingAnswersResponseDto } from "@nech/contracts";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
+import { useQueryRefresh } from "../list-page/use-query-refresh";
 import { useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceEvent } from "../workspace-chrome";
 import { fetchPendingAnswers } from "./pending-answers-api";
@@ -19,7 +20,6 @@ const toPendingItems = (
 ];
 
 export function usePendingAnswers(workspaceSlug: string) {
-  const client = useQueryClient();
   const queryKey = [
     "pending-answers",
     useOptionalWorkspaceId() ?? workspaceSlug,
@@ -31,10 +31,17 @@ export function usePendingAnswers(workspaceSlug: string) {
     queryFn: ({ signal }) => fetchPendingAnswers(workspaceSlug, signal),
   });
   const waiting = React.useMemo(() => toPendingItems(query.data), [query.data]);
-  const refresh = () => void client.invalidateQueries({ queryKey });
-  useWorkspaceEvent(
-    waiting.length === 0 ? ["knowledge"] : ["knowledge", "shell"],
-    refresh,
-  );
-  return { query, waiting, refresh };
+  const { refresh, refreshSoon } = useQueryRefresh({
+    queryKey,
+    dataUpdatedAt: query.dataUpdatedAt,
+    errorUpdatedAt: query.errorUpdatedAt,
+    nextEndMs: null,
+    clockOffsetMs: 0,
+  });
+  useWorkspaceEvent(["knowledge", "shell"], (matched) => {
+    if (query.isLoading) refreshSoon();
+    else if (matched.has("knowledge")) void refresh();
+    else if (waiting.length > 0) refreshSoon();
+  });
+  return { query, waiting, refresh: () => void refresh() };
 }
