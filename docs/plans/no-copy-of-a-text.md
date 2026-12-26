@@ -82,7 +82,7 @@ Baseline. The kit gives this mark to 2 of 7 kinds of fields.
 ## Risks
 
 - A browser does not suggest an earlier entry in such a field any more. The names, the emails and the passwords keep this help.
-- A program that writes into a field before the page is live sends no real input event, and the text goes away. After that moment the field takes it.
+- A program that writes into a field before the page is live, and sends no input event, loses this text. With an input event the text stays.
 
 ## Gates
 

@@ -230,4 +230,17 @@ test.describe("[control:no-copy-while-loading] while the page still loads", () =
     );
     await expect(page.getByRole("textbox")).toHaveValue("alice@example.com");
   });
+
+  test("a text that a program writes with an input event stays", async ({
+    page,
+  }) => {
+    await onAPageThatStillLoads(page, '<input autocomplete="off">', (field) =>
+      field.evaluate((element) => {
+        if (element instanceof HTMLInputElement)
+          element.value = "Report service";
+        element.dispatchEvent(new Event("input", { bubbles: true }));
+      }),
+    );
+    await expect(page.getByRole("textbox")).toHaveValue("Report service");
+  });
 });
