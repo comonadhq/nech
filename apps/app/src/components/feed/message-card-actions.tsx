@@ -3,8 +3,11 @@
 import { Button } from "@nech/ui";
 import { History, MessageSquareText, Pencil, Trash2 } from "lucide-react";
 import type * as React from "react";
-import { reasons } from "../../lib/compliance-model";
 import { mayDecide } from "../../lib/decision-guard";
+import {
+  REDACTION_REASONS,
+  type RedactionReason,
+} from "../../lib/message-redaction";
 import type { WebConversationMessage } from "../../lib/workspace-shell-model";
 import { useDecisionGuard } from "../use-decision-guard";
 
@@ -35,7 +38,7 @@ export interface MessageRedactControlsProps {
   readonly canRedact: boolean;
   readonly choosingReason: boolean;
   readonly onToggleRedactReasons: () => void;
-  readonly onSelectRedactReason: (reason: string) => void;
+  readonly onSelectRedactReason: (reason: RedactionReason) => void;
 }
 
 export function MessageRedactControls({
@@ -56,14 +59,19 @@ export function MessageRedactControls({
         Redact
       </Button>
       {choosingReason ? (
-        <div role="group" aria-label="Redaction reason">
-          {reasons.map((reason) => (
+        <div
+          role="group"
+          aria-label="Redaction reason"
+          className="mt-2 flex flex-wrap gap-2"
+        >
+          {REDACTION_REASONS.map(({ code, label }) => (
             <Button
-              key={reason}
+              key={code}
+              variant="secondary"
               disabled={busy}
-              onClick={() => onSelectRedactReason(reason)}
+              onClick={() => onSelectRedactReason(code)}
             >
-              {reason}
+              {label}
             </Button>
           ))}
         </div>

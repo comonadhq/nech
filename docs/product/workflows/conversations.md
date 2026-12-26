@@ -220,12 +220,13 @@ Failure paths:
 
 Trigger: a workspace owner or admin selects Redact on a correlated message.
 
-1. The user selects one reason: `personal_data`, `confidential`, `legal_request` or `other`.
-2. The app sends the redaction immediately.
+1. The user selects one reason: Personal data, Confidential, Legal request or Other reason.
+2. A question says what goes away in all messages of the request, handoff, question or approval, and what stays.
+3. The user selects **Remove the text**. The app then sends the redaction.
 
-Result: the message shows "Content redacted". The API also redacts every other message of the same request, handoff, knowledge request or approval, and the text of that record. An open question ends as cancelled. Each text of an AI that waits below it ends too, and Nech deletes the text. The form does not say this.
+Result: the message shows "Content redacted". The API also redacts every other message of the same request, handoff, knowledge request or approval, and the text of that record. An open question ends as cancelled. Each text of an AI that waits below it ends too, and Nech deletes the text.
 
-Failure paths: an error shows on the message.
+Failure paths: the question stays open and says what happened. When no answer comes, Nech says that it does not know if the text is gone. After the person closes the question, the same words stand on the message.
 
 ### Continue where you stopped
 
@@ -417,7 +418,8 @@ Knowledge and Memory use the same panels as the standalone pages, locked to this
 | Link to the Library        | Opens the file of somebody else there. The label is "Take it back in the Library"                                                                                     | Workspace owner or admin                        | Client                                         |
 | Keep the files             | Deletes the message, and its files stay. For one file, the button says "Keep the file"                                                                                | Same as Delete                                  | `DELETE /messages`                             |
 | Redact                     | Opens or closes the reason list on a correlated message. It is always visible, outside the action toolbar                                                             | Workspace owner or admin                        | Client                                         |
-| Redaction reason           | Redacts the message, the related messages and the record text for the selected reason                                                                                 | Workspace owner or admin                        | `POST /compliance/messages/[messageId]/redact` |
+| Redaction reason           | Opens a question that says what goes away and what stays                                                                                                              | Workspace owner or admin                        | Client                                         |
+| Remove the text            | Redacts the message, the related messages and the record text for the selected reason                                                                                 | Workspace owner or admin                        | `POST /compliance/messages/[messageId]/redact` |
 
 On a desktop pointer device, the action toolbar appears on hover or focus. On other devices, it is always visible. The feed groups consecutive messages from the same sender within 5 minutes on the same day. It does not group after a message that has replies.
 

@@ -294,11 +294,18 @@ Trigger: an admin must remove text from the messages of a Request, Handoff, Know
 
 1. Find the message in a Conversation.
 2. Select **Redact**.
-3. Select a reason: `personal_data`, `confidential`, `legal_request` or `other`. The reason starts the redaction. No second confirmation appears.
+3. Select a reason: **Personal data**, **Confidential**, **Legal request** or **Other reason**. A question opens. It says what goes away in all messages of the entity, and what stays.
+4. Select **Remove the text**, or **Keep the text** to stop. The first button works after a moment, so a second quick press removes nothing.
 
 Result: Correlated Redaction removes the text of all correlated messages of that entity. The message shows "Content redacted". It also clears the text of the entity, for example the title and the body of a Request. For a Handoff, it revokes the exported Artefacts. For an open Knowledge Request, it ends the request as cancelled. It also deletes each text of an AI that waits below the message. The change is permanent and writes an Audit Event.
 
-Failure path: the error appears in the message card, and the message does not change.
+The state of the entity stays. Files in the Library and normal replies in the thread stay too. A fact that somebody saved from the messages keeps its text. An Approval that somebody gave still counts. A copy outside Nech stays too, such as a downloaded ZIP file or a sent email.
+
+Failure paths:
+
+- When no answer comes within 15 seconds, or the server fails, Nech says "Nech does not know if the text is gone." The question stays open, and a second press is safe. The question closes when the text is gone.
+- When the server refuses, the question says why. After an ended session, the page and its typed texts stay.
+- When a different admin removes the text first, the question closes.
 
 ### Delete a Workspace
 
@@ -487,13 +494,15 @@ The error and notice alerts of the page appear below the tabs.
 
 ### Message card: Correlated Redaction
 
-| Function               | What it does                                                            | Who   | Route or endpoint                                    |
-| ---------------------- | ----------------------------------------------------------------------- | ----- | ---------------------------------------------------- |
-| Button **Redact**      | Shows or hides the reasons. It appears on live correlated messages only | Admin | None                                                 |
-| Reason `personal_data` | Redacts with this reason                                                | Admin | `POST {base}/compliance/messages/{messageId}/redact` |
-| Reason `confidential`  | Redacts with this reason                                                | Admin | Same endpoint                                        |
-| Reason `legal_request` | Redacts with this reason                                                | Admin | Same endpoint                                        |
-| Reason `other`         | Redacts with this reason                                                | Admin | Same endpoint                                        |
+| Function                   | What it does                                                            | Who   | Route or endpoint                                    |
+| -------------------------- | ----------------------------------------------------------------------- | ----- | ---------------------------------------------------- |
+| Button **Redact**          | Shows or hides the reasons. It appears on live correlated messages only | Admin | None                                                 |
+| Reason **Personal data**   | Opens the question before the redaction                                 | Admin | None                                                 |
+| Reason **Confidential**    | Opens the question before the redaction                                 | Admin | None                                                 |
+| Reason **Legal request**   | Opens the question before the redaction                                 | Admin | None                                                 |
+| Reason **Other reason**    | Opens the question before the redaction                                 | Admin | None                                                 |
+| Button **Remove the text** | Redacts with the selected reason                                        | Admin | `POST {base}/compliance/messages/{messageId}/redact` |
+| Button **Keep the text**   | Closes the question. After a failure, its name is **Close**             | Admin | None                                                 |
 
 ## States
 
@@ -542,7 +551,7 @@ Notes:
 | Activity page               | `src/app/w/[workspaceSlug]/activity/page.tsx`                                                                                                                                                                                                                                                                    |
 | Activity components         | `src/components/activity/activity-view.tsx`, `channel-audit-panel.tsx`, `retention-tab-panel.tsx`, `exports-tab-panel.tsx`, `deletion-tab-panel.tsx`, `activity-api.ts`                                                                                                                                          |
 | Compliance model and routes | `src/lib/compliance-model.ts`, `src/lib/compliance-route.ts`, `src/app/api/workspaces/[workspaceSlug]/compliance/`                                                                                                                                                                                               |
-| Redaction control           | `src/components/feed/message-card.tsx`, `message-card-actions.tsx`, `message-card-api.ts`                                                                                                                                                                                                                        |
+| Redaction control           | `src/components/feed/use-message-redaction.tsx`, `message-card-actions.tsx`, `message-card-api.ts`, `src/lib/message-redaction.ts`                                                                                                                                                                               |
 | Navigation                  | `src/components/quick-switcher.tsx`, `src/components/chrome/sidebar-rail.tsx`, `src/components/chrome/workspace-sidebar.tsx`, `src/components/shell/conversation-header.tsx`, `src/components/work/work-item.tsx`                                                                                                |
 | Access and errors           | `src/lib/workspace-shell.ts`, `src/lib/route-helpers.ts`, `src/lib/contacts-model.ts`, `src/app/forbidden.tsx`, `src/components/workspace-unavailable.tsx`                                                                                                                                                       |
 | Return URLs                 | `src/lib/return-url.ts`                                                                                                                                                                                                                                                                                          |
