@@ -122,23 +122,36 @@ describe("a row of Work", () => {
   });
 
   test.each([
-    ["request", "requested", "asked", "accept", null],
-    ["request", "submitted", "asker", "complete", null],
-    ["request", "needs_input", "asker", "provide_input", "requester"],
-    ["request", "needs_input", "asked", "respond", "assignee"],
-    ["handoff", "open", "asked", "accept", null],
-    ["handoff", "needs_clarification", "asker", "provide_clarification", null],
-    ["handoff", "returned", "asker", "complete", null],
+    ["request", "requested", "asked", "accept", null, false],
+    ["request", "submitted", "asker", "complete", null, false],
+    ["request", "needs_input", "asker", "provide_input", "requester", false],
+    ["request", "needs_input", "asked", "respond", "assignee", false],
+    ["request", "requested", "asked", "decline", null, true],
+    ["request", "submitted", "asker", "complete", null, true],
+    ["request", "needs_input", "asker", "cancel", "requester", true],
+    ["request", "needs_input", "asked", "fail", "assignee", true],
+    ["handoff", "open", "asked", "accept", null, false],
+    [
+      "handoff",
+      "needs_clarification",
+      "asker",
+      "provide_clarification",
+      null,
+      false,
+    ],
+    ["handoff", "returned", "asker", "complete", null, true],
   ] as const)(
     "[control:b06-same-words] the button of a %s that is %s is the same on Home and on Work for the person %s",
-    (kind, status, side, nextAction, awaiting) => {
+    (kind, status, side, nextAction, awaiting, isPeerGone) => {
       const task = row({
         kind,
         status,
         nextAction,
         ...requestFacts({ awaiting }),
       });
-      expect(read(task).button).toBe(verbOf({ kind, status, side }));
+      expect(read(task).button).toBe(
+        verbOf({ kind, status, side, isPeerGone }),
+      );
       expect(KIND_WORDS[kind]).toBe(WORK_KIND_WORDS[kind]);
     },
   );

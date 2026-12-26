@@ -99,7 +99,13 @@ export function verbOf({
   kind,
   status,
   side,
-}: Pick<WaitingItemDto, "kind" | "status" | "side">): string {
+  isPeerGone,
+}: Pick<WaitingItemDto, "kind" | "status" | "side" | "isPeerGone">): string {
+  const canOnlyEnd =
+    isPeerGone &&
+    kind === "request" &&
+    (status === "requested" || status === "needs_input");
+  if (canOnlyEnd) return "End it";
   switch (status) {
     case "pending":
     case "requested":
