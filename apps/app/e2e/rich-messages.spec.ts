@@ -1346,6 +1346,7 @@ test.describe("Rich message presentation E2E", () => {
         .getByTestId("mobile-nav-drawer")
         .getByRole("button", { name: /Quick switch/ })
         .click();
+      await expect(mobilePage.getByTestId("mobile-nav-drawer")).toHaveCount(0);
       const quickDialog = mobilePage.getByRole("dialog");
       await quickDialog.getByLabel("Quick switcher").fill("previewwrapcheck");
       const quickMsgItem = quickDialog
@@ -1367,7 +1368,9 @@ test.describe("Rich message presentation E2E", () => {
         Math.ceil(quickMetrics.lineHeight * 1.5),
       );
       expect(quickMetrics.dialogOverflow).toBeLessThanOrEqual(1);
-      await quickDialog.getByRole("button", { name: "Close" }).click();
+      await quickDialog
+        .getByRole("button", { name: "Close", exact: true })
+        .click();
 
       await mobilePage.goto(`${webOrigin}/w/${board.slug}/communications`);
       await mobilePage.getByLabel("Also conversations that I am in").click();
