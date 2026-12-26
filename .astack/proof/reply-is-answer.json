@@ -232,6 +232,18 @@
       "obligation": "REPLY-COUNTS-01"
     },
     {
+      "path": "docs/adr/0014-knowledge-requests-profiles-mentions-and-pool-claims.md",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "docs/adr/0062-an-answer-to-an-outsider-waits-for-the-person-of-the-ai.md",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
+      "path": "docs/adr/0065-a-message-that-answers-a-guest-waits-for-the-person-of-the-ai.md",
+      "obligation": "REPLY-COUNTS-01"
+    },
+    {
       "path": "docs/adr/0067-an-answer-with-a-source-becomes-a-fact.md",
       "obligation": "REPLY-COUNTS-01"
     },

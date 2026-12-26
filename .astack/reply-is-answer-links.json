@@ -113,6 +113,8 @@
         "one-side-took-the-place",
         "next-step-took-the-place",
         "pending-answer-newer-text",
+        "pending-answer-newer-readers",
+        "unsent-answer-arrived",
         "unsent-answer-stays",
         "unsent-answer-unknown",
         "one-side-cause-of-a-reply",
