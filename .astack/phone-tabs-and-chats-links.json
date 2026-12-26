@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/app-redesign/B21.md"],
+  "tests": [
+    "apps/app/e2e/phone-tabs.spec.ts",
+    "apps/app/e2e/chats-page.spec.ts",
+    "apps/app/e2e/chats-back.spec.ts",
+    "apps/app/e2e/closing-popup.spec.ts",
+    "apps/app/e2e/b18-ai-setup.spec.ts",
+    "apps/app/tests/chats-model.test.ts",
+    "apps/app/tests/step-of-chats.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "PHONE-TAB-01",
+      "controls": [
+        "phone-tabs",
+        "phone-tabs-more",
+        "phone-tabs-way-out",
+        "phone-tabs-last"
+      ]
+    },
+    {
+      "criterion": "PHONE-TAB-02",
+      "controls": ["phone-tabs-numbers", "chats-sum", "chats-live"]
+    },
+    {
+      "criterion": "PHONE-TAB-03",
+      "controls": ["phone-tabs-away", "phone-tabs-late", "phone-tabs-toast"]
+    },
+    {
+      "criterion": "PHONE-TAB-04",
+      "controls": [
+        "chats-back",
+        "chats-back-other",
+        "chats-back-twice",
+        "chats-back-next",
+        "chats-back-old-browser",
+        "chats-back-edit",
+        "chats-steps",
+        "chats-order"
+      ]
+    },
+    {
+      "criterion": "PHONE-TAB-05",
+      "controls": ["phone-tabs-same"]
+    },
+    {
+      "criterion": "PHONE-TAB-06",
+      "controls": ["chats-page", "chats-new-person", "chats-join", "chats-axe"]
+    },
+    {
+      "criterion": "PHONE-TAB-07",
+      "controls": ["closing-popup", "b18-setup-journey"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "phone-tabs-low",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/phone-tabs.spec.ts."
+    },
+    {
+      "control": "chats-back-behind",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chats-back.spec.ts."
+    },
+    {
+      "control": "b18-setup-stops",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/b18-ai-setup.spec.ts."
+    }
+  ]
+}
