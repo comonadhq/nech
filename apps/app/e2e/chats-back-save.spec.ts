@@ -6,7 +6,7 @@ import {
   webOrigin,
   type Board,
 } from "./support/harness";
-import { backToChats, PHONE } from "./support/phone";
+import { backToChats, PHONE, tab } from "./support/phone";
 
 const OLD = "The van comes on Tuesday.";
 const NEW = "The van comes on Wednesday.";
@@ -165,3 +165,42 @@ test("[control:publish-return] instructions that a person published before they 
     0,
   );
 });
+
+for (const link of ["the chat", "a thread", "nothing"] as const)
+  test(`[control:chats-back-old-link] in a browser with no list of its steps, Back shows Chats also after a thread and a link to ${link} inside the chat`, async ({
+    page,
+    board,
+  }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(window, "navigation", { value: undefined });
+    });
+    const chat = addressOf(board, "channels/general");
+    const offer = await board.alice.message("The offer for the fair");
+    await board.alice.message(
+      `Look at ${link === "a thread" ? `${chat}?thread=${offer}` : chat}`,
+    );
+    await board.alice.login(page, "work");
+    await tab(page, "Chats").click();
+    await chatRow(page, "general").click();
+    await page.waitForURL(chat);
+    const thread = page.getByTestId("thread-drawer");
+    const message = page
+      .getByTestId("message-item")
+      .filter({ hasText: "Look at" });
+    if (link === "a thread") {
+      await message.getByTestId("workspace-link").click();
+      await expect(thread).toContainText("The offer for the fair");
+    } else {
+      await message.getByRole("button", { name: "Reply in thread" }).click();
+      await expect(thread).toBeVisible();
+    }
+    if (link === "the chat") await thread.getByRole("link").first().click();
+    else await thread.getByRole("button", { name: "Close thread" }).click();
+    await expect(thread).toBeHidden();
+    await expect(page).toHaveURL(chat);
+    await backToChats(page).click();
+    await expect(page).toHaveURL(addressOf(board, "chats"));
+    if (link !== "nothing") return;
+    await page.goBack();
+    await expect(page).toHaveURL(addressOf(board, "work"));
+  });

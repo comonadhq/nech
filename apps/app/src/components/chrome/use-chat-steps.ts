@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { isRecord } from "../../lib/shared";
 import { findStepOfChats } from "../../lib/step-of-chats";
 
 export interface ChatsPlace {
@@ -16,6 +17,13 @@ export interface ChatSteps {
   readonly keepPlace: (place: ChatsPlace) => void;
 }
 
+const STEP_BELOW = "nechStepBelow";
+
+const readStepBelow = (): unknown => {
+  const state: unknown = window.history.state;
+  return isRecord(state) ? state[STEP_BELOW] : undefined;
+};
+
 function goToStep(key: string): void {
   const { committed, finished } = window.navigation.traverseTo(key);
   void Promise.allSettled([committed, finished]);
@@ -28,7 +36,6 @@ export function useChatSteps(
   const chatsHref = `/w/${workspaceSlug}/chats`;
   const isStepRef = React.useRef(false);
   const lastPathRef = React.useRef(pathname);
-  const openedFromChatsRef = React.useRef<string | null>(null);
   const placeRef = React.useRef<ChatsPlace | null>(null);
 
   React.useEffect(() => {
@@ -41,8 +48,15 @@ export function useChatSteps(
 
   React.useEffect(() => {
     if (lastPathRef.current === pathname) return;
-    openedFromChatsRef.current =
-      lastPathRef.current === chatsHref && !isStepRef.current ? pathname : null;
+    if (
+      typeof window.navigation === "undefined" &&
+      lastPathRef.current === chatsHref &&
+      !isStepRef.current
+    )
+      window.history.replaceState(
+        { ...window.history.state, [STEP_BELOW]: chatsHref },
+        "",
+      );
     lastPathRef.current = pathname;
     isStepRef.current = false;
   }, [chatsHref, pathname]);
@@ -67,8 +81,7 @@ export function useChatSteps(
           goToStep(key);
           return;
         }
-        if (openedFromChatsRef.current !== here) return;
-        openedFromChatsRef.current = null;
+        if (readStepBelow() !== chatsHref) return;
         press.preventDefault();
         window.history.back();
       },
