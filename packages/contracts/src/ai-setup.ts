@@ -91,7 +91,8 @@ export function matchEarlierApproval(
 }
 
 export type AiSetupQuestion =
-  | { readonly status: "open" | "no_topics" | "cancelled" | "expired" }
+  | { readonly status: "open"; readonly askedAt: string }
+  | { readonly status: "no_topics" | "cancelled" | "expired" }
   | { readonly status: "responded"; readonly answer: string | null };
 
 export interface AiSetupFacts {
@@ -149,7 +150,9 @@ export function resolveAiSetupProgress(facts: AiSetupFacts): AiSetupProgress {
     kind: "signed_in",
     approval,
     signedInAt: approval.signedInAt,
-    quiet: nowMs - Date.parse(approval.signedInAt) >= AI_SETUP_QUIET_AFTER_MS,
+    quiet:
+      question?.status === "open" &&
+      nowMs - Date.parse(question.askedAt) >= AI_SETUP_QUIET_AFTER_MS,
   };
 }
 
