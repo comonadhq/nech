@@ -26,7 +26,7 @@ const DAYS: readonly ChangeDay[] = [
         id: "a-long-chat-opens-at-its-place",
         label: "Better",
         title: "A long chat opens at the right message at once",
-        text: "You see the first unread message, or the newest one, from the first moment. The text no longer jumps while the page loads.",
+        text: "You see the first unread message, or the newest one, from the first moment. The page no longer jumps to its place while it loads.",
         pullRequest: 164,
       },
       {
