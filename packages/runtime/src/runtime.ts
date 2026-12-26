@@ -99,6 +99,7 @@ import {
   RateLimited,
   ArtefactObjectStore,
   ArtefactService,
+  measurePart,
   ArtefactServiceLive,
   ArtefactUnitOfWork,
   ConnectionService,
@@ -200,6 +201,7 @@ import {
   parseCreateUploadAddressCommand,
   type CreateUploadAddressResponse,
   type UploadAddressPlace,
+  type OnUploadPart,
   InvalidInput,
   MAX_ARTEFACT_UPLOAD_BYTES,
   StorageUnavailable,
@@ -2077,7 +2079,7 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     address: OpenedUploadAddress,
     filename: string | null,
     bytes: Uint8Array,
-    options?: RunInvocationOptions,
+    options?: RunInvocationOptions & { readonly onPart?: OnUploadPart },
   ) => Promise<Result<PublishArtefactResponse, ArtefactOperationFailure>>;
   readonly runListArtefacts: (
     principal: ParticipantPrincipal,
@@ -2576,17 +2578,20 @@ export function createProcessRuntime(
     metadata: UploadArtefactMetadataInput,
     bytes: Uint8Array,
     uploadAddress: UploadAddressPlace | null,
-    options?: RunInvocationOptions,
+    options?: RunInvocationOptions & { readonly onPart?: OnUploadPart },
   ) => {
-    const program = buildPublishArtefactCommand(
-      metadata,
-      bytes,
-      MAX_ARTEFACT_UPLOAD_BYTES,
+    const onPart = options?.onPart ?? (() => {});
+    const program = Effect.suspend(() =>
+      buildPublishArtefactCommand(metadata, bytes, MAX_ARTEFACT_UPLOAD_BYTES),
     ).pipe(
+      measurePart("check", onPart),
       Effect.flatMap((command) =>
         Effect.gen(function* () {
           const artefacts = yield* ArtefactService;
-          return yield* artefacts.publish({ ...command, uploadAddress });
+          return yield* artefacts.publish(
+            { ...command, uploadAddress },
+            onPart,
+          );
         }),
       ),
       Effect.tap((published) =>

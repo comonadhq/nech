@@ -1034,6 +1034,9 @@ export {
 export {
   describeUploadAddress,
   UPLOAD_ADDRESS_LATE_BYTES_SECONDS,
+  UPLOAD_PARTS,
+  type OnUploadPart,
+  type UploadPart,
   UPLOAD_ADDRESS_LIFE_SECONDS,
   UPLOAD_SENDER_KINDS,
   type UploadAddressOwner,

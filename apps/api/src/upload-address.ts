@@ -2,9 +2,12 @@ import { hashBearerToken, type OpenedUploadAddress } from "@nech/auth";
 import {
   MAX_ARTEFACT_UPLOAD_BYTES,
   UPLOAD_ADDRESS_LATE_BYTES_SECONDS,
+  UPLOAD_PARTS,
   UPLOAD_SENDER_KINDS,
   uploadRefusalMessage,
   type ArtefactOperationFailure,
+  type OnUploadPart,
+  type UploadPart,
 } from "@nech/domain";
 import { isCommitOutcomeUnknown } from "@nech/contracts";
 import type { Context, Hono } from "hono";
@@ -16,19 +19,26 @@ import {
 } from "./errors";
 import {
   NO_FREE_FILE_PLACE,
-  SLOWEST_UPLOAD,
-  readBodyInPlace,
+  fileCallerOf,
+  filePlaces,
   takePlaceAndMemory,
-  uploadAddressCallerOf,
+  type FilePlace,
 } from "./file-places";
+import { fileReceiver, reasonOf, type Received } from "./file-receiver";
 import { resolveClientIp, routeLimit } from "./ip-limit";
 import type { ApiAppDeps } from "./main";
 import { jsonApiError } from "./router";
+
+export interface UploadMetrics {
+  readonly increment: (name: string) => void;
+  readonly observe: (name: string, value: number) => void;
+}
 
 export const UPLOAD_ADDRESS_PATH = "/v1/artefacts/upload-address";
 export const UPLOAD_FILENAME_HEADER = "X-Nech-Filename";
 
 const MINUTE_MS = 60_000;
+const ASK_AGAIN_MS = 5_000;
 const WRONG_TOKENS = { maxRequests: 30, windowMs: MINUTE_MS };
 const CALLS_OF_ONE_ADDRESS = { maxRequests: 60, windowMs: 15 * MINUTE_MS };
 
@@ -87,6 +97,66 @@ const TOO_SLOW: ApiErrorSpec = {
   httpStatus: 400,
   trpcCode: "BAD_REQUEST",
 };
+const ENDED_WHILE_IT_CAME: ApiErrorSpec = {
+  ...ENDED,
+  message:
+    "This upload link ended before the file was complete. Nothing was saved. Ask for a new link.",
+};
+const NO_DISK: ApiErrorSpec = {
+  ...NO_FREE_FILE_PLACE,
+  message:
+    "Nech could not take this file. Nothing was saved. Try again in some seconds.",
+};
+const NO_PLACE_AND_NO_TRY: ApiErrorSpec = {
+  ...ENDED,
+  message:
+    "Nech had no place for this file, and this link has no more tries. Nothing was saved. Ask for a new link.",
+};
+const NOT_RECEIVED: Record<
+  Exclude<Received["kind"], "received" | "refused">,
+  ApiErrorSpec
+> = {
+  too_large: TOO_LARGE,
+  no_slot: NO_FREE_FILE_PLACE,
+  no_disk: NO_DISK,
+  broken: BROKEN,
+  too_slow: TOO_SLOW,
+  late: ENDED_WHILE_IT_CAME,
+};
+const COUNTED: Partial<Record<Received["kind"], string>> = {
+  broken: "uploads_broken_total",
+  too_slow: "uploads_too_slow_total",
+  no_slot: "uploads_without_slot_total",
+  no_disk: "uploads_without_disk_total",
+};
+
+function startUploadTimes() {
+  const times = new Map<UploadPart, number>();
+  const onPart: OnUploadPart = (part, milliseconds) => {
+    times.set(part, (times.get(part) ?? 0) + milliseconds);
+  };
+  const measure = async <T>(part: UploadPart, work: Promise<T>): Promise<T> => {
+    const startedAt = performance.now();
+    try {
+      return await work;
+    } finally {
+      onPart(part, performance.now() - startedAt);
+    }
+  };
+  return {
+    onPart,
+    measure,
+    tell: (metrics: UploadMetrics) => {
+      for (const [part, time] of times)
+        metrics.observe(`upload_${part}_ms`, time);
+    },
+    header: () =>
+      UPLOAD_PARTS.map(
+        (part) => `${part};dur=${Math.round(times.get(part) ?? 0)}`,
+      ).join(", "),
+  };
+}
+
 const WORKSPACE_FULL =
   "This Workspace has no space for new files. Nothing was saved. Its owner can make space.";
 
@@ -137,6 +207,11 @@ function refusalOf(failure: ArtefactOperationFailure): ApiErrorSpec {
   }
 }
 
+const NO_METRICS: UploadMetrics = {
+  increment: () => {},
+  observe: () => {},
+};
+
 function isAllowedOrigin(c: Context, webOrigin: string): boolean {
   const origin = c.req.header("origin");
   return origin === undefined || origin === webOrigin;
@@ -178,15 +253,22 @@ export function mountUploadAddressRoutes(
     | "sharedLimiter"
     | "trustProxy"
     | "now"
-    | "slowestUpload"
+    | "fileReceiver"
+    | "filePlaces"
+    | "logger"
+    | "uploadMetrics"
   > & { readonly webOrigin: string },
 ): void {
   const { runtime, webOrigin } = deps;
+  const receiver = deps.fileReceiver ?? fileReceiver;
+  const metrics = deps.uploadMetrics ?? NO_METRICS;
   const limit = (name: string, budget: typeof WRONG_TOKENS) =>
     routeLimit(deps.sharedLimiter, name, budget);
   const wrongTokens = limit("upload-address-wrong", WRONG_TOKENS);
   const calls = limit("upload-address-call", CALLS_OF_ONE_ADDRESS);
   const now = () => deps.now?.() ?? new Date();
+  const tellNoDisk = (reason: string) =>
+    deps.logger?.warn("The disk took no file of an upload", { reason });
 
   const open = async (
     token: string,
@@ -299,23 +381,34 @@ export function mountUploadAddressRoutes(
     if (refused !== null) return jsonApiError(c, refused);
 
     const request = c.req.raw;
-    const tries: { refusal: ApiErrorSpec | null } = { refusal: null };
-    const body = await readBodyInPlace(request, {
+    const tries: { refusal: ApiErrorSpec } = { refusal: ENDED };
+    const askedAt = performance.now();
+    let startedAt = askedAt;
+    const received = await receiver.receive(request, {
+      sender: {
+        workspaceId: owned.principal.workspaceId,
+        callerId: owned.principal.participantId,
+        isGuest: owned.principal.kind === "external-contact",
+      },
       maxBytes: MAX_ARTEFACT_UPLOAD_BYTES,
-      bytesWithoutPlace: 0,
-      slowest: deps.slowestUpload ?? SLOWEST_UPLOAD,
-      takePlace: async (bytes) => {
-        const place = await takePlaceAndMemory(
-          uploadAddressCallerOf(owned.principal),
-          bytes,
-          request.signal,
-        );
-        if (place === null) return null;
+      endsAt: owned.expiresAt.getTime(),
+      askForMoreTime: async () => {
+        const again = await open(token, UPLOAD_ADDRESS_LATE_BYTES_SECONDS);
+        if (again === ENDED) return null;
+        const soon = Date.now() + ASK_AGAIN_MS;
+        if ("code" in again) return soon;
+        const end = again.expiresAt.getTime();
+        return end > Date.now()
+          ? end
+          : Math.min(end + UPLOAD_ADDRESS_LATE_BYTES_SECONDS * 1_000, soon);
+      },
+      mayStart: async () => {
+        startedAt = performance.now();
+        metrics.observe("upload_slot_wait_ms", startedAt - askedAt);
         const taken = await runtime.runTakeUploadTry(owned, {
           signal: request.signal,
         });
-        if (taken.ok) return place;
-        place.release();
+        if (taken.ok) return true;
         const refusal = refusalOf(taken.error);
         tries.refusal =
           refusal !== TRIED_OUT
@@ -323,41 +416,70 @@ export function mountUploadAddressRoutes(
             : owned.state === "open"
               ? LAST_TRY_CAN_BE_THERE
               : HAS_THIS_FILE_PERHAPS;
-        return null;
+        return false;
       },
     });
-    switch (body.kind) {
-      case "too_large":
-        return jsonApiError(c, TOO_LARGE);
-      case "no_place":
-        return jsonApiError(c, tries.refusal ?? NO_FREE_FILE_PLACE);
-      case "broken":
-        return jsonApiError(c, BROKEN);
-      case "too_slow":
-        return jsonApiError(c, TOO_SLOW);
-      case "read":
-        break;
-      default: {
-        const unhandled: never = body;
-        return unhandled;
-      }
+    if (received.kind !== "received") {
+      const counter = COUNTED[received.kind];
+      if (counter !== undefined) metrics.increment(counter);
+      if (received.kind === "no_disk") tellNoDisk(received.reason);
+      return jsonApiError(
+        c,
+        received.kind === "refused"
+          ? tries.refusal
+          : NOT_RECEIVED[received.kind],
+      );
     }
+    metrics.observe("upload_receiving_ms", performance.now() - startedAt);
+    const { file } = received;
+    const times = startUploadTimes();
+    let place: FilePlace | null = null;
     try {
-      const declared = request.headers.get("content-length");
-      if (declared !== null && Number(declared) !== body.bytes.length)
-        return jsonApiError(c, BROKEN);
-      if (body.bytes.length === 0)
+      if (file.sizeBytes === 0)
         return jsonApiError(c, invalid("This file is empty."));
-      const address = await open(token, UPLOAD_ADDRESS_LATE_BYTES_SECONDS);
+      const address = await times.measure(
+        "rights",
+        open(token, UPLOAD_ADDRESS_LATE_BYTES_SECONDS),
+      );
       if ("code" in address) return jsonApiError(c, address);
+      const waitsSince = performance.now();
+      place = await takePlaceAndMemory(
+        fileCallerOf(address.principal),
+        file.sizeBytes,
+        request.signal,
+        deps.filePlaces ?? filePlaces,
+      );
+      const hasPlace =
+        place !== null && (await place.startWork(file.sizeBytes));
+      metrics.observe("upload_place_wait_ms", performance.now() - waitsSince);
+      if (place === null || !hasPlace) {
+        metrics.increment("uploads_without_place_total");
+        return jsonApiError(
+          c,
+          address.state === "open" && !address.hasTriesLeft
+            ? NO_PLACE_AND_NO_TRY
+            : NO_FREE_FILE_PLACE,
+        );
+      }
+      const bytes = await times
+        .measure("read", file.read())
+        .catch((error: unknown) => {
+          metrics.increment("uploads_without_disk_total");
+          tellNoDisk(reasonOf(error));
+          return null;
+        });
+      if (bytes === null) return jsonApiError(c, NO_DISK);
+      await file.close();
       const uploaded = await runtime.runUploadToAddress(
         address,
         address.state === "open" ? filename : null,
-        body.bytes,
-        { signal: endOfFile(request, body.place) },
+        bytes,
+        { signal: endOfFile(request, place), onPart: times.onPart },
       );
       if (!uploaded.ok) return jsonApiError(c, refusalOf(uploaded.error));
       const { artefact, version, replayed } = uploaded.value;
+      if (!replayed && address.principal.kind !== "external-contact")
+        c.header("Server-Timing", times.header());
       return c.json(
         {
           artefactId: artefact.id,
@@ -370,7 +492,9 @@ export function mountUploadAddressRoutes(
         replayed ? 200 : 201,
       );
     } finally {
-      body.place?.release();
+      times.tell(metrics);
+      place?.release();
+      await file.close();
     }
   });
 }
