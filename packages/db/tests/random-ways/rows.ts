@@ -122,3 +122,19 @@ export async function readRows(tx: TransactionSql, workspaceId: string) {
   if (row === undefined) throw new Error("the read of the rows gave nothing");
   return row.rows;
 }
+
+export async function readWhatGuestsSee(
+  tx: TransactionSql,
+  workspaceId: string,
+): Promise<readonly string[]> {
+  await tx`select set_config('nech.workspace_id', ${workspaceId}, true)`;
+  const seen = await tx<{ readonly pair: string }[]>`
+    select cm.participant_id || ' ' || m.id as pair
+      from public.conversation_members cm
+      join public.participants p on p.workspace_id = cm.workspace_id and p.id = cm.participant_id
+      join public.messages m on m.workspace_id = cm.workspace_id and m.conversation_id = cm.conversation_id
+     where cm.workspace_id = ${workspaceId} and p.kind = 'external_contact' and cm.revoked_at is null
+       and private.is_message_in_member_window(cm.workspace_id, cm.conversation_id, cm.participant_id, m.id)
+     order by 1`;
+  return seen.map(({ pair }) => pair);
+}

@@ -42,14 +42,13 @@ function textOf(look: Look, message: MessageRow) {
   );
 }
 
-function canRead(now: Rows, guest: MemberRow, message: MessageRow) {
+export function canRead(now: Rows, guest: MemberRow, message: MessageRow) {
   const thread = message.root ?? message.id;
   if (guest.history === "thread_only") return guest.pinned === thread;
   const first = now.messages.find(({ id }) => id === thread);
   return (
     guest.chosen.includes(thread) ||
-    (first !== undefined && first.sequence > guest.floor) ||
-    (message.isBroadcast && message.sequence > guest.floor)
+    (first !== undefined && first.sequence > guest.floor)
   );
 }
 

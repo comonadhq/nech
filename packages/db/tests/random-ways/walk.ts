@@ -1,6 +1,6 @@
 import type { TransactionSql } from "postgres";
-import { findBreaches } from "./law";
-import { readRows } from "./rows";
+import { canRead, findBreaches } from "./law";
+import { readRows, readWhatGuestsSee } from "./rows";
 import { randomFrom, type Place, type Scene } from "./scene";
 import { STEPS, startScene } from "./steps";
 
@@ -50,6 +50,32 @@ export async function walk(
     if (law.length > 0)
       return { breach: { seed, steps, law }, written: countWritten(scene) };
   }
+  const { members, messages } = scene.rows;
+  const mine = members
+    .filter(({ isGuest }) => isGuest)
+    .flatMap((guest) =>
+      messages
+        .filter(
+          (message) =>
+            message.chat === guest.chat && canRead(scene.rows, guest, message),
+        )
+        .map(({ id }) => `${guest.id} ${id}`),
+    )
+    .sort();
+  const real = [...(await readWhatGuestsSee(tx, place.workspaceId))].sort();
+  const wrong = [
+    ...mine
+      .filter((pair) => !real.includes(pair))
+      .map((pair) => `only the check shows ${pair}`),
+    ...real
+      .filter((pair) => !mine.includes(pair))
+      .map((pair) => `only the app shows ${pair}`),
+  ];
+  if (wrong.length > 0)
+    return {
+      breach: { seed, steps, law: wrong },
+      written: countWritten(scene),
+    };
   return { breach: null, written: countWritten(scene) };
 }
 
