@@ -376,7 +376,7 @@ describe("answers that need a yes", () => {
             [[id(40), draft]],
             ITEM.id,
             ITEM.knowledgeRequestId,
-            readers,
+            { readKey: ITEM.seenKey, readers },
           ).text,
       ),
     ).toEqual(["On Friday, I think.", "On Friday, I think.", null]);

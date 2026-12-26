@@ -75,7 +75,7 @@ export function startFromEarlierCard(
   drafts: readonly (readonly [string, HeldDraft])[],
   itemId: string,
   questionId: string | null,
-  readers: string,
+  current: { readonly readKey: string; readonly readers: string },
 ): HeldDraft {
   const earlier = drafts.findLast(
     ([id, draft]) =>
@@ -85,13 +85,14 @@ export function startFromEarlierCard(
       draft.result === null,
   )?.[1];
   if (earlier === undefined || earlier.text === null) return EMPTY_HELD_DRAFT;
-  const isForSameReaders = earlier.readers === readers;
+  const { readKey, readers } =
+    earlier.readers === current.readers ? current : earlier;
   return {
     ...EMPTY_HELD_DRAFT,
     text: earlier.text,
     questionId,
-    readKey: isForSameReaders ? null : earlier.readKey,
-    readers: isForSameReaders ? null : earlier.readers,
+    readKey,
+    readers,
   };
 }
 

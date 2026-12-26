@@ -48,19 +48,17 @@ export function useHeldDecision({
   const questionId =
     pending.kind === "answer" ? pending.item.knowledgeRequestId : null;
   const readers = readersKeyOf(item.readers);
+  const current = { readKey: item.seenKey, readers };
   const [first] = React.useState<HeldDraft>(() =>
     memory === undefined || memory.read(item.id) !== undefined
       ? EMPTY_HELD_DRAFT
-      : startFromEarlierCard(memory.entries(), item.id, questionId, readers),
+      : startFromEarlierCard(memory.entries(), item.id, questionId, current),
   );
   const { draft, read, write } = useItemDraft(memory, item.id, first);
   const [isOfEarlierCard, setIsOfEarlierCard] = React.useState(
     first.text !== null,
   );
-  const [firstRead, setFirstRead] = React.useState({
-    readKey: item.seenKey,
-    readers,
-  });
+  const [firstRead, setFirstRead] = React.useState(current);
   const [always, setAlways] = React.useState<LastingYes>();
   const readKey = draft.readKey ?? firstRead.readKey;
   const hasNewReaders = readKey !== item.seenKey;
@@ -146,7 +144,7 @@ export function useHeldDecision({
       );
     },
     acceptReaders: () => {
-      setFirstRead({ readKey: item.seenKey, readers });
+      setFirstRead(current);
       write(acceptHeldReaders(read(), item.seenKey, readers));
     },
     decide: (decision: Decision, permission: LastingYes = always) => {
