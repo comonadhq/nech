@@ -22,6 +22,7 @@ import {
   createRefreshConsumer,
   planRefresh,
   type RefreshConsumer,
+  type RefreshConsumerTarget,
   type RefreshContext,
   type RefreshIntent,
 } from "../lib/realtime-refresh";
@@ -115,7 +116,7 @@ export function useWorkspaceChrome() {
 
 export function useWorkspaceEvent(
   intents: readonly RefreshIntent[],
-  handler: (matched: ReadonlySet<RefreshIntent>) => void,
+  handler: RefreshConsumerTarget["handler"],
   context: RefreshContext = {},
 ) {
   const chrome = useWorkspaceChrome();
@@ -177,18 +178,21 @@ function LiveWorkspace({
   const queryClient = useQueryClient();
   const workspaceId = initial.sidebar.workspace.id;
   const [listeners] = React.useState(() => new Set<RefreshConsumer>());
-  const [realtimeStatus, setStatus] =
-    React.useState<RealtimeConnectionStatus>("connecting");
+  const [connection, setStatus] = React.useState<
+    RealtimeConnectionStatus | "moved"
+  >("connecting");
+  const paused = connection === "moved" || connection === "revoked";
+  const realtimeStatus = connection === "moved" ? "disconnected" : connection;
   const loop = React.useRef<RealtimeStreamLoopHandle | null>(null);
   const { session, streamTurn, end, signOut: endSession } = useSession(loop);
   const signingOut = session !== "open";
 
   React.useEffect(() => {
     writeBrowserActiveWorkspaceCookie({ workspaceId });
-    return bindActiveTabWorkspace(workspaceId, workspaceSlug);
-  }, [workspaceId, workspaceSlug]);
+    if (initial.sidebar.workspace.slug !== workspaceSlug) setStatus("moved");
+  }, [workspaceId, workspaceSlug, initial.sidebar.workspace.slug]);
 
-  const { data: view } = useQuery({
+  const { data: view, refetch: checkAddress } = useQuery({
     queryKey: ["workspace-shell", workspaceId, "sidebar"],
     initialData: initial.sidebar,
     enabled: !signingOut && realtimeStatus !== "revoked",
@@ -248,21 +252,25 @@ function LiveWorkspace({
   }, [queryClient, workspaceId]);
 
   React.useEffect(() => {
+    if (paused) return bindActiveTabWorkspace(workspaceId, workspaceSlug);
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const rootIntents = new Set<RefreshIntent>();
     const stop = () => {
       live = false;
       clearTimeout(timer);
-      timer = undefined;
       rootIntents.clear();
       for (const consumer of listeners) consumer.clear();
     };
+    const queryKey = ["workspace-shell", workspaceId];
+    const unbind = bindActiveTabWorkspace(workspaceId, workspaceSlug, () => {
+      if (!live) return;
+      stop();
+      void queryClient.cancelQueries({ queryKey });
+      setStatus("moved");
+    });
     const stream = startRealtimeStreamLoop({
-      ticketUrl:
-        "/api/workspaces/" +
-        encodeURIComponent(workspaceSlug) +
-        "/realtime/ticket",
+      ticketUrl: `/api/workspaces/${encodeURIComponent(workspaceSlug)}/realtime/ticket`,
       expectedWorkspaceId: workspaceId,
       includeOversight: true,
       onStatusChange: (status) => {
@@ -281,13 +289,14 @@ function LiveWorkspace({
         }
         for (const consumer of listeners) consumer.onEvent(event);
         if (timer === undefined)
-          timer = setTimeout(() => {
+          timer = setTimeout(async () => {
             timer = undefined;
             const plan = new Set(rootIntents);
             rootIntents.clear();
-            if (plan.has("shell")) void refreshSidebar();
+            const shell = plan.has("shell");
+            if (shell) void refreshSidebar();
             if (plan.has("oversight")) {
-              if (!plan.has("shell")) {
+              if (!shell) {
                 void queryClient.invalidateQueries({
                   queryKey: ["oversight", workspaceId, "sidebar"],
                 });
@@ -296,17 +305,19 @@ function LiveWorkspace({
                 queryKey: ["oversight", workspaceId, "list"],
               });
             }
-            if (plan.has("router")) refreshPage();
-            for (const consumer of listeners) consumer.flush();
+            for (const consumer of listeners)
+              if (consumer.flush() === "router") plan.add("router");
+            if (plan.has("router")) {
+              const address = await checkAddress({ cancelRefetch: !shell });
+              if (live && address.isSuccess) refreshPage();
+            }
           }, 250);
       },
       onRevoked: () => {
         if (live) {
           stop();
           setStatus("revoked");
-          void queryClient.cancelQueries({
-            queryKey: ["workspace-shell", workspaceId],
-          });
+          void queryClient.cancelQueries({ queryKey });
           void queryClient.cancelQueries({
             queryKey: ["oversight", workspaceId],
           });
@@ -324,6 +335,7 @@ function LiveWorkspace({
     });
     loop.current = stream;
     return () => {
+      unbind();
       stop();
       stream.stop();
       loop.current = null;
@@ -332,10 +344,12 @@ function LiveWorkspace({
     workspaceId,
     workspaceSlug,
     queryClient,
+    checkAddress,
     refreshPage,
     refreshSidebar,
     listeners,
     streamTurn,
+    paused,
     end,
   ]);
 
@@ -365,6 +379,8 @@ function LiveWorkspace({
       >
         <NeedsYouProvider workspaceSlug={workspaceSlug}>
           <WorkspaceChromeShell
+            moved={connection === "moved"}
+            onAddressChecked={setStatus}
             workspaceSlug={workspaceSlug}
             view={view}
             hasOwnedAgents={hasOwnedAgents}

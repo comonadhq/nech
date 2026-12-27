@@ -1160,6 +1160,17 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 133,
   },
   {
+    id: "workspace-address-keeps-your-chat",
+    date: "2026-12-27",
+    label: "Fixed",
+    title: "Keep your draft when a workspace address changes",
+    text: "If the workspace address changes while you write, your chat stays open. Choose “Open the new address” to continue writing in the same chat.",
+    points: [
+      "If a message could not go out at the old address, it waits for you to choose “Retry”.",
+    ],
+    pullRequest: 275,
+  },
+  {
     id: "your-ai-sees-pictures",
     date: "2026-12-25",
     label: "New",

@@ -180,11 +180,14 @@ Trigger: an owner selects Rename workspace in the Workspace menu.
 1. The dialog shows the current name and Workspace Slug.
 2. The owner changes one or both values. The dialog shows a URL preview and naming errors.
 3. The owner selects Save changes. The browser sends `PATCH /api/workspaces/<workspaceSlug>`.
-4. A toast shows the new name. A slug change loads `/w/<newSlug>`.
+4. If only the name changed, a toast shows the new name and the page refreshes.
+5. If the address changed, the page stays open and says "This workspace has a new address." Other open tabs show the same notice when they next hear from the server about the move. A change to the members or the rules leaves an unsaved rule in place until the person chooses to leave.
+6. The person selects Open the new address. Nech checks their membership by Workspace ID and opens the same page at the latest address in that tab. If the owner has already restored the original address, live updates resume on the open page. In either case, a [chat keeps its draft](./conversations.md#send-a-message).
+7. If the address changes again while the chat opens, the tab keeps the same chat and draft. Select Open the new address again to follow the latest move.
 
-Result: the new name and slug are active. A slug change releases the previous slug immediately.
+The old address is free at once. A bookmark can now lead to a different Workspace if the person belongs to it. A tab that was already open cannot send a message to that Workspace.
 
-Failure paths: a naming error, a refusal or a network failure shows in the dialog. A person who is not an owner gets `403` from the route.
+The dialog shows naming errors, refusals and network failures. Only an owner can save changes. If the check of the new address fails, the person can try again on the same page. Someone who lost access gets no new address.
 
 ### Navigate with the sidebar
 
@@ -308,7 +311,7 @@ Trigger: a second person signs in with one tab, and a tab of the first person is
 
 1. Each call of a tab to the app server names the person of that tab.
 2. The server compares this person with the session. For a different person it answers `409` with the code `SESSION_REPLACED`, for a read and for a write.
-3. The old tab loads again at the same address.
+3. The old tab loads again at the same address when the server refuses the call or a new page layout names a different person. The tab can load that layout while it still waits for the chat messages or the list of AIs.
 4. The tab shows the account of the second person, and one notice for 20 seconds: "This tab was open for a different account".
 
 Result: the server stores nothing from the old tab. The tab keeps no draft and no unsent text of the first person.
@@ -564,15 +567,16 @@ The rail has no direct messages, AI to AI, public Channels to join, or create bu
 
 ### Access status pages and alerts
 
-| Function                      | What it does                                          | Who              | Route or endpoint |
-| ----------------------------- | ----------------------------------------------------- | ---------------- | ----------------- |
-| Retry                         | Reloads the "Workspace temporarily unavailable" page  | Any              | Current page      |
-| Back to workspaces            | Leaves the unavailable page                           | Any              | `/onboarding`     |
-| Return to workspaces          | Leaves the "403 Forbidden" page                       | Signed-in person | `/onboarding`     |
-| Return to your workspaces     | Leaves the Workspace "Not found" page                 | Any              | `/`               |
-| Sign in                       | Leaves the global "This page is not available" page   | Any              | `/login`          |
-| Reload workspace              | Refreshes the page when navigation did not load       | Any              | Current page      |
-| Realtime access revoked alert | Tells the person to sign in again or contact an owner | Workspace member | Client only       |
+| Function                      | What it does                                          | Who              | Route or endpoint                 |
+| ----------------------------- | ----------------------------------------------------- | ---------------- | --------------------------------- |
+| Retry                         | Reloads the "Workspace temporarily unavailable" page  | Any              | Current page                      |
+| Back to workspaces            | Leaves the unavailable page                           | Any              | `/onboarding`                     |
+| Return to workspaces          | Leaves the "403 Forbidden" page                       | Signed-in person | `/onboarding`                     |
+| Return to your workspaces     | Leaves the Workspace "Not found" page                 | Any              | `/`                               |
+| Sign in                       | Leaves the global "This page is not available" page   | Any              | `/login`                          |
+| Reload workspace              | Refreshes the page when navigation did not load       | Any              | Current page                      |
+| Open the new address          | Opens the same page at the new Workspace address      | Workspace member | `GET /api/workspaces/:slug/shell` |
+| Realtime access revoked alert | Tells the person to sign in again or contact an owner | Workspace member | Client only                       |
 
 ## States
 
@@ -588,13 +592,13 @@ The rail has no direct messages, AI to AI, public Channels to join, or create bu
 
 Realtime states:
 
-| State          | Sidebar label | Rail label | Collapsed bar label | Behaviour                                                                                                                                                           |
-| -------------- | ------------- | ---------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `connecting`   | Connecting    | Off        | Offline             | The first connection is in progress.                                                                                                                                |
-| `connected`    | Live          | Live       | Live                | Events refresh the sidebar and the open view. The client groups events for 250 ms.                                                                                  |
-| `reconnecting` | Reconnecting  | Off        | Offline             | The client tries again with a growing delay. The normal delay limit is 30 seconds.                                                                                  |
-| `disconnected` | Offline       | Off        | Offline             | The stream refused two Stream Tickets in a row with `401`. The client stops.                                                                                        |
-| `revoked`      | Revoked       | Rev        | Revoked             | Access ended. The client stops and shows the alert. A `403`, `404` or `409` on the ticket request, a `403` on the stream, and a revoked event all cause this state. |
+| State          | Sidebar label | Rail label | Collapsed bar label | Behaviour                                                                                                                                            |
+| -------------- | ------------- | ---------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `connecting`   | Connecting    | Off        | Offline             | The first connection is in progress.                                                                                                                 |
+| `connected`    | Live          | Live       | Live                | Events refresh the sidebar and the open view. The client groups events for 250 ms.                                                                   |
+| `reconnecting` | Reconnecting  | Off        | Offline             | The client tries again with a growing delay. The normal delay limit is 30 seconds.                                                                   |
+| `disconnected` | Offline       | Off        | Offline             | The client stops when the stream refuses two Stream Tickets in a row with `401` or Nech confirms a new Workspace address.                            |
+| `revoked`      | Revoked       | Rev        | Revoked             | The client shows the access alert for a revoked event, a `403` on the stream or a `403`, `404` or `409` on the ticket request without a new address. |
 
 A `401` on the ticket request clears the client data and opens `/login`. The top bar on small screens shows no realtime status. The drawer behind More and the menu button shows it.
 

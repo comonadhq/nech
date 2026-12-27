@@ -209,13 +209,13 @@ function planListRefresh(
 
 export interface RefreshConsumerTarget {
   readonly intents: readonly RefreshIntent[];
-  readonly handler: (matched: ReadonlySet<RefreshIntent>) => void;
+  readonly handler: "router" | ((matched: ReadonlySet<RefreshIntent>) => void);
   readonly context: RefreshContext;
 }
 
 export interface RefreshConsumer {
   readonly onEvent: (event: RealtimeEvent) => void;
-  readonly flush: () => void;
+  readonly flush: () => "router" | undefined;
   readonly clear: () => void;
 }
 
@@ -343,7 +343,10 @@ export function createRefreshConsumer(
         }
       }
       pending.clear();
-      if (matched.size > 0) target.handler(matched);
+      if (matched.size === 0) return;
+      if (target.handler === "router") return "router";
+      target.handler(matched);
+      return undefined;
     },
     clear() {
       pending.clear();

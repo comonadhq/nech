@@ -6,6 +6,7 @@ import {
   checkExpectedWorkspaceId,
   jsonError,
   parseExpectedWorkspaceHeader,
+  workspaceMoved,
 } from "./route-helpers";
 import { startServerTiming } from "./server-timing";
 import { refreshWorkspaceShell } from "./workspace-shell";
@@ -58,6 +59,7 @@ export async function handleWorkspaceShellGet(
 
   const loadShell = deps.loadShell ?? refreshWorkspaceShell;
   const outcome = await loadShell(workspaceSlug, query, {
+    expectedWorkspaceId: headerSyntax.workspaceId,
     allowFallback: !strict && query?.conversationId === undefined,
     timing,
   });
@@ -83,6 +85,7 @@ export async function handleWorkspaceShellGet(
     case "unauthenticated":
       return jsonError(401, "UNAUTHENTICATED", "authentication required");
     case "not_found":
+      if (outcome.movedTo) return workspaceMoved(outcome.movedTo);
       return jsonError(
         404,
         "CONVERSATION_UNAVAILABLE",
