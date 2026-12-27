@@ -5,6 +5,7 @@ do $$ begin
   for attempt in 1..60 loop
     begin
       lock table public.memory_records, public.handoffs in exclusive mode;
+      lock table public.memory_versions in access exclusive mode;
       perform pg_catalog.set_config('lock_timeout', '5s', true);
       return;
     exception when lock_not_available then perform pg_catalog.pg_sleep(0.01);
@@ -688,8 +689,7 @@ grant execute on function private.empty_facts_of_redacted_sources(uuid, uuid[]) 
 grant execute on function private.lost_its_sources(uuid, uuid[]) to nech_compliance_writer;
 grant update (title) on table public.artefacts to nech_compliance_writer;
 
-drop trigger if exists handoffs_redact_files on public.handoffs;
-create trigger handoffs_redact_files
+create or replace trigger handoffs_redact_files
   after update of title on public.handoffs
   for each row
   execute function private.redact_files_of_handoff();

@@ -1002,7 +1002,9 @@ test("[control:redact-migration-waits] a redaction waits for the migration, so n
       await tx.unsafe(await readPartOfMigration("lock"));
       redacting = redactAnswer(f, alice, source);
       await untilBlocked(f);
-      expect(await storedOf(f, fact)).toMatchObject({ body: LORRY.text });
+      const [waiting] =
+        await tx`select body from public.memory_records where id = ${fact.id}`;
+      expect(waiting).toEqual({ body: LORRY.text });
     });
     expect(await redacting).toBe("redacted");
     expect(await storedOf(f, fact)).toMatchObject(EMPTY);

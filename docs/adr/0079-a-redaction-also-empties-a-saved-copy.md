@@ -43,7 +43,7 @@ Each ZIP file of the Handoff gets the name "Handoff export", also one that someb
 ### D4. The migration does the same for older redactions
 
 It empties each fact and each file name that an earlier redaction left. A second redaction of the same Message changes nothing, so no admin could do it.
-The migration locks both tables first. A redaction at this moment waits, and then follows the new rule.
+The migration locks the tables first. A redaction at this moment waits, and then follows the new rule.
 
 ## Domain and effects
 
