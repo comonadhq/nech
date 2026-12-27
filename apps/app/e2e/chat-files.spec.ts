@@ -1104,6 +1104,13 @@ test("[control:lost-file-e2e-gone] a stopped message moves into a note when its 
     await expect(page.getByRole("listitem", { name })).toHaveCount(1, {
       timeout: 30_000,
     });
+  const notice = page.getByRole("listitem", {
+    name: "Nech did not send your message to #general",
+  });
+  await expect(notice).toContainText("Your text: The offer");
+  await expect(
+    notice.getByRole("button", { name: "Copy the text" }),
+  ).toBeVisible();
 });
 
 test("[control:chat-files-e2e-sign-out-upload] a file that Nech has, and whose answer is still on its way, goes back at a sign-out", async ({

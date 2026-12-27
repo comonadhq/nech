@@ -139,10 +139,10 @@ export const CHANGES: readonly DatedChange[] = [
     id: "a-lost-file-has-a-note",
     date: "2026-12-27",
     label: "Fixed",
-    title: "A note names a file that can still be in a chat",
-    text: "You lose a chat, and nobody knows if your file arrived there. A note then names the file and the chat, and the text of your message stays kept.",
+    title: "When a file might still be in a chat",
+    text: "If you lose access to a chat during an upload, Nech tells you which file might still be there. You can copy the text of an unsent message from the notice.",
     points: [
-      "Delete takes back a file also when its answer got lost.",
+      "If you select Delete, Nech looks for the file and tells you if it could not take it back.",
       "Over REST, an upload answers 504 when nobody knows if the file was saved. Send the same request again with the same key.",
     ],
     pullRequest: 272,
