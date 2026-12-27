@@ -17,6 +17,7 @@ import {
   type FileSending,
 } from "../lib/file-sending";
 import { browserFileEffects, sendWithFiles } from "../lib/file-upload";
+import { readTexts, writeTexts } from "../lib/kept-texts";
 import {
   createLibraryUploads,
   type LibraryState,
@@ -25,6 +26,11 @@ import {
 import type { Outbox } from "../lib/outbox";
 import type { PendingSubmission } from "../lib/pending-send";
 import { sendChatMessage } from "../lib/send-message";
+import {
+  browserKeptStore,
+  createTextKeeper,
+  type TextKeeper,
+} from "../lib/text-keeper";
 import type { AttachableArtefactOption } from "../lib/m4-client-model";
 import type { WorkspaceShellView } from "../lib/workspace-shell-model";
 import { useAskBeforeLoss } from "./use-ask-before-loss";
@@ -33,9 +39,13 @@ interface ChatStores {
   readonly memory: ChatMemory;
   readonly files: FileSending;
   readonly library: LibraryUploads;
+  readonly keeper: TextKeeper;
 }
 
-function describeRefused({ text, files = [] }: PendingSubmission): string {
+function describeRefused({
+  text,
+  files = [],
+}: Pick<PendingSubmission, "text" | "files">): string {
   const names = files.map(({ name }) => name).join(", ");
   return [
     "You cannot write there any more.",
@@ -105,14 +115,18 @@ export function ChatMemoryProvider({
       },
       leave,
     });
-    const memory = createChatMemory({
-      send: sendWithFiles(files, sendChatMessage),
+    const memory: ChatMemory = createChatMemory({
+      send: sendWithFiles(files, async (scope, submission) => {
+        await keeper.save();
+        return sendChatMessage(scope, submission);
+      }),
       dropFiles: files.takeBack,
       keepFilesAfterAll: files.keepAfterAll,
       nameFiles: files.name,
       forgetFiles: () => {
         library.clear();
         files.clear();
+        keeper.forget();
       },
       refreshFeed: ({ workspaceId }) => {
         void queryClient.invalidateQueries({
@@ -136,9 +150,9 @@ export function ChatMemoryProvider({
       },
       tellFailedElsewhere: (scope) => {
         const { label, href } = scope;
-        toast.error(`A Message to ${label} was not sent`, {
+        toast.error(`A message to ${label} waits for you`, {
           id: `unsent:${href}`,
-          description: "It waits there with Retry and Delete.",
+          description: "Open the chat to see if it went out.",
           duration: Infinity,
           action: {
             label: "Open",
@@ -151,8 +165,25 @@ export function ChatMemoryProvider({
       },
       leave,
     });
-    return { memory, files, library };
+    const keeper = createTextKeeper({
+      store: browserKeptStore,
+      takeCopy: () => writeTexts(memory.listTexts()),
+      restore: (copy) => memory.restore(readTexts(copy)),
+    });
+    return { memory, files, library, keeper };
   });
+  React.useEffect(() => {
+    const { memory, keeper } = stores;
+    const endChanges = memory.subscribe(keeper.change);
+    const save = () => void keeper.save();
+    document.addEventListener("visibilitychange", save);
+    window.addEventListener("pagehide", save);
+    return () => {
+      endChanges();
+      document.removeEventListener("visibilitychange", save);
+      window.removeEventListener("pagehide", save);
+    };
+  }, [stores]);
   useAskBeforeLoss(
     () => stores.memory.hasUnsentWork() || stores.library.countRunning() > 0,
   );
@@ -181,6 +212,10 @@ export function useLibraryState(workspaceId: string): LibraryState {
   const { library } = useChatStores();
   const read = () => library.getState(workspaceId);
   return React.useSyncExternalStore(library.subscribe, read, read);
+}
+
+export function useTextKeeper(): TextKeeper {
+  return useChatStores().keeper;
 }
 
 export function useFreeArtefacts(
@@ -219,6 +254,12 @@ export function useFilesProgress(
 export function useDraft(scope: ChatScope): Draft {
   const memory = useChatMemory();
   const read = () => memory.getDraft(scope);
+  return React.useSyncExternalStore(memory.subscribe, read, read);
+}
+
+export function useOlderDrafts(scope: ChatScope): readonly Draft[] {
+  const memory = useChatMemory();
+  const read = () => memory.getOlder(scope);
   return React.useSyncExternalStore(memory.subscribe, read, read);
 }
 

@@ -7,7 +7,7 @@ export type OutboxStatus =
   | {
       readonly kind: "failed";
       readonly reason: string;
-      readonly isStopped?: true;
+      readonly isStopped?: true | undefined;
       readonly isFileGone?: true | undefined;
     }
   | {
@@ -21,6 +21,7 @@ export interface OutboxEntry {
   readonly afterSequence: string;
   readonly status: OutboxStatus;
   readonly mayHaveArrived: boolean;
+  readonly mayFilesHaveArrived: boolean;
 }
 
 export type Outbox = readonly OutboxEntry[];
@@ -30,6 +31,7 @@ export type OutboxEvent =
       readonly kind: "write";
       readonly submission: PendingSubmission;
       readonly afterSequence: string;
+      readonly mayHaveArrived?: boolean | undefined;
     }
   | { readonly kind: "send"; readonly key: string }
   | {
@@ -44,6 +46,7 @@ export type OutboxEvent =
       readonly reason: string;
       readonly mayHaveArrived: boolean;
       readonly isFileGone?: true | undefined;
+      readonly newKey?: string | undefined;
     }
   | { readonly kind: "stop"; readonly key: string }
   | { readonly kind: "retry"; readonly key: string }
@@ -112,7 +115,8 @@ export function reduceOutbox(outbox: Outbox, event: OutboxEvent): Outbox {
               event.afterSequence,
             ),
           status: { kind: "waiting" },
-          mayHaveArrived: false,
+          mayHaveArrived: event.mayHaveArrived === true,
+          mayFilesHaveArrived: false,
         },
       ];
     case "send":
@@ -140,8 +144,22 @@ export function reduceOutbox(outbox: Outbox, event: OutboxEvent): Outbox {
               kind: "failed",
               reason: event.reason,
               isFileGone: event.isFileGone,
+              isStopped: event.newKey === undefined ? undefined : true,
             },
-            mayHaveArrived: entry.mayHaveArrived || event.mayHaveArrived,
+            ...(event.newKey === undefined
+              ? {
+                  mayHaveArrived: entry.mayHaveArrived || event.mayHaveArrived,
+                  mayFilesHaveArrived:
+                    entry.mayFilesHaveArrived || event.mayHaveArrived,
+                }
+              : {
+                  mayHaveArrived: false,
+                  mayFilesHaveArrived: false,
+                  submission: {
+                    ...entry.submission,
+                    idempotencyKey: event.newKey,
+                  },
+                }),
           };
         return index > failed && entry.status.kind === "waiting"
           ? {

@@ -32,6 +32,7 @@ import { MessageComposer } from "../message-composer";
 import { ArtefactAttachmentPicker } from "../message-feed";
 import { AddFilesButton, TakePhotoButton } from "./composer-file-buttons";
 import { FieldFiles } from "./field-files";
+import { FieldNotes } from "./field-notes";
 
 const subscribeNever = (): (() => void) => () => undefined;
 
@@ -81,6 +82,7 @@ export function ChatField({
   const error = hint?.files === draft.files ? hint.words : null;
   const errorId = React.useId();
   const noteId = React.useId();
+  const perhapsId = React.useId();
   const [isAttaching, setIsAttaching] = React.useState(false);
   const formRef = React.useRef<HTMLFormElement | null>(null);
   const isPickerShown = isAttaching || draft.artefactVersionIds.length > 0;
@@ -119,18 +121,13 @@ export function ChatField({
       setError(tooMany);
       return;
     }
-    const composed = composeShellMessage(
-      view,
-      draft.text,
-      crypto.randomUUID(),
-      {
-        conversationId: scope.conversationId,
-        artefactVersionIds: draft.artefactVersionIds,
-        hasNewFiles: outgoing.length > 0,
-        threadRootMessageId: scope.threadRootMessageId,
-        broadcastToChannel: draft.isAlsoForChannel,
-      },
-    );
+    const composed = composeShellMessage(view, draft.text, draft.messageKey, {
+      conversationId: scope.conversationId,
+      artefactVersionIds: draft.artefactVersionIds,
+      hasNewFiles: outgoing.length > 0,
+      threadRootMessageId: scope.threadRootMessageId,
+      broadcastToChannel: draft.isAlsoForChannel,
+    });
     if (!composed.ok) {
       setError(composed.reason);
       return;
@@ -145,6 +142,7 @@ export function ChatField({
         files: outgoing,
       }),
       afterSequence,
+      draft.mayHaveArrived,
     );
     memory.setDraft(scope, {
       ...EMPTY_DRAFT,
@@ -176,6 +174,11 @@ export function ChatField({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
+      <FieldNotes
+        scope={scope}
+        perhapsId={perhapsId}
+        focusAfter={focusAfterFiles}
+      />
       <Label htmlFor={inputId} className="sr-only">
         {label}
       </Label>
@@ -249,7 +252,11 @@ export function ChatField({
           isFramed
           isInvalid={error !== null}
           describedBy={
-            [error === null ? "" : errorId, note === null ? "" : noteId]
+            [
+              error === null ? "" : errorId,
+              draft.mayHaveArrived ? perhapsId : "",
+              note === null ? "" : noteId,
+            ]
               .join(" ")
               .trim() || undefined
           }

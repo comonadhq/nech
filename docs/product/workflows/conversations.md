@@ -123,7 +123,7 @@ Result: the message is in the feed, and the composer is ready for the next one.
 
 The composer starts with one line and grows with the text. With files or a selected artefact, it shows how many people, AIs and guests get them. In a private channel and in a direct message, it also says that the person of an AI can read them. A setting in the account menu changes the send key to Cmd or Ctrl with Enter. On a touch screen, Enter adds a line and the button sends. Enter in an IME composition does not send. While the member menu shows a match, Enter selects it.
 
-The app keeps one draft for each conversation and each thread of each workspace. A draft holds the text and the chosen files. It stays until the user sends it, reloads the page or signs out. Before a sign-out with a typed text or unsent work, the app asks. It takes the files of unsent messages back. It waits 5 seconds at most for uploads that run and for the answer to a message that is on its way. It keeps the files when the message arrived or no answer came. An ended session or a different person on the same browser also removes the drafts and the unsent messages. Files that were stored for them then stay in the conversation, and a member can revoke them in the Library. Before the user closes a page with chosen files or unsent messages, the browser asks. Some browsers on a phone do not ask, and then the files and the texts are lost.
+The app keeps one draft for each conversation and each thread of each workspace. A draft holds the text and the chosen files. It stays until the user sends it or signs out. After a load of the page, the text comes back, and the name of a new file shows with "Choose it again". Before a sign-out with a typed text or unsent work, the app asks. It takes the files of unsent messages back. It waits 5 seconds at most for uploads that run and for the answer to a message that is on its way. It keeps the files when the message arrived or no answer came. An ended session or a different person on the same browser also removes the drafts and the unsent messages. Files that were stored for them then stay in the conversation, and a member can revoke them in the Library. Before the user closes a page with chosen files or unsent messages, the browser asks. Some browsers on a phone do not ask, and then the files are lost.
 
 Nech cannot show a photo in the HEIC format of an iPhone. When the browser can open such a photo, the app sends a JPEG of it, with 3,000 points on its longest side at most. The app does the same with a photo above 4 MB. It does not change a GIF or an SVG. The file card in the composer says so. A browser that cannot open the photo sends it as it is, and it shows as a line.
 
@@ -147,17 +147,20 @@ Failure paths:
 - When Nech refuses a file, the message stays in the feed with the reason at the file. The user can retry, delete, or send the rest without that file.
 - When somebody closes a file from this chat before the message goes out, the message stays too. The user can send the rest without the files from this chat.
 - Stop ends an upload or a virus check. The bytes of a file that goes directly to the API stop at once. A stopped message goes out only with its own Retry.
-- Delete also revokes the stored files of the message. The app names each file that it could not take back, and each file that Nech can still have. These are files of a lost upload and of a message that is "Not confirmed". Before that, it asks the API one more time if the file is there.
+- Delete also revokes the stored files of the message. The app names each file that it could not take back, and each file that Nech can still have. These are files of a lost upload, and of a message that perhaps arrived with them. Before that, it asks the API one more time if the file is there.
 - A file that changed on the disk after the choice says so. The user adds it again.
 - When the user cannot write in the conversation any more, a note shows the text with the button "Copy the text", and the names of the files. The files go back.
 - A virus check that needs more than 3 minutes stops the message. Retry goes on with the same file.
 - A failed send stays in the feed at its place, with the reason, Retry and Delete. The composer stays usable in each conversation.
-- Retry uses the same key, so a message that arrived before gives no second one. When earlier messages also failed, the button shows "Retry 2 in order" and sends the oldest first.
+- Retry uses the same key, so a message that arrived before gives no second one. The one exception is a message with a changed text or other files, when the server already has its earlier form. When earlier messages also failed, the button shows "Retry 2 in order" and sends the oldest first.
 - A failure also stops the messages that wait behind it. A message that the user writes after the failure goes out at once.
 - Delete removes the failed text from the browser. It does not return the text to the composer.
 - When the server gave no answer, the text says "Not confirmed". The message can be in the chat already, and Retry is safe.
 - A send that fails after the user opened a different conversation shows a message with the button Open.
-- A page reload, a sign-out or an ended session removes failed texts.
+- A sign-out or an ended session removes failed texts. After a load of the page, a failed message comes back as a text in the field, and nothing goes out by itself.
+- When the first try perhaps arrived, a line above the field says so. Send is safe, because one message arrives only once.
+- When more than one text of a chat comes back, one stands in the field. The others wait above it with "Bring back" and "Delete". The second press of a double click or a double tap does nothing.
+- When the server already has an earlier form of the message, the new form waits. The user looks in the chat first, and Retry then sends it. Retry of a later message leaves this text out.
 
 ### Reply in a thread
 
@@ -629,7 +632,7 @@ The dialog is in [Knowledge, memory and external access](./knowledge-and-externa
 | Archived              | The header and sidebar show "Archived". The feed shows "This channel is archived". New messages, replies, edits, deletes, member changes and instruction versions are disabled. History stays readable.       |
 | Deleted message       | A tombstone replaces the content. Replies stay readable.                                                                                                                                                      |
 | Redacted message      | "Content redacted" replaces the content.                                                                                                                                                                      |
-| Pending message       | The app keeps failed messages in memory. A full page reload removes them. Main drafts are also in memory only.                                                                                                |
+| Pending message       | The app keeps drafts and failed messages in memory, and a locked copy of their texts in the session storage of the tab. A load of the page brings the texts back.                                             |
 | Realtime connected    | The app groups events for 250 milliseconds and then reloads the affected views.                                                                                                                               |
 | Realtime reconnecting | The app retries with a growing delay. The status shows in the navigation, not in the conversation.                                                                                                            |
 | Realtime revoked      | The app stops live refresh and shows "Realtime access revoked".                                                                                                                                               |

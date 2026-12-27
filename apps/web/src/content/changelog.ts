@@ -222,6 +222,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 243,
   },
   {
+    id: "a-typed-text-comes-back",
+    date: "2026-12-27",
+    label: "Better",
+    title: "A typed text comes back when you load the page again",
+    text: "The text of a chat and of a thread stands in its field again, also when a message did not go out. Nech keeps it locked in your browser, and a sign-out ends it.",
+    pullRequest: 256,
+  },
+  {
     id: "a-typed-text-stays-when-the-members-change",
     date: "2026-12-26",
     label: "Better",

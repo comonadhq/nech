@@ -254,6 +254,7 @@ describe("a message with only files goes out", () => {
               afterSequence: "1",
               status: { kind: "failed", reason: "Not now." },
               mayHaveArrived: false,
+              mayFilesHaveArrived: false,
             }}
             retriedCount={1}
             isBehindFiles={false}
