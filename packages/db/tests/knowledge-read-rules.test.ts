@@ -450,11 +450,15 @@ const FACT_FUNCTIONS_BEFORE = FACT_FUNCTIONS.map((name) => {
     "private.$1_before(",
   );
 
-const COPY_FACT = `
-  with copies as (
+const PAGE_WITH_DISAGREEMENT = `
+  with first_fact as (
+    update public.memory_records set answer_message_id = id, answer_key = encode(sha256(id::text::bytea), 'hex')
+     where id = $1
+    returning id
+  ), copies as (
     insert into public.memory_records
     select (jsonb_populate_record(r, jsonb_build_object('id', n.id, 'answer_message_id', n.id, 'answer_key', encode(sha256(n.id::text::bytea), 'hex')))).*
-      from public.memory_records r cross join (select gen_random_uuid() as id from generate_series(1, $2::int)) n
+      from public.memory_records r cross join (select gen_random_uuid() as id from generate_series(2, $2::int)) n
      where r.id = $1
     returning id
   ), versions as (
@@ -463,7 +467,7 @@ const COPY_FACT = `
       from public.memory_versions v cross join copies c
      where v.memory_id = $1
   )
-  select id from copies`;
+  select id from first_fact union all select id from copies`;
 
 const COPY_FIFTY: Reads<string> = {
   memory_records: `insert into public.memory_records
@@ -964,11 +968,14 @@ describe("the rules that decide which Memory Records, questions and answers a ca
   }, 60_000);
 
   test("[control:facts-once] a page of facts finds the Conversations of the caller as often with 10 facts as with 50", async () => {
-    const [said] =
-      [...home.knowledge].find(([, label]) => label === SAID) ?? [];
+    const first = [...home.knowledge].find(
+      ([, label]) => label === "general",
+    )?.[0];
+    if (first === undefined)
+      throw new Error("expected the fact with a disagreement");
     const reads = {
-      page: "select memory_id from private.describe_facts($1::uuid[])",
-      cited: `select d.memory_id from public.memory_records r cross join lateral private.describe_facts(array[r.id]) d
+      page: "select other_memory_id from private.describe_facts($1::uuid[])",
+      cited: `select d.other_memory_id from public.memory_records r cross join lateral private.describe_facts(array[r.id]) d
         where r.answer_message_id = any($1::uuid[])`,
     };
     const count = async (read: keyof typeof reads, facts: number) => {
@@ -977,7 +984,10 @@ describe("the rules that decide which Memory Records, questions and answers a ca
         .begin(async (tx) => {
           await tx`set local session_replication_role = replica`;
           const ids = sortedIds(
-            await tx.unsafe<{ id: string }[]>(COPY_FACT, [said ?? "", facts]),
+            await tx.unsafe<{ id: string }[]>(PAGE_WITH_DISAGREEMENT, [
+              first,
+              facts,
+            ]),
           );
           await tx`set local session_replication_role = origin`;
           await becomeCaller(tx, home.ai.caller);
@@ -986,7 +996,14 @@ describe("the rules that decide which Memory Records, questions and answers a ca
             (await countQuestions(tx)).get("member_conversation_ids") ?? 0;
           const before = await times();
           await tx`set local role nech_tenant`;
-          expect(await tx.unsafe(reads[read], [ids])).toHaveLength(facts);
+          const rows = await tx.unsafe<{ other_memory_id: string | null }[]>(
+            reads[read],
+            [ids],
+          );
+          expect(rows).toHaveLength(facts);
+          expect(
+            rows.filter((row) => row.other_memory_id !== null),
+          ).toHaveLength(1);
           await tx`reset role`;
           conversations = (await times()) - before;
           throw new Undo();
@@ -999,7 +1016,7 @@ describe("the rules that decide which Memory Records, questions and answers a ca
     expect({
       page: [await count("page", 10), await count("page", 50)],
       cited: [await count("cited", 10), await count("cited", 50)],
-    }).toEqual({ page: [3, 3], cited: [4, 4] });
+    }).toEqual({ page: [5, 5], cited: [6, 6] });
   }, 60_000);
 
   test("[control:knowledge-read-end] an access that ends stops the read in the next statement of an open transaction", async () => {
