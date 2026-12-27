@@ -2,6 +2,7 @@
   "version": 1,
   "specs": ["docs/plans/workspace-address.md"],
   "tests": [
+    "apps/app/e2e/kept-texts.spec.ts",
     "apps/app/e2e/web-shell.spec.ts",
     "apps/app/e2e/workspace-address.spec.ts",
     "apps/app/tests/workspace-menu.test.ts",
@@ -15,7 +16,8 @@
         "workspace-rename-bff",
         "workspace-e2e-slug-reuse-isolation",
         "address-ticket",
-        "web-realtime-revoke"
+        "web-realtime-revoke",
+        "kept-two-people"
       ]
     },
     {
@@ -38,6 +40,71 @@
     }
   ],
   "exemptions": [
+    {
+      "control": "kept-back",
+      "kind": "regression",
+      "reason": "Existing text storage and recovery outside an account or address change."
+    },
+    {
+      "control": "kept-one-message",
+      "kind": "regression",
+      "reason": "Existing text storage and recovery outside an account or address change."
+    },
+    {
+      "control": "kept-used-key",
+      "kind": "regression",
+      "reason": "Existing text storage and recovery outside an account or address change."
+    },
+    {
+      "control": "kept-unsent",
+      "kind": "regression",
+      "reason": "Existing text storage and recovery outside an account or address change."
+    },
+    {
+      "control": "kept-elsewhere",
+      "kind": "regression",
+      "reason": "Existing text storage and recovery outside an account or address change."
+    },
+    {
+      "control": "kept-in-background",
+      "kind": "regression",
+      "reason": "Existing text storage and recovery outside an account or address change."
+    },
+    {
+      "control": "kept-lost-answer",
+      "kind": "regression",
+      "reason": "Existing text storage and recovery outside an account or address change."
+    },
+    {
+      "control": "kept-two-tabs",
+      "kind": "regression",
+      "reason": "Existing text storage and recovery outside an account or address change."
+    },
+    {
+      "control": "kept-early",
+      "kind": "regression",
+      "reason": "Existing text storage and recovery outside an account or address change."
+    },
+    {
+      "control": "kept-double-press",
+      "kind": "regression",
+      "reason": "Existing text storage and recovery outside an account or address change."
+    },
+    {
+      "control": "kept-double-enter",
+      "kind": "regression",
+      "reason": "Existing text storage and recovery outside an account or address change."
+    },
+    {
+      "control": "field-file-double-press",
+      "kind": "regression",
+      "reason": "Removing a chosen file with a double press is independent of a change of address."
+    },
+    {
+      "control": "kept-only-texts",
+      "kind": "regression",
+      "reason": "Existing text storage and recovery outside an account or address change."
+    },
     {
       "control": "web-auth-proxy-redirect",
       "kind": "regression",

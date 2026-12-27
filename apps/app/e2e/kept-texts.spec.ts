@@ -84,32 +84,37 @@ const WAYS_TO_END: Readonly<
   },
 };
 
-const FIRST_SIGNS: Readonly<
-  Record<
-    string,
-    {
-      readonly isHeld: (url: string) => boolean;
-      readonly start: (board: Board) => Promise<unknown>;
-    }
-  >
-> = {
-  "a call that the server refuses": {
-    isHeld: () => false,
-    start: (board) => board.bob.message("Something new for all"),
-  },
-  "a new layout with the ID and the key of Bob": {
-    isHeld: (url) => url.includes("/api/"),
-    start: async (board) =>
-      board.alice.api("channel-members", {
-        conversationId: board.general,
-        participantId: await seedPerson(board, "Dana Reed"),
-        role: "member",
-      }),
-  },
+async function holdAliceAddressCheck(
+  tab: Page,
+  board: Board,
+  release: Promise<void>,
+) {
+  const checked = Promise.withResolvers<number>();
+  await tab.route(
+    webOrigin + board.base + "shell",
+    async (route) => {
+      const response = await route.fetch();
+      checked.resolve(response.status());
+      await release;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+  await board.alice.api("channel-members", {
+    conversationId: board.general,
+    participantId: await seedPerson(board, "Dana Reed"),
+    role: "member",
+  });
+  expect(await checked.promise).toBe(200);
+}
+
+const FIRST_SIGNS = {
+  api: "a call that the server refuses",
+  layout: "a new layout with the ID and the key of Bob",
 };
 
 for (const [end, endSession] of Object.entries(WAYS_TO_END))
-  for (const [sign, { isHeld, start }] of Object.entries(FIRST_SIGNS))
+  for (const [first, sign] of Object.entries(FIRST_SIGNS))
     test(`[control:kept-two-people] after ${end}, a text of Alice in an old tab never opens for Bob, when the first sign is ${sign}`, async ({
       page: oldTab,
       board,
@@ -128,10 +133,13 @@ for (const [end, endSession] of Object.entries(WAYS_TO_END))
         const url = route.request().url();
         if (url.includes("/api/") || url.includes("_rsc=")) {
           await bobIsIn.promise;
-          if (isHeld(url)) await hasLoadedAgain.promise;
+          if (first === "layout" && url.includes("/api/"))
+            await hasLoadedAgain.promise;
         }
         await route.continue();
       });
+      if (first === "layout")
+        await holdAliceAddressCheck(oldTab, board, bobIsIn.promise);
       const newTab = await oldTab.context().newPage();
       await endSession(newTab, board);
       await signInAs(newTab, board.bob);
@@ -139,14 +147,27 @@ for (const [end, endSession] of Object.entries(WAYS_TO_END))
 
       const loadsAgain = oldTab.waitForEvent("load");
       await composerOf(oldTab).fill(`${text}, and longer`);
+      const firstSign = oldTab.waitForResponse((reply) =>
+        first === "layout"
+          ? reply.request().headers().rsc === "1" &&
+            reply.request().headers()["next-router-prefetch"] === undefined &&
+            reply.ok()
+          : reply.url().includes("/api/") && reply.status() === 409,
+      );
       bobIsIn.resolve();
-      await start(board);
+      if (first === "api") await board.bob.message("Something new for all");
+      await firstSign;
       await loadsAgain;
       hasLoadedAgain.resolve();
 
       await expect(
         oldTab.getByRole("button", { name: "Account menu" }),
       ).toContainText("Bob Member");
+      await expect(
+        oldTab.getByText("This tab was open for a different account", {
+          exact: true,
+        }),
+      ).toBeVisible();
       await expect.poll(() => readKept(oldTab)).toBeNull();
       await expect(composerOf(oldTab)).toHaveValue("");
       await expect(olderOf(oldTab)).toHaveCount(0);

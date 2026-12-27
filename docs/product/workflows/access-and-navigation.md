@@ -310,7 +310,7 @@ Trigger: a second person signs in with one tab, and a tab of the first person is
 
 1. Each call of a tab to the app server names the person of that tab.
 2. The server compares this person with the session. For a different person it answers `409` with the code `SESSION_REPLACED`, for a read and for a write.
-3. The old tab loads again at the same address.
+3. The old tab loads again at the same address when the server refuses the call or a new page layout names a different person. The tab can load that layout while it still waits for the chat messages or the list of AIs.
 4. The tab shows the account of the second person, and one notice for 20 seconds: "This tab was open for a different account".
 
 Result: the server stores nothing from the old tab. The tab keeps no draft and no unsent text of the first person.

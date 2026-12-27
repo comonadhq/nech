@@ -20,6 +20,10 @@
       "obligation": "ADDRESS-01"
     },
     {
+      "path": "apps/app/e2e/kept-texts.spec.ts",
+      "obligation": "ADDRESS-01"
+    },
+    {
       "path": "apps/app/e2e/web-shell.spec.ts",
       "obligation": "ADDRESS-04"
     },
@@ -143,6 +147,10 @@
       {
         "file": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
         "decision": "D12"
+      },
+      {
+        "file": "docs/adr/0045-one-page-load-belongs-to-one-person.md",
+        "decision": "D3"
       }
     ]
   },
@@ -208,7 +216,7 @@
       }
     ],
     "omitted": [
-      "A single tab keeps its person and Conversation. Browser tests cover the request headers and navigation.",
+      "The model holds the person and Conversation fixed. Browser tests cover a delayed list and both signs of a change of account.",
       "The model represents a stream by whether it can deliver updates. The restoration test checks both missed and new Messages.",
       "The model includes a definitive refusal before a write. It makes no claim about a send with a lost reply."
     ]

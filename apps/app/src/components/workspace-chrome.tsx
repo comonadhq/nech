@@ -190,7 +190,7 @@ function LiveWorkspace({
     writeBrowserActiveWorkspaceCookie({ workspaceId });
   }, [workspaceId, workspaceSlug]);
 
-  const { data: view } = useQuery({
+  const { data: view, refetch: checkAddress } = useQuery({
     queryKey: ["workspace-shell", workspaceId, "sidebar"],
     initialData: initial.sidebar,
     enabled: !signingOut && realtimeStatus !== "revoked",
@@ -257,7 +257,6 @@ function LiveWorkspace({
     const stop = () => {
       live = false;
       clearTimeout(timer);
-      timer = undefined;
       rootIntents.clear();
       for (const consumer of listeners) consumer.clear();
     };
@@ -269,10 +268,7 @@ function LiveWorkspace({
       setStatus("moved");
     });
     const stream = startRealtimeStreamLoop({
-      ticketUrl:
-        "/api/workspaces/" +
-        encodeURIComponent(workspaceSlug) +
-        "/realtime/ticket",
+      ticketUrl: `/api/workspaces/${encodeURIComponent(workspaceSlug)}/realtime/ticket`,
       expectedWorkspaceId: workspaceId,
       includeOversight: true,
       onStatusChange: (status) => {
@@ -295,11 +291,10 @@ function LiveWorkspace({
             timer = undefined;
             const plan = new Set(rootIntents);
             rootIntents.clear();
-            if (plan.has("router")) await refreshSidebar();
-            else if (plan.has("shell")) void refreshSidebar();
-            if (!live) return;
+            const shell = plan.has("shell");
+            if (shell) void refreshSidebar();
             if (plan.has("oversight")) {
-              if (!plan.has("shell")) {
+              if (!shell) {
                 void queryClient.invalidateQueries({
                   queryKey: ["oversight", workspaceId, "sidebar"],
                 });
@@ -308,7 +303,11 @@ function LiveWorkspace({
                 queryKey: ["oversight", workspaceId, "list"],
               });
             }
-            if (plan.has("router")) refreshPage();
+            if (plan.has("router")) {
+              const address = await checkAddress({ cancelRefetch: !shell });
+              if (!live || !address.isSuccess) return;
+              refreshPage();
+            }
             for (const consumer of listeners) consumer.flush();
           }, 250);
       },
@@ -343,6 +342,7 @@ function LiveWorkspace({
     workspaceId,
     workspaceSlug,
     queryClient,
+    checkAddress,
     refreshPage,
     refreshSidebar,
     listeners,
