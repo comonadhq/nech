@@ -79,6 +79,15 @@ Eight files of 25 MiB arrived at the same moment over fast lines, in the same co
 
 The API had 168 to 170 MiB before. While all eight files arrived, it took 94 MiB more at most, for 200 MiB of files. The other part is the work after the last byte, with three files at the same time.
 
+One machine has 16 slots. So 16 files of 25 MiB arrived at the same moment in the same container, from two Workspaces. The storage of each file took one second:
+
+| Disk               | Last byte sent after | Last answer after | Highest memory of the API |
+| ------------------ | -------------------- | ----------------- | ------------------------- |
+| Fast               | 1.3 seconds          | 7.6 seconds       | 399 MiB                   |
+| 16 MiB each second | 17 seconds           | 31 seconds        | 394 MiB                   |
+
+Each of the 16 files got its answer. They need 47 MiB more than eight files, because only a file with a place stands in the memory.
+
 Two files of 25 MiB went to the live API on 2026-12-26, one after the other. The line had 47 Mbit each second:
 
 | Part                                    | File 1 | File 2  |

@@ -111,7 +111,7 @@ Exit.
 - A phone with a dark screen can stop its upload. Ticket 213 has the test with a real iPhone.
 - One member can still fill the space of all with small files.
 - A browser shows an early refusal only after its last byte. The app asks before the first byte. The page of a link keeps this limit.
-- Nobody measured 16 files at the same moment on one machine. S3 does this before it is live.
+- Nobody measured several files at the same moment in the live API. A container took 16 of them with 399 MiB of memory.
 
 ## Gates
 
