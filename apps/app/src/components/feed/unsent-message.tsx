@@ -5,9 +5,9 @@ import { RotateCcw, Trash2 } from "lucide-react";
 import type * as React from "react";
 import type { ChosenFile } from "../../lib/chosen-files";
 import type { OutboxEntry } from "../../lib/outbox";
+import { KeepAppOpen } from "../files/large-file-steps";
 import { pressOnce } from "../list-page/late-clicks";
 import {
-  KeepAppOpen,
   SendWithoutFiles,
   SendWithoutStoredFiles,
   StopSend,
@@ -63,7 +63,7 @@ export function UnsentMessage({
         ) : null}
         {files.length > 0 ? <UnsentFiles files={files} /> : null}
         {status.kind === "sending" || status.kind === "waiting" ? (
-          <KeepAppOpen files={files} />
+          <KeepAppOpen files={files} until="the message is out" />
         ) : null}
         {isFailed ? (
           <Alert

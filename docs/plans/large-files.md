@@ -7,7 +7,7 @@ tracker: none
 delegate: on
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
-execute: [S3]
+execute: [S4]
 reviewed: 2026-12-26
 terms: [Workspace, Participant, Conversation, Message, Artefact, External Contact]
 ---
@@ -42,18 +42,17 @@ Done when. Ten people on slow lines send 25 MiB each at the same moment, and eac
 | D3 | tech | The answer to an upload names the time of each part, in the header `Server-Timing` | A line in the log or a metric alone, which needs access to the machine | two-way | delegated | ADR 0078 D3 |
 | D4 | tech | The app server asks for the address, and the browser sends the bytes | Parts, or a closed room in the storage, which both keep a raw photo | two-way | delegated | ADR 0078 D4 |
 | D5 | rule | One person sends 300 MiB in one day | No limit for the new way | two-way | delegated | ADR 0078 D5 |
-| D6 | rule | Files up to 4 MB, photos and guests stay on the present way | All files on the new way | two-way | delegated | ADR 0078 D6 |
+| D6 | rule | Files up to 4 MB, photos of a chat and guests stay on the present way | All files on the new way | two-way | delegated | ADR 0078 D6 |
 | D7 | rule | The app starts again two times, and an absence of the person does not count | A new start for ever, which takes the data of a phone | two-way | delegated | ADR 0078 D7 |
+| D8 | rule | The Library keeps the original of a photo, has no chat in advance, and sends the same again when nobody knows the end | A form that stays open after an unknown end, which needs a rule for each changed chat or text | two-way | delegated | ADR 0078 D8 |
 
 ## Domain and effects
 
 ```domain
 context Platform
-agg  LargeFileOnPage @ apps/app/src/lib/large-upload.ts: LargeUploads
-inv  LFP1 LargeFileOnPage: the words at the end are true, and a file that is there goes out one time
-inv  LFP2 LargeFileOnPage: an absence of the person costs no try, and the sends have an end
-law  L1 LFP1 after a lost answer the app asks for the file before it sends a byte   check: prop large-page-lost-answer
-law  L2 LFP2 a line that broke while the page was hidden starts again and does not count   check: prop large-page-away
+agg  LibraryUpload @ apps/app/src/lib/library-upload.ts: LibraryUploads
+inv  LIB1 LibraryUpload: each file that arrived is named, and one choice makes one file
+law  L1 LIB1 after an unknown end the next press sends the same file, chat and texts with the same key   check: prop library-file-unknown
 rung R4
 ```
 
@@ -69,31 +68,25 @@ State. done
 
 ### S3 A person sends 25 MB from the message field
 
-State. now
-Depends on. S2.
-Exit.
-- `[criterion:LARGE-PAGE-PERCENT-01]` Given a file of up to 25 MiB, when a person sends it, then the tile shows the percent and the file arrives.
-- `[criterion:LARGE-PAGE-STOP-01]` Given an upload, when the person stops, deletes or signs out, then the bytes stop and no file stays.
-- `[criterion:LARGE-PAGE-AGAIN-01]` Given a broken line, when the app starts again, then it first asks for the file. Two new starts are the end.
-- `[criterion:LARGE-PAGE-AWAY-01]` Given a person who left the page, when they come back, then the upload starts again and this costs no try.
-- `[criterion:LARGE-PAGE-WORDS-01]` Given each refusal of the API, when the tile shows it, then its words name the next step and no link.
-- `[criterion:LARGE-PAGE-PLACE-01]` Given a picture above 4 MB, when the API cannot remove its place, then it stays in the field with the reason.
-- `[criterion:LARGE-PAGE-SECRET-01]` Given an upload, when it runs, then its secret stands only in the memory of the page, and it ends with its person.
-Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
-Baseline. A person can send 4 MB from the message field.
-
-| # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
-|---|---|---|---|---|---|---|---|---|
-| 1 | Write the rules of a large file as pure functions | W1 | d | apps/app/src/lib/, apps/app/tests/ | D4, D7 | `[control:large-page-lost-answer]` and `[control:large-page-away]` pass | `bun test ./apps/app/tests/large-upload.test.ts` | report |
-| 2 | Show the percent and the words, and add the two routes | W2 | d | apps/app/src/components/, apps/app/src/app/api/, apps/app/e2e/ | D4, D7 | `[control:large-page-e2e-send]` passes | `bun run test:e2e:ui` | report |
-| 3 | Record the model and the proof | W3 | integrator | docs/, formal/, .astack/ | D4, D7 | All gates pass | `bun run check:all` | report |
+State. done
 
 ### S4 The Library takes 25 MB too
 
-State. later
+State. now
 Depends on. S3.
 Exit.
-- Given a file of 25 MiB, when a person adds it in the Library, then the page shows the percent and a stop button.
+- `[criterion:LIBRARY-FILE-WAY-01]` Given a file of up to 25 MiB, when a person uploads it in the Library, then the form names it at the end. It shows the percent of a large file, and a different page does not stop it.
+- `[criterion:LIBRARY-FILE-STOP-01]` Given Stop, a sign-out or a different person, when a file above 4 MB is on its way, then its bytes stop. When it arrived before, the form names it.
+- `[criterion:LIBRARY-FILE-ONCE-01]` Given a lost answer, when the person presses again, then the same file, chat and texts go out with the same key. No chat is chosen in advance.
+- `[criterion:LIBRARY-FILE-ORIGINAL-01]` Given a photo above 4 MB, when the API removes its place, then the Library keeps the original. A type that keeps its place is refused.
+Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
+Baseline. The Library takes 4 MB, refuses a file with no title, and a sign-out does not name an upload.
+
+| # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
+|---|---|---|---|---|---|---|---|---|
+| 1 | Write the state of an upload with no message | W1 | l | apps/app/src/lib/, apps/app/tests/ | D8 | `[control:library-file-unknown]` and `[control:library-file-stop]` pass | `bun test ./apps/app/tests/library-upload.test.ts` | report |
+| 2 | Show the tile and Stop in the form, and keep the upload on a different page | W2 | l | apps/app/src/components/, apps/app/e2e/ | D8 | `[control:library-e2e-send]` and `[control:library-e2e-original]` pass | `bun run test:e2e:ui` | report |
+| 3 | Record the model and the proof | W3 | integrator | docs/, formal/, .astack/ | D8 | All gates pass | `bun run check:all` | report |
 
 ## Proof
 

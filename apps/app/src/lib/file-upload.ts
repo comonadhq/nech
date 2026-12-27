@@ -15,15 +15,11 @@ import {
   pathOf,
   postInTime,
   READ_TIMEOUT_MS,
-  TITLE_MAX_CHARACTERS,
+  refusalWords,
+  titleWords,
   wait,
 } from "./file-calls";
-import {
-  APP_UPLOAD_MAX_BYTES,
-  NO_SPACE_WORDS,
-  NOT_TAKEN_WORDS,
-  type FileScan,
-} from "./file-words";
+import { APP_UPLOAD_MAX_BYTES, type FileScan } from "./file-words";
 import { createLargeUploads, type FoundFile } from "./large-upload";
 import { browserLargeUploadEffects } from "./large-upload-client";
 import {
@@ -31,7 +27,6 @@ import {
   parsePublishArtefactResponse,
 } from "./m4-client-model";
 import type { PendingSubmission } from "./pending-send";
-import { readApiErrorDto } from "./shared";
 import {
   refusalAsItIs,
   refusalOfContent,
@@ -41,16 +36,11 @@ import {
 
 const UPLOAD_TIMEOUT_MS = 120_000;
 
-function refusalWords(payload: unknown): string {
-  return readApiErrorDto(payload)?.code === "QUOTA_EXCEEDED"
-    ? NO_SPACE_WORDS
-    : NOT_TAKEN_WORDS;
-}
-
 const largeUploads = createLargeUploads(browserLargeUploadEffects);
 const CHANGED_FILE: UploadOutcome = {
   kind: "refused",
   reason: "This file changed after you chose it. Add it again",
+  isFromDevice: true,
 };
 
 async function isReadable(file: File): Promise<boolean> {
@@ -67,11 +57,12 @@ async function prepare(
 ): Promise<UploadOutcome | { readonly kind: "goes-out"; shown: NamedFile }> {
   if (!(await isReadable(chosen.file))) return CHANGED_FILE;
   try {
-    const shown = await toShownPicture(chosen);
+    const shown =
+      chosen.library === undefined ? await toShownPicture(chosen) : chosen;
     const reason = refusalAsItIs(shown) ?? (await refusalOfContent(shown.file));
     return reason === null
       ? { kind: "goes-out", shown }
-      : { kind: "refused", reason };
+      : { kind: "refused", reason, isFromDevice: true };
   } catch {
     return CHANGED_FILE;
   }
@@ -87,15 +78,18 @@ async function upload(
   const prepared = await prepare(chosen);
   if (prepared.kind !== "goes-out") return prepared;
   const { file, name } = prepared.shown;
+  const title = chosen.library?.title.trim() || name;
+  const description = chosen.library?.description.trim() ?? "";
   if (file.size > APP_UPLOAD_MAX_BYTES)
     return largeUploads.send(
-      { scope, file, name, key: idempotencyKey },
+      { scope, file, name, key: idempotencyKey, title, description },
       { stop, person },
       tell,
     );
   const form = new FormData();
   form.append("file", file, name);
-  form.append("title", [...name].slice(0, TITLE_MAX_CHARACTERS).join(""));
+  form.append("title", titleWords(title));
+  if (description !== "") form.append("description", description);
   form.append("conversationId", scope.conversationId);
   form.append("idempotencyKey", idempotencyKey);
   try {
@@ -107,8 +101,8 @@ async function upload(
     );
     if (response.status === 401) return { kind: "signed-out" };
     if (NO_ACCESS.has(response.status)) return { kind: "no-access" };
-    if (response.status === 503 || response.status === 429)
-      return { kind: "busy" };
+    if (response.status === 429) return { kind: "busy" };
+    if (response.status === 503) return { kind: "busy", why: "can-be-there" };
     if (response.status >= 500) return { kind: "no-answer" };
     if (!response.ok)
       return { kind: "refused", reason: refusalWords(response.payload) };

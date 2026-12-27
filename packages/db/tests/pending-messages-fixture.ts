@@ -58,11 +58,9 @@ export async function office(f: Fixture) {
     return { id, principal } satisfies Somebody;
   }
 
-  async function ai(owner: Somebody, givenId: string = randomUUID()) {
-    const id = must(parseParticipantId(givenId));
+  async function connect(id: ParticipantId) {
     const connection = randomUUID();
     const token = generateParticipantToken();
-    await f.admin`insert into public.participants (id, workspace_id, kind, role, display_name, owner_participant_id) values (${id}, ${f.ws}, 'agent', 'member', 'Claude', ${owner.id})`;
     await f.admin`insert into public.connections (id, workspace_id, participant_id, transport, provider) values (${connection}, ${f.ws}, ${id}, 'mcp', 'claude')`;
     await f.admin`insert into private.credentials (workspace_id, participant_id, connection_id, principal_kind, token_prefix, token_hash, scopes) values (${f.ws}, ${id}, ${connection}, 'machine', 'nech_pat_', ${token.tokenHash}, ${["messages:read", "messages:send", "artefacts:read", "requests:read", "requests:write", "handoffs:write", "approvals:read", "approvals:write", "invitations:write", "knowledge:read", "knowledge:write", "memory:read", "memory:write"]})`;
     return {
@@ -71,6 +69,12 @@ export async function office(f: Fixture) {
         await authenticateBearerToken(lookup, token.rawToken, f.ws),
       ),
     } satisfies Somebody;
+  }
+
+  async function ai(owner: Somebody, givenId: string = randomUUID()) {
+    const id = must(parseParticipantId(givenId));
+    await f.admin`insert into public.participants (id, workspace_id, kind, role, display_name, owner_participant_id) values (${id}, ${f.ws}, 'agent', 'member', 'Claude', ${owner.id})`;
+    return await connect(id);
   }
 
   async function chat(...members: readonly Somebody[]) {
@@ -102,7 +106,7 @@ export async function office(f: Fixture) {
     await f.admin`update public.conversation_members set revoked_at = now() where participant_id = ${who.id}`;
   };
 
-  return { alice, person, ai, chat, guest, leave };
+  return { alice, person, ai, connect, chat, guest, leave };
 }
 
 export const deliver = (

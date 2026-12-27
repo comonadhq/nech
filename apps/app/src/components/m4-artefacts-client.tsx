@@ -7,7 +7,7 @@ import type { M4ConversationOption } from "../lib/m4-page-context";
 import { UUID_PATTERN } from "../lib/return-url";
 import { ArtefactDetailCard } from "./artefacts/artefact-detail-card";
 import { ArtefactsListCard } from "./artefacts/artefacts-list-card";
-import { UploadArtefactCard } from "./artefacts/upload-artefact-card";
+import { UploadFileCard } from "./artefacts/upload-file-card";
 import { useArtefactsData } from "./artefacts/use-artefacts-data";
 
 export interface M4ArtefactsClientProps {
@@ -59,6 +59,10 @@ export function M4ArtefactsClient({
     [conversations],
   );
 
+  const detailRef = React.useRef<HTMLElement>(null);
+  const [opened, setOpened] = React.useState<{
+    readonly artefactId: string;
+  } | null>(null);
   const data = useArtefactsData({
     workspaceSlug,
     initialArtefacts,
@@ -69,17 +73,30 @@ export function M4ArtefactsClient({
     onSelectArtefact: handleSelect,
   });
 
+  const isOpenedLoaded =
+    opened?.artefactId === selectedId && !data.loadingDetail;
+  React.useEffect(() => {
+    if (opened === null || !isOpenedLoaded) return;
+    setOpened(null);
+    detailRef.current?.scrollIntoView({ block: "start" });
+    detailRef.current?.focus({ preventScroll: true });
+  }, [opened, isOpenedLoaded]);
+
   return (
     <main className="min-h-screen bg-canvas px-4 py-6 sm:px-6">
       <div className="mx-auto max-w-6xl space-y-6">
         <h1 className="text-2xl font-semibold text-ink">Artefacts</h1>
 
-        <UploadArtefactCard
-          activeConversations={activeConversations}
-          uploading={data.uploading}
-          uploadError={data.uploadError}
-          onSetUploadError={data.setUploadError}
-          onUpload={data.uploadArtefact}
+        <UploadFileCard
+          workspaceSlug={workspaceSlug}
+          viewerParticipantId={viewerParticipantId}
+          chats={activeConversations}
+          askedChatId={initialConversationId}
+          onArrived={() => void data.refreshList()}
+          onOpen={(artefactId) => {
+            data.selectArtefact(artefactId);
+            setOpened({ artefactId });
+          }}
         />
 
         <div className="grid gap-6 lg:grid-cols-12">
@@ -99,6 +116,7 @@ export function M4ArtefactsClient({
           />
 
           <ArtefactDetailCard
+            ref={detailRef}
             workspaceSlug={workspaceSlug}
             viewerParticipantId={viewerParticipantId}
             canManageWorkspace={canManageWorkspace}

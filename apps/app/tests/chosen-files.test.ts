@@ -3,7 +3,6 @@ import {
   addedWords,
   addFiles,
   filesToSend,
-  libraryFileRefusal,
   leftOutWords,
   refuseUnreadable,
   tooManyFilesWords,
@@ -146,28 +145,6 @@ describe("Files for one message", () => {
     expect(refusalOf("IMG_1.HEIC", "image/heic", 26_214_401)).toBe(
       "26.3 MB. The limit is 25 MB",
     );
-  });
-
-  test("[control:large-page-library-words] the Library says its own limit, and names the chat only for a file that goes out there", () => {
-    const wordsFor = (name: string, type: string, size: number) =>
-      libraryFileRefusal(new File([new Uint8Array(size)], name, { type }));
-    expect(wordsFor("film.mov", "video/quicktime", 4_000_000)).toBeNull();
-    expect(wordsFor("empty.txt", "text/plain", 0)).toBe(
-      "empty.txt is empty. Choose a different file.",
-    );
-    expect(wordsFor("film.mov", "video/quicktime", 18_000_000)).toBe(
-      "film.mov has 18 MB. The Library takes files of up to 4 MB. Send it in a chat, which takes up to 25 MB.",
-    );
-    expect(wordsFor("IMG_1.jpg", "image/jpeg", 30_000_000)).toBe(
-      "IMG_1.jpg has 30 MB. The Library takes files of up to 4 MB. Send it in a chat, which takes up to 25 MB.",
-    );
-    for (const [name, type, size, words] of [
-      ["film.mov", "video/quicktime", 31_000_000, "film.mov has 31 MB."],
-      ["run.gif", "image/gif", 6_000_000, "run.gif has 6 MB."],
-    ] as const)
-      expect(wordsFor(name, type, size)).toBe(
-        `${words} The Library takes files of up to 4 MB. Choose a smaller file.`,
-      );
   });
 
   test("[control:large-page-drawn] a BMP above 4 MB joins, because the browser makes a JPEG of it", () => {

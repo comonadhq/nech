@@ -4,7 +4,16 @@ import type { ArtefactScanStatus } from "./m4-client-model";
 export const APP_UPLOAD_MAX_BYTES = 4_000_000;
 export const CHAT_FILE_MAX_BYTES = 26_214_400;
 export const CHAT_FILE_MAX_WORDS = "25 MB";
+export const BROKEN_WORDS = "The connection broke. Try again";
+export const BUSY_WORDS =
+  "Nech takes no more files at this moment. Try again in one minute";
+export const UNKNOWN_WORDS =
+  "Nech does not know if this file arrived. It is safe to try again";
+export const ARCHIVED_WORDS =
+  "This channel is archived, so nobody can send a file there";
 export const NO_SPACE_WORDS = "This workspace has no space left for files";
+export const READ_ONLY_WORDS =
+  "This workspace is read-only now, so nobody can add a file";
 export const NOT_TAKEN_WORDS = "Nech did not take this file";
 export const ADD_AGAIN_WORDS = `${NOT_TAKEN_WORDS}. Add it again`;
 
@@ -36,24 +45,17 @@ export function keptPlaceWords(bytes: number): string {
   return `${fileSizeWords(bytes)}. This type of picture can have up to ${fileSizeWords(APP_UPLOAD_MAX_BYTES)}, because Nech cannot remove the place where it was made`;
 }
 
-interface NamedSize {
+export function guestFileRefusal({
+  name,
+  size,
+}: {
   readonly name: string;
   readonly size: number;
-}
-
-export function formRefusal(
-  { name, size }: NamedSize,
-  form: "The Library" | "This page",
-  nextStep: string,
-): string | null {
+}): string | null {
   if (size === 0) return `${name} is empty. Choose a different file.`;
   return size <= APP_UPLOAD_MAX_BYTES
     ? null
-    : `${name} has ${megabytes(size)}. ${form} takes files of up to ${megabytes(APP_UPLOAD_MAX_BYTES)}. ${nextStep}`;
-}
-
-export function guestFileRefusal(file: NamedSize): string | null {
-  return formRefusal(file, "This page", "Choose a smaller file.");
+    : `${name} has ${megabytes(size)}. This page takes files of up to ${megabytes(APP_UPLOAD_MAX_BYTES)}. Choose a smaller file.`;
 }
 
 export type SharedFileState = NonNullable<ArtefactRefBlockDto["state"]>;

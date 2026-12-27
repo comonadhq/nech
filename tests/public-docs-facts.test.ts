@@ -90,7 +90,6 @@ import {
 import { Effect, Schema } from "effect";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { submitArtefactUpload } from "../apps/app/src/components/artefacts/artefacts-api";
 import { SourceEditor } from "../apps/app/src/components/knowledge/source-controls";
 import {
   API_OPERATIONS,
@@ -104,6 +103,10 @@ import { plainText, readDocument } from "../apps/web/src/lib/public-page/read";
 import { REFERENCE } from "../apps/web/src/lib/reference.generated";
 import cliPackage from "../packages/sdk/cli/package.json";
 import { runCli } from "../packages/sdk/cli/src/cli";
+import type { ChatScope } from "../apps/app/src/lib/chat-memory";
+import { chooseForLibrary } from "../apps/app/src/lib/chosen-files";
+import { browserFileEffects } from "../apps/app/src/lib/file-upload";
+import { browserLargeUploadEffects } from "../apps/app/src/lib/large-upload-client";
 import {
   APP_UPLOAD_MAX_BYTES,
   CHAT_FILE_MAX_WORDS,
@@ -288,8 +291,7 @@ describe("the tables of the documents pages equal the product", () => {
       ARTEFACTS,
       ["Where", "Largest file"],
       () => [
-        ["Message field of the app", CHAT_FILE_MAX_WORDS],
-        ["Library of the app", APP_LIMIT],
+        ["App", CHAT_FILE_MAX_WORDS],
         ["Guest page", APP_LIMIT],
         [
           "REST",
@@ -411,28 +413,50 @@ describe("the limits that a reader meets first", () => {
       Object.assign(
         async (_url: string | URL | Request, init?: RequestInit) => {
           if (init?.body instanceof FormData) fields.push(...init.body.keys());
-          return Response.json({}, { status: 500 });
+          else fields.push(...Object.keys(JSON.parse(String(init?.body))));
+          return Response.json({}, { status: 400 });
         },
         { preconnect: () => undefined },
       ),
     );
-    await submitArtefactUpload({
+    const scope: ChatScope = {
+      workspaceId: ID,
       workspaceSlug: "acme",
-      input: {
-        conversationId: ID,
-        title: "Refund test report",
-        description: "Each case with its result",
-        file: new File(["a"], "report.md"),
-      },
-      idempotencyKey: "report-1",
-    });
+      participantId: ID,
+      conversationId: ID,
+      label: "#office",
+      href: "/w/acme/artefacts",
+    };
+    const { signal } = new AbortController();
+    const file = new File(["a"], "report.md");
+    const texts = {
+      title: "Refund test report",
+      description: "Each case with its result",
+    };
+    await browserFileEffects.upload(
+      scope,
+      { ...chooseForLibrary(file, "report-1"), library: texts },
+      "report-1",
+      signal,
+      { stop: signal, tell: () => undefined },
+    );
+    await browserLargeUploadEffects.start(
+      { scope, file, name: file.name, key: "report-1", ...texts },
+      signal,
+    );
     network.mockRestore();
     expect(fields).toEqual([
       "file",
+      "title",
+      "description",
+      "conversationId",
+      "idempotencyKey",
       "conversationId",
       "idempotencyKey",
       "title",
       "description",
+      "filename",
+      "sizeBytes",
     ]);
     expect(textOf(ARTEFACTS)).toContain("The app cannot add a second version.");
   });
@@ -454,8 +478,7 @@ describe("the limits that a reader meets first", () => {
     );
     expect([hasDownloadTool, hasFileCommand]).toEqual([false, false]);
     expect(rowsOf(ARTEFACTS, ["Where", "Download"])).toEqual([
-      ["Message field of the app", "Yes"],
-      ["Library of the app", "Yes"],
+      ["App", "Yes"],
       ["Guest page", "Yes"],
       ["REST", "Yes, with a personal access token"],
       ["MCP", "No, but an AI sees pictures and reads text files"],
@@ -463,9 +486,9 @@ describe("the limits that a reader meets first", () => {
     ]);
   });
 
-  test("the page of files names the real limit of one day for the message field", () => {
+  test("the page of files names the real limit of one day for the app", () => {
     expect(textOf(ARTEFACTS)).toContain(
-      `In 24 hours, one person can send ${mebibytes(APP_UPLOAD_LIMITS.bytesInOneDay)} in files above ${APP_LIMIT} from the message field.`,
+      `In 24 hours, one person can send ${mebibytes(APP_UPLOAD_LIMITS.bytesInOneDay)} in files above ${APP_LIMIT} from the app.`,
     );
   });
 

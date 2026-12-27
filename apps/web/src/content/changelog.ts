@@ -853,6 +853,18 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 243,
   },
   {
+    id: "redact-empties-saved-facts",
+    date: "2026-12-27",
+    label: "Better",
+    title: "“Redact” also removes what Nech kept from the text",
+    text: "A fact that Nech kept from an answer loses its text when you redact its last source. The name of a ZIP file loses the title when you redact its handoff.",
+    points: [
+      "A fact keeps its text as long as a different source stays.",
+      "Words that a person added to the fact go away too.",
+    ],
+    pullRequest: 260,
+  },
+  {
     id: "rename-your-workspace",
     date: "2026-12-22",
     label: "New",
@@ -991,6 +1003,18 @@ export const CHANGES: readonly DatedChange[] = [
       "Approvals is now a tab next to Home.",
     ],
     pullRequest: 90,
+  },
+  {
+    id: "the-library-keeps-the-original",
+    date: "2026-12-27",
+    label: "Better",
+    title: "Keep a file of up to 25 MB in the Library",
+    text: "A film, a long PDF or the original of a photo can now go into the Library. You see how much of it is on its way, and it goes on while you look at a different page of the app.",
+    points: [
+      "Nech still removes the place and the device from a photo. The picture stays as your camera made it.",
+      "A file with no title gets its own name as the title.",
+    ],
+    pullRequest: 262,
   },
   {
     id: "the-reason-stays-when-you-lose-an-ai",

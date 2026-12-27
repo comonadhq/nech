@@ -428,27 +428,36 @@ function didLoseAsker(look: Look, { chat, words }: Text): boolean {
   );
   return texts.some((held) => {
     const question = questions.find(({ id }) => id === held.question);
+    const asker = question?.asker ?? held.replyTo;
     if (
-      question === undefined ||
+      asker === null ||
       look.heldWords.get(held.id) !== words ||
       held.replacedBy !== null ||
-      !isGoneGuest(look, question.asker, chat)
+      !isGoneGuest(look, asker, chat)
     )
       return false;
-    const ago = held.status === "waiting" ? question.endedAgo : held.decidedAgo;
-    if (!["ended", "waiting"].includes(held.status) || ago === null)
+    const timeOver =
+      question === undefined
+        ? held.createdAgo - WEEK_SECONDS
+        : question.endedAgo;
+    const ago = held.status === "waiting" ? timeOver : held.decidedAgo;
+    if (!["ended", "waiting"].includes(held.status) || ago === null || ago < 0)
       return false;
     return (
       ago < WEEK_SECONDS &&
-      (!isFullAnswer(question) || (question.answer?.ago ?? 0) < DAY_SECONDS) &&
+      (question === undefined ||
+        !isFullAnswer(question) ||
+        (question.answer?.ago ?? 0) < DAY_SECONDS) &&
       !texts.some(
         (other) =>
-          (other.question === held.question &&
+          (question !== undefined &&
+            other.question === held.question &&
             other.createdAgo < held.createdAgo &&
             look.heldWords.get(other.id) !== words) ||
           (other.decidedAgo !== null &&
             other.decidedAgo < held.createdAgo &&
-            didWordsGoOut(look, other, words)),
+            (didWordsGoOut(look, other, words) ||
+              (isYes(other) && words === other.files))),
       )
     );
   });

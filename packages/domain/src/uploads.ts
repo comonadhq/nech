@@ -92,7 +92,7 @@ export function uploadRefusalMessage(limit: UploadLimit): string {
     case "guests":
       return "The space for files of guests is full in this Workspace. Ask a member of the Workspace to share the file.";
     case "workspace":
-      return "This Workspace has no more space for files that come by a link. A member can upload a file of up to 4 MB in Nech, in Library under Artefacts.";
+      return "This Workspace has no more space for files that come by a link. A member can upload a file of up to 25 MB in Nech, in Library under Artefacts.";
     case "all_workspaces":
       return `Nech has no space for new files at this moment. Nothing was saved. Your administrator can write to ${NECH_COMPANY.contactEmail}.`;
     default: {
