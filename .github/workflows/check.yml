@@ -88,7 +88,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [app-1, app-2, app-3, website-1, website-2]
+        part: [app-1, app-2, app-3, app-4, website-1, website-2]
     steps:
       - name: Reserve the ports of local Supabase
         run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=55320-55329
