@@ -114,6 +114,10 @@ export interface ChatMemory {
   readonly stayAfterAll: () => void;
   readonly showSentUpTo: (scope: ChatScope, sequence: string) => void;
   readonly forgetSent: (scope: ChatScope) => void;
+  readonly setChats: (
+    workspaceId: string,
+    conversationIds: ReadonlySet<string>,
+  ) => void;
   readonly openChat: (scope: ChatScope) => () => void;
   readonly clear: () => void;
 }
@@ -197,6 +201,8 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
   const sending = new Map<string, Sending>();
   const scopes = new Map<string, ChatScope>();
   const refused = new Set<string>();
+  const chats = new Map<string, ReadonlySet<string>>();
+  const onceListed = new Set<string>();
   const dropping = new Set<Promise<unknown>>();
   let person = 0;
   let isSigningOut = false;
@@ -259,6 +265,8 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     heldBack.clear();
     scopes.clear();
     refused.clear();
+    chats.clear();
+    onceListed.clear();
     dropping.clear();
     effects.forgetFiles();
     drafts = new Map();
@@ -283,12 +291,26 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     });
   }
 
+  function isGone({ workspaceId, conversationId }: ChatScope): boolean {
+    return (
+      onceListed.has(conversationId) &&
+      chats.get(workspaceId)?.has(conversationId) === false
+    );
+  }
+
   function moveRefusedIntoToast(scope: ChatScope): void {
     if (openChats.has(keyOf(scope))) return;
+    const isLost = isGone(scope);
     for (const entry of getOutbox(scope)) {
       const { idempotencyKey: key } = entry.submission;
-      if (entry.status.kind !== "failed" || !refused.delete(key)) continue;
+      const isRefused =
+        entry.status.kind === "failed" &&
+        (refused.has(key) || (isLost && !entry.mayHaveArrived));
+      if (!isRefused) continue;
+      refused.delete(key);
       apply(scope, { kind: "delete", key });
+      if (!getOutbox(scope).some(({ status }) => status.kind === "failed"))
+        forgetTold(keyOf(scope));
       void letFilesGo(scope, entry);
       effects.tellRefused(scope, entry.submission);
     }
@@ -333,7 +355,9 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
           if (isSigningOut) stopForSignOut(scope, key);
           else apply(scope, { kind: "stop", key });
           break;
-        case "failed":
+        case "failed": {
+          const nextKey =
+            outcome.needsNewKey === true ? crypto.randomUUID() : key;
           if (outcome.isRefused === true) {
             for (const { submission: one, status } of getOutbox(scope))
               if (status.kind === "sending" || status.kind === "waiting")
@@ -345,13 +369,12 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
             reason: outcome.reason,
             mayHaveArrived: outcome.mayHaveArrived,
             isFileGone: outcome.isFileGone,
-            ...(outcome.needsNewKey === true
-              ? { newKey: crypto.randomUUID() }
-              : {}),
+            ...(nextKey === key ? {} : { newKey: nextKey }),
           });
           moveRefusedIntoToast(scope);
-          if (outcome.isRefused !== true) tellUnlessOpen(scope);
+          if (entryOf(scope, nextKey) !== undefined) tellUnlessOpen(scope);
           break;
+        }
         case "signed-out":
           clear();
           effects.leave();
@@ -568,6 +591,11 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     forgetSent: (scope) => {
       for (const { status } of getOutbox(scope))
         if (status.kind === "sent") showSentUpTo(scope, status.sequence);
+    },
+    setChats: (workspaceId, conversationIds) => {
+      chats.set(workspaceId, conversationIds);
+      for (const id of conversationIds) onceListed.add(id);
+      for (const scope of scopes.values()) moveRefusedIntoToast(scope);
     },
     openChat: (scope) => {
       openChats.add(keyOf(scope));

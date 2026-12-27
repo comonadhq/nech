@@ -1087,6 +1087,25 @@ test("[control:lost-file-e2e-small] Delete takes back a small file that Nech has
   await expect(page.getByText("can still be in")).toHaveCount(0);
 });
 
+test("[control:lost-file-e2e-gone] a stopped message moves into a note when its chat goes away, and its file has a word", async ({
+  board,
+  page,
+}) => {
+  await board.bob.login(page);
+  const stop = await loseTheAnswer(page);
+  await stop();
+  await expect(unsentOf(page)).toBeVisible();
+  await board.sql`update public.conversation_members set revoked_at = clock_timestamp()
+    where conversation_id = ${board.general} and participant_id = ${board.bob.id}`;
+  for (const name of [
+    "offer.csv can still be in #general",
+    "Nech did not send your message to #general",
+  ])
+    await expect(page.getByRole("listitem", { name })).toHaveCount(1, {
+      timeout: 30_000,
+    });
+});
+
 test("[control:chat-files-e2e-sign-out-upload] a file that Nech has, and whose answer is still on its way, goes back at a sign-out", async ({
   board,
   page,

@@ -770,6 +770,97 @@ describe("A message with files", () => {
     }
   });
 
+  describe("[control:chat-files-chat-gone] a chat that is no longer in the list of the person", () => {
+    const list = (run: ReturnType<typeof createHarness>, ...ids: string[]) =>
+      run.memory.setChats(office.workspaceId, new Set(ids));
+    const noAnswer: Upload = async () => ({ kind: "no-answer" });
+    const moved = [
+      "look for a:0",
+      "refused in #office: The window of today",
+      "still there a.jpg",
+    ];
+    const lookAt = async (run: ReturnType<typeof createHarness>) => {
+      await settle();
+      return run.calls.filter((call) => !call.startsWith("upload")).sort();
+    };
+
+    test("a stopped or failed message stays while its page is open, and then it moves into a note", async () => {
+      for (const isStopped of [true, false]) {
+        const run = createHarness({
+          upload: isStopped
+            ? async () => ({ kind: "busy", why: "can-be-there" })
+            : noAnswer,
+          waitsUntilStopped: isStopped,
+        });
+        list(run, "office", "sales");
+        const leave = run.memory.openChat(office);
+        run.write("a");
+        await settle();
+        if (isStopped) run.memory.stop(office, "key");
+        await settle();
+        list(run, "sales");
+        expect(await lookAt(run)).toEqual([]);
+        expect(run.status()?.kind).toBe("failed");
+        leave();
+        expect(await lookAt(run)).toEqual(moved);
+        expect(run.memory.getOutbox(office)).toEqual([]);
+        list(run, "sales");
+        expect(await lookAt(run)).toEqual(moved);
+      }
+    });
+
+    test("a message that waits elsewhere moves too, and its old note goes away", async () => {
+      const run = createHarness({ upload: noAnswer });
+      list(run, "office");
+      run.write("a");
+      await settle();
+      expect([run.toldElsewhere, run.forgotten]).toEqual([["#office"], []]);
+      run.memory.setChats("a different workspace", new Set(["sales"]));
+      expect(await lookAt(run)).toEqual([]);
+      list(run);
+      expect(await lookAt(run)).toEqual(moved);
+      expect(run.forgotten).toEqual(["#office"]);
+    });
+
+    test("a message that fails only after the loss moves at once, and no note says that it waits", async () => {
+      const answer = Promise.withResolvers<UploadOutcome>();
+      const run = createHarness({ upload: () => answer.promise });
+      list(run, "office");
+      run.write("a");
+      await settle();
+      list(run);
+      answer.resolve({ kind: "no-answer" });
+      expect(await lookAt(run)).toEqual(moved);
+      expect(run.toldElsewhere).toEqual([]);
+    });
+
+    test("a message stays when the chat is back, when no list ever had the chat, and when it perhaps arrived", async () => {
+      const back = createHarness({ upload: noAnswer });
+      list(back, "office");
+      const leave = back.memory.openChat(office);
+      back.write("a");
+      await settle();
+      list(back);
+      list(back, "office");
+      leave();
+      expect(await lookAt(back)).toEqual([]);
+
+      const newChat = createHarness({ upload: noAnswer });
+      list(newChat, "sales");
+      newChat.write("a");
+      expect(await lookAt(newChat)).toEqual([]);
+
+      const arrived = createHarness({ answers: [LOST_ANSWER] });
+      list(arrived, "office");
+      arrived.write("a");
+      await settle();
+      list(arrived);
+      expect(await lookAt(arrived)).toEqual(["message"]);
+      for (const run of [back, newChat, arrived])
+        expect(run.memory.getOutbox(office)).toHaveLength(1);
+    });
+  });
+
   test("[control:large-page-lost-chat] a person who loses the chat after the last byte hears about the message and about the file", async () => {
     for (const [canBeThere, last] of [
       [true, ["look for a:0", "still there a.jpg"]],
