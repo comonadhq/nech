@@ -32,6 +32,7 @@ import {
   MAX_ARTEFACT_UPLOAD_BYTES,
   UPLOAD_ADDRESS_LIFE_SECONDS,
   UPLOAD_ADDRESS_TRIES,
+  APP_UPLOAD_LIMITS,
   UPLOAD_LIMITS,
   MAX_PICTURE_POINTS,
   PICTURE_FORMS,
@@ -460,6 +461,12 @@ describe("the limits that a reader meets first", () => {
       ["MCP", "No, but an AI sees pictures and reads text files"],
       ["CLI", "No"],
     ]);
+  });
+
+  test("the page of files names the real limit of one day for the message field", () => {
+    expect(textOf(ARTEFACTS)).toContain(
+      `In 24 hours, one person can send ${mebibytes(APP_UPLOAD_LIMITS.bytesInOneDay)} in files above ${APP_LIMIT} from the message field.`,
+    );
   });
 
   test("the page of files names the real limits of an upload link", () => {

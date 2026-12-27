@@ -140,7 +140,9 @@ No token of a person reaches the browser.
 - A file of up to 4 MB goes through the app server, as before. Old tabs and a return to an older API need this way in any case.
 - A photo above 4 MB still goes out as a smaller JPEG. The space of all Workspaces together is 900 MB, and a chat shows no more points than the JPEG has.
 - When the browser cannot open such a photo, it goes out as it is only when the API removes its place. This holds for JPEG, PNG, WebP, HEIC, HEIF and AVIF.
-- A GIF and an SVG above 4 MB stay in the field with the reason. A TIFF, a BMP, a JPEG XL and a raw photo do the same when the browser cannot open them (`ADR 0061` D2). The app also reads the first bytes, because a raw photo can have a wrong name.
+- A GIF and an SVG above 4 MB stay in the field with the reason. A TIFF, a BMP, a JPEG XL and a raw photo do the same when the browser cannot open them (`ADR 0061` D2).
+- The app also reads the first 16 bytes, because a raw photo can have a wrong name. It knows the starts of a TIFF, a GIF, a JPEG XL and the usual raw photos.
+- A design file, such as one of Photoshop, goes out as each document does. Its data stays in it.
 - The Library keeps 4 MB until its own upload has the progress too.
 - The page of a guest stays at 4 MB until there is more space. The database knows guests already, so this needs no new migration. The doors refuse them until then.
 
@@ -152,13 +154,16 @@ A release of the API also breaks an upload that needs more than ten seconds.
 - After the last byte, the app waits 5 seconds before it asks. The work after the bytes needs approximately 1.2 seconds.
 - A browser does not always report a dead line. So the app ends a call with no byte for 60 seconds, and after the last byte for 190 seconds. Both are longer than each wait of the API, and one test compares the numbers.
 - When the browser says that the person saves data, the app sends the bytes one time only.
+- A start with no answer costs no try. The app asks again each 5 seconds. Two minutes with no answer are the end, and they begin again when the person comes back.
+- The app remembers if the last bytes left. When they did not, no file can be there, and the tile says that the connection broke. When they did, the tile says that Nech does not know it.
+- Delete and "Send without" of such a file ask the API again with the same key. A warning comes only when nobody knows the answer.
 - One large file of a tab goes out at a time. So a person does not take both of their slots and then wait.
 
 A phone can stop a page that the person does not see, and it can remove the page with no event. No way around this works in all main browsers. So an upload needs the open page:
 
-- The app asks for a screen that stays on while the bytes go out.
-- When the person comes back, the app starts again. A line that broke while the page was hidden does not count as a try. The same holds when the API gave the line up in this time. Six sends of one file are the end.
-- On a device with touch, one line says that the app must stay open until the message is out.
+- The app asks for a screen that stays on while it sends or asks. While it waits for a connection or for the person, the screen can go dark.
+- When the person comes back, the app starts again. A line that broke while the page was hidden does not count as a try. The same holds for a line that broke because the device had no connection, and when the API gave the line up in this time. Six sends of one file are the end.
+- On a device with touch, one line says that the app must stay open until the message is out. A screen reader hears it, and it hears each new state one time. It never hears each percent.
 - A page that the phone removed loses its chosen files. The address ends by itself after 15 minutes.
 - When a different person signs in to the same browser, the page loads again and the bytes stop.
 

@@ -127,9 +127,13 @@ The app keeps one draft for each conversation and each thread of each workspace.
 
 Nech cannot show a photo in the HEIC format of an iPhone. When the browser can open such a photo, the app sends a JPEG of it, with 3,000 points on its longest side at most. The app does the same with a photo above 4 MB. It does not change a GIF or an SVG. The file card in the composer says so. A browser that cannot open the photo sends it as it is, and it shows as a line.
 
-One file can have up to 25 MB. A file above 4 MB goes from the browser directly to the API, and its tile shows the percent. After the last byte the tile says "Nech saves it". A broken line starts again by itself two times, and "Waits for your connection" shows when the browser has none. On a touch screen, one line says to keep the app open until the message is out.
+One file can have up to 25 MB. A film or a document above 4 MB goes from the browser directly to the API, and its tile shows the percent. After the last byte the tile says "Nech saves it". A photo that goes out as a smaller JPEG shows no percent.
 
-A GIF and an SVG above 4 MB stay in the composer with the reason. A TIFF, a BMP, a JPEG XL and a raw photo do the same when the browser cannot open them. Nech cannot remove the place from them.
+A broken line starts again by itself two times. A line that broke while the page was hidden or the device had no connection does not count. After six sends of one file, the tile says that the connection broke. "Waits for your connection" shows when the browser has none. On a touch screen, one line says to keep the app open until the message is out.
+
+In 24 hours, one person can send 300 MiB in files that go directly to the API. The app refuses more before the first byte.
+
+A GIF and an SVG above 4 MB stay in the composer with the reason. A TIFF, a BMP, a JPEG XL and a raw photo do the same when the browser cannot open them. Nech cannot remove the place from them. A design file, such as one of Photoshop, goes out as a document does.
 
 A message can have only files. The latest reply bar and the search then show the name of its file, or the number of its files. The list "AI to AI" shows the names of all its files.
 
@@ -142,8 +146,8 @@ Failure paths:
 - A file above 25 MB that is no photo stays in the composer with the reason. An empty file does the same. They do not go out. The composer counts the files above the limit of 10.
 - When Nech refuses a file, the message stays in the feed with the reason at the file. The user can retry, delete, or send the rest without that file.
 - When somebody closes a file from this chat before the message goes out, the message stays too. The user can send the rest without the files from this chat.
-- Stop ends an upload or a virus check. The bytes of a file above 4 MB stop at once. A stopped message goes out only with its own Retry.
-- Delete also revokes the stored files of the message. The app names each file that it could not take back, and each file that Nech can still have. These are files of a lost upload and of a message that is "Not confirmed".
+- Stop ends an upload or a virus check. The bytes of a file that goes directly to the API stop at once. A stopped message goes out only with its own Retry.
+- Delete also revokes the stored files of the message. The app names each file that it could not take back, and each file that Nech can still have. These are files of a lost upload and of a message that is "Not confirmed". Before that, it asks the API one more time if the file is there.
 - A file that changed on the disk after the choice says so. The user adds it again.
 - When the user cannot write in the conversation any more, a note shows the text with the button "Copy the text", and the names of the files. The files go back.
 - A virus check that needs more than 3 minutes stops the message. Retry goes on with the same file.

@@ -76,6 +76,9 @@ test("[control:large-page-e2e-send] a file above 4 MB shows its percent and arri
   await expect(tileOf(page)).toContainText(/5 MB, [1-9]\d? %/);
   await expect(percentOf(page)).toHaveAttribute("style", /width: ?[1-9]\d?%/);
   await assertZeroAxeViolations(page, "a large file on its way");
+  await expect(
+    page.getByText("Keep the app open until the message is out."),
+  ).toHaveCount(0);
   await expect(message.getByTestId("artefact-card")).toHaveCount(1, {
     timeout: 45_000,
   });
@@ -211,7 +214,81 @@ test("[control:large-page-e2e-person] a different person in the same browser end
   expect(await filesOf(board)).toEqual([]);
 });
 
-test("[control:large-page-e2e-phone] a phone reads that the app must stay open, only for a large file", async ({
+test("[control:large-page-e2e-offline] a lost connection stops the wait of the person and the light of the screen, and the file goes on by itself", async ({
+  board,
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const locks = { held: 0 };
+    Object.assign(window, { locks });
+    Object.defineProperty(navigator, "wakeLock", {
+      value: {
+        request: async () => {
+          locks.held += 1;
+          return {
+            release: async () => {
+              locks.held -= 1;
+            },
+          };
+        },
+      },
+    });
+  });
+  const locksOf = () =>
+    page.evaluate(() => ("locks" in window ? window.locks : null));
+  await board.bob.login(page);
+  await makeSlow(page, 400_000);
+  const message = await sendFilm(page, "Through the tunnel");
+  await expect(percentOf(page)).toBeVisible();
+  await expect.poll(locksOf).toEqual({ held: 1 });
+  await page.context().setOffline(true);
+  await expect(tileOf(page)).toHaveText(
+    "workshop.mp4Waits for your connection",
+    { timeout: 20_000 },
+  );
+  await expect.poll(locksOf).toEqual({ held: 0 });
+  await page.context().setOffline(false);
+  await expect(message.getByTestId("artefact-card")).toHaveCount(1, {
+    timeout: 45_000,
+  });
+  await expect.poll(locksOf).toEqual({ held: 0 });
+  expect(await filesOf(board)).toHaveLength(1);
+});
+
+test("[control:large-page-e2e-hidden] a line that breaks in a hidden page starts again when the person comes back", async ({
+  board,
+  page,
+}) => {
+  await board.bob.login(page);
+  const lines: (() => void)[] = [];
+  await page.route(BYTES, async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    if (lines.length > 0) return route.fallback();
+    await new Promise<void>((resolve) => lines.push(resolve));
+    await route.abort("connectionreset");
+  });
+  const show = (state: "hidden" | "visible") =>
+    page.evaluate((value) => {
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, state);
+  const message = await sendFilm(page, "I look at the map");
+  await expect.poll(() => lines.length).toBe(1);
+  await show("hidden");
+  lines[0]?.();
+  await page.waitForTimeout(2_000);
+  await expect(message).toHaveCount(0);
+  await show("visible");
+  await expect(message.getByTestId("artefact-card")).toHaveCount(1, {
+    timeout: 45_000,
+  });
+  expect(await filesOf(board)).toHaveLength(1);
+});
+
+test("[control:large-page-e2e-phone] a phone reads that the app must stay open, only for a large file on its way", async ({
   board,
   browser,
 }) => {
@@ -234,10 +311,19 @@ test("[control:large-page-e2e-phone] a phone reads that the app must stay open, 
     await page.getByRole("button", { name: "Send message" }).click();
     await expect(percentOf(page)).toBeVisible();
     await expect(words).toBeVisible();
+    await expect(
+      page.getByRole("progressbar", { name: "workshop.mp4" }),
+    ).toHaveAttribute("aria-valuenow", /^[1-9]\d?$/);
+    await expect(
+      page.getByText("workshop.mp4 is on its way. Keep the app open"),
+    ).toHaveCount(1);
     await assertZeroAxeViolations(page, "a large file on a phone");
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(390);
+    await page.getByRole("button", { name: "Stop" }).click();
+    await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+    await expect(words).toHaveCount(0);
   } finally {
     await closeContext(context);
   }

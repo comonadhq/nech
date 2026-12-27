@@ -132,6 +132,8 @@ An upload over REST needs \`artefacts:write\`, and a download needs \`artefacts:
 | MCP | Yes, also as a new version | 1 MiB in one call, 25 MiB with an upload link that makes a new Artefact | No, but an AI sees pictures and reads text files |
 | CLI | No | None | No |
 
+In 24 hours, one person can send 300 MiB in files above 4 MB from the message field. A photo that goes out as a smaller picture does not count.
+
 ## Send a file through your AI
 
 Ask your AI to put a file into a chat of Nech, such as "Send the photo of the invoice to #office". It calls \`create_upload_address\` and gets a link and a command for one file.
@@ -173,7 +175,7 @@ Nech deletes a version with the status \`quarantined\`, and the page of the file
 
 A phone writes the place and the device into each photo and film. Nech removes both before it stores the file. The picture keeps its colours and its rotation.
 
-This works for JPEG, PNG, WebP, HEIC and AVIF photos, and for MP4 and MOV films. It does not work for a GIF, a TIFF, a raw photo of a camera, a PDF or an office file. Remove such data from these files before you upload them. A film of an action camera or a drone can still show its place, because such a camera writes it into a separate track. A film keeps the time of the recording.
+This works for JPEG, PNG, WebP, HEIC and AVIF photos, and for MP4 and MOV films. It does not work for a GIF, a TIFF, a raw photo of a camera, a design file, a PDF or an office file. Remove such data from these files before you upload them. A film of an action camera or a drone can still show its place, because such a camera writes it into a separate track. A film keeps the time of the recording.
 
 The hash of the version belongs to the file without this data.
 

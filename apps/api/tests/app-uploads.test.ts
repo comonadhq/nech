@@ -9,6 +9,7 @@ import {
   UPLOAD_LIMITS,
   isDeclaredMimeCompatible,
 } from "@nech/domain";
+import { answerOfStart } from "../../app/src/lib/large-upload-client";
 import type { Fixture } from "../../../packages/db/tests/b17-schema-counts.test";
 import {
   phonePhoto,
@@ -214,6 +215,16 @@ test("[control:app-upload-size-photo] a photo arrives with its own size, and Nec
       set scan_status = 'quarantined', scan_verdict = 'infected', scanned_at = now()
       where id = ${field(stored.body, "versionId")}`;
     expect((await api.send(START, file)).body.scanStatus).toBe("quarantined");
+  }));
+
+test("[control:large-page-archived] the page has its own words for an archived channel, from the real answer of the API", () =>
+  withApi(async (api, f) => {
+    await f.admin`update public.conversations set archived_at = now() where id = ${f.conv}`;
+    const { status, body } = await api.send(START, fileOf(f));
+    expect(answerOfStart(status, body)).toEqual({
+      kind: "refused",
+      reason: "This channel is archived, so nobody can send a file there",
+    });
   }));
 
 test("[control:large-page-places] a large photo that a browser cannot open arrives without its place and with each pixel", () =>
