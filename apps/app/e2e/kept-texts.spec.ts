@@ -311,7 +311,7 @@ test("[control:kept-elsewhere] after a load on a different page, a note leads to
   await waitForKept(page);
   await loadAgain(page);
   await expect(
-    page.getByText("A message to #general waits for you"),
+    page.getByText("A message to #general waits for you", { exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Open", exact: true }).click();
   await expect(composerOf(page)).toHaveValue("Sent in a tunnel");
