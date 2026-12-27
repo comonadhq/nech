@@ -299,7 +299,7 @@ test("[control:app-upload-stop] a closed upload saves nothing, also when its byt
       await untilTrue(() => fileReceiver.senders() === 1);
       expect(await api.send(CLOSE, closeOf(file))).toEqual({
         status: 200,
-        body: { storedArtefactId: null },
+        body: { storedArtefactId: null, isMember: true },
       });
       const controller = await line;
       controller.enqueue(Buffer.from(TEXT.slice(1)));
@@ -311,12 +311,30 @@ test("[control:app-upload-stop] a closed upload saves nothing, also when its byt
       const stored = await answer(await api.put(await start(api, file), TEXT));
       expect(await api.send(CLOSE, closeOf(file))).toEqual({
         status: 200,
-        body: { storedArtefactId: field(stored.body, "artefactId") },
+        body: {
+          storedArtefactId: field(stored.body, "artefactId"),
+          isMember: true,
+        },
       });
     },
     { fileReceiver },
   );
 });
+
+test("[control:app-upload-close-gone] a person without any access to the Workspace learns nothing about a stored file at the close", () =>
+  withApi(async (api, f) => {
+    const [kept, never] = [fileOf(f), fileOf(f)];
+    expect((await api.put(await start(api, kept), TEXT)).status).toBe(201);
+    await f.admin`update public.participants set revoked_at = now()
+      where workspace_id = ${f.ws} and id = ${f.owner}`;
+    const [ofKept, ofNever] = [
+      await api.send(CLOSE, closeOf(kept)),
+      await api.send(CLOSE, closeOf(never)),
+    ];
+    expect(ofKept).toEqual(ofNever);
+    expect(ofKept.status).toBe(403);
+    expect(ofKept.body).not.toHaveProperty("storedArtefactId");
+  }));
 
 test("[control:app-upload-door-apart] a file of the app arrives while links have no slot and no space", async () => {
   const fileReceiver = createFileReceiver({

@@ -1,0 +1,350 @@
+{
+  "version": 1,
+  "change": "lost-file-has-a-word",
+  "base": "ee74d412a48c9d28b7183c6d52b246e357a57ade",
+  "scope": [
+    {
+      "path": ".astack/archive/knowledge-read-rules.json",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": ".astack/lost-file-has-a-word-links.json",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": ".astack/proof/knowledge-read-rules.json",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": ".astack/proof/lost-file-has-a-word.json",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": "apps/api/src/artefacts.ts",
+      "obligation": "LOST-FILE-END-01"
+    },
+    {
+      "path": "apps/api/src/openapi.ts",
+      "obligation": "LOST-FILE-END-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "LOST-FILE-CLOSE-01"
+    },
+    {
+      "path": "apps/api/tests/app-uploads.test.ts",
+      "obligation": "LOST-FILE-CLOSE-01"
+    },
+    {
+      "path": "apps/api/tests/lost-answer.test.ts",
+      "obligation": "LOST-FILE-END-01"
+    },
+    {
+      "path": "apps/app/e2e/chat-files.spec.ts",
+      "obligation": "LOST-FILE-END-01"
+    },
+    {
+      "path": "apps/app/e2e/large-files.spec.ts",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/artefacts/route.ts",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": "apps/app/src/components/chat-memory-provider.tsx",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/use-listed-chats.ts",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-chrome.tsx",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": "apps/app/src/lib/chat-memory.ts",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": "apps/app/src/lib/file-calls.ts",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": "apps/app/src/lib/file-sending.ts",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": "apps/app/src/lib/file-upload.ts",
+      "obligation": "LOST-FILE-END-01"
+    },
+    {
+      "path": "apps/app/src/lib/large-upload-client.ts",
+      "obligation": "LOST-FILE-CLOSE-01"
+    },
+    {
+      "path": "apps/app/src/lib/large-upload.ts",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": "apps/app/src/lib/library-upload.ts",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": "apps/app/src/lib/m4-client-model.ts",
+      "obligation": "LOST-FILE-CLOSE-01"
+    },
+    {
+      "path": "apps/app/src/lib/route-helpers.ts",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": "apps/app/src/proxy.ts",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": "apps/app/tests/file-sending.test.ts",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": "apps/app/tests/kept-texts.test.ts",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": "apps/app/tests/large-upload-calls.test.ts",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": "apps/app/tests/large-upload.test.ts",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": "apps/app/tests/library-upload.test.ts",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": "apps/app/tests/lost-file.test.ts",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": "apps/app/tests/picture-route.test.ts",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": "apps/app/tests/send-only-files.test.tsx",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": "apps/app/tests/support/typing-tab.ts",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": "apps/web/src/content/artefacts.ts",
+      "obligation": "LOST-FILE-END-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "LOST-FILE-CLOSE-01"
+    },
+    {
+      "path": "docs/adr/0078-a-large-file-goes-directly-to-the-api.md",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": "docs/plans/large-files.md",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": "formal/LargeFileOnPage.tla",
+      "obligation": "LOST-FILE-NOTE-01"
+    },
+    {
+      "path": "packages/application/src/artefacts.ts",
+      "obligation": "LOST-FILE-CLOSE-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "LOST-FILE-CLOSE-01"
+    },
+    {
+      "path": "packages/db/src/app-uploads.ts",
+      "obligation": "LOST-FILE-CLOSE-01"
+    },
+    {
+      "path": "packages/db/tests/app-uploads.test.ts",
+      "obligation": "LOST-FILE-CLOSE-01"
+    },
+    {
+      "path": "packages/domain/src/artefacts.ts",
+      "obligation": "LOST-FILE-CLOSE-01"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "LOST-FILE-CLOSE-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "LOST-FILE-CLOSE-01"
+    },
+    {
+      "path": "packages/runtime/src/runtime.ts",
+      "obligation": "LOST-FILE-CLOSE-01"
+    }
+  ],
+  "domain": {
+    "context": "Platform",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/large-files.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/file-sending.ts",
+      "symbol": "FileSending"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Conversation",
+      "Message",
+      "Artefact"
+    ],
+    "invariants": [
+      {
+        "name": "A file that can be there is never called absent",
+        "modelRef": "TheWordsAreTrue"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/lost-file-has-a-word-links.json",
+      "criteria": [
+        "LOST-FILE-NOTE-01",
+        "LOST-FILE-CLOSE-01",
+        "LOST-FILE-END-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0078-a-large-file-goes-directly-to-the-api.md",
+        "decision": "D5"
+      },
+      {
+        "file": "docs/adr/0078-a-large-file-goes-directly-to-the-api.md",
+        "decision": "D6"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Which answers leave a doubt about a file, and which answer ends it.",
+    "callersKnow": [
+      "Each upload gives one outcome. Delete then takes the file back or names it."
+    ],
+    "deletionTest": "Without this rule, the tile, Delete and the note each decide on their own what a lost answer means.",
+    "alternatives": [
+      {
+        "name": "A close that says to a former member that a file is there",
+        "rejectedBecause": "Only a member of the chat may learn what is in it."
+      },
+      {
+        "name": "Each answer 503 as a doubt",
+        "rejectedBecause": "A busy API then gives a note for a file that was never stored."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/large-upload.ts",
+          "symbol": "createLargeUploads"
+        },
+        "modelAction": "Ask"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/large-upload-client.ts",
+          "symbol": "close"
+        },
+        "modelAction": "LookAgain"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/file-sending.ts",
+          "symbol": "leavesDoubt"
+        },
+        "modelAction": "StopWithNoAnswer"
+      }
+    ],
+    "omitted": [
+      "A small file, which goes out in one call. Tests with the real modules of the page have its orders.",
+      "The return of the person into the chat. The next look then gives the true answer."
+    ]
+  },
+  "model": {
+    "module": "formal/LargeFileOnPage.tla",
+    "config": "formal/LargeFileOnPage.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One file with six sends at most, two lost starts in a row, and a person who leaves the page or loses the chat at each moment."
+    ],
+    "fairness": [
+      "The app asks again when the page is there, a silent call ends, and the person comes back."
+    ],
+    "invariants": [
+      "TypeOK",
+      "TheWordsAreTrue",
+      "AStoredFileGoesOutOnce",
+      "AnAbsenceCostsNoTry",
+      "TheSendsHaveAnEnd"
+    ],
+    "properties": ["EachUploadEndsWhenThePersonStays"]
+  },
+  "negative": [
+    {
+      "file": "formal/LargeFileOnPage.tla",
+      "action": "Ask",
+      "original": "  /\\ IF ~isMember\n     THEN /\\ End(\"ended\", WhatTheAppKnows)",
+      "replacement": "  /\\ IF ~isMember\n     THEN /\\ End(\"ended\", \"not there\")",
+      "defect": "N01: A lost chat ends the doubt about the file",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheWordsAreTrue"
+      }
+    },
+    {
+      "file": "formal/LargeFileOnPage.tla",
+      "action": "LookAgain",
+      "original": "  /\\ isMember\n  /\\ claim' = IF file THEN \"there\" ELSE \"not there\"",
+      "replacement": "  /\\ claim' = IF isMember /\\ file THEN \"there\" ELSE \"not there\"",
+      "defect": "N02: The app reads the close of a former member as no file",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheWordsAreTrue"
+      }
+    },
+    {
+      "file": "formal/LargeFileOnPage.tla",
+      "action": "Stop",
+      "original": "  /\\ IF ~isMember\n     THEN End(\"stopped\", WhatTheAppKnows)",
+      "replacement": "  /\\ IF ~isMember\n     THEN End(\"stopped\", \"not there\")",
+      "defect": "N03: Stop in a lost chat claims that no file is there",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheWordsAreTrue"
+      }
+    }
+  ],
+  "limits": [
+    "A tab that closes after the last byte loses the doubt. The browser asks before that.",
+    "A small file that the close does not find keeps its doubt, because the API can still work on it.",
+    "The page of a guest has no note of this kind."
+  ]
+}

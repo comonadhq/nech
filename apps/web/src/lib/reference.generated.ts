@@ -3054,7 +3054,10 @@ export const REFERENCE = {
               "description": "Payload exceeds 25 MiB limit"
             },
             "503": {
-              "description": "Storage temporarily unavailable"
+              "description": "With Retry-After, this request saved nothing, and the header has the seconds to wait. Without it, nobody knows. Send the same request again with the same idempotencyKey"
+            },
+            "504": {
+              "description": "Nobody knows if the file was saved. Send the same request again with the same idempotencyKey. The file is never saved two times"
             }
           }
         }
@@ -38401,7 +38404,7 @@ export const REFERENCE = {
       "/v1/artefacts/uploads/close": {
         "post": {
           "operationId": "artefacts.closeUpload",
-          "description": "End an upload of the signed-in person by its key. storedArtefactId names the file when it was already stored",
+          "description": "End an upload of the signed-in person by its key. storedArtefactId names the file when it was already stored. With isMember false you are not in this chat, and Nech does not say if a file is there",
           "security": [
             {
               "humanParticipantJwtAuth": []
@@ -38441,10 +38444,14 @@ export const REFERENCE = {
                             "type": "null"
                           }
                         ]
+                      },
+                      "isMember": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
-                      "storedArtefactId"
+                      "storedArtefactId",
+                      "isMember"
                     ],
                     "additionalProperties": false
                   }

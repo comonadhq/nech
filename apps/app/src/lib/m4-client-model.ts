@@ -698,7 +698,10 @@ export function parseCloseUploadResponse(
   raw: unknown,
 ): CloseUploadResponseDto | undefined {
   return isRecord(raw) && isNullableString(raw.storedArtefactId)
-    ? { storedArtefactId: raw.storedArtefactId }
+    ? {
+        storedArtefactId: raw.storedArtefactId,
+        isMember: raw.isMember === true,
+      }
     : undefined;
 }
 

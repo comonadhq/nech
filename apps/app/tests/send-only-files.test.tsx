@@ -327,7 +327,7 @@ describe("a file of the chat that is gone", () => {
         kind: "stored",
         stored: { artefactId: name, versionId: NEW_VERSION },
       }),
-      findFile: async () => ({ kind: "unknown" }),
+      lookForFile: async () => ({ kind: "unknown" }),
       readScans: async () => ({
         kind: "read",
         scans: new Map([

@@ -2437,12 +2437,10 @@ function createArtefactRepositoryScope(
       ),
 
     closeUpload: (command) =>
-      runDbCall(async () => {
-        const closed = await closeAppUploadInTx(rlsTx, command);
-        return closed.ok
-          ? { ok: true, value: closed.value.storedArtefactId }
-          : closed;
-      }, mapArtefactMutationFailure),
+      runDbCall(
+        () => closeAppUploadInTx(rlsTx, command),
+        mapArtefactMutationFailure,
+      ),
 
     resolveDownload: (input) =>
       runDbCall(

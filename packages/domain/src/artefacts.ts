@@ -1533,6 +1533,7 @@ export const CloseUploadInputSchema = Schema.Struct({
 
 export const CloseUploadResponseSchema = Schema.Struct({
   storedArtefactId: Schema.NullOr(UuidStringSchema),
+  isMember: Schema.Boolean,
 });
 
 export type StartUploadInput = Schema.Schema.Type<
@@ -1743,6 +1744,11 @@ export interface StartUploadCommand extends CloseUploadCommand {
 export type StartedUploadSnapshot =
   | { readonly _tag: "Started"; readonly expiresAt: Date }
   | { readonly _tag: "Stored"; readonly version: ArtefactVersionSnapshot };
+
+export interface ClosedUploadSnapshot {
+  readonly storedArtefactId: ArtefactId | null;
+  readonly isMember: boolean;
+}
 
 export interface CreatedUploadAddressSnapshot {
   readonly addressId: UploadAddressId;

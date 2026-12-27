@@ -289,6 +289,24 @@ describe("one text arrives one time", () => {
     expect(later.read().field.text).toBe("To a lost chat");
   });
 
+  test("[control:text-back-chat-gone] a message whose chat left the list shows its text in a note, and the text is still there after a load", async () => {
+    const store = createTabStorage();
+    const { type, press, told, memory } = openTab(store, {
+      answers: [{ kind: "failed", reason: "Busy", mayHaveArrived: false }],
+    });
+    memory.setChats(OFFICE.workspaceId, new Set([OFFICE.conversationId]));
+    type("To a chat that goes away");
+    press();
+    await settle();
+    memory.setChats(OFFICE.workspaceId, new Set());
+    await settle();
+    expect(told.at(-1)).toBe("refused in #office: To a chat that goes away");
+    const back = openTab(store);
+    await settle();
+    expect(back.told).toEqual([]);
+    expect(back.read().field.text).toBe("To a chat that goes away");
+  });
+
   test("[control:text-back-full-storage] a message still goes out when the browser stores nothing", async () => {
     const full = createTabStorage();
     const { type, press, sent } = openTab({
