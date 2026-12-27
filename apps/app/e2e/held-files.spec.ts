@@ -195,7 +195,7 @@ test("[control:held-files-e2e-outside] a person who is not in the chat opens the
   await expect(files.getByRole("link", { name: "Inspect" })).toHaveCount(0);
 
   const download = page.waitForEvent("download");
-  await files.getByRole("link", { name: /prices\.csv/ }).click();
+  await press(files.getByRole("link", { name: /prices\.csv/ }));
   const path = await (await download).path();
   expect((await readFile(path)).toString()).toBe("Chair,38");
 

@@ -82,6 +82,7 @@
         "b04-e2e-failed-send",
         "b04-e2e-lost-answer",
         "b04-outbox-retry-ahead",
+        "b04-outbox-used-key",
         "b04-failed-elsewhere",
         "b04-e2e-failed-elsewhere",
         "b04-outbox-after-sent"

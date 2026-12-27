@@ -1,3 +1,5 @@
+import { resolvePendingOAuthSigningSecret } from "../../../lib/oauth-cookie";
+
 export const dynamic = "force-dynamic";
 
 export async function GET(): Promise<Response> {
@@ -13,8 +15,9 @@ export async function GET(): Promise<Response> {
   } catch {
     api = false;
   }
+  const typedText = resolvePendingOAuthSigningSecret() !== undefined;
   return Response.json(
-    { ok: api, checks: { api } },
+    { ok: api, checks: { api, typedText } },
     { status: api ? 200 : 503, headers: { "Cache-Control": "no-store" } },
   );
 }

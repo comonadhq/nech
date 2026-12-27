@@ -19,6 +19,13 @@ const FILE_GONE = {
   mayHaveArrived: false,
   isFileGone: true,
 } as const satisfies SendOutcome;
+const KEY_USED = {
+  kind: "failed",
+  reason:
+    "Nech already has an earlier form of this message. Look in the chat before you send it again.",
+  mayHaveArrived: false,
+  needsNewKey: true,
+} as const satisfies SendOutcome;
 const NO_CAUSE_NAMED: ReadonlySet<string> = new Set([
   "invalid request payload",
   "conversationId, idempotencyKey, and non-empty text blocks are required",
@@ -47,8 +54,9 @@ export async function sendChatMessage(
     if (response.status === 401) return { kind: "signed-out" };
     const payload = await readJsonSafe(response);
     if (!response.ok) {
-      if (readApiErrorDto(payload)?.code === "ARTEFACT_UNAVAILABLE")
-        return FILE_GONE;
+      const code = readApiErrorDto(payload)?.code;
+      if (code === "ARTEFACT_UNAVAILABLE") return FILE_GONE;
+      if (code === "IDEMPOTENCY_CONFLICT") return KEY_USED;
       const reason = readApiError(payload, UNCONFIRMED.reason);
       return {
         kind: "failed",

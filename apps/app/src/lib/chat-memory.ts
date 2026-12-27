@@ -25,6 +25,15 @@ export interface Draft {
   readonly files: readonly ChosenFile[];
   readonly leftOutCount: number;
   readonly isAlsoForChannel: boolean;
+  readonly messageKey: string;
+  readonly mayHaveArrived: boolean;
+}
+
+export interface KeptText {
+  readonly place: string;
+  readonly draft: Draft;
+  readonly sentFrom: ChatScope | null;
+  readonly isRefused: boolean;
 }
 
 export type SendOutcome =
@@ -39,6 +48,7 @@ export type SendOutcome =
       readonly mayHaveArrived: boolean;
       readonly isRefused?: true;
       readonly isFileGone?: true;
+      readonly needsNewKey?: true;
     }
   | { readonly kind: "stopped" }
   | { readonly kind: "signed-out" };
@@ -58,7 +68,7 @@ export interface ChatMemoryEffects {
   readonly nameFiles: (scope: ChatScope, files: readonly ChosenFile[]) => void;
   readonly tellRefused: (
     scope: ChatScope,
-    submission: PendingSubmission,
+    message: Pick<PendingSubmission, "text" | "files">,
   ) => void;
   readonly forgetFiles: () => void;
   readonly refreshFeed: (scope: ChatScope) => void;
@@ -77,11 +87,17 @@ export interface ChatMemory {
   readonly subscribe: (listener: () => void) => () => void;
   readonly getDraft: (scope: ChatScope) => Draft;
   readonly setDraft: (scope: ChatScope, change: Partial<Draft>) => void;
+  readonly getOlder: (scope: ChatScope) => readonly Draft[];
+  readonly bringBack: (scope: ChatScope) => void;
+  readonly deleteOlder: (scope: ChatScope) => void;
+  readonly listTexts: () => readonly KeptText[];
+  readonly restore: (texts: readonly KeptText[]) => void;
   readonly getOutbox: (scope: ChatScope) => Outbox;
   readonly write: (
     scope: ChatScope,
     submission: PendingSubmission,
     afterSequence: string,
+    mayHaveArrived?: boolean,
   ) => void;
   readonly retry: (scope: ChatScope, key: string) => void;
   readonly stop: (scope: ChatScope, key: string) => void;
@@ -108,7 +124,10 @@ export const EMPTY_DRAFT: Draft = {
   files: [],
   leftOutCount: 0,
   isAlsoForChannel: false,
+  messageKey: "",
+  mayHaveArrived: false,
 };
+const NO_DRAFTS: readonly Draft[] = [];
 
 export function isEmptyDraft(draft: Draft): boolean {
   return (
@@ -117,6 +136,22 @@ export function isEmptyDraft(draft: Draft): boolean {
     draft.files.length === 0
   );
 }
+
+const hasContent = (draft: Draft): boolean =>
+  !isEmptyDraft({ ...draft, text: draft.text.trim() });
+
+const toDraft = (
+  submission: PendingSubmission,
+  mayHaveArrived: boolean,
+): Draft => ({
+  ...EMPTY_DRAFT,
+  text: submission.text,
+  artefactVersionIds: submission.artefactVersionIds ?? [],
+  files: submission.files ?? [],
+  isAlsoForChannel: submission.broadcastToChannel === true,
+  messageKey: submission.idempotencyKey,
+  mayHaveArrived,
+});
 
 export function threadScopeOf(
   scope: ChatScope,
@@ -154,6 +189,7 @@ function keyOf(scope: ChatScope): string {
 export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
   const listeners = new Set<() => void>();
   let drafts: ReadonlyMap<string, Draft> = new Map();
+  let older: ReadonlyMap<string, readonly Draft[]> = new Map();
   let outboxes: ReadonlyMap<string, Outbox> = new Map();
   const openChats = new Set<string>();
   const told = new Map<string, ChatScope>();
@@ -198,9 +234,9 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
 
   async function letFilesGo(
     scope: ChatScope,
-    { submission: { files = [] }, mayHaveArrived }: OutboxEntry,
+    { submission: { files = [] }, mayFilesHaveArrived }: OutboxEntry,
   ): Promise<void> {
-    if (mayHaveArrived) effects.nameFiles(scope, files);
+    if (mayFilesHaveArrived) effects.nameFiles(scope, files);
     else await dropFiles(scope, files);
   }
 
@@ -226,6 +262,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     dropping.clear();
     effects.forgetFiles();
     drafts = new Map();
+    older = new Map();
     outboxes = new Map();
     announce();
   }
@@ -308,6 +345,9 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
             reason: outcome.reason,
             mayHaveArrived: outcome.mayHaveArrived,
             isFileGone: outcome.isFileGone,
+            ...(outcome.needsNewKey === true
+              ? { newKey: crypto.randomUUID() }
+              : {}),
           });
           moveRefusedIntoToast(scope);
           if (outcome.isRefused !== true) tellUnlessOpen(scope);
@@ -337,8 +377,20 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     );
   }
 
+  const listDrafts = (): readonly Draft[] =>
+    [...drafts.values(), ...older.values()].flat();
+
   const hasChosenFiles = (): boolean =>
-    [...drafts.values()].some(({ files }) => filesToSend(files).length > 0);
+    listDrafts().some(({ files }) => filesToSend(files).length > 0);
+
+  function restoreOne({ place, draft, sentFrom, isRefused }: KeptText): void {
+    if (hasContent(drafts.get(place) ?? EMPTY_DRAFT))
+      older = new Map(older).set(place, [...(older.get(place) ?? []), draft]);
+    else drafts = new Map(drafts).set(place, draft);
+    if (sentFrom === null) return;
+    if (isRefused) effects.tellRefused(sentFrom, draft);
+    else tellUnlessOpen(sentFrom);
+  }
 
   return {
     subscribe: (listener) => {
@@ -348,14 +400,75 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     getDraft: (scope) => drafts.get(keyOf(scope)) ?? EMPTY_DRAFT,
     setDraft: (scope, change) => {
       const key = keyOf(scope);
-      const draft = drafts.get(key) ?? EMPTY_DRAFT;
-      drafts = new Map(drafts).set(key, { ...draft, ...change });
+      const next = { ...(drafts.get(key) ?? EMPTY_DRAFT), ...change };
+      drafts = new Map(drafts).set(
+        key,
+        isEmptyDraft(next)
+          ? { ...next, messageKey: "", mayHaveArrived: false }
+          : { ...next, messageKey: next.messageKey || crypto.randomUUID() },
+      );
+      announce();
+    },
+    getOlder: (scope) => older.get(keyOf(scope)) ?? NO_DRAFTS,
+    bringBack: (scope) => {
+      const place = keyOf(scope);
+      const [first, ...rest] = older.get(place) ?? NO_DRAFTS;
+      if (first === undefined) return;
+      const field = drafts.get(place) ?? EMPTY_DRAFT;
+      drafts = new Map(drafts).set(place, first);
+      older = new Map(older).set(
+        place,
+        hasContent(field) ? [...rest, field] : rest,
+      );
+      announce();
+    },
+    deleteOlder: (scope) => {
+      const place = keyOf(scope);
+      older = new Map(older).set(place, (older.get(place) ?? []).slice(1));
+      announce();
+    },
+    listTexts: () => {
+      const typed = [
+        ...[...drafts].map(([place, draft]) => ({ place, draft })),
+        ...[...older].flatMap(([place, waiting]) =>
+          waiting.map((draft) => ({ place, draft })),
+        ),
+      ].map((text) => ({
+        ...text,
+        sentFrom: told.get(text.place) ?? null,
+        isRefused: false,
+      }));
+      const unsent = [...scopes.values()].flatMap((scope) =>
+        getOutbox(scope).flatMap(({ submission, status, mayHaveArrived }) => {
+          const key = submission.idempotencyKey;
+          const isOut = sending.get(key)?.isMessageOut === true;
+          return status.kind === "sent"
+            ? []
+            : [
+                {
+                  place: keyOf(scope),
+                  draft: toDraft(submission, mayHaveArrived || isOut),
+                  sentFrom: scope,
+                  isRefused: refused.has(key),
+                },
+              ];
+        }),
+      );
+      return [...typed, ...unsent].filter(({ draft }) => hasContent(draft));
+    },
+    restore: (texts) => {
+      for (const text of texts) restoreOne(text);
       announce();
     },
     getOutbox,
-    write: (scope, submission, afterSequence) => {
+    write: (scope, submission, afterSequence, mayHaveArrived) => {
       scopes.set(keyOf(scope), scope);
-      apply(scope, { kind: "write", submission, afterSequence });
+      apply(scope, {
+        kind: "write",
+        submission,
+        afterSequence,
+        mayHaveArrived,
+      });
       void sendWaiting(scope);
     },
     retry: (scope, key) => {
@@ -385,7 +498,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
       void letFilesGo(scope, entry);
     },
     hasUnsentDraft: () =>
-      [...drafts.values()].some(
+      listDrafts().some(
         ({ text, artefactVersionIds }) =>
           text.trim() !== "" || artefactVersionIds.length > 0,
       ),
@@ -419,11 +532,15 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
             if (running?.isMessageOut === false) running.control.abort();
             await running?.ended;
             if (!isSigningOut) return;
-            const entry = entryOf(scope, key);
+            const entry = getOutbox(scope).find(
+              ({ submission: { idempotencyKey, files } }) =>
+                idempotencyKey === key ||
+                (files !== undefined && files === submission.files),
+            );
             if (
               entry === undefined ||
               entry.status.kind === "sent" ||
-              entry.mayHaveArrived
+              entry.mayFilesHaveArrived
             )
               return;
             await effects.dropFiles(scope, entry.submission.files ?? []);
