@@ -29,6 +29,7 @@ const WRITES_WITHOUT_A_TAB_PERSON = [
   "POST /api/guest/artefacts",
   "POST /api/guest/knowledge",
   "POST /api/guest/messages",
+  "POST /api/guest/session/leave",
   "DELETE /api/guest/session",
   "POST /api/invites/pending",
   "POST /api/oauth/pending",
