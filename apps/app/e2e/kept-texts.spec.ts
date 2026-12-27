@@ -288,7 +288,7 @@ test("[control:kept-unsent] an unsent message comes back as a text, and Send bri
   );
   await assertZeroAxeViolations(page, "a missing file");
   await chooseFile(page, "prices.csv");
-  await expect(tile).toHaveText("prices.csv9 B");
+  await expect(tile).toHaveText("prices.csv9 bytes");
   expect(await countInDatabase(board, second)).toBe(0);
 });
 
