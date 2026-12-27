@@ -10,6 +10,8 @@ import {
 import { useOptionalQueryClient, useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceEvent } from "../workspace-chrome";
 
+const REFRESH_INTERVAL_MS = 60_000;
+
 export type GuestLimitName = "maxContacts" | "maxPendingInvitations";
 export type GuestLimits = Readonly<Record<GuestLimitName, number>>;
 export type GuestLimitsDraft = Readonly<
@@ -78,6 +80,7 @@ export function useGuestLimits(
     {
       queryKey,
       retry: false,
+      refetchInterval: REFRESH_INTERVAL_MS,
       ...(initialLimits === null ? {} : { initialData: initialLimits }),
       queryFn: ({ signal }) => fetchConnectLimits(workspaceSlug, signal),
     },

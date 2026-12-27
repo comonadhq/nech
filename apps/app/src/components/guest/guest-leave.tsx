@@ -10,28 +10,42 @@ import type { QuestionWords } from "../people/guest-words";
 export interface UnsentParts {
   readonly hasText: boolean;
   readonly hasFile: boolean;
+  readonly isSending: boolean;
+  readonly isUploading: boolean;
 }
 
+const mayAskQuestions = ({
+  scopes,
+  historyMode,
+}: Pick<GuestSessionPublicView, "scopes" | "historyMode">): boolean =>
+  scopes.includes("knowledge:write") && historyMode !== "thread_only";
+
 export function describeLeaving(
-  {
-    conversationName,
-    workspaceName,
-    state,
-  }: Pick<
+  session: Pick<
     GuestSessionPublicView,
-    "conversationName" | "workspaceName" | "state"
+    "conversationName" | "workspaceName" | "state" | "scopes" | "historyMode"
   >,
-  { hasText, hasFile }: UnsentParts,
+  { hasText, hasFile, isSending, isUploading }: UnsentParts,
 ): QuestionWords {
+  const isIn = session.state === "active";
   return {
-    title: `Leave #${conversationName} of ${workspaceName}?`,
+    title: `Leave #${session.conversationName} of ${session.workspaceName}?`,
     text: [
-      state === "active"
-        ? "You can no longer read or write here. The messages that you sent stay in the chat."
-        : "This browser then does not wait for the chat any more.",
+      isIn
+        ? "You can no longer read or write here. The messages and files that you sent stay in the chat."
+        : "After this, nobody can let you in with this link.",
+      ...(isIn && mayAskQuestions(session)
+        ? ["Questions that your AI asked here and that have no answer yet end."]
+        : []),
       "To come back, you need a new link from the person who sent you this one.",
       ...(hasText ? ["The text in the message field goes away."] : []),
       ...(hasFile ? ["What you put into the file form goes away."] : []),
+      ...(isSending
+        ? ["A message is still on its way. It can arrive or get lost."]
+        : []),
+      ...(isUploading
+        ? ["A file is still on its way. It can arrive or get lost."]
+        : []),
     ].join(" "),
     button: "Leave the chat",
     look: "danger",

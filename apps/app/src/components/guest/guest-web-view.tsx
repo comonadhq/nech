@@ -21,7 +21,7 @@ export function GuestWebView(): React.JSX.Element {
   const [draft, setDraft] = React.useState("");
   const [upload, setUpload] = React.useState(EMPTY_UPLOAD);
   const endRef = useFocusAfterAct(guest.session !== null, guest.terminal ?? "");
-  const hasText = draft.trim() !== "" && guest.terminal !== "logged_out";
+  const hasText = draft.trim() !== "" && guest.leaveResult !== "confirmed";
   const hasFile = guest.session !== null && hasUploadContent(upload);
   useAskBeforeLoss(() => hasText || hasFile);
 
@@ -59,6 +59,7 @@ export function GuestWebView(): React.JSX.Element {
         ref={endRef}
         reason={guest.terminal ?? "missing"}
         keptText={hasText ? draft : ""}
+        isStillIn={guest.leaveResult === "not_sent"}
       />
     );
   }
@@ -73,7 +74,12 @@ export function GuestWebView(): React.JSX.Element {
         nowMs={guest.nowMs}
         webMcpSurface={guest.webMcpSurface}
         webMcpToolNames={guest.webMcpToolNames}
-        unsent={{ hasText, hasFile }}
+        unsent={{
+          hasText,
+          hasFile,
+          isSending: guest.sendingMessage,
+          isUploading: guest.uploadingArtefact,
+        }}
         logoutError={guest.logoutError}
         onLogout={guest.logout}
       />

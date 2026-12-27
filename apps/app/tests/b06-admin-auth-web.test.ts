@@ -4375,12 +4375,14 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       Reflect.set(window, "setInterval", () => 1);
       Reflect.set(window, "clearInterval", () => undefined);
 
-      let deleteAttempts = 0;
+      let leaveAttempts = 0;
+      const calls: string[] = [];
       dom.setFetch(async (input, init) => {
         const url = typeof input === "string" ? input : input.toString();
-        if (url === "/api/guest/session" && init?.method === "DELETE") {
-          deleteAttempts += 1;
-          if (deleteAttempts === 1) {
+        calls.push(`${init?.method ?? "GET"} ${url}`);
+        if (url === "/api/guest/session/leave") {
+          leaveAttempts += 1;
+          if (leaveAttempts === 1) {
             return Response.json(
               {
                 error: {
@@ -4435,19 +4437,24 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         await React.act(async () => {
           await guestRef.current?.logout();
         });
-        expect(deleteAttempts).toBe(1);
+        expect(leaveAttempts).toBe(1);
         expect(guestRef.current?.terminal).toBeNull();
         expect(guestRef.current?.session).not.toBeNull();
-        expect(guestRef.current?.logoutError).toBe(
-          "Nech could not end your access, so this browser can still open the chat. Try again.",
-        );
+        expect(guestRef.current?.logoutError).toEqual({
+          title: "You did not leave the chat yet",
+          text: "Nech could not end your access, so this browser can still open the chat. Try again.",
+        });
 
         await React.act(async () => {
           await guestRef.current?.logout();
         });
-        expect(deleteAttempts).toBe(2);
+        expect(leaveAttempts).toBe(2);
         expect(guestRef.current?.terminal).toBe("logged_out");
         expect(guestRef.current?.logoutError).toBeNull();
+        expect(calls.filter((call) => !call.startsWith("GET"))).toEqual([
+          "POST /api/guest/session/leave",
+          "POST /api/guest/session/leave",
+        ]);
         await mounted.unmount();
       } finally {
         window.setTimeout = origSetTimeout;
@@ -4936,6 +4943,224 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         window.clearTimeout = origClearTimeout;
         window.setInterval = origSetInterval;
         window.clearInterval = origClearInterval;
+      }
+    });
+  });
+
+  test("[control:guest-leave-tabs] each end of a leave has its true cause in this tab and in a second one", async () => {
+    await withMountedDom(async (dom) => {
+      const names = [
+        "setTimeout",
+        "clearTimeout",
+        "setInterval",
+        "clearInterval",
+      ] as const;
+      const real = names.map((name) => window[name]);
+      for (const name of names) Reflect.set(window, name, () => 1);
+      const contactId = "11111111-1111-4111-8111-111111111111";
+      const REVOKED = new TextEncoder().encode(
+        'event: revoked\ndata: {"reason":"access_revoked"}\n\n',
+      );
+      let stream: ReadableStreamDefaultController<Uint8Array> | null = null;
+      let hasAccess = true;
+      let isOnline = true;
+      let answerLeave: (answer: Response) => void = () => undefined;
+      dom.setFetch(async (input, init) => {
+        const { pathname } = new URL(String(input), "http://127.0.0.1:3700");
+        if (!isOnline && pathname !== "/api/guest/session/leave")
+          throw new TypeError("network");
+        if (pathname === "/api/guest/session/leave")
+          return await new Promise<Response>((resolve) => {
+            answerLeave = resolve;
+          });
+        if (
+          pathname === "/api/guest/session" &&
+          init?.method !== "DELETE" &&
+          !hasAccess
+        )
+          return Response.json(
+            { error: { code: "UNAUTHENTICATED", message: "ended" } },
+            { status: 401, headers: { "x-nech-guest-contact-id": contactId } },
+          );
+        if (pathname === "/api/guest/session" && init?.method !== "DELETE")
+          return Response.json({
+            state: "active",
+            contactId,
+            participantId: "33333333-3333-4333-8333-333333333333",
+            workspaceId: WS_ID,
+            conversationId: CONV_ID,
+            handle: "partner",
+            displayName: "Partner",
+            workspaceName: "Acme",
+            conversationName: "general",
+            accessMode: "web_view",
+            historyMode: "none",
+            pinnedThreadRootId: null,
+            scopes: ["messages:read", "messages:send"],
+            hardExpiresAt: "2030-01-01T21:00:00.000Z",
+            retryAfterSeconds: null,
+          });
+        if (pathname === "/api/guest/events")
+          return new Response(
+            new ReadableStream<Uint8Array>({
+              start: (controller) => {
+                stream = controller;
+              },
+            }),
+            { headers: { "content-type": "text/event-stream" } },
+          );
+        if (pathname === "/api/guest/messages")
+          return Response.json({
+            messages: [],
+            hasMore: false,
+            nextBeforeSequence: null,
+          });
+        return Response.json({ ok: true });
+      });
+      const guest: { now: ReturnType<typeof useGuestSession> | null } = {
+        now: null,
+      };
+      function LeaveProbe() {
+        guest.now = useGuestSession();
+        return React.createElement("div", null, guest.now.terminal ?? "live");
+      }
+      const open = async () => {
+        const mounted = await dom.mount(React.createElement(LeaveProbe));
+        await flushDom();
+        await flushDom();
+        expect(guest.now?.session?.contactId).toBe(contactId);
+        return mounted;
+      };
+      const endStream = async () => {
+        await React.act(async () => {
+          stream?.enqueue(REVOKED);
+          await new Promise((done) => setImmediate(done));
+        });
+        await flushDom();
+      };
+      const press = async () => {
+        let end: Promise<void> | undefined;
+        await React.act(async () => {
+          end = guest.now?.logout();
+          await new Promise((done) => setImmediate(done));
+        });
+        return { end };
+      };
+      const answer = async (
+        { end }: Awaited<ReturnType<typeof press>>,
+        status: number,
+        code: string,
+      ) => {
+        await React.act(async () => {
+          answerLeave(
+            Response.json({ error: { code, message: code } }, { status }),
+          );
+          await end;
+          await Bun.sleep(20);
+        });
+      };
+      const other = new BroadcastChannel("nech.guest.left");
+      const heard: unknown[] = [];
+      other.addEventListener("message", ({ data }) => heard.push(data));
+      const tell = async (left: string) => {
+        await React.act(async () => {
+          other.postMessage({ contactId: left });
+          await Bun.sleep(20);
+        });
+      };
+      try {
+        const first = await open();
+        const leaving = await press();
+        await endStream();
+        expect(guest.now?.terminal).toBe("logged_out");
+        await React.act(async () => {
+          answerLeave(Response.json({ ok: true }));
+          await leaving.end;
+          await Bun.sleep(20);
+        });
+        expect(guest.now?.terminal).toBe("logged_out");
+        expect(guest.now?.leaveResult).toBe("confirmed");
+        expect(heard).toEqual([{ contactId }]);
+        await first.unmount();
+
+        const second = await open();
+        await tell("22222222-2222-4222-8222-222222222222");
+        expect(guest.now?.terminal).toBeNull();
+        await endStream();
+        expect(guest.now?.terminal).toBe("revoked");
+        await tell(contactId);
+        expect(guest.now?.terminal).toBe("logged_out");
+        expect(guest.now?.leaveResult).toBeNull();
+        await second.unmount();
+
+        const told = await open();
+        await React.act(async () => {
+          other.postMessage({ contactId });
+          await Bun.sleep(20);
+          stream?.enqueue(REVOKED);
+          await Bun.sleep(20);
+        });
+        expect(guest.now?.terminal).toBe("logged_out");
+        await told.unmount();
+
+        const late = await open();
+        const waiting = await press();
+        await tell(contactId);
+        await answer(waiting, 401, "UNAUTHENTICATED");
+        expect(guest.now?.terminal).toBe("logged_out");
+        expect(guest.now?.leaveResult).toBeNull();
+        await late.unmount();
+
+        const older = await open();
+        await answer(await press(), 409, "GUEST_SESSION_REPLACED");
+        expect(guest.now?.terminal).toBe("replaced");
+        expect(guest.now?.leaveResult).toBe("not_sent");
+        await older.unmount();
+
+        const stays = await open();
+        await answer(await press(), 503, "STORAGE_UNAVAILABLE");
+        expect(guest.now?.terminal).toBeNull();
+        expect(guest.now?.logoutError?.title).toBe(
+          "You did not leave the chat yet",
+        );
+        await endStream();
+        expect(guest.now?.terminal).toBe("revoked");
+        await stays.unmount();
+
+        const gone = await open();
+        await answer(await press(), 401, "UNAUTHENTICATED");
+        expect(guest.now?.terminal).toBe("missing");
+        expect(guest.now?.leaveResult).toBeNull();
+        await gone.unmount();
+
+        const blocked = await open();
+        const refused = await press();
+        await endStream();
+        await answer(refused, 403, "CONTACT_BLOCKED");
+        expect(guest.now?.terminal).toBe("blocked");
+        await blocked.unmount();
+
+        const offline = await open();
+        isOnline = false;
+        await answer(await press(), 503, "STORAGE_UNAVAILABLE");
+        expect(guest.now?.terminal).toBeNull();
+        expect(guest.now?.logoutError?.title).toBe(
+          "Nech does not know if you left",
+        );
+        isOnline = true;
+        await offline.unmount();
+
+        heard.length = 0;
+        const lost = await open();
+        hasAccess = false;
+        await answer(await press(), 503, "STORAGE_UNAVAILABLE");
+        expect(guest.now?.terminal).toBe("logged_out");
+        expect(guest.now?.leaveResult).toBeNull();
+        expect(heard).toEqual([{ contactId }]);
+        await lost.unmount();
+      } finally {
+        other.close();
+        names.forEach((name, index) => Reflect.set(window, name, real[index]));
       }
     });
   });

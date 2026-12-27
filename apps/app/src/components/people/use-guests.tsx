@@ -10,7 +10,6 @@ import {
 import * as React from "react";
 import {
   canOpenContactsView,
-  isInStateAfter,
   isLasting,
   managedConversationIds,
   type ContactAction,
@@ -30,6 +29,7 @@ import {
   verifyWorkspaceContactDomain,
   type ContactWriteOutcome,
 } from "../contacts/contacts-api";
+import { settlePress, type RefusedWrite } from "../contacts/late-press";
 import { useCopyOnce } from "../copy-once-dialog";
 import { useDecisionStores } from "../home/decision-store";
 import { useOptionalWorkspaceId } from "../providers";
@@ -43,9 +43,8 @@ import {
 import { isLinkItem, nameLinkItem } from "./links-words";
 import type { GuestRead, PeopleNews } from "./pane-props";
 
-type Outcome =
-  | { readonly ok: true; readonly text: string }
-  | { readonly ok: false; readonly refusal: string | null };
+type Done = { readonly ok: true; readonly text: string };
+type Outcome = Done | { readonly ok: false; readonly refusal: string | null };
 
 const NO_CONTACTS: readonly ContactRow[] = [];
 const NO_FAILURES: readonly NotDecidedItem[] = [];
@@ -53,6 +52,7 @@ const GUEST_FACTS = ["workspace-contacts", "workspace-invitations"] as const;
 const REFRESH_INTERVAL_MS = 60_000;
 
 const UNKNOWN: Outcome = { ok: false, refusal: null };
+const LOST: RefusedWrite = { ok: false, error: "", isUnknown: true };
 const KEY_NOT_SEEN =
   "Nech made a new key, but nobody saw it. The old key does not work any more. Make a new key again.";
 
@@ -94,16 +94,19 @@ export async function forgetGuestFacts(
   );
 }
 
-function toOutcome<Answer>(
+const toDone = <Answer,>(
   result: ContactWriteOutcome<Answer>,
   describe: (answer: Answer) => string,
-): Outcome {
-  if (result.ok) return { ok: true, text: describe(result.data) };
-  return {
-    ok: false,
-    refusal: result.isUnknown === true ? null : result.error,
-  };
-}
+): Done | RefusedWrite =>
+  result.ok ? { ok: true, text: describe(result.data) } : result;
+
+const toOutcome = (result: Done | RefusedWrite): Outcome =>
+  result.ok
+    ? result
+    : {
+        ok: false,
+        refusal: result.isUnknown === true ? null : result.error,
+      };
 
 const DONE_WORDS = {
   approve: (name: string) => `${name} is in now.`,
@@ -153,21 +156,21 @@ export function useGuests(
   async function run(
     contact: ContactRow,
     action: ContactAction,
-  ): Promise<Outcome> {
+  ): Promise<Done | RefusedWrite> {
     const { id, displayName } = contact;
     switch (action) {
       case "approve":
       case "block":
       case "unblock":
-        return toOutcome(await submitContactTransition(slug, action, id), () =>
+        return toDone(await submitContactTransition(slug, action, id), () =>
           DONE_WORDS[action](displayName),
         );
       case "revoke":
-        return toOutcome(await deleteWorkspaceContact(slug, id), () =>
+        return toDone(await deleteWorkspaceContact(slug, id), () =>
           DONE_WORDS.revoke(displayName),
         );
       case "verifyDomain":
-        return toOutcome(
+        return toDone(
           await verifyWorkspaceContactDomain(slug, id),
           ({ domainStatus }) =>
             domainStatus === "verified"
@@ -177,8 +180,8 @@ export function useGuests(
       case "rotate": {
         const result = await rotateWorkspaceContactCredential(slug, id);
         if (result.ok && !isOnPage.current)
-          return { ok: false, refusal: KEY_NOT_SEEN };
-        return toOutcome(result, ({ credential }) => {
+          return { ok: false, error: KEY_NOT_SEEN };
+        return toDone(result, ({ credential }) => {
           enqueue({
             title: `Copy the new key for ${displayName}`,
             description:
@@ -199,14 +202,15 @@ export function useGuests(
     contact: ContactRow,
     action: ContactAction,
   ): Promise<Outcome> {
-    const outcome = await run(contact, action).catch(() => UNKNOWN);
-    if (outcome.ok || outcome.refusal !== null || !isLasting(action))
-      return outcome;
-    const { data, isError } = await contacts.refetch();
-    const newest = data?.contacts.find(({ id }) => id === contact.id);
-    return !isError && newest !== undefined && isInStateAfter(action, newest)
-      ? { ok: true, text: DONE_WORDS[action](contact.displayName) }
-      : outcome;
+    const result = await run(contact, action).catch(() => LOST);
+    if (result.ok) return result;
+    const settled = await settlePress(slug, action, contact, result);
+    if (settled.kind === "done" && isLasting(action))
+      return { ok: true, text: DONE_WORDS[action](contact.displayName) };
+    return {
+      ok: false,
+      refusal: settled.kind === "refused" ? settled.text : null,
+    };
   }
 
   const acting = useMutation({
@@ -223,8 +227,10 @@ export function useGuests(
   const stopping = useMutation({
     mutationFn: async (invitationId: string) =>
       toOutcome(
-        await deleteWorkspaceInvitation(slug, invitationId),
-        () => "The link is stopped.",
+        toDone(
+          await deleteWorkspaceInvitation(slug, invitationId),
+          () => "The link is stopped.",
+        ),
       ),
   });
   const isBusy = acting.isPending || stopping.isPending;
@@ -293,7 +299,9 @@ export function useGuests(
     failureOf: (participantId: string) => {
       const { itemId } = nameAccessItem(view.workspace, participantId);
       const failure = failures.find(itemId);
-      return failure === undefined ? null : describeAccessFailure(failure);
+      return failure === undefined
+        ? null
+        : (failure.refusal ?? describeAccessFailure(failure));
     },
     linkFailures: failures.all.filter(isLinkItem),
     forgetFailure: failures.forget,

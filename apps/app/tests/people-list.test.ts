@@ -63,6 +63,7 @@ const guest = (
   isInvitedByViewer: false,
   place: null,
   endsAt: null,
+  leftAt: null,
   invitedByName: null,
   lastMessageAt: null,
   ...over,

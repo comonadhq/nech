@@ -26,6 +26,7 @@ import { formatUtcDateTime } from "../../lib/shared";
 import type { GuestWebMcpSurface } from "../../lib/webmcp-guest";
 import { describeShareScope } from "../contacts/share-model";
 import { GuestLeave, type UnsentParts } from "./guest-leave";
+import type { LeaveFailure } from "./use-guest-session";
 
 export interface GuestGuardrailsBannerProps {
   readonly session: GuestSessionPublicView;
@@ -33,7 +34,7 @@ export interface GuestGuardrailsBannerProps {
   readonly webMcpSurface: GuestWebMcpSurface | "pending";
   readonly webMcpToolNames: readonly string[];
   readonly unsent: UnsentParts;
-  readonly logoutError?: string | null | undefined;
+  readonly logoutError?: LeaveFailure | null | undefined;
   readonly onLogout: () => Promise<void>;
 }
 
@@ -141,8 +142,8 @@ export function GuestGuardrailsBanner({
           data-testid="guest-logout-error-alert"
         >
           <Alert tone="danger" className="w-full">
-            <AlertTitle>You did not leave the chat yet</AlertTitle>
-            <AlertDescription>{logoutError}</AlertDescription>
+            <AlertTitle>{logoutError.title}</AlertTitle>
+            <AlertDescription>{logoutError.text}</AlertDescription>
           </Alert>
         </div>
       ) : null}

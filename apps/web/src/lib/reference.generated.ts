@@ -1516,6 +1516,128 @@ export const REFERENCE = {
           }
         }
       },
+      "/v1/contact/leave": {
+        "post": {
+          "operationId": "contact.leave",
+          "description": "End the access of this guest. The key stops, the guest leaves each chat, and their open questions are cancelled. A key that ended before gets the status ended, and nothing changes",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "The access is over",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "LeaveContactResponse",
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "left",
+                          "ended"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "status"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "401": {
+              "description": "Unknown key",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "error"
+                    ],
+                    "properties": {
+                      "error": {
+                        "$ref": "#/components/schemas/ApiError"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "A manager blocked this guest",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "error"
+                    ],
+                    "properties": {
+                      "error": {
+                        "$ref": "#/components/schemas/ApiError"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "429": {
+              "description": "Rate limited",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "error"
+                    ],
+                    "properties": {
+                      "error": {
+                        "$ref": "#/components/schemas/ApiError"
+                      }
+                    }
+                  }
+                }
+              },
+              "headers": {
+                "Retry-After": {
+                  "schema": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "Storage unavailable",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "error"
+                    ],
+                    "properties": {
+                      "error": {
+                        "$ref": "#/components/schemas/ApiError"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       "/v1/me/workspaces": {
         "get": {
           "operationId": "me.workspaces",
@@ -5284,6 +5406,17 @@ export const REFERENCE = {
                             },
                             "canReplaceCredential": {
                               "type": "boolean"
+                            },
+                            "leftAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -5554,6 +5687,17 @@ export const REFERENCE = {
                           },
                           "canReplaceCredential": {
                             "type": "boolean"
+                          },
+                          "leftAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -5806,6 +5950,17 @@ export const REFERENCE = {
                           },
                           "canReplaceCredential": {
                             "type": "boolean"
+                          },
+                          "leftAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -6085,6 +6240,17 @@ export const REFERENCE = {
                           },
                           "canReplaceCredential": {
                             "type": "boolean"
+                          },
+                          "leftAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -6371,6 +6537,17 @@ export const REFERENCE = {
                           },
                           "canReplaceCredential": {
                             "type": "boolean"
+                          },
+                          "leftAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [

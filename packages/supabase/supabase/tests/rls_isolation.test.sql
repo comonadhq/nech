@@ -1,6 +1,6 @@
 begin;
 
-select plan(1280);
+select plan(1286);
 
 select is(
   (
@@ -7964,6 +7964,12 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.versions_of_held_text(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_artefact_writer}'::text[]),
     ('private.record_held_files_audit(uuid, uuid, text, uuid, jsonb)'::regprocedure, 'nech_audit_writer', true, '{nech_audit_writer,nech_artefact_writer}'::text[]),
     ('private.files_of_held_text(uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer}'::text[]),
+    ('private.leave_as_contact_in_tx(text)'::regprocedure, 'nech_connect_writer', true, '{nech_connect_writer,nech_runtime}'::text[]),
+    ('private.end_access_of_contact(uuid,uuid,uuid,uuid,text)'::regprocedure, 'nech_connect_writer', true, '{nech_connect_writer}'::text[]),
+    ('private.lock_chats_of_guest(uuid,uuid,uuid)'::regprocedure, 'nech_connect_writer', true, '{nech_connect_writer}'::text[]),
+    ('private.find_key_of_contact(text)'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_connect_writer}'::text[]),
+    ('private.end_questions_of_guest(uuid,uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_connect_writer}'::text[]),
+    ('private.lost_its_asker(uuid,uuid,text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
     ('private.find_text_after_question(uuid[])'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
     ('private.read_held_message_extras(uuid[])'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
     ('private.list_held_files_in_tx(uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),

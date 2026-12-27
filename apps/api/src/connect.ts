@@ -11,9 +11,11 @@ import {
   refusalForOutsider,
   StorageUnavailable,
 } from "@nech/domain";
-import { mapDomainFailureToApiError } from "./errors";
+import { parseBearerHeader } from "./auth";
+import { mapAuthFailureToApiError, mapDomainFailureToApiError } from "./errors";
 import { randomBytes } from "node:crypto";
 import {
+  EXTERNAL_CONTACT_TOKEN_PATTERN,
   generateExternalContactToken,
   hashBearerToken,
   INVITATION_TOKEN_PATTERN,
@@ -22,6 +24,7 @@ import {
   canonicalRedeemPayload,
   GetSelfProfileInputSchema,
   InvitationManifestSchema,
+  LeaveContactResponseSchema,
   parseVerificationDomain,
   RedeemInvitationInputSchema,
   RedeemInvitationResponseSchema,
@@ -53,6 +56,13 @@ export const replayContract = createContractBridge(
   RedeemInvitationInputSchema,
   RedeemInvitationResponseSchema.members[1],
   { input: "RedeemInvitationInput", output: "AlreadyRedeemedResponse" },
+);
+
+export const leaveContract = createContractBridge(
+  "contact.leave",
+  GetSelfProfileInputSchema,
+  LeaveContactResponseSchema,
+  { input: "EmptyInput", output: "LeaveContactResponse" },
 );
 
 function unavailable(c: Context) {
@@ -105,16 +115,19 @@ type ConnectDeps = Pick<
   | "internalClientIpSecret"
   | "connectManifestRateLimit"
   | "connectRedeemRateLimit"
+  | "contactLeaveRateLimit"
 > & {
   readonly publicApiOrigin: string;
   readonly runtime: Pick<
     NechProcessRuntime,
-    "previewInvitation" | "redeemInvitation"
+    "previewInvitation" | "redeemInvitation" | "leaveAsContact"
   >;
 };
 
+const LEAVE_PATH = "/v1/contact/leave";
+
 export function mountConnectRoutes(app: Hono, deps: ConnectDeps): void {
-  for (const prefix of ["/connect/*", "/v1/connect/*"]) {
+  for (const prefix of ["/connect/*", "/v1/connect/*", LEAVE_PATH]) {
     app.use(prefix, async (c, next) => {
       await next();
       c.header("Cache-Control", "no-store");
@@ -134,12 +147,15 @@ export function mountConnectRoutes(app: Hono, deps: ConnectDeps): void {
     "connect-redeem",
     deps.connectRedeemRateLimit ?? { maxRequests: 10, windowMs: 60000 },
   );
-  async function intake(
+  const leaveLimit = routeLimit(
+    deps.sharedLimiter,
+    "contact-leave",
+    deps.contactLeaveRateLimit ?? { maxRequests: 10, windowMs: 60000 },
+  );
+  async function refuseAboveLimit(
     c: Context,
-    refuse: () => Response,
-    respond: (tokenHash: string, token: string) => Promise<Response>,
+    limit: ReturnType<typeof routeLimit>,
   ) {
-    const limit = c.req.method === "POST" ? redeemLimit : readLimit;
     const nowMs = deps.now?.().getTime() ?? Date.now();
     const retry = await limit(
       resolveTrustedClientIp(c, {
@@ -149,15 +165,26 @@ export function mountConnectRoutes(app: Hono, deps: ConnectDeps): void {
       }),
       nowMs,
     );
-    if (retry > 0) {
-      return jsonApiError(c, {
-        code: "RATE_LIMITED",
-        message: "too many Connect requests",
-        retryAfterSeconds: retry,
-        httpStatus: 429,
-        trpcCode: "TOO_MANY_REQUESTS",
-      });
-    }
+    return retry > 0
+      ? jsonApiError(c, {
+          code: "RATE_LIMITED",
+          message: "too many Connect requests",
+          retryAfterSeconds: retry,
+          httpStatus: 429,
+          trpcCode: "TOO_MANY_REQUESTS",
+        })
+      : null;
+  }
+  async function intake(
+    c: Context,
+    refuse: () => Response,
+    respond: (tokenHash: string, token: string) => Promise<Response>,
+  ) {
+    const refusal = await refuseAboveLimit(
+      c,
+      c.req.method === "POST" ? redeemLimit : readLimit,
+    );
+    if (refusal !== null) return refusal;
     const token = c.req.param("token");
     if (!token || !INVITATION_TOKEN_PATTERN.test(token)) return refuse();
     try {
@@ -250,6 +277,50 @@ export function mountConnectRoutes(app: Hono, deps: ConnectDeps): void {
       (hash) => redeem(c, hash),
     );
   });
+
+  app.post(LEAVE_PATH, async (c) => {
+    const refusal = await refuseAboveLimit(c, leaveLimit);
+    if (refusal !== null) return refusal;
+    try {
+      return await leave(
+        c,
+        parseBearerHeader(c.req.header("authorization") ?? null),
+      );
+    } catch (error) {
+      return jsonApiError(c, extractApiErrorSpec(error));
+    }
+  });
+
+  async function leave(c: Context, token: string | undefined) {
+    const result =
+      token !== undefined && EXTERNAL_CONTACT_TOKEN_PATTERN.test(token)
+        ? await deps.runtime.leaveAsContact(hashBearerToken(token))
+        : ({ ok: true, value: "unknown" } as const);
+    if (!result.ok) return storageUnavailable(c);
+    switch (result.value) {
+      case "left":
+      case "ended":
+        return c.json({ status: result.value }, 200);
+      case "blocked":
+        return jsonApiError(
+          c,
+          mapAuthFailureToApiError({
+            _tag: "ContactInactive",
+            status: "blocked",
+          }),
+        );
+      case "unknown":
+        return jsonApiError(
+          c,
+          mapAuthFailureToApiError({
+            _tag: "Unauthenticated",
+            reason: "credential not found",
+          }),
+        );
+    }
+    const unhandled: never = result.value;
+    return unhandled;
+  }
 
   async function redeem(c: Context, tokenHash: string) {
     if (

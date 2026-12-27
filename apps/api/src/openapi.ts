@@ -9,7 +9,12 @@ import {
   redeemWorkspaceInviteContract,
   type JsonSchemaObject,
 } from "@nech/runtime";
-import { manifestContract, redeemContract, replayContract } from "./connect";
+import {
+  leaveContract,
+  manifestContract,
+  redeemContract,
+  replayContract,
+} from "./connect";
 import { usesQueryInput, type ProjectedDoor } from "./router";
 
 export interface OpenApiDocument {
@@ -251,6 +256,26 @@ export function buildOpenApiDocument(
             description: "Contact created with one-time credential",
             content: { ...redeemed, ...guide },
           },
+        },
+      },
+    },
+    "/v1/contact/leave": {
+      post: {
+        operationId: leaveContract.name,
+        description:
+          "End the access of this guest. The key stops, the guest leaves each chat, and their open questions are cancelled. A key that ended before gets the status ended, and nothing changes",
+        security: [{ bearerAuth: [] }],
+        responses: {
+          "200": {
+            description: "The access is over",
+            content: {
+              "application/json": { schema: leaveContract.outputJsonSchema },
+            },
+          },
+          "401": apiErrorResponse("Unknown key", true),
+          "403": apiErrorResponse("A manager blocked this guest", true),
+          "429": connectErrors["429"],
+          "503": connectErrors["503"],
         },
       },
     },

@@ -41,7 +41,7 @@ const MENU_ACTIONS = [
   readonly label: string;
 }[];
 
-function nameState({ state, mayLetIn }: GuestRow): string | undefined {
+function nameState({ state, mayLetIn, leftAt }: GuestRow): string | undefined {
   switch (state) {
     case "waits":
       return mayLetIn ? "Waits for you" : "Waits for its manager";
@@ -50,7 +50,7 @@ function nameState({ state, mayLetIn }: GuestRow): string | undefined {
     case "blocked":
       return "Blocked";
     case "ended":
-      return "No access any more";
+      return leftAt === null ? "No access any more" : "Left the chat";
     default: {
       const unhandled: never = state;
       return unhandled;

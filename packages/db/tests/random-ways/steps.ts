@@ -15,7 +15,7 @@ import {
 
 const TEXTS = ["In January.", "On the 9th.", "Ask her.", "She is away."];
 
-interface Step {
+export interface Step {
   readonly weight: number;
   readonly take: Take;
 }
@@ -760,6 +760,144 @@ async function guestLeaves(scene: Scene) {
   return "Dana leaves the room";
 }
 
+async function endAccessOfGuest(scene: Scene) {
+  const { tx, place, random, rows } = scene;
+  const guest = random.pick(
+    [place.dana, place.dana, place.eli].filter(({ id }) =>
+      rows.members.some((member) => member.id === id),
+    ),
+  );
+  if (guest === undefined) return null;
+  const [key] = await tx<{ readonly hash: string; readonly contact: string }[]>`
+    select token_hash as hash, contact_id as contact from private.credentials
+     where participant_id = ${guest.id} and revoked_at is null`;
+  if (key === undefined) return null;
+  if (random.chance(0.4))
+    return `Alice stops ${nameOf(scene, guest.id)}: ${outcomeOf(
+      await as(
+        scene,
+        place.alice,
+        (sp) => sp<Outcome[]>`
+          select outcome from private.revoke_contact_in_tx(${key.contact}::uuid, 'finished')`,
+      ),
+    )}`;
+  const [left] = await tx.savepoint(async (sp) => {
+    await sp`select set_config('nech.principal_kind', '', true)`;
+    return await sp<Outcome[]>`
+      select outcome from private.leave_as_contact_in_tx(${key.hash})`;
+  });
+  return `${nameOf(scene, guest.id)} leaves: ${left?.outcome ?? "nothing"}`;
+}
+
+async function answerWith(scene: Scene, question: QuestionRow, text: string) {
+  const { claude, codex } = scene.place;
+  const by = question.ai === codex.id ? codex : claude;
+  const result = outcomeOf(
+    await as(
+      scene,
+      by,
+      (sp) => sp<Outcome[]>`
+        select outcome from private.answer_or_replace_in_tx(
+          ${question.id}::uuid, 'answered', ${text}, null, '[]'::jsonb, '{}'::text[], null, ${scene.newId()}, false)`,
+    ),
+  );
+  tellAnswer(scene, by, question, text, result);
+  return `${nameOf(scene, by.id)} answers ${numberOf(scene, question.origin)} with "${text}": ${result}`;
+}
+
+async function writeHeldWords(scene: Scene) {
+  const { place, random, rows, heldWords } = scene;
+  const held = random.pick(
+    rows.decisions.filter(
+      ({ status, question }) =>
+        question !== null && (status === "ended" || status === "waiting"),
+    ),
+  );
+  const question = rows.questions.find(({ id }) => id === held?.question);
+  const text = held === undefined ? undefined : heldWords.get(held.id);
+  if (question === undefined || text === undefined) return null;
+  if (random.chance(0.4)) return await answerWith(scene, question, text);
+  return await writeCall(scene, {
+    by: random.pick([place.claude, place.codex]) ?? place.claude,
+    chat: question.chat,
+    text,
+    root: random.chance(0.3) ? question.origin : null,
+    isBroadcast: false,
+    cause: null,
+    mentions: [],
+    file: null,
+  });
+}
+
+async function answerBesideReply(scene: Scene) {
+  const { place, random, rows } = scene;
+  const question = random.pick(
+    rows.questions.filter(
+      ({ ai, chat, endedAgo }) =>
+        ai === place.claude.id && chat === place.room && endedAgo === null,
+    ),
+  );
+  if (question === undefined) return null;
+  scene.plan.push(
+    (now) =>
+      writeCall(now, {
+        by: place.claude,
+        chat: question.chat,
+        text: textFrom(now),
+        root: question.origin,
+        isBroadcast: false,
+        cause: null,
+        mentions: [],
+        file: null,
+      }),
+    endEachPermission,
+    (now) => answerWith(now, question, textFrom(now)),
+  );
+  return await permitEverybody(scene);
+}
+
+async function removeAskerOfHeldText(scene: Scene) {
+  const { place, random, rows, heldWords } = scene;
+  const waiting = rows.decisions.flatMap(({ id, status, question: asked }) => {
+    const question = rows.questions.find((one) => one.id === asked);
+    const text = heldWords.get(id);
+    return status === "waiting" &&
+      question?.asker === place.dana.id &&
+      text !== undefined
+      ? [{ question, text }]
+      : [];
+  });
+  const held = random.pick(waiting);
+  if (held === undefined) return null;
+  const isAnswer = random.chance(0.5);
+  scene.plan.push(guestLeaves, (now) =>
+    isAnswer
+      ? answerWith(now, held.question, held.text)
+      : writeCall(now, {
+          by: random.pick([place.claude, place.codex]) ?? place.claude,
+          chat: held.question.chat,
+          text: held.text,
+          root: null,
+          isBroadcast: false,
+          cause: null,
+          mentions: [],
+          file: null,
+        }),
+  );
+  if (isAnswer) return "Dana has a text that waits";
+  await endTimeOf(scene, held.question.id);
+  return `the time of ${numberOf(scene, held.question.origin)} ends`;
+}
+
+async function endTimeOfQuestion(scene: Scene) {
+  const question = scene.random.pick(
+    scene.rows.questions.filter(({ endedAgo }) => endedAgo === null),
+  );
+  if (question === undefined) return null;
+  await endTimeOf(scene, question.id);
+  return `the time of ${numberOf(scene, question.origin)} ends`;
+}
+
 async function writeRefusedWords(scene: Scene) {
   const { place, random } = scene;
   const refused = random.pick(
@@ -1095,6 +1233,10 @@ async function joinGuest({ tx, place, random, rows }: Scene) {
     rows.members.some(({ chat, id }) => chat === room && id === eli.id)
   )
     return null;
+  const [gone] = await tx`
+    select 1 from public.contacts ct where ct.participant_id = ${eli.id} and (ct.status = 'revoked' or exists (
+      select 1 from public.conversation_members cm where cm.conversation_id = ${room} and cm.participant_id = ct.participant_id))`;
+  if (gone !== undefined) return null;
   const history =
     random.pick(["none", "authorised", "selected", "thread_only"]) ?? "none";
   const floor =
@@ -1238,4 +1380,24 @@ export const STEPS: readonly Step[] = [
   { weight: 0.5, take: yesToSomethingElse },
   { weight: 0.5, take: answerInBetween },
   { weight: 0.5, take: writeWhileAskerIsAway },
+];
+
+export const GUEST_STEPS: readonly Step[] = [
+  { weight: 4, take: ask },
+  { weight: 5, take: answer },
+  { weight: 3, take: replyToQuestion },
+  { weight: 3, take: answerBesideReply },
+  { weight: 3, take: endAccessOfGuest },
+  { weight: 1, take: guestLeaves },
+  { weight: 8, take: writeHeldWords },
+  { weight: 4, take: removeAskerOfHeldText },
+  { weight: 2, take: writeAsAi },
+  { weight: 3, take: decide },
+  { weight: 1, take: endPermission },
+  { weight: 1, take: joinGuest },
+  { weight: 1, take: endQuestion },
+  { weight: 2, take: endTimeOfQuestion },
+  { weight: 0.5, take: wait(6) },
+  { weight: 0.3, take: wait(8) },
+  { weight: 0.3, take: bobLeavesOrReturns },
 ];

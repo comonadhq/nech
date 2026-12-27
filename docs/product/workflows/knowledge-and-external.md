@@ -357,6 +357,7 @@ Failure paths:
 - A guest whose time is over has no **Let it in** and no **Make a new key**.
 - The server refuses a new key for a person who does not manage each channel of the guest, also an archived one. The message says who can help, and the present key stays.
 - The server refuses a second check of the address for a short time after the last check.
+- A guest can leave before a press of the manager arrives. The page then says that the guest left, and that a new link lets them in.
 
 ### Stop a link or a guest
 
@@ -370,8 +371,9 @@ Trigger: a manager selects one of these buttons:
 2. The manager answers the question.
 
 Result: the link or the guest has no access. A link that a guest used does not offer this action, and the manager stops the guest instead.
+After **Stop its access**, the open questions of the guest and to the guest are cancelled, and an answer that waits for a person ends.
 
-A guest counts in the limit until somebody stops its access, also when its time is over. The limits are on [Governance](./governance-and-admin.md#governance-guests-and-invite-links).
+A guest counts in the limit until it leaves or somebody stops its access, also when its time is over. The limits are on [Governance](./governance-and-admin.md#governance-guests-and-invite-links).
 
 ### Work in the Guest Web View
 
@@ -381,7 +383,9 @@ Trigger: a redeemed Share Link opens `/guest`.
 2. If approval is pending, the page polls with a delay of 5 to 30 seconds.
 3. After approval, the page loads messages and files and opens the live event stream.
 4. The guest reads messages, sends replies, attaches files, uploads files and downloads clean files.
-5. The guest selects **Leave the chat** and answers the question. To come back, they need a new link.
+5. The guest selects **Leave the chat** and answers the question. This ends the access on the server (`ADR 0077`). To come back, they need a new link.
+
+After the leave, the guest has no key and no place in the limit. Their open questions are cancelled. A guest who still waits for the approval can leave too.
 
 Result: messages and files appear in the channel or the pinned thread. The page reads the latest 50 channel messages, or all replies of a thread.
 A file or a new version from an AI of the workspace needs a text that the guest can read (`ADR 0076`). This text is a message, an answer, a handoff or a request that has the file.
@@ -389,11 +393,14 @@ A file or a new version from an AI of the workspace needs a text that the guest 
 Failure paths:
 
 - A lost answer to a message or a file keeps the text and the file in the form. The same text keeps its key until the server answers or the message field is empty, and the same file keeps it until the server answers. So a second press gives one message or one file. When a colleague closes a chosen file in between, the second press still names the same files. A write of a page tool also keeps its key until the answer.
-- The browser asks before a reload or a step back deletes a text or the content of the file form. The question of **Leave the chat** names both.
+- The browser asks before a reload or a step back deletes a text or the content of the file form. The question of **Leave the chat** names both, and also a message or a file that is still on its way.
 - The workspace has no space for the file, or it is read-only. The guest reads that the workspace cannot take this file now, and whom to ask. The page shows no number.
 - A temporary failure at start retries by itself and offers **Try again**. Without a known expiry, the automatic retries stop after 5 attempts.
 - Revocation, a block, expiry or a newer session replaces the page with an end state. The end state still shows the text of the message field, and **Copy text** copies it.
-- A failed logout warns that the cookie can still be active.
+- When the server does not confirm the leave, the page asks one time if the access still counts. If it counts, the page says "You did not leave the chat yet", and the guest can press again.
+- With no answer to both, the page says "Nech does not know if you left".
+- Another tab of the same browser also says "You left the chat". It still shows the text of its own message field.
+- A tab of an older chat cannot end that access, because the browser holds one guest chat. The page says that the access still counts, and who can stop it.
 
 ### Let a browser agent act through WebMCP
 
@@ -564,28 +571,28 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 The page Contacts does not exist any more. `/w/{slug}/contacts` leads to `/w/{slug}/agents?show=guests` for each member, and no role gets a 403 page there.
 In this table, "manager" is a person who manages the channel of the guest, or an owner or admin.
 
-| Function                                    | What it does                                                                                                                                                | Who                                       | Route or endpoint                                 |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------- |
-| Quick switcher **Guests**                   | Opens the page with the switch **Guests**                                                                                                                   | Channel owner, workspace owner or admin   | `/w/{slug}/agents?show=guests`                    |
-| **Invite**                                  | Opens the Share dialog for the channels that the person manages. On a phone it is in the menu **More**                                                      | Channel manager                           | None                                              |
-| Group **Waits for you**                     | Lists `pending_approval` contacts that the viewer can approve. **Decide** opens the pane                                                                    | Channel manager                           | `GET {ws}/contacts`                               |
-| Group **Guests**                            | Lists active guests, with the last Message first. A manager also sees the guests that wait for a different manager, and the number of open links            | All members                               | `GET {ws}/shell?directory=1`, `GET {ws}/contacts` |
-| Group **Guests with no access**             | Lists blocked and ended guests. A filter or an open guest of the group opens it, and **Hide** closes it. The row of the open guest stays                    | Manager                                   | `GET {ws}/contacts`                               |
-| Guest row for a manager                     | Shows the company, the channel and the end of the access                                                                                                    | Manager                                   | Same                                              |
-| Guest row for each other member             | Shows the member who invited the guest                                                                                                                      | All members                               | `GET {ws}/shell?directory=1`                      |
-| Head of the pane                            | Shows the state, the company, the inviter and the time of the last Message. A manager who is in the channel also has **Open in chat**                       | All members                               | None                                              |
-| Part **Access**                             | Shows the channel, the rights, the end and what the guest reads                                                                                             | Manager                                   | `GET {ws}/contacts`                               |
-| Part **Who it is**                          | Shows the company, "not recorded" for the person, and the handle                                                                                            | Manager                                   | Same                                              |
-| **Let it in**                               | Moves a `pending_approval` contact to `active`                                                                                                              | Channel manager                           | `POST {ws}/contacts/approve`                      |
-| **Check the address** or **Check again**    | Starts a Domain Verification check                                                                                                                          | Channel manager, workspace owner or admin | `POST {ws}/contacts/verify-domain`                |
-| **Make a new key**                          | Replaces the credential after a confirmation and shows the new one                                                                                          | Manager of each channel of the contact    | `POST {ws}/contacts/rotate-credential`            |
-| **Block it**                                | Blocks an `active` contact after a confirmation                                                                                                             | Workspace owner or admin                  | `POST {ws}/contacts/block`                        |
-| **Unblock it**                              | Restores a `blocked` contact after a confirmation                                                                                                           | Workspace owner or admin                  | `POST {ws}/contacts/unblock`                      |
-| **Do not let it in** or **Stop its access** | Ends the access after a confirmation                                                                                                                        | Channel manager, workspace owner or admin | `DELETE {ws}/contacts?contactId=`                 |
-| Menu **Invite links**                       | Opens the links in the pane                                                                                                                                 | Channel owner, workspace owner or admin   | `?panel=links`, `GET {ws}/invitations`            |
-| Parts **Open** and **Before**               | List the links of the channels that the person manages. A person who manages none reads that. **Before** is closed and has the used, stopped and ended ones | Same                                      | Same                                              |
-| Link                                        | Shows the channel, what the guest reads, who can use the link, the approval rule, the rights and the times                                                  | Same                                      | Same                                              |
-| **Stop link**                               | Stops an open link after a confirmation                                                                                                                     | Channel manager                           | `DELETE {ws}/invitations?invitationId=`           |
+| Function                                    | What it does                                                                                                                                                  | Who                                       | Route or endpoint                                 |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------- |
+| Quick switcher **Guests**                   | Opens the page with the switch **Guests**                                                                                                                     | Channel owner, workspace owner or admin   | `/w/{slug}/agents?show=guests`                    |
+| **Invite**                                  | Opens the Share dialog for the channels that the person manages. On a phone it is in the menu **More**                                                        | Channel manager                           | None                                              |
+| Group **Waits for you**                     | Lists `pending_approval` contacts that the viewer can approve. **Decide** opens the pane                                                                      | Channel manager                           | `GET {ws}/contacts`                               |
+| Group **Guests**                            | Lists active guests, with the last Message first. A manager also sees the guests that wait for a different manager, and the number of open links              | All members                               | `GET {ws}/shell?directory=1`, `GET {ws}/contacts` |
+| Group **Guests with no access**             | Lists blocked and ended guests, and guests who left. A filter or an open guest of the group opens it, and **Hide** closes it. The row of the open guest stays | Manager                                   | `GET {ws}/contacts`                               |
+| Guest row for a manager                     | Shows the company, the channel and the end of the access                                                                                                      | Manager                                   | Same                                              |
+| Guest row for each other member             | Shows the member who invited the guest                                                                                                                        | All members                               | `GET {ws}/shell?directory=1`                      |
+| Head of the pane                            | Shows the state, the company, the inviter and the time of the last Message. A manager who is in the channel also has **Open in chat**                         | All members                               | None                                              |
+| Part **Access**                             | Shows the channel, the rights, the end and what the guest reads. For a guest who left, it shows the time                                                      | Manager                                   | `GET {ws}/contacts`                               |
+| Part **Who it is**                          | Shows the company, "not recorded" for the person, and the handle                                                                                              | Manager                                   | Same                                              |
+| **Let it in**                               | Moves a `pending_approval` contact to `active`                                                                                                                | Channel manager                           | `POST {ws}/contacts/approve`                      |
+| **Check the address** or **Check again**    | Starts a Domain Verification check                                                                                                                            | Channel manager, workspace owner or admin | `POST {ws}/contacts/verify-domain`                |
+| **Make a new key**                          | Replaces the credential after a confirmation and shows the new one                                                                                            | Manager of each channel of the contact    | `POST {ws}/contacts/rotate-credential`            |
+| **Block it**                                | Blocks an `active` contact after a confirmation                                                                                                               | Workspace owner or admin                  | `POST {ws}/contacts/block`                        |
+| **Unblock it**                              | Restores a `blocked` contact after a confirmation                                                                                                             | Workspace owner or admin                  | `POST {ws}/contacts/unblock`                      |
+| **Do not let it in** or **Stop its access** | Ends the access after a confirmation                                                                                                                          | Channel manager, workspace owner or admin | `DELETE {ws}/contacts?contactId=`                 |
+| Menu **Invite links**                       | Opens the links in the pane                                                                                                                                   | Channel owner, workspace owner or admin   | `?panel=links`, `GET {ws}/invitations`            |
+| Parts **Open** and **Before**               | List the links of the channels that the person manages. A person who manages none reads that. **Before** is closed and has the used, stopped and ended ones   | Same                                      | Same                                              |
+| Link                                        | Shows the channel, what the guest reads, who can use the link, the approval rule, the rights and the times                                                    | Same                                      | Same                                              |
+| **Stop link**                               | Stops an open link after a confirmation                                                                                                                       | Channel manager                           | `DELETE {ws}/invitations?invitationId=`           |
 
 ### Share dialog
 
@@ -646,21 +653,21 @@ In this table, "manager" is a person who manages the channel of the guest, or an
 
 ### Guest Web View header
 
-| Function                       | What it does                                                   | Who          | Route or endpoint                                     |
-| ------------------------------ | -------------------------------------------------------------- | ------------ | ----------------------------------------------------- |
-| Session identity               | Shows the workspace, channel, guest name and end of the access | Guest        | `GET /api/guest/session`                              |
-| Guest and pinned thread badges | Mark the session type                                          | Guest        | Same                                                  |
-| Expiry countdown               | Updates each second                                            | Guest        | None                                                  |
-| Leave the chat                 | Asks first, then clears the Guest Session Cookie               | Guest        | `DELETE /api/guest/session`                           |
-| Safety notice                  | Explains untrusted content, visibility and revocation          | Guest        | None                                                  |
-| Page tools status              | Shows if the browser accepted the page tools, and how many     | Guest        | None                                                  |
-| Scope and tool badges          | List in words what the guest can do, and the registered tools  | Guest        | None                                                  |
-| Copy the rules for your AI     | Copies the safety prompt for an agent                          | Guest        | Clipboard                                             |
-| Show the rules                 | Opens the prompt text                                          | Guest        | None                                                  |
-| Live updates badge             | Shows "Live" or "Connecting"                                   | Active guest | `GET /api/guest/events`                               |
-| Refresh                        | Loads messages and files again                                 | Active guest | `GET /api/guest/messages`, `GET /api/guest/artefacts` |
-| Try again                      | Starts the session check again after a temporary failure       | Guest        | `GET /api/guest/session`                              |
-| Open the newer chat            | Reloads the page after another link replaced the session       | Guest        | `/guest`                                              |
+| Function                       | What it does                                                      | Who          | Route or endpoint                                     |
+| ------------------------------ | ----------------------------------------------------------------- | ------------ | ----------------------------------------------------- |
+| Session identity               | Shows the workspace, channel, guest name and end of the access    | Guest        | `GET /api/guest/session`                              |
+| Guest and pinned thread badges | Mark the session type                                             | Guest        | Same                                                  |
+| Expiry countdown               | Updates each second                                               | Guest        | None                                                  |
+| Leave the chat                 | Asks first, ends the access, then clears the Guest Session Cookie | Guest        | `POST /api/guest/session/leave`                       |
+| Safety notice                  | Explains untrusted content, visibility and revocation             | Guest        | None                                                  |
+| Page tools status              | Shows if the browser accepted the page tools, and how many        | Guest        | None                                                  |
+| Scope and tool badges          | List in words what the guest can do, and the registered tools     | Guest        | None                                                  |
+| Copy the rules for your AI     | Copies the safety prompt for an agent                             | Guest        | Clipboard                                             |
+| Show the rules                 | Opens the prompt text                                             | Guest        | None                                                  |
+| Live updates badge             | Shows "Live" or "Connecting"                                      | Active guest | `GET /api/guest/events`                               |
+| Refresh                        | Loads messages and files again                                    | Active guest | `GET /api/guest/messages`, `GET /api/guest/artefacts` |
+| Try again                      | Starts the session check again after a temporary failure          | Guest        | `GET /api/guest/session`                              |
+| Open the newer chat            | Reloads the page after another link replaced the session          | Guest        | `/guest`                                              |
 
 ### Guest messages
 

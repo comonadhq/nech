@@ -476,6 +476,256 @@ describe("a result about the access of a guest", () => {
     expect(toasts.texts()).toEqual([]);
   });
 
+  test("[control:people-result-guest-left-first] a press that comes after the guest left says that the guest left", async () => {
+    const server = startServer();
+    const waiting = { ...harbour, status: "pending_approval" as const };
+    server.contacts = [waiting, reed];
+    server.answer = (name) => {
+      if (name !== "POST /contacts/approve") return null;
+      server.contacts = [
+        {
+          ...harbour,
+          status: "revoked",
+          leftAt: "2026-12-26T21:05:00.000Z",
+        },
+        reed,
+      ];
+      return Response.json(
+        { error: { code: "CONFLICT", message: "not_pending" } },
+        { status: 409 },
+      );
+    };
+    const app = await openApp({ view: ADMIN, address: guestAddress(HARBOUR) });
+    await app.press("Let it in");
+    const pane = app.textOf("guest-pane");
+    expect(pane).toContain(
+      "Harbour orders left the chat. To let them in again, make a new link.",
+    );
+    expect(pane).not.toContain("(Let Harbour orders in)");
+    expect(pane).not.toContain("not_pending");
+    expect(pane).toContain("26 Dec 2026, 21:05 UTC");
+  });
+
+  const LEFT = {
+    status: "revoked",
+    leftAt: "2026-12-26T21:05:00.000Z",
+  } as const;
+  const LATE = {
+    left: "Harbour orders left the chat. To let them in again, make a new link.",
+    stopped:
+      "Harbour orders has no access any more. To let them in again, make a new link.",
+    blocked: "Harbour orders is blocked now, so nothing changed.",
+    over: "The time of Harbour orders is over. To let them in again, make a new link.",
+    changed:
+      "The access of Harbour orders changed at the same moment. Look at it, and then try again.",
+    address:
+      "Nech could not check the address of Harbour orders now. Try again later.",
+    unknown:
+      "The result is unknown. Look here again before you try it a second time.",
+    noRight:
+      "You cannot do this for Harbour orders any more. Ask a person who manages the channel.",
+    archived: "The channel is archived, so nobody can come in.",
+    noAddress:
+      "Harbour orders has no address any more, so there is nothing to check.",
+  } as const;
+  const STATUS_OF: Readonly<Record<string, number>> = {
+    forbidden: 403,
+    conversation_unavailable: 404,
+  };
+  type Late = readonly [
+    what: string,
+    before: ContactRow["status"],
+    action: string,
+    call: string,
+    code: string,
+    after: Partial<ContactRow> | "gone" | null,
+    words: string,
+  ];
+  const LATE_PRESSES: readonly Late[] = [
+    [
+      "a colleague stopped the guest",
+      "pending_approval",
+      "Let it in",
+      "approve",
+      "not_pending",
+      { status: "revoked" },
+      LATE.stopped,
+    ],
+    [
+      "a colleague blocked the guest",
+      "pending_approval",
+      "Let it in",
+      "approve",
+      "not_pending",
+      { status: "blocked" },
+      LATE.blocked,
+    ],
+    [
+      "the guest left before the block",
+      "active",
+      "Block it",
+      "block",
+      "invalid_transition",
+      LEFT,
+      LATE.left,
+    ],
+    [
+      "the guest left before the new key",
+      "active",
+      "Make a new key",
+      "rotate-credential",
+      "contact_revoked",
+      LEFT,
+      LATE.left,
+    ],
+    [
+      "the time of the guest ended before the new key",
+      "active",
+      "Make a new key",
+      "rotate-credential",
+      "hard_expired",
+      { hardExpiresAt: "2026-12-26T21:05:00.000Z" },
+      LATE.over,
+    ],
+    [
+      "a colleague renewed the access",
+      "active",
+      "Block it",
+      "block",
+      "invalid_transition",
+      {},
+      LATE.changed,
+    ],
+    [
+      "the guest left before the check of the address",
+      "active",
+      "Check the address",
+      "verify-domain",
+      "contact_revoked",
+      LEFT,
+      LATE.left,
+    ],
+    [
+      "the check of the address is busy",
+      "active",
+      "Check the address",
+      "verify-domain",
+      "throttled",
+      {},
+      LATE.address,
+    ],
+    [
+      "the guest removed the address",
+      "active",
+      "Check the address",
+      "verify-domain",
+      "no_domain",
+      { domain: null },
+      LATE.noAddress,
+    ],
+    [
+      "the time of a blocked guest ended before the new key",
+      "blocked",
+      "Make a new key",
+      "rotate-credential",
+      "hard_expired",
+      { hardExpiresAt: "2026-12-26T21:05:00.000Z" },
+      LATE.over,
+    ],
+    [
+      "the clock of the browser is late",
+      "active",
+      "Make a new key",
+      "rotate-credential",
+      "hard_expired",
+      {},
+      LATE.over,
+    ],
+    [
+      "a colleague archived the channel",
+      "pending_approval",
+      "Let it in",
+      "approve",
+      "conversation_unavailable",
+      {},
+      LATE.archived,
+    ],
+    [
+      "a colleague took the right away",
+      "pending_approval",
+      "Let it in",
+      "approve",
+      "forbidden",
+      "gone",
+      LATE.noRight,
+    ],
+    [
+      "nobody can read the guests again",
+      "pending_approval",
+      "Let it in",
+      "approve",
+      "not_pending",
+      null,
+      LATE.unknown,
+    ],
+  ];
+  test.each(LATE_PRESSES)(
+    "[control:people-result-late-press] %s, and the pane says it with no code",
+    async (_, before, action, call, code, after, words) => {
+      const server = startServer();
+      server.contacts = [{ ...harbour, status: before }, reed];
+      let isLate = false;
+      server.answer = (name) => {
+        if (isLate && after === null && name === "GET /contacts")
+          return new Response("{}", { status: 503 });
+        if (name !== `POST /contacts/${call}`) return null;
+        isLate = true;
+        server.contacts =
+          after === "gone"
+            ? [reed]
+            : [{ ...harbour, status: before, ...after }, reed];
+        return Response.json(
+          { error: { code: "REFUSED", message: code } },
+          { status: STATUS_OF[code] ?? 409 },
+        );
+      };
+      const app = await openApp({
+        view: ADMIN,
+        address: guestAddress(HARBOUR),
+      });
+      if (app.has(action)) await app.press(action);
+      else await app.choose(action);
+      if (action === "Block it" || action === "Make a new key")
+        await app.confirm(action);
+      expect(app.text()).toContain(words);
+      expect(app.text()).not.toContain(code);
+    },
+  );
+
+  test("[control:people-result-guest-stopped-first] a stop that comes after the guest left is no failure", async () => {
+    const server = startServer();
+    server.answer = (name) => {
+      if (name !== guestCall) return null;
+      server.contacts = [
+        {
+          ...harbour,
+          status: "revoked",
+          leftAt: "2026-12-26T21:05:00.000Z",
+        },
+        reed,
+      ];
+      return Response.json(
+        { error: { code: "CONFLICT", message: "already_revoked" } },
+        { status: 409 },
+      );
+    };
+    const app = await openApp({ view: ADMIN, address: guestAddress(HARBOUR) });
+    await app.press(STOP);
+    await app.confirm(STOP);
+    expect(app.text()).toContain("Harbour orders has no access any more.");
+    expect(app.text()).not.toContain("already_revoked");
+  });
+
   test("[control:people-result-guest-second-read] after a lost answer the buttons stay closed until Nech looked at the guest again", async () => {
     const late = waitForAnswer();
     const server = startServer();

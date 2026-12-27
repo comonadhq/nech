@@ -52,7 +52,7 @@ test("[control:access-functions-call-the-rule] each function that a person can c
       from pg_proc p
      where p.pronamespace = 'private'::regnamespace
        and has_function_privilege('nech_tenant', p.oid, 'execute')
-       and p.prosrc ~ '(insert into (private\\.(credentials|connection_secrets|oauth_authorization_codes)|public\\.connections)|update (public\\.(connections|deliveries)|private\\.(credentials|connection_secrets))|private\\.release_held_wake\\()'
+       and p.prosrc ~ '(insert into (private\\.(credentials|connection_secrets|oauth_authorization_codes)|public\\.connections)|update (public\\.(connections|deliveries)|private\\.(credentials|connection_secrets))|private\\.(release_held_wake|end_access_of_contact)\\()'
      order by p.proname`;
   const names = (callsTheRule: boolean) =>
     rows

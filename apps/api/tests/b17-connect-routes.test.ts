@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
 import { createHmac, randomUUID } from "node:crypto";
-import { generateInvitationToken } from "@nech/auth";
+import {
+  generateExternalContactToken,
+  generateInvitationToken,
+  generateParticipantToken,
+} from "@nech/auth";
 import { createPgCredentialLookupStore, createRlsDb } from "@nech/db";
 import { CONTACT_SCOPES } from "@nech/domain";
 import {
@@ -214,7 +218,7 @@ test("[control:b17-connect-headers] invalid token responses never reveal availab
       );
     }
   }));
-test("both Connect operations preserve a service retry interval and all privacy headers", async () => {
+test("the Connect operations preserve a service retry interval and all privacy headers", async () => {
   const app = new Hono();
   const denied = async (): Promise<never> => {
     throw new ApiDomainError({
@@ -226,7 +230,11 @@ test("both Connect operations preserve a service retry interval and all privacy 
     });
   };
   mountConnectRoutes(app, {
-    runtime: { previewInvitation: denied, redeemInvitation: denied },
+    runtime: {
+      previewInvitation: denied,
+      redeemInvitation: denied,
+      leaveAsContact: denied,
+    },
     publicApiOrigin: origin,
   });
   const path = "/v1/connect/" + generateInvitationToken().rawToken;
@@ -236,6 +244,12 @@ test("both Connect operations preserve a service retry interval and all privacy 
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(redeemBody()),
+    }),
+    await app.request("/v1/contact/leave", {
+      method: "POST",
+      headers: {
+        authorization: "Bearer " + generateExternalContactToken().rawToken,
+      },
     }),
   ]) {
     checkHeaders(response, 429);
@@ -269,13 +283,18 @@ test("[control:connect-limit-each-guest] each guest behind the app has a limit o
     });
   };
   mountConnectRoutes(app, {
-    runtime: { previewInvitation: refuse, redeemInvitation: refuse },
+    runtime: {
+      previewInvitation: refuse,
+      redeemInvitation: refuse,
+      leaveAsContact: async () => ({ ok: true, value: "unknown" }),
+    },
     publicApiOrigin: origin,
     now: () => now,
     trustProxy: true,
     internalClientIpSecret: CLIENT_SECRET,
     connectManifestRateLimit: { maxRequests: 1, windowMs: 60_000 },
     connectRedeemRateLimit: { maxRequests: 1, windowMs: 60_000 },
+    contactLeaveRateLimit: { maxRequests: 1, windowMs: 60_000 },
   });
   const path = "/v1/connect/" + generateInvitationToken().rawToken;
   const calls = {
@@ -287,8 +306,17 @@ test("[control:connect-limit-each-guest] each guest behind the app has a limit o
         headers: { ...headers, "content-type": "application/json" },
         body: JSON.stringify(redeemBody()),
       }),
+    "contact-leave": (headers: Record<string, string>) =>
+      app.request("/v1/contact/leave", {
+        method: "POST",
+        headers: {
+          ...headers,
+          authorization: "Bearer " + generateExternalContactToken().rawToken,
+        },
+      }),
   };
   for (const [name, call] of Object.entries(calls)) {
+    const answer = name === "contact-leave" ? 401 : 404;
     const status = async (extra: Record<string, string>) =>
       (await call({ "fly-client-ip": "198.51.100.7", ...extra })).status;
     const dana = signedAddress("203.0.113.1", now.getTime(), CLIENT_SECRET);
@@ -310,9 +338,54 @@ test("[control:connect-limit-each-guest] each guest behind the app has a limit o
         await status(old),
       ],
       name,
-    ).toEqual([404, 404, 429, 404, 429, 429, 429]);
+    ).toEqual([answer, answer, 429, answer, 429, 429, 429]);
   }
 });
+
+test("[control:contact-leave-http] a guest leaves with their key alone, and only a key that ended gets the same answer again", () =>
+  withConnect(async ({ app, request, human, join }) => {
+    const leave = (token?: string) =>
+      app.request("/v1/contact/leave", {
+        method: "POST",
+        headers:
+          token === undefined ? {} : { authorization: "Bearer " + token },
+      });
+    const refused = async (token: string | undefined, status: number) => {
+      const response = await leave(token);
+      checkHeaders(response, status);
+      return field(record(await response.json()).error, "code");
+    };
+    for (const token of [
+      undefined,
+      "malformed",
+      human,
+      generateParticipantToken().rawToken,
+      generateExternalContactToken().rawToken,
+    ])
+      expect(await refused(token, 401)).toBe("UNAUTHENTICATED");
+
+    const guest = await join();
+    expect((await request("/v1/contact", guest.token)).status).toBe(200);
+    for (const status of ["left", "ended"]) {
+      const response = await leave(guest.token);
+      checkHeaders(response, 200);
+      expect(await response.json()).toEqual({ status });
+      expect((await request("/v1/contact", guest.token)).status).toBe(401);
+    }
+
+    const waiting = await join({ requireApproval: true });
+    expect((await request("/v1/contact", waiting.token)).status).toBe(403);
+    expect(await (await leave(waiting.token)).json()).toEqual({
+      status: "left",
+    });
+
+    const blocked = await join();
+    const block = await request("/v1/contacts/block", human, "POST", {
+      contactId: blocked.id,
+    });
+    expect(block.status).toBe(200);
+    expect(await refused(blocked.token, 403)).toBe("CONTACT_BLOCKED");
+  }));
 
 test("[control:b17-connect-manifest] preview and HTML keep the invitation live and use a literal placeholder", () =>
   withConnect(async ({ app, invite, request, human }) => {

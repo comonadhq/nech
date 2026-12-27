@@ -174,6 +174,7 @@ import {
 import {
   lookupUploadAddress,
   previewInvitation,
+  leaveAsContact,
   redeemInvitation,
   createPgCredentialLookupStore,
   type RlsDb,
@@ -686,6 +687,9 @@ interface PublicConnectMethods {
   readonly redeemInvitation: (
     input: Parameters<typeof redeemInvitation>[1],
   ) => ReturnType<typeof redeemInvitation>;
+  readonly leaveAsContact: (
+    tokenHash: string,
+  ) => ReturnType<typeof leaveAsContact>;
   readonly openUploadAddress: (
     rawToken: string,
     graceSeconds: number,
@@ -1167,6 +1171,7 @@ export function createProcessLayer(
   publicMethods: PublicConnectMethods = {
     previewInvitation: publicUnavailable,
     redeemInvitation: publicUnavailable,
+    leaveAsContact: publicUnavailable,
     openUploadAddress: async () => ({
       ok: false,
       error: {
@@ -1328,6 +1333,7 @@ export function createRlsProcessLayer(
     {
       previewInvitation: (hash) => previewInvitation(rlsDb, hash),
       redeemInvitation: (input) => redeemInvitation(rlsDb, input),
+      leaveAsContact: (tokenHash) => leaveAsContact(rlsDb, tokenHash),
       openUploadAddress: (rawToken, graceSeconds) =>
         openUploadAddress(
           (hash, grace) => lookupUploadAddress(rlsDb, hash, grace),
@@ -3460,6 +3466,8 @@ export function createProcessRuntime(
       (await managed.runPromise(PublicConnect)).previewInvitation(hash),
     redeemInvitation: async (input) =>
       (await managed.runPromise(PublicConnect)).redeemInvitation(input),
+    leaveAsContact: async (tokenHash) =>
+      (await managed.runPromise(PublicConnect)).leaveAsContact(tokenHash),
     openUploadAddress: async (rawToken, graceSeconds) =>
       (await managed.runPromise(PublicConnect)).openUploadAddress(
         rawToken,

@@ -257,6 +257,7 @@ export interface ApiAppDeps extends AdapterRouteDeps {
   readonly publicApiOrigin?: string | undefined;
   readonly connectManifestRateLimit?: ConnectRateLimit | undefined;
   readonly connectRedeemRateLimit?: ConnectRateLimit | undefined;
+  readonly contactLeaveRateLimit?: ConnectRateLimit | undefined;
   readonly fileReceiver?: FileReceiver | undefined;
   readonly filePlaces?: FilePlaces | undefined;
   readonly uploadMetrics?: UploadMetrics | undefined;

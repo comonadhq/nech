@@ -9,6 +9,7 @@ import {
   showLimits,
 } from "../src/components/governance/use-guest-limits";
 import { GuestPane } from "../src/components/people/guest-pane";
+import { describeGuestNote } from "../src/components/people/people-row-parts";
 import {
   askBefore,
   describeReading,
@@ -239,6 +240,21 @@ describe("the pane of a guest", () => {
     expect(html).not.toContain("28 Dec 2026");
     expect([...listGuestActions(MANAGER, stopped)]).toEqual([]);
 
+    const left = guestOf(MANAGER, {
+      status: "revoked",
+      leftAt: "2026-12-26T21:05:00.000Z",
+    });
+    const leftPane = showGuest(MANAGER, left);
+    expect(leftPane).toContain("Left the chat");
+    expect(leftPane).toContain("26 Dec 2026, 21:05 UTC");
+    expect(leftPane).toContain(
+      "Harbour orders left the chat and has no access. To let them in again, make a new link.",
+    );
+    expect(leftPane).not.toContain("any more");
+    expect(describeGuestNote(left)).toBe("left the chat");
+    expect(describeGuestNote(stopped)).toBe("no access any more");
+    expect([...listGuestActions(MANAGER, left)]).toEqual([]);
+
     const over = guestOf(MANAGER, { hardExpiresAt: EARLIER });
     expect([...listGuestActions(MANAGER, over)]).toEqual([
       "revoke",
@@ -273,7 +289,7 @@ describe("the pane of a guest", () => {
   test("[control:people-guest-words] each history mode has its exact sentence, and rights are one sentence", () => {
     const read = (historyMode: ContactRow["historyMode"]) =>
       describeReading(
-        { state: "in", mayLetIn: false },
+        { name: "Harbour orders", state: "in", mayLetIn: false, leftAt: null },
         { historyMode, status: "active" },
       );
     expect(read("none")).toBe(
@@ -327,6 +343,7 @@ describe("the question before an action on a guest", () => {
   test("[control:people-guest-question-result] each question says the result as something that comes after the press", () => {
     for (const [action, over, result] of [
       ["revoke", {}, "After this, it cannot read or write here."],
+      ["revoke", {}, "The open questions from it and to it end."],
       ["revoke", { status: "pending_approval" }, "After this, it cannot come"],
       ["revoke", { status: "blocked" }, "After this, nobody can unblock it."],
       ["revoke", { hardExpiresAt: EARLIER }, "After this, it does not count"],

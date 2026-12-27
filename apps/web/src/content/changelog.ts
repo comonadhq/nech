@@ -266,6 +266,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 158,
   },
   {
+    id: "an-answer-ends-with-its-guest",
+    date: "2026-12-27",
+    label: "Better",
+    title: "An answer does not wait any more when its guest is gone",
+    text: "When a guest leaves or you stop their access, their open questions end, and no answer to them waits for your yes. For 7 days, the same words still need a yes before a different person can read them.",
+    pullRequest: 249,
+  },
+  {
     id: "an-answer-with-a-source-stays",
     date: "2026-12-26",
     label: "New",
@@ -578,6 +586,14 @@ export const CHANGES: readonly DatedChange[] = [
     title: "Open the workspace that you used last",
     text: "The app remembers it in your browser. The menu at the name of the workspace opens another one or creates a new one.",
     pullRequest: 60,
+  },
+  {
+    id: "leave-the-chat-ends-the-access",
+    date: "2026-12-27",
+    label: "Better",
+    title: "“Leave the chat” ends the access of a guest",
+    text: "A guest who leaves has no access any more, and their place in the limit is free at once. People and AI shows when the guest left.",
+    pullRequest: 249,
   },
   {
     id: "light-or-dark-theme",

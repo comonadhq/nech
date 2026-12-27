@@ -25,7 +25,7 @@ const END_WORDS: Readonly<
   },
   revoked: {
     title: "Your access to this chat has ended",
-    body: "This happens when a manager stops or renews your access, or when you leave in another tab. To come back, ask the person who sent your link for a new one.",
+    body: "This happens when a manager stops or renews your access, or when you leave the chat. To come back, ask the person who sent your link for a new one.",
   },
   blocked: {
     title: "An admin blocked your access",
@@ -44,6 +44,9 @@ const END_WORDS: Readonly<
     body: "To come back, ask the person who sent your link for a new one.",
   },
 };
+
+const STILL_IN =
+  "Your access to this chat still counts. The person who sent you its link can stop it.";
 
 function KeptText({ text }: { readonly text: string }): React.JSX.Element {
   const [feedback, setFeedback] = React.useState("");
@@ -85,10 +88,12 @@ export function GuestEnd({
   ref,
   reason,
   keptText,
+  isStillIn,
 }: {
   readonly ref?: React.Ref<HTMLElement>;
   readonly reason: GuestTerminalReason;
   readonly keptText: string;
+  readonly isStillIn: boolean;
 }): React.JSX.Element {
   const { title, body } = END_WORDS[reason];
   const isReplaced = reason === "replaced";
@@ -108,7 +113,9 @@ export function GuestEnd({
             ) : null}
             <span>{title}</span>
           </CardTitle>
-          <CardDescription>{body}</CardDescription>
+          <CardDescription>
+            {isStillIn ? `${STILL_IN} ${body}` : body}
+          </CardDescription>
         </CardHeader>
         {isReplaced || keptText !== "" ? (
           <CardContent className="space-y-4">
