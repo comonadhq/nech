@@ -1,7 +1,11 @@
 import type { ApiErrorCode, ApiErrorDetailsDto } from "@nech/contracts";
 import { headers } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
-import { EXPECTED_WORKSPACE_ID_HEADER } from "./active-workspace";
+import {
+  EXPECTED_WORKSPACE_ID_HEADER,
+  newSlug,
+  MOVED_HEADER,
+} from "./active-workspace";
 import { listWorkspaces, type ApiCallResult } from "./api-client";
 import { assertSameOriginMutation, NO_STORE_HEADERS } from "./origin";
 import { UUID_PATTERN } from "./return-url";
@@ -206,6 +210,13 @@ export async function readOptionalJsonBody(
   }
 }
 
+export function workspaceMoved(slug: string, extra?: Record<string, string>) {
+  return jsonError(409, "CONFLICT", "This workspace has a new address.", {
+    ...extra,
+    [MOVED_HEADER]: slug,
+  });
+}
+
 export async function resolveWorkspaceRouteContext(
   workspaceSlug: string,
   signal?: AbortSignal,
@@ -276,6 +287,10 @@ export async function resolveWorkspaceRouteContext(
     };
   }
 
+  const id = parsedExpected.workspaceId;
+  const moved = newSlug(discovered.data.workspaces, id, workspaceSlug);
+  if (moved)
+    return { ok: false, response: workspaceMoved(moved, extraHeaders) };
   const membership = discovered.data.workspaces.find(
     (item) => item.workspaceSlug === workspaceSlug,
   );

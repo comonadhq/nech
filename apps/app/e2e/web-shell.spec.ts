@@ -4084,6 +4084,9 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         renameDialog.getByText(`app.nech.ai/w/${alexSlug}`),
       ).toBeVisible();
       await renameDialog.getByRole("button", { name: "Save changes" }).click();
+      await ownerPage
+        .getByRole("button", { name: "Open the new address" })
+        .click();
       await expect(ownerPage).toHaveURL(`${WEB_ORIGIN}/w/${alexSlug}`);
       await expect(
         ownerPage.getByTestId("workspace-menu-trigger"),
@@ -4167,7 +4170,10 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       const renameDialog = tab2.getByTestId("rename-workspace-dialog");
       await renameDialog.getByLabel("Workspace URL slug").fill(movedSlug);
       await renameDialog.getByRole("button", { name: "Save changes" }).click();
-      await expect(tab2).toHaveURL(`${WEB_ORIGIN}/w/${movedSlug}`);
+      await tab2.getByRole("button", { name: "Open the new address" }).click();
+      await expect(tab2).toHaveURL(
+        `${WEB_ORIGIN}/w/${movedSlug}/channels/general`,
+      );
 
       await tab2.goto("/onboarding");
       await tab2.getByLabel("Workspace name").fill("Second Tenant");
@@ -4194,6 +4200,11 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       await tab1.getByRole("button", { name: "Send message" }).click();
       const staleResponse = await staleResponsePromise;
       expect(staleResponse.status()).toBe(409);
+      await tab1.getByRole("button", { name: "Open the new address" }).click();
+      await expect(tab1).toHaveURL(
+        `${WEB_ORIGIN}/w/${movedSlug}/channels/general`,
+      );
+      await expect(tab1.getByTestId("unsent-message")).toContainText(staleBody);
 
       if (ws2 !== undefined) {
         const ws2Messages = await admin<{ id: string }[]>`

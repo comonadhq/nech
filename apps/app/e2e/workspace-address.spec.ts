@@ -1,0 +1,195 @@
+import { expect, type Browser, type Page } from "@playwright/test";
+import { EXPECTED_WORKSPACE_ID_HEADER } from "../src/lib/active-workspace";
+import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
+import {
+  assertZeroAxeViolations,
+  closeContext,
+  test,
+  webOrigin,
+  type Board,
+} from "./support/harness";
+import { waitForKept } from "./support/kept";
+import { PHONE } from "./support/phone";
+import { seedPerson } from "./support/people";
+
+const composer = (page: Page) =>
+  page.getByRole("textbox", { name: "Message #general" });
+const openAddress = (page: Page) =>
+  page.getByRole("button", { name: "Open the new address" });
+const newSlug = (board: Board) => "new-" + board.slug;
+const newChat = (board: Board) =>
+  `${webOrigin}/w/${newSlug(board)}/channels/general`;
+
+async function renameElsewhere(
+  page: Page,
+  board: Board,
+  from = board.slug,
+  to = newSlug(board),
+) {
+  const receipt = await page.request.patch(
+    `${webOrigin}/api/workspaces/${from}`,
+    {
+      headers: {
+        origin: webOrigin,
+        [EXPECTED_PERSON_ID_HEADER]: board.alice.user,
+        [EXPECTED_WORKSPACE_ID_HEADER]: board.id,
+      },
+      data: { slug: to },
+    },
+  );
+  expect(receipt.status()).toBe(200);
+}
+
+async function renameAsOwner(browser: Browser, board: Board) {
+  const owner = await browser.newContext();
+  try {
+    const other = await owner.newPage();
+    await board.alice.login(other);
+    await renameElsewhere(other, board);
+  } finally {
+    await closeContext(owner);
+  }
+}
+
+test("[control:address-stale-page] a live chat at the old address waits for the person and keeps their text", async ({
+  browser,
+  page,
+  board,
+}) => {
+  await board.bob.login(page);
+  await page.setViewportSize(PHONE);
+  const text = "The chairs arrive on Monday";
+  await composer(page).fill(text);
+  await waitForKept(page);
+  await renameAsOwner(browser, board);
+  await board.alice.message("When do the chairs arrive?");
+  await expect(openAddress(page)).toBeVisible();
+  await expect(page).toHaveURL(board.url + "channels/general");
+  await expect(composer(page)).toHaveValue(text);
+  await expect(openAddress(page)).toBeInViewport();
+  await checkNotice(page, "phone");
+  await openAddress(page).click();
+  await expect(page).toHaveURL(newChat(board));
+  await expect(composer(page)).toHaveValue(text);
+  await expect(page.getByTestId("realtime-status")).toHaveText("Live");
+});
+
+test("[control:address-ticket] a moved Workspace and a lost membership give different answers", async ({
+  page,
+  browser,
+  board,
+}) => {
+  await board.bob.login(page);
+  const ticket = Promise.withResolvers<void>();
+  await page.route("**/realtime/ticket", async (route) => {
+    await ticket.promise;
+    await route.continue();
+  });
+  const asked = page.waitForRequest("**/realtime/ticket");
+  await page.reload();
+  await asked;
+  await renameAsOwner(browser, board);
+  ticket.resolve();
+  await expect(openAddress(page)).toBeVisible();
+  const revoked = page.getByTestId("realtime-revoked-alert");
+  await expect(revoked).toHaveCount(0);
+  await board.sql`update public.participants set revoked_at = clock_timestamp() where id = ${board.bob.id}`;
+  await openAddress(page).click();
+  await expect(revoked).toBeVisible();
+  await expect(openAddress(page)).toHaveCount(0);
+  await expect(page).toHaveURL(board.url + "channels/general");
+});
+
+async function checkNotice(page: Page, screen: string) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await assertZeroAxeViolations(page, `new-address-${screen}-${colorScheme}`);
+  }
+  await expect(page.getByText("Unable to refresh conversation")).toHaveCount(0);
+  await expect(page.getByTestId("realtime-revoked-alert")).toHaveCount(0);
+  await expect(composer(page)).toBeInViewport();
+}
+
+test("[control:address-refresh] a membership update cannot reload the old address over a draft", async ({
+  page,
+  board,
+}) => {
+  await board.alice.login(page);
+  await composer(page).fill("Bring the folding chairs too");
+  await renameElsewhere(page, board);
+  const reloads: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().split("?")[0] === board.url + "channels/general")
+      reloads.push(request.method());
+  });
+  await board.alice.api("channel-members", {
+    conversationId: board.general,
+    participantId: await seedPerson(board, "Dana Reed"),
+    role: "member",
+  });
+  await expect(openAddress(page)).toBeVisible();
+  expect(reloads).toEqual([]);
+  const latest = "last-" + board.slug;
+  await renameElsewhere(page, board, newSlug(board), latest);
+  await openAddress(page).click();
+  await expect(page).toHaveURL(`${webOrigin}/w/${latest}/channels/general`);
+  await expect(composer(page)).toHaveValue("Bring the folding chairs too");
+});
+
+test("[control:address-owner] a rename waits for a press and opens the same chat with the saved text", async ({
+  page,
+  board,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await board.alice.login(page);
+  const text = "Please keep two seats for us";
+  await composer(page).fill(text);
+  await waitForKept(page);
+  await page.getByTestId("workspace-menu-trigger").click();
+  await page.getByTestId("workspace-menu-rename").click();
+  const dialog = page.getByTestId("rename-workspace-dialog");
+  await dialog.getByLabel("Workspace URL slug").fill(newSlug(board));
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(openAddress(page)).toBeVisible();
+  await expect(page).toHaveURL(board.url + "channels/general");
+  await checkNotice(page, "desktop");
+  await openAddress(page).press("Enter");
+  await expect(page).toHaveURL(newChat(board));
+  await expect(composer(page)).toHaveValue(text);
+});
+
+test("[control:address-old-send] a refused message stays unsent after opening the new address", async ({
+  page,
+  board,
+}) => {
+  await board.alice.login(page);
+  const text = "Is the side door open?";
+  await composer(page).fill(text);
+  await renameElsewhere(page, board);
+  const attempts: string[] = [];
+  const keys: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/messages")) {
+      attempts.push(new URL(request.url()).pathname);
+      keys.push(request.postDataJSON().idempotencyKey);
+    }
+  });
+  await page.getByRole("button", { name: "Send message" }).click();
+  await expect(openAddress(page)).toBeVisible();
+  await openAddress(page).click();
+  await expect(page).toHaveURL(newChat(board));
+  await expect(page.getByTestId("unsent-message")).toContainText(text);
+  expect(attempts).toEqual([board.base + "messages"]);
+  await page
+    .getByTestId("unsent-message")
+    .getByRole("button", { name: "Retry" })
+    .click();
+  await expect(page.getByTestId("unsent-message")).toHaveCount(0);
+  await expect(page.getByText(text, { exact: true })).toBeVisible();
+  expect(attempts).toEqual([
+    board.base + "messages",
+    `/api/workspaces/${newSlug(board)}/messages`,
+  ]);
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toBe(keys[0]);
+});

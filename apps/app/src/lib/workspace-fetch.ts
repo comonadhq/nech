@@ -1,4 +1,4 @@
-import { EXPECTED_WORKSPACE_ID_HEADER } from "./active-workspace";
+import { EXPECTED_WORKSPACE_ID_HEADER, MOVED_HEADER } from "./active-workspace";
 import { readJsonSafe } from "./shared";
 import {
   EXPECTED_PERSON_ID_HEADER,
@@ -9,6 +9,7 @@ import {
 interface ActiveTabWorkspace {
   readonly workspaceId: string;
   readonly workspaceSlug: string;
+  readonly moved: () => void;
 }
 
 let activeTabWorkspace: ActiveTabWorkspace | null = null;
@@ -16,8 +17,10 @@ let activeTabWorkspace: ActiveTabWorkspace | null = null;
 export function bindActiveTabWorkspace(
   workspaceId: string,
   workspaceSlug: string,
+  moved = () => {},
 ): () => void {
   const next: ActiveTabWorkspace = {
+    moved,
     workspaceId,
     workspaceSlug: workspaceSlug.trim().toLowerCase(),
   };
@@ -99,11 +102,16 @@ export async function fetchWorkspaceApi(
   input: string | URL,
   init?: RequestInit,
 ): Promise<Response> {
-  const response = await fetch(input, nameTabIdentity(input, init));
+  const tab = activeTabWorkspace;
+  const named = nameTabIdentity(input, init);
+  const response = await fetch(input, named);
   if (response.status === 401 && (await tabPerson.hasSignedOut()))
     return new Promise(() => undefined);
   if (response.ok) tabPerson.confirm();
-  else if (
+  if (tab && tab === activeTabWorkspace && response.headers.has(MOVED_HEADER)) {
+    const id = new Headers(named?.headers).get(EXPECTED_WORKSPACE_ID_HEADER);
+    if (id && id === findBoundWorkspaceId(input)) tab.moved();
+  } else if (
     response.status === 409 &&
     isSessionReplaced(await readJsonSafe(response.clone()))
   )

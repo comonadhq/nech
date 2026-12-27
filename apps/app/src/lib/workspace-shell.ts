@@ -1,5 +1,6 @@
-import { cache } from "react";
 import type { WorkspaceShellInputDto } from "@nech/contracts";
+import { cache } from "react";
+import { newSlug } from "./active-workspace";
 import {
   listOversightConversations,
   listWorkspaceAgents,
@@ -27,10 +28,11 @@ export {
 export type WorkspaceShellLoadOutcome =
   | { readonly kind: "ok"; readonly view: WorkspaceShellView }
   | { readonly kind: "unauthenticated" }
-  | { readonly kind: "not_found" }
+  | { readonly kind: "not_found"; readonly movedTo?: string }
   | { readonly kind: "unavailable"; readonly message: string };
 
 export interface LoadWorkspaceShellOptions {
+  readonly expectedWorkspaceId?: string | null;
   readonly allowFallback?: boolean | undefined;
   readonly timing?: ServerTiming | undefined;
 }
@@ -70,6 +72,7 @@ async function lookupWorkspace(
   workspaceSlug: string,
   authenticate: typeof getAccessToken,
   discover: typeof listWorkspaces,
+  id?: string | null,
 ): Promise<WorkspaceLookupOutcome> {
   const session = await authenticate();
   if (!session.authenticated) {
@@ -93,6 +96,8 @@ async function lookupWorkspace(
     };
   }
 
+  const movedTo = newSlug(discovered.data.workspaces, id, workspaceSlug);
+  if (movedTo) return { kind: "not_found", movedTo };
   const membership = discovered.data.workspaces.find(
     (item) => item.workspaceSlug === workspaceSlug,
   );
@@ -183,8 +188,9 @@ export async function refreshWorkspaceShell(
   options?: LoadWorkspaceShellOptions,
 ): Promise<WorkspaceShellLoadOutcome> {
   const timing = options?.timing;
+  const id = options?.expectedWorkspaceId;
   const found = await (timing === undefined
-    ? lookupWorkspace(workspaceSlug, getAccessToken, listWorkspacesOnce)
+    ? lookupWorkspace(workspaceSlug, getAccessToken, listWorkspacesOnce, id)
     : lookupWorkspace(
         workspaceSlug,
         () => timing.time("session", () => getAccessToken()),
@@ -192,6 +198,7 @@ export async function refreshWorkspaceShell(
           timing.time("workspaces", (onAnswer) =>
             listWorkspaces(accessToken, { onAnswer }),
           ),
+        id,
       ));
   if (found.kind !== "ok") return found;
   return readShellOfWorkspace(found, query, options);

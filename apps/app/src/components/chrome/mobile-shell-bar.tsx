@@ -9,12 +9,16 @@ import {
   ShellFrame,
   useShortcut,
 } from "@nech/ui";
+import { useQueryClient } from "@tanstack/react-query";
 import { Search } from "lucide-react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import * as React from "react";
+import { MOVED_HEADER } from "../../lib/active-workspace";
 import { countForYou, type ChatNumbers } from "../../lib/chats-model";
 import type { OversightConversationSummary } from "../../lib/oversight-model";
 import type { RealtimeConnectionStatus } from "../../lib/realtime-client";
+import { WORKSPACE_SLUG_PATTERN } from "../../lib/return-url";
+import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import {
   phoneNavigation,
   workspaceNavigation,
@@ -107,6 +111,8 @@ export function MobileShellBar({
 }
 
 export interface WorkspaceChromeShellProps {
+  readonly moved?: boolean;
+  readonly onAccessLost?: () => void;
   readonly workspaceSlug: string;
   readonly view: WorkspaceShellView;
   readonly hasOwnedAgents: boolean;
@@ -118,6 +124,8 @@ export interface WorkspaceChromeShellProps {
 }
 
 export function WorkspaceChromeShell({
+  moved,
+  onAccessLost,
   workspaceSlug,
   view,
   hasOwnedAgents,
@@ -128,6 +136,21 @@ export function WorkspaceChromeShell({
   children,
 }: WorkspaceChromeShellProps): React.JSX.Element {
   const pathname = usePathname();
+  const router = useRouter();
+  const client = useQueryClient();
+  const [problem, setProblem] = React.useState(false);
+  async function openAddress() {
+    const here = window.location.href;
+    const url = `/api/workspaces/${workspaceSlug}/shell`;
+    const reply = await fetchWorkspaceApi(url).catch(() => null);
+    if (here !== window.location.href) return;
+    const slug = reply?.headers.get(MOVED_HEADER);
+    if (!slug && reply && [403, 404, 409].includes(reply.status))
+      return onAccessLost?.();
+    if (!slug || !WORKSPACE_SLUG_PATTERN.test(slug)) return setProblem(true);
+    client.removeQueries({ queryKey: ["workspace-shell", view.workspace.id] });
+    router.replace(here.replace(`/w/${workspaceSlug}`, `/w/${slug}`));
+  }
   const [navState, dispatchNav] = React.useReducer(
     reduceMobileNavState,
     INITIAL_MOBILE_NAV_STATE,
@@ -267,6 +290,7 @@ export function WorkspaceChromeShell({
         ref={frameRef}
         className={cn(
           "group/frame min-w-0 max-md:[--shell-top:3rem] max-md:has-[[data-slot=frame-page-bar]]:[--shell-top:0rem]",
+          moved && "flex h-dvh flex-col",
           desktopRenderMode === "collapsed"
             ? "md:[--shell-top:3rem]"
             : "md:[--shell-top:0rem]",
@@ -298,7 +322,19 @@ export function WorkspaceChromeShell({
           onOpenDrawer={frameNavigation.open}
           onOpenQuickSwitch={frameNavigation.openQuickSwitch}
         />
-        {realtimeStatus === "revoked" ? (
+        {moved ? (
+          <Alert
+            tone="warning"
+            className="flex shrink-0 flex-wrap items-center gap-2 rounded-none"
+          >
+            <AlertDescription>
+              {problem
+                ? "Nech could not open this workspace. Try again."
+                : "This workspace has a new address."}
+            </AlertDescription>
+            <Button onClick={openAddress}>Open the new address</Button>
+          </Alert>
+        ) : realtimeStatus === "revoked" ? (
           <div
             className="px-4 pt-4 sm:px-6"
             data-testid="realtime-revoked-alert"

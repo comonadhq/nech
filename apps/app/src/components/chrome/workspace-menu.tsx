@@ -141,7 +141,7 @@ export function WorkspaceMenu({
       }
       if (
         !isRecord(payload) ||
-        typeof payload.workspaceId !== "string" ||
+        payload.workspaceId !== view.workspace.id ||
         typeof payload.workspaceSlug !== "string" ||
         typeof payload.workspaceName !== "string" ||
         typeof payload.unchanged !== "boolean"
@@ -160,17 +160,12 @@ export function WorkspaceMenu({
     },
     onSuccess: async (receipt) => {
       setRenameOpen(false);
+      if (receipt.workspaceSlug !== view.workspace.slug) return onNavigate?.();
       toast.success(`Workspace updated to ${receipt.workspaceName}`);
       await queryClient.invalidateQueries({
         queryKey: ["workspace-shell", view.workspace.id],
       });
-      if (receipt.workspaceSlug !== view.workspace.slug) {
-        window.location.assign(
-          `/w/${encodeURIComponent(receipt.workspaceSlug)}`,
-        );
-      } else {
-        refreshPage();
-      }
+      refreshPage();
     },
     onError: (err) => {
       setRenameError(err.message);

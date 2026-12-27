@@ -148,6 +148,31 @@ test("[control:shell-route-calls] one read of the page frame makes two calls to 
   expect(apiCalls).toEqual(["/v1/me/workspaces", "/v1/workspace-shell"]);
 });
 
+test("[control:address-live-membership] only the same accessible Workspace can tell a stale page where to go", async () => {
+  async function currentAddress() {
+    const response = await GET(
+      new NextRequest("http://localhost:3700/api/workspaces/team/shell", {
+        headers: { [EXPECTED_WORKSPACE_ID_HEADER]: TEAM },
+      }),
+      { params: Promise.resolve({ workspaceSlug: "team" }) },
+    );
+    return [response.status, response.headers.get("x-nech-new-workspace-slug")];
+  }
+  const moved = membership(TEAM, "studio", "member");
+  const replacement = membership(LAB, "team", "owner");
+  api = { ...TEAM_OWNER, workspaces: [moved] };
+  expect(await currentAddress()).toEqual([409, "studio"]);
+  api = { ...TEAM_OWNER, workspaces: [replacement, moved] };
+  expect(await currentAddress()).toEqual([409, "studio"]);
+  expect(apiCalls).toEqual(["/v1/me/workspaces", "/v1/me/workspaces"]);
+  api = { ...TEAM_OWNER, workspaces: [] };
+  expect(await currentAddress()).toEqual([404, null]);
+  api = { workspaces: [replacement], shell: () => ok(shellOf("lab", "owner")) };
+  expect(await currentAddress()).toEqual([409, null]);
+  api = { ...TEAM_OWNER, shell: () => refuse(404) };
+  expect(await currentAddress()).toEqual([404, null]);
+});
+
 test("[control:shell-route-fallback] an unknown Channel address costs one more call, for the first Channel", async () => {
   api = {
     ...TEAM_OWNER,

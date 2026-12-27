@@ -285,6 +285,7 @@ describe("WorkspaceMenu, QuickSwitcher Workspaces, forms, and rename BFF route",
     );
     expect(receivedExpected).toBe(WS_A);
     expect(ownerSuccess.status).toBe(200);
+    expect(ownerSuccess.headers.get("x-nech-new-workspace-slug")).toBe("alex");
     expect(renameCalls).toBe(1);
     expect(await ownerSuccess.json()).toEqual({
       workspaceId: WS_A,

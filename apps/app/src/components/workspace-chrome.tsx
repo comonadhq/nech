@@ -175,6 +175,7 @@ function LiveWorkspace({
   const refreshPage = usePageRefresh();
   const queryClient = useQueryClient();
   const workspaceId = initial.sidebar.workspace.id;
+  const [moved, setMoved] = React.useState(false);
   const [listeners] = React.useState(() => new Set<RefreshConsumer>());
   const [realtimeStatus, setStatus] =
     React.useState<RealtimeConnectionStatus>("connecting");
@@ -184,7 +185,6 @@ function LiveWorkspace({
 
   React.useEffect(() => {
     writeBrowserActiveWorkspaceCookie({ workspaceId });
-    return bindActiveTabWorkspace(workspaceId, workspaceSlug);
   }, [workspaceId, workspaceSlug]);
 
   const { data: view } = useQuery({
@@ -256,6 +256,16 @@ function LiveWorkspace({
       rootIntents.clear();
       for (const consumer of listeners) consumer.clear();
     };
+    const unbind = bindActiveTabWorkspace(workspaceId, workspaceSlug, () => {
+      if (!live) return;
+      stop();
+      loop.current?.stop();
+      void queryClient.cancelQueries({
+        queryKey: ["workspace-shell", workspaceId],
+      });
+      setStatus("disconnected");
+      setMoved(true);
+    });
     const stream = startRealtimeStreamLoop({
       ticketUrl:
         "/api/workspaces/" +
@@ -279,11 +289,13 @@ function LiveWorkspace({
         }
         for (const consumer of listeners) consumer.onEvent(event);
         if (timer === undefined)
-          timer = setTimeout(() => {
+          timer = setTimeout(async () => {
             timer = undefined;
             const plan = new Set(rootIntents);
             rootIntents.clear();
-            if (plan.has("shell")) void refreshSidebar();
+            if (plan.has("router")) await refreshSidebar();
+            else if (plan.has("shell")) void refreshSidebar();
+            if (!live) return;
             if (plan.has("oversight")) {
               if (!plan.has("shell")) {
                 void queryClient.invalidateQueries({
@@ -322,6 +334,7 @@ function LiveWorkspace({
     });
     loop.current = stream;
     return () => {
+      unbind();
       stop();
       stream.stop();
       loop.current = null;
@@ -363,6 +376,8 @@ function LiveWorkspace({
       >
         <NeedsYouProvider workspaceSlug={workspaceSlug}>
           <WorkspaceChromeShell
+            moved={moved && realtimeStatus !== "revoked"}
+            onAccessLost={() => setStatus("revoked")}
             workspaceSlug={workspaceSlug}
             view={view}
             hasOwnedAgents={hasOwnedAgents}
