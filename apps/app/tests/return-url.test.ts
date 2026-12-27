@@ -1118,6 +1118,18 @@ test("regression (S7): extracts original client IP, builds signed attestation he
   expect(seenApproveIps).toEqual(["203.0.113.55"]);
 });
 
+test("[control:library-picture-return] signing in keeps a single picture version on the file page", () => {
+  const id = "abcdef12-3456-4789-abcd-123456789012";
+  const version = "abcd4567-3456-4789-abcd-123456789012";
+  const file = `/w/team/artefacts?artefactId=${id}`;
+  expect(sanitizeReturnUrl(`${file}&picture=${version}`)).toBe(
+    `${file}&picture=${version}`,
+  );
+  for (const value of ["bad", `${version}&picture=${version}`]) {
+    expect(sanitizeReturnUrl(`${file}&picture=${value}`)).toBe(file);
+  }
+});
+
 test("[control:held-picture-sign-in] a sign-in keeps the large picture of a waiting text on Home and on Knowledge", () => {
   const id = "abcdef12-3456-4789-abcd-123456789012";
   const picture = `heldPicture=${encodeURIComponent(`${id}:1`)}`;

@@ -219,9 +219,15 @@ Your AI app must show pictures from MCP tools to its model. When your AI says th
 
 ## Preview a file
 
-The app and \`get_artefact\` with \`includeContent\` show the text of a clean version. These types have a preview: \`text/plain\`, \`text/markdown\`, \`text/csv\` and \`application/json\`.
+Select a file in the Library to see its latest version. For a photo, the Library loads the same small copy as a chat. Press the picture to see a larger copy. Press **Escape** or go back on your phone to close it. **Download** saves the full file.
 
-The preview stops at 64 KiB. The app then shows \`truncated\`, and the tool returns \`contentTruncated\` with the value \`true\`. The app shows Markdown as plain text.
+The picture appears after the virus check. This works for the [same pictures as in a chat](#see-a-picture-in-the-chat). You can still download a HEIC photo, a film or an older photo without a preview.
+
+The text preview stops at 64 KiB. For a longer file it says **first part only**. The Library shows Markdown as plain text.
+
+With \`includeContent\`, \`get_artefact\` returns clean text for \`text/plain\`, \`text/markdown\`, \`text/csv\` and \`application/json\`. The field \`contentTruncated\` is \`true\` when more text follows.
+
+For a picture, the tool can return the width and height in \`picture\`, even during the check. The field \`contentVersionNumber\` identifies the version. Use \`view_artefact\` to see the picture.
 
 ## Download a file
 

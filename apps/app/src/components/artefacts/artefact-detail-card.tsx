@@ -27,12 +27,28 @@ import { artefactScanTone, formatByteSize } from "../../lib/m4-client-model";
 import { formatUtcDateTime } from "../../lib/shared";
 import { canDownloadArtefactVersion } from "./artefacts-model";
 
+function previewProblem(
+  reason: GetArtefactResponseDto["previewUnavailableReason"],
+): string | null {
+  switch (reason) {
+    case "invalid_utf8":
+      return "Download the file to read this text.";
+    case "integrity_mismatch":
+      return "The file differs from the one that arrived. Ask the sender to upload it again.";
+    case "storage_unavailable":
+      return "The preview could not load. Press Refresh to try again.";
+    default:
+      return null;
+  }
+}
+
 interface ArtefactDetailCardProps {
   readonly ref?: React.Ref<HTMLElement>;
   readonly workspaceSlug: string;
   readonly viewerParticipantId: string;
   readonly canManageWorkspace: boolean;
   readonly activeDetail: GetArtefactResponseDto | null;
+  readonly picture?: React.ReactNode;
   readonly loadingDetail: boolean;
   readonly actionError: string | null;
   readonly actionNotice: string | null;
@@ -52,6 +68,7 @@ export function ArtefactDetailCard({
   viewerParticipantId,
   canManageWorkspace,
   activeDetail,
+  picture,
   loadingDetail,
   actionError,
   actionNotice,
@@ -61,6 +78,9 @@ export function ArtefactDetailCard({
   onRevoke,
 }: ArtefactDetailCardProps): React.JSX.Element {
   const art = activeDetail?.artefact ?? null;
+  const problem = previewProblem(
+    activeDetail?.previewUnavailableReason ?? null,
+  );
   const isAuthor =
     art !== null && art.createdByParticipantId === viewerParticipantId;
 
@@ -69,7 +89,7 @@ export function ArtefactDetailCard({
       ref={ref}
       tabIndex={-1}
       aria-label="Selected artefact details"
-      className="scroll-mt-[calc(var(--shell-top)+1rem)] space-y-4 outline-none lg:col-span-7"
+      className="min-w-0 scroll-mt-[calc(var(--shell-top)+1rem)] space-y-4 [overflow-wrap:anywhere] outline-none lg:col-span-7"
     >
       <Card>
         <CardHeader>
@@ -127,30 +147,32 @@ export function ArtefactDetailCard({
                 </p>
               ) : null}
 
-              {activeDetail.content !== null ? (
-                <div
-                  className="space-y-1.5"
-                  data-testid="artefact-inline-preview"
-                >
-                  <h2 className="text-sm font-semibold text-ink">
-                    Inline UTF-8 preview (v{activeDetail.contentVersionNumber})
-                    {activeDetail.contentTruncated ? " · truncated" : ""}
-                  </h2>
-                  <ScrollArea className="max-h-64 rounded-lg border border-edge bg-surface-subtle">
-                    <pre className="overflow-x-auto whitespace-pre-wrap break-words p-3 font-mono text-xs text-ink">
-                      {activeDetail.content}
-                    </pre>
-                  </ScrollArea>
-                </div>
-              ) : activeDetail.previewUnavailableReason !== null ? (
-                <p
-                  className="text-xs text-ink-muted"
-                  data-testid="artefact-preview-unavailable"
-                >
-                  Inline preview unavailable:{" "}
-                  {activeDetail.previewUnavailableReason}
-                </p>
-              ) : null}
+              {picture ??
+                (activeDetail.content !== null ? (
+                  <div
+                    className="space-y-1.5"
+                    data-testid="artefact-inline-preview"
+                  >
+                    <h2 className="text-sm font-semibold text-ink">
+                      Text preview (v{activeDetail.contentVersionNumber})
+                      {activeDetail.contentTruncated
+                        ? " · first part only"
+                        : ""}
+                    </h2>
+                    <ScrollArea className="max-h-64 rounded-lg border border-edge bg-surface-subtle">
+                      <pre className="overflow-x-auto whitespace-pre-wrap break-words p-3 font-mono text-xs text-ink">
+                        {activeDetail.content}
+                      </pre>
+                    </ScrollArea>
+                  </div>
+                ) : problem !== null ? (
+                  <p
+                    className="text-xs text-ink-muted"
+                    data-testid="artefact-preview-unavailable"
+                  >
+                    {problem}
+                  </p>
+                ) : null)}
 
               <div className="space-y-2">
                 <h2 className="text-sm font-semibold text-ink">

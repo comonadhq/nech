@@ -38518,7 +38518,7 @@ export const REFERENCE = {
       "/v1/artefacts/detail": {
         "get": {
           "operationId": "artefacts.get",
-          "description": "Read an Artefact's metadata, version history, and optional bounded UTF-8 inline preview for clean allowlisted text types",
+          "description": "Read a file's details and version history. Set includeContent to get up to 64 KiB of clean text or the picture dimensions for contentVersionNumber. Use view_artefact to see the picture.",
           "security": [
             {
               "bearerAuth": []
@@ -38875,6 +38875,26 @@ export const REFERENCE = {
                           ],
                           "additionalProperties": false
                         }
+                      },
+                      "picture": {
+                        "type": "object",
+                        "properties": {
+                          "width": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 50000000
+                          },
+                          "height": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 50000000
+                          }
+                        },
+                        "required": [
+                          "width",
+                          "height"
+                        ],
+                        "additionalProperties": false
                       },
                       "content": {
                         "anyOf": [
@@ -75053,7 +75073,7 @@ export const REFERENCE = {
     },
     {
       "name": "get_artefact",
-      "description": "Read an Artefact's metadata, version history, and optional bounded UTF-8 inline preview for clean allowlisted text types",
+      "description": "Read a file's details and version history. Set includeContent to get up to 64 KiB of clean text or the picture dimensions for contentVersionNumber. Use view_artefact to see the picture.",
       "scope": [
         "artefacts:read"
       ],

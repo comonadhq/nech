@@ -29,6 +29,7 @@ import {
   submitHandoffExport,
 } from "../src/components/handoffs/handoffs-api";
 import { ChatMemoryProvider } from "../src/components/chat-memory-provider";
+import { libraryPictureOf } from "../src/lib/library-picture";
 import { M4ArtefactsClient } from "../src/components/m4-artefacts-client";
 import {
   ArtefactAttachmentPicker,
@@ -42,6 +43,7 @@ import {
 } from "../src/components/workspace-chrome";
 import {
   isAmbiguousSubmissionStatus,
+  parseGetArtefactResponse,
   resolveSubmissionKey,
 } from "../src/lib/m4-client-model";
 import type { M4ConversationOption } from "../src/lib/m4-page-context";
@@ -282,6 +284,61 @@ function renderWithQueryAndNuqs(
 }
 
 describe("B04 Requests, Handoffs, Artefacts, and Message Feed refactor", () => {
+  test("[control:library-picture-state] only the latest clean picture opens and a scan has no image yet", () => {
+    const item = makeArtefactItem();
+    if (!item.latestVersion) throw new Error("Expected a version");
+    const version = {
+      ...item.latestVersion,
+      filename: "front.jpg",
+      detectedMimeType: "image/jpeg",
+      sizeBytes: 25 * 1024 * 1024,
+    };
+    const detail = {
+      artefact: item,
+      versions: [version],
+      content: null,
+      contentEncoding: null,
+      contentTruncated: false,
+      contentVersionNumber: 1,
+      previewUnavailableReason: "unsupported_mime",
+      picture: { width: 1800, height: 1200 },
+    } as const;
+    const read = (raw: unknown) => {
+      const parsed = parseGetArtefactResponse(raw);
+      if (!parsed) throw new Error("Expected file details");
+      return libraryPictureOf(parsed);
+    };
+    expect(read(detail)).toMatchObject({
+      key: VERSION_ID,
+      shape: detail.picture,
+      file: { state: "ready", versionNumber: 1, filename: "front.jpg" },
+    });
+    for (const scanStatus of ["pending", "scanning"]) {
+      expect(
+        read({ ...detail, versions: [{ ...version, scanStatus }] })?.file.state,
+      ).toBe("checking");
+    }
+    for (const change of [
+      { scanStatus: "scan_failed" },
+      { scanStatus: "quarantined" },
+      { revokedAt: item.createdAt },
+      { artefactId: CONV_ID },
+      { versionNumber: 2 },
+    ])
+      expect(
+        read({ ...detail, versions: [{ ...version, ...change }] }),
+      ).toBeNull();
+    for (const change of [
+      { artefact: { ...item, latestVersionNumber: 2 } },
+      { artefact: { ...item, revokedAt: item.createdAt } },
+      { contentVersionNumber: 2 },
+      { picture: undefined },
+      { picture: { width: 0, height: 100 } },
+      { picture: { width: 200, height: "100" } },
+    ])
+      expect(read({ ...detail, ...change })).toBeNull();
+  });
+
   test("[control:b04-artefacts-model] enforces clean unrevoked download gating, upload signature stability, and WCAG 2.5.3 label-in-name", () => {
     expect(
       canDownloadArtefactVersion({

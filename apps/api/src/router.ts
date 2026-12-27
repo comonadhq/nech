@@ -3260,7 +3260,7 @@ export function createAppRouter() {
             name: "get_artefact",
             title: "Open a file",
             description:
-              "Read an Artefact's metadata, version history, and optional bounded UTF-8 inline preview for clean allowlisted text types",
+              "Read a file's details and version history. Set includeContent to get up to 64 KiB of clean text or the picture dimensions for contentVersionNumber. Use view_artefact to see the picture.",
           },
           scope: "artefacts:read",
           contract: {

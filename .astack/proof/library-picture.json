@@ -1,0 +1,321 @@
+{
+  "version": 1,
+  "change": "library-picture",
+  "base": "c282f3731db9397e08cb10a2907e92a14b6f0658",
+  "scope": [
+    {
+      "path": ".astack/archive/photo-before-upload.json",
+      "obligation": "PICTURE-01"
+    },
+    {
+      "path": ".astack/library-picture-links.json",
+      "obligation": "PICTURE-01"
+    },
+    {
+      "path": ".astack/proof/library-picture.json",
+      "obligation": "PICTURE-01"
+    },
+    {
+      "path": ".astack/proof/photo-before-upload.json",
+      "obligation": "PICTURE-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "PICTURE-01"
+    },
+    {
+      "path": "apps/api/tests/pictures.test.ts",
+      "obligation": "PICTURE-01"
+    },
+    {
+      "path": "apps/app/e2e/library-files.spec.ts",
+      "obligation": "PICTURE-02"
+    },
+    {
+      "path": "apps/app/e2e/library-picture.spec.ts",
+      "obligation": "PICTURE-03"
+    },
+    {
+      "path": "apps/app/src/components/artefacts/artefact-detail-card.tsx",
+      "obligation": "PICTURE-01"
+    },
+    {
+      "path": "apps/app/src/components/artefacts/artefacts-list-card.tsx",
+      "obligation": "PICTURE-01"
+    },
+    {
+      "path": "apps/app/src/components/artefacts/use-artefacts-data.ts",
+      "obligation": "PICTURE-03"
+    },
+    {
+      "path": "apps/app/src/components/files/message-files.tsx",
+      "obligation": "PICTURE-02"
+    },
+    {
+      "path": "apps/app/src/components/files/picture-dialog.tsx",
+      "obligation": "PICTURE-03"
+    },
+    {
+      "path": "apps/app/src/components/m4-artefacts-client.tsx",
+      "obligation": "PICTURE-02"
+    },
+    {
+      "path": "apps/app/src/lib/library-picture.ts",
+      "obligation": "PICTURE-01"
+    },
+    {
+      "path": "apps/app/src/lib/m4-client-model.ts",
+      "obligation": "PICTURE-01"
+    },
+    {
+      "path": "apps/app/src/lib/return-url.ts",
+      "obligation": "PICTURE-02"
+    },
+    {
+      "path": "apps/app/src/lib/shared-files.ts",
+      "obligation": "PICTURE-02"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell-model.ts",
+      "obligation": "PICTURE-01"
+    },
+    {
+      "path": "apps/app/tests/b04-workflow-feed-web.test.ts",
+      "obligation": "PICTURE-01"
+    },
+    {
+      "path": "apps/app/tests/return-url.test.ts",
+      "obligation": "PICTURE-02"
+    },
+    {
+      "path": "apps/web/src/content/artefacts.ts",
+      "obligation": "PICTURE-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "PICTURE-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "PICTURE-01"
+    },
+    {
+      "path": "docs/adr/0061-files-that-people-and-ais-share.md",
+      "obligation": "PICTURE-01"
+    },
+    {
+      "path": "docs/plans/library-picture.md",
+      "obligation": "PICTURE-01"
+    },
+    {
+      "path": "docs/product/workflows/work.md",
+      "obligation": "PICTURE-01"
+    },
+    {
+      "path": "formal/LibraryPicture.cfg",
+      "obligation": "PICTURE-03"
+    },
+    {
+      "path": "formal/LibraryPicture.tla",
+      "obligation": "PICTURE-03"
+    },
+    {
+      "path": "packages/application/src/artefacts.ts",
+      "obligation": "PICTURE-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "PICTURE-01"
+    },
+    {
+      "path": "packages/db/src/artefacts.ts",
+      "obligation": "PICTURE-01"
+    },
+    {
+      "path": "packages/domain/src/artefacts.ts",
+      "obligation": "PICTURE-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/library-picture.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/library-picture.ts",
+      "symbol": "LibraryPicture"
+    },
+    "terms": ["Workspace", "Conversation", "Artefact"],
+    "invariants": [
+      {
+        "name": "During a refresh only an already accepted detail can remain. An old unfinished read cannot restore a file.",
+        "modelRef": "CurrentRead"
+      },
+      {
+        "name": "The latest clean or pending picture has a place of its own. Other files leave no empty frame.",
+        "modelRef": "ReserveSpace"
+      },
+      {
+        "name": "Only a clean picture of the selected version loads. A scan, denial or missing size cannot start a picture request.",
+        "modelRef": "CleanPicture"
+      },
+      {
+        "name": "The enlarged copy belongs to the small picture that is still available. An old version cannot stay open.",
+        "modelRef": "SameVersion"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/library-picture-links.json",
+      "criteria": ["PICTURE-01", "PICTURE-02", "PICTURE-03"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0061-files-that-people-and-ais-share.md",
+        "decision": "D4"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The file details join a stored size to one version. The Library can reuse the chat viewer and request both copies with the existing access check.",
+    "callersKnow": [
+      "Request content for the selected file. A size can arrive before the virus check ends. Wait for a clean result before asking for either picture.",
+      "A workspace update restarts the detail read. A replacement or lost permission removes the previous picture from both views."
+    ],
+    "deletionTest": "Without this selection rule both views would have to match the dimensions, file, version, scan and revocation separately.",
+    "alternatives": [
+      {
+        "name": "Use the last clean picture in the history",
+        "rejectedBecause": "A new version can be a different photo, a document or a refused upload. The old picture would misidentify the file."
+      },
+      {
+        "name": "Use the list of files as the access check",
+        "rejectedBecause": "A filter or a page boundary can hide a file the person can still read. The server checks the selected file directly."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/library-picture.ts",
+          "symbol": "libraryPictureOf"
+        },
+        "modelAction": "Complete"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/artefacts/use-artefacts-data.ts",
+          "symbol": "useArtefactsData"
+        },
+        "modelAction": "Refresh"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/files/picture-gallery.tsx",
+          "symbol": "PictureLayer"
+        },
+        "modelAction": "Open"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/files/picture-dialog.tsx",
+          "symbol": "PictureDialog"
+        },
+        "modelAction": "Close"
+      }
+    ],
+    "omitted": [
+      "A read represents one reply with its dimensions and scan state or an error. The model checks which version owns the reserved space. Browser tests measure the pixels.",
+      "The second read represents a changed version or state. Repeated reads of the same clean version can keep its dialog open. A missing picture in an open dialog stands for the unavailable message.",
+      "The model starts at the detail read. File decoding, membership enforcement and downloads are checked separately through the API and browser."
+    ]
+  },
+  "model": {
+    "module": "formal/LibraryPicture.tla",
+    "config": "formal/LibraryPicture.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two reads can complete in either order. Each can describe a clean picture, a scan in progress, a refusal, revocation, denial, missing size or mismatched version.",
+      "The reader can enlarge the small picture and return to it at any point. A previously accepted version can remain while the next reply is in flight."
+    ],
+    "fairness": [
+      "Each started read eventually completes or is discarded. No action by the reader is required."
+    ],
+    "invariants": [
+      "CurrentRead",
+      "ReserveSpace",
+      "CleanPicture",
+      "SameVersion"
+    ],
+    "properties": ["Finish"]
+  },
+  "negative": [
+    {
+      "file": "formal/LibraryPicture.tla",
+      "action": "Complete",
+      "original": "IF r = current THEN",
+      "replacement": "IF TRUE THEN",
+      "defect": "N01: An old reply replaces the current file.",
+      "expect": {
+        "kind": "invariant",
+        "name": "CurrentRead"
+      }
+    },
+    {
+      "file": "formal/LibraryPicture.tla",
+      "action": "Complete",
+      "original": "result[r] \\in {\"clean\", \"checking\"}",
+      "replacement": "result[r] = \"clean\"",
+      "defect": "N02: The pending scan has no reserved space.",
+      "expect": {
+        "kind": "invariant",
+        "name": "ReserveSpace"
+      }
+    },
+    {
+      "file": "formal/LibraryPicture.tla",
+      "action": "Complete",
+      "original": "IF result[r] = \"clean\" THEN r",
+      "replacement": "IF result[r] \\in {\"checking\", \"clean\"} THEN r",
+      "defect": "N03: The browser requests a picture during the scan.",
+      "expect": {
+        "kind": "invariant",
+        "name": "CleanPicture"
+      }
+    },
+    {
+      "file": "formal/LibraryPicture.tla",
+      "action": "Complete",
+      "original": "IF result[r] = \"clean\" THEN r",
+      "replacement": "IF result[r] \\in {\"oldVersion\", \"clean\"} THEN r",
+      "defect": "N04: The previous version supplies the picture.",
+      "expect": {
+        "kind": "invariant",
+        "name": "CleanPicture"
+      }
+    },
+    {
+      "file": "formal/LibraryPicture.tla",
+      "action": "Complete",
+      "original": "large' = 0",
+      "replacement": "large' = large",
+      "defect": "N05: An enlarged picture survives loss of access or replacement.",
+      "expect": {
+        "kind": "invariant",
+        "name": "SameVersion"
+      }
+    },
+    {
+      "file": "formal/LibraryPicture.tla",
+      "action": "Open",
+      "original": "large' = small",
+      "replacement": "large' = 3 - small",
+      "defect": "N06: The viewer requests the other version.",
+      "expect": {
+        "kind": "invariant",
+        "name": "SameVersion"
+      }
+    }
+  ],
+  "limits": [
+    "The page learns about changes through a live event or a fresh read. The picture and download routes still decide access on each request.",
+    "The preview uses dimensions recorded at upload. Older files and formats without dimensions keep their existing download. A browser preview requires an API that supplies the new optional field."
+  ]
+}

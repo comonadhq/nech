@@ -379,18 +379,12 @@ function isPictureSide(value: unknown): value is number {
   return isNonNegativeInt(value) && value >= 1;
 }
 
-function parseFileFacts({
-  state,
-  picture,
-}: Readonly<Record<string, unknown>>): FileFacts {
-  return {
-    ...(isFileState(state) ? { state } : {}),
-    ...(isRecord(picture) &&
+export function readPicture(picture: unknown): Pick<FileFacts, "picture"> {
+  return isRecord(picture) &&
     isPictureSide(picture.width) &&
     isPictureSide(picture.height)
-      ? { picture: { width: picture.width, height: picture.height } }
-      : {}),
-  };
+    ? { picture: { width: picture.width, height: picture.height } }
+    : {};
 }
 
 export function parseFileBlock(
@@ -418,7 +412,8 @@ export function parseFileBlock(
     detectedMimeType: item.detectedMimeType,
     sizeBytes: item.sizeBytes,
     sha256: item.sha256,
-    ...parseFileFacts(item),
+    ...(isFileState(item.state) ? { state: item.state } : {}),
+    ...readPicture(item.picture),
   };
 }
 

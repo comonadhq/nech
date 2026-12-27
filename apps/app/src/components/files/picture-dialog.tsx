@@ -152,9 +152,11 @@ export function PictureDialog({
   readonly onClosed: () => void;
 }): React.JSX.Element {
   const swipeStart = React.useRef<{ x: number; y: number } | null>(null);
-  const filename = fileNameWords(picture.file.filename);
   const isGone = place < 0;
-  const sent = `${picture.sender}, ${sentAtWords(picture.postedAt, timeContext)}`;
+  const filename = isGone ? "Picture" : fileNameWords(picture.file.filename);
+  const sent = isGone
+    ? null
+    : `${picture.sender}, ${sentAtWords(picture.postedAt, timeContext)}`;
   const hasSteps = !isGone && total > 1;
   const count = hasSteps && !hasMore ? `${place + 1} of ${total}` : null;
   const steps = {
@@ -295,7 +297,7 @@ export function PictureDialog({
           ) : null}
         </div>
         <p aria-live="polite" className="sr-only">
-          {`${filename}, ${sent}`}
+          {isGone ? goneWords : `${filename}, ${sent}`}
         </p>
       </DialogContent>
     </Dialog>

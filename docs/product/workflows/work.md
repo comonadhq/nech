@@ -189,15 +189,18 @@ Failure paths:
 
 ### Preview, download and revoke an Artefact
 
-1. Select an Artefact in the list. The detail card shows an inline preview and all versions.
-2. Select **Download** on a clean version that is not revoked.
-3. To stop access, the creator, an owner or an admin selects **Revoke v{n}** for one version, or **Revoke artefact** for all versions. The reason is optional.
+1. Select a file in the Library. The page moves to its details and shows all versions. Only the latest version can have a preview.
+2. Press a picture to see a larger copy. Press **Escape** or go back on the phone to return to the small picture.
+3. Select **Download** on a clean version to save the full file.
+4. To stop access, the creator, an owner or an admin selects **Revoke v{n}** for one version, or **Revoke artefact** for all versions. The reason is optional.
 
 Result: the browser saves the file, or the badge changes to `revoked` and the download button goes away. A revocation is permanent.
 
 A person can also revoke their files when they [delete a message](./conversations.md#delete-a-message).
 
-Preview rules: only clean `text/plain`, `text/markdown`, `text/csv` and `application/json` content shows. The preview stops at 64 KiB and then shows `truncated`.
+The Library uses the same small copy as a chat for JPEG, PNG, still WebP, GIF and BMP. A GIF shows its first frame. The page reserves the space before the picture arrives. During the virus check it says `Shows here after the virus check`. After a refusal, revocation or loss of access, neither view shows the picture. A HEIC, SVG, film or older photo without a recorded size has no picture frame.
+
+Clean `text/plain`, `text/markdown`, `text/csv` and `application/json` files have a text preview. At 64 KiB the preview stops and says `first part only`. **Refresh** checks both the list and the selected file again.
 
 Failure paths: a refused download returns a JSON error to the browser and no message in the app. The API codes are `ARTEFACT_NOT_READY`, `ARTEFACT_QUARANTINED`, `ARTEFACT_SCAN_FAILED` and `ARTEFACT_REVOKED`.
 
@@ -310,27 +313,28 @@ The server gives Approvals in the order of their ID. The page reads all pages, 1
 
 ### Artefacts list
 
-| Function                  | What it does                                                                                                                                                      | Who         | Route or endpoint                            |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | -------------------------------------------- |
-| Item count                | Shows the number of loaded rows in `All artefacts (n)`.                                                                                                           | All members | None                                         |
-| Refresh                   | Loads the list again.                                                                                                                                             | All members | `GET API/artefacts`                          |
-| Conversation filter       | Limits the list to one conversation. Archived channels are in the options. The address `/w/{slug}/artefacts?conversationId={id}` opens the page with this filter. | All members | `GET API/artefacts?conversationId=`          |
-| Include revoked artefacts | Adds revoked Artefacts. It is off by default.                                                                                                                     | All members | `GET API/artefacts?includeRevoked=true`      |
-| Select a row              | Shows the title, scan status, file name, version and size, and opens the detail.                                                                                  | All members | `GET API/artefacts/{id}?includeContent=true` |
-| Load more                 | Adds the next page.                                                                                                                                               | All members | `GET API/artefacts?cursor=`                  |
+| Function                  | What it does                                                                                                                                                      | Who         | Route or endpoint                                |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ------------------------------------------------ |
+| Item count                | Shows the number of loaded rows in `All artefacts (n)`.                                                                                                           | All members | None                                             |
+| Refresh                   | Loads the list and the selected file again.                                                                                                                       | All members | `GET API/artefacts` and `GET API/artefacts/{id}` |
+| Conversation filter       | Limits the list to one conversation. Archived channels are in the options. The address `/w/{slug}/artefacts?conversationId={id}` opens the page with this filter. | All members | `GET API/artefacts?conversationId=`              |
+| Include revoked artefacts | Adds revoked Artefacts. It is off by default.                                                                                                                     | All members | `GET API/artefacts?includeRevoked=true`          |
+| Select a row              | Shows the title, scan status, file name, version and size, and opens the detail.                                                                                  | All members | `GET API/artefacts/{id}?includeContent=true`     |
+| Load more                 | Adds the next page.                                                                                                                                               | All members | `GET API/artefacts?cursor=`                      |
 
 ### Artefact detail
 
-| Function              | What it does                                                                           | Who                   | Route or endpoint                                    |
-| --------------------- | -------------------------------------------------------------------------------------- | --------------------- | ---------------------------------------------------- |
-| Header                | Shows the title, description, latest version or `Revoked`, and the creation time.      | All viewers           | `GET API/artefacts/{id}`                             |
-| Inline UTF-8 preview  | Shows the text of the latest version, or the reason code when no preview is available. | All viewers           | Same                                                 |
-| Version row           | Shows the number, file name, scan status, MIME type, size and short SHA-256.           | All viewers           | Same                                                 |
-| Download              | Downloads a clean version.                                                             | All viewers           | `GET API/artefacts/{id}/download?version={n}`        |
-| Revoke v{n}           | Revokes one version with no confirmation. It uses the reason from the field below.     | Creator, owner, admin | `POST API/artefacts/{id}` `revoke` or `admin_revoke` |
-| Reason (optional)     | Holds the reason. The API maximum is 500 characters.                                   | Creator, owner, admin | None                                                 |
-| Revoke artefact       | Revokes the Artefact with no confirmation.                                             | Creator               | `revoke`                                             |
-| Admin revoke artefact | Revokes the Artefact of a different creator with no confirmation.                      | Owner, admin          | `admin_revoke`                                       |
+| Function              | What it does                                                                       | Who                   | Route or endpoint                                                     |
+| --------------------- | ---------------------------------------------------------------------------------- | --------------------- | --------------------------------------------------------------------- |
+| Header                | Shows the title, description, latest version or `Revoked`, and the creation time.  | All viewers           | `GET API/artefacts/{id}?includeContent=true`                          |
+| Text preview          | Shows up to 64 KiB of the latest text.                                             | All viewers           | Same                                                                  |
+| Open picture          | Shows the small copy, then the large one on a press. Each view checks access.      | All viewers           | `GET API/artefacts/{id}/picture?version={n}&size=chat` or `size=full` |
+| Version row           | Shows the number, file name, scan status, MIME type, size and short SHA-256.       | All viewers           | `GET API/artefacts/{id}?includeContent=true`                          |
+| Download              | Downloads a clean version.                                                         | All viewers           | `GET API/artefacts/{id}/download?version={n}`                         |
+| Revoke v{n}           | Revokes one version with no confirmation. It uses the reason from the field below. | Creator, owner, admin | `POST API/artefacts/{id}` `revoke` or `admin_revoke`                  |
+| Reason (optional)     | Holds the reason. The API maximum is 500 characters.                               | Creator, owner, admin | None                                                                  |
+| Revoke artefact       | Revokes the Artefact with no confirmation.                                         | Creator               | `revoke`                                                              |
+| Admin revoke artefact | Revokes the Artefact of a different creator with no confirmation.                  | Owner, admin          | `admin_revoke`                                                        |
 
 ### Approval Card (Work, Home and feed)
 

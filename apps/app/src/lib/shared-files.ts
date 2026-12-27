@@ -14,6 +14,7 @@ export type PictureShape = NonNullable<ArtefactRefBlockDto["picture"]>;
 
 export type FileSurface =
   | { readonly kind: "workspace"; readonly workspaceSlug: string }
+  | { readonly kind: "library"; readonly workspaceSlug: string }
   | { readonly kind: "guest"; readonly contactId: string }
   | {
       readonly kind: "held";
@@ -98,6 +99,7 @@ function apiPlaceOf(surface: FileSurface): {
         root: "/api/guest",
         reader: `&contactId=${encodeURIComponent(surface.contactId)}`,
       };
+    case "library":
     case "workspace":
       return {
         root: `/api/workspaces/${encodeURIComponent(surface.workspaceSlug)}`,
@@ -117,7 +119,7 @@ function apiPlaceOf(surface: FileSurface): {
 
 function mayOpenLibrary(
   surface: FileSurface,
-): surface is Exclude<FileSurface, { readonly kind: "guest" }> {
+): surface is Extract<FileSurface, { readonly kind: "workspace" | "held" }> {
   return (
     surface.kind === "workspace" ||
     (surface.kind === "held" && surface.isInChat)
