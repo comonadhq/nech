@@ -119,7 +119,7 @@ test("[control:card-first-guest] a message to two guests with no question stands
     ["Dana", "mentions", null],
   ));
 
-test("[control:card-guest-question] a message to two guests stands for the one with the oldest open question to this AI in this chat", () =>
+test("[control:card-guest-question] a message to two guests stands for the one with the oldest open question to this side in this chat", () =>
   inNewChats(
     async (place) => {
       const { f, alice, claude, person, ai, chat, guest } = place;
@@ -191,6 +191,28 @@ test("[control:card-tie] two guests who joined at the same time, and two questio
       ];
     },
     [[true, false], "Bob"],
+  ));
+
+test("[control:card-groups] a named guest with no question comes before a colleague who asked, and the own person comes last", () =>
+  inNewChats(
+    async (place) => {
+      const { f, alice, claude, person, chat, guest } = place;
+      const bob = await person();
+      const room = await chat(alice, bob, claude);
+      const dana = await guest(room);
+      await askAndHold(place, bob, room);
+      await say(f, claude, room, { mentions: [bob.id, dana.id] });
+
+      const other = await chat(alice, bob, claude);
+      await askAndHold(place, alice, other);
+      await askAndHold(place, bob, other);
+      await say(f, claude, other, { mentions: [alice.id, bob.id] });
+      return [
+        await cardIn(place, room, { Dana: dana.id }),
+        (await cardIn(place, other, { Bob: bob.id }))[0],
+      ];
+    },
+    [["Dana", "mentions", null], "Bob"],
   ));
 
 test("[control:card-other-question-open] after the yes, the question of each person stays open until its own answer goes out", () =>

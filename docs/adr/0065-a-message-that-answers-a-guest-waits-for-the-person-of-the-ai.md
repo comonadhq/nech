@@ -79,7 +79,11 @@ It stands in `private.pending_answers`, so the list, the yes, the permission and
 The old web app refuses unknown rows. The list therefore gives Messages only when the caller sets `includeMessages`.
 
 - One text waits for each AI, chat, Thread and person. Nech does not store a second one. The AI reads that its first text waits, and the card says that the AI wrote again.
-- When a text is for more than one person, the card names one of them, and the same steps give the same person. The place of the text comes first, such as a guest whose Message stands directly before it. Then the oldest open question counts, and then the guest who joined the chat first.
+- When a text is for more than one person, the card names one of them, and the same steps give the same person. This is the order:
+  1. the place of the text, such as a guest whose Message stands directly before it
+  2. a guest whom the text names. The oldest open question counts, and then who joined the chat first.
+  3. a colleague who asked. The oldest question counts.
+  4. the own person of the AI
 - Only the same words with the same files, Mentions and cause are a repeat. The same words for a different guest wait in their own place.
 - A retry with the same key stores nothing, also after the decision. It returns the Message that went out, or says that the person changed or refused the text.
 - A text ends after 7 days. The sweep for questions removes it from the table.
