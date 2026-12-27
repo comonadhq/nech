@@ -1,0 +1,339 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/large-files.md"],
+  "tests": [
+    "apps/app/tests/lost-file.test.ts",
+    "packages/db/tests/app-uploads.test.ts",
+    "apps/app/tests/file-sending.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "LOST-FILE-NOTE-01",
+      "controls": [
+        "lost-file-then-chat",
+        "lost-file-then-delete",
+        "chat-files-chat-gone",
+        "chat-files-used-key-elsewhere",
+        "chat-files-not-taken-back",
+        "large-page-lost-chat",
+        "chat-files-look-refused",
+        "chat-files-refused-later",
+        "chat-files-refused-behind",
+        "chat-files-no-access"
+      ]
+    },
+    {
+      "criterion": "LOST-FILE-CLOSE-01",
+      "controls": [
+        "app-upload-close",
+        "app-upload-close-former",
+        "app-upload-close-no-link",
+        "app-upload-chats",
+        "app-upload-apart",
+        "app-upload-person",
+        "app-upload-old-api"
+      ]
+    },
+    {
+      "criterion": "LOST-FILE-END-01",
+      "controls": [
+        "lost-file-taken-back",
+        "lost-file-never-there",
+        "chat-files-doubt-of-a-try",
+        "chat-files-busy-no-doubt",
+        "chat-files-busy-after-delete",
+        "chat-files-busy-after-stop",
+        "chat-files-access-again",
+        "large-page-changed-later",
+        "large-page-asked-nobody",
+        "large-page-delete",
+        "large-page-still-unknown",
+        "chat-files-still-unknown",
+        "chat-files-lost-after-stop",
+        "chat-files-lost-then-retry"
+      ]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "app-upload-again",
+      "kind": "regression",
+      "reason": "Existing coverage in packages/db/tests/app-uploads.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "app-upload-again-at-once",
+      "kind": "regression",
+      "reason": "Existing coverage in packages/db/tests/app-uploads.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "app-upload-cleanup",
+      "kind": "regression",
+      "reason": "Existing coverage in packages/db/tests/app-uploads.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "app-upload-day",
+      "kind": "regression",
+      "reason": "Existing coverage in packages/db/tests/app-uploads.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "app-upload-day-last",
+      "kind": "regression",
+      "reason": "Existing coverage in packages/db/tests/app-uploads.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "app-upload-day-stored",
+      "kind": "regression",
+      "reason": "Existing coverage in packages/db/tests/app-uploads.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "app-upload-guest",
+      "kind": "regression",
+      "reason": "Existing coverage in packages/db/tests/app-uploads.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "app-upload-key",
+      "kind": "regression",
+      "reason": "Existing coverage in packages/db/tests/app-uploads.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "app-upload-limits",
+      "kind": "regression",
+      "reason": "Existing coverage in packages/db/tests/app-uploads.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "app-upload-no-link",
+      "kind": "regression",
+      "reason": "Existing coverage in packages/db/tests/app-uploads.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "app-upload-race",
+      "kind": "regression",
+      "reason": "Existing coverage in packages/db/tests/app-uploads.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "app-upload-refused",
+      "kind": "regression",
+      "reason": "Existing coverage in packages/db/tests/app-uploads.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "app-upload-start",
+      "kind": "regression",
+      "reason": "Existing coverage in packages/db/tests/app-uploads.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "app-upload-waits",
+      "kind": "regression",
+      "reason": "Existing coverage in packages/db/tests/app-uploads.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-busy",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-changed",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-check-waiting",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-draft",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-endless-answer",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-held",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-keep-arrived",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-new-check",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-no-look",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-one-fails",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-order",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-own-check",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-receiver",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-refused-retry",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-retry",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-retry-offline",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-short-gap",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-sign-out",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-sign-out-message",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-sign-out-next",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-sign-out-stay",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-sign-out-table",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-signed-out",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-slow-check",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-stop",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-stop-retry",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-stop-waiting",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-stopped-stays",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-unknown",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "chat-files-used-key",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "large-page-asks-again",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "large-page-known-again",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "large-page-small-again",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "large-page-soon-again",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "large-page-stays",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "large-page-stays-late",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "large-page-stopped-known",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "large-page-throws",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "large-page-tile",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "message-files-refused",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "reply-draft-scope",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    },
+    {
+      "control": "reply-sent-while-away",
+      "kind": "regression",
+      "reason": "Existing coverage in apps/app/tests/file-sending.test.ts remains outside the lost upload reply cases."
+    }
+  ]
+}
