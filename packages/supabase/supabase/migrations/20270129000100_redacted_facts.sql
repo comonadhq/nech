@@ -258,6 +258,7 @@ set search_path = ''
 as $$
 declare
   v_placeholder constant text := '[redacted]';
+  v_disputes public.memory_conflicts[];
 begin
   update public.memory_records r
      set title = v_placeholder, summary = null, body = v_placeholder, tags = '{}', knowledge_domains = '{}',
@@ -275,11 +276,13 @@ begin
        set reason = v_placeholder, claim = null, resolution_note = null
      where c.workspace_id = p_workspace_id
        and (c.memory_id = any(p_fact_ids) or c.conflicting_memory_id = any(p_fact_ids))
-    returning c.memory_id, c.opened_version, c.resolution_version
-  ), noted as (
-    select e.memory_id, both_ends.version
-      from emptied e
-     cross join lateral (values (e.opened_version), (e.resolution_version)) as both_ends(version)
+    returning c as dispute
+  )
+  select pg_catalog.array_agg(e.dispute) into v_disputes from emptied e;
+  with noted as (
+    select d.memory_id, both_ends.version
+      from pg_catalog.unnest(v_disputes) d
+     cross join lateral (values (d.opened_version), (d.resolution_version)) as both_ends(version)
     union
     select v.memory_id, v.version
       from public.memory_versions v
@@ -295,11 +298,11 @@ begin
      where r.workspace_id = p_workspace_id
        and (r.replaces_memory_id = any(p_fact_ids) or (r.id, r.replaces_memory_id) in (
          select settled.related_memory_id, settled.memory_id
-           from emptied e
+           from pg_catalog.unnest(v_disputes) d
            join public.memory_versions settled
              on settled.workspace_id = p_workspace_id
-            and settled.memory_id = e.memory_id
-            and settled.version = e.resolution_version
+            and settled.memory_id = d.memory_id
+            and settled.version = d.resolution_version
        ))
   )
   update public.memory_versions v

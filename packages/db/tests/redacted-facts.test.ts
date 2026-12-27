@@ -820,7 +820,8 @@ test("[control:redact-settled-now] a dispute that somebody settles at the same m
   fixture(async (f) => {
     const office = await officeWithRoom(f);
     const { alice, bob, claude, codex, chat } = office;
-    for (const removal of ["redact", "delete", "yes"] as const) {
+    for (const removal of ["redact", "delete", "yes", "change"] as const) {
+      const hasOtherSource = removal === "delete" || removal === "change";
       const room = await chat(alice, bob, claude, codex);
       const source = await sourceIn(f, office, room);
       const mail = await idOf(say(f, bob, room, { text: "Mail of Acme" }));
@@ -828,9 +829,9 @@ test("[control:redact-settled-now] a dispute that somebody settles at the same m
         f,
         office,
         room,
-        removal === "delete" ? [source, mail] : [source],
+        hasOtherSource ? [source, mail] : [source],
       );
-      if (removal === "delete")
+      if (hasOtherSource)
         expect(await redactAnswer(f, alice, source)).toBe("redacted");
       await askAndAnswer(f, claude, codex, room, {
         ...LORRY,
@@ -863,15 +864,18 @@ test("[control:redact-settled-now] a dispute that somebody settles at the same m
                 sources: [mail],
               });
         await untilBlocked(f);
-        removing =
-          removal === "delete"
-            ? removeMessage(f, bob, room, mail)
-            : redactAnswer(f, alice, source);
+        const remove = {
+          redact: () => redactAnswer(f, alice, source),
+          yes: () => redactAnswer(f, alice, source),
+          delete: () => removeMessage(f, bob, room, mail),
+          change: () => update(f, codex, fact, LORRY.text, { sources: [] }),
+        };
+        removing = remove[removal]();
         await untilBlocked(f, 2);
       });
       expect([removal, await settling]).toEqual([removal, "active"]);
       const removed = await removing;
-      if (removal !== "delete") expect(removed).toBe("redacted");
+      if (!hasOtherSource) expect(removed).toBe("redacted");
       expect(await storedOf(f, fact)).toMatchObject({
         body: "[redacted]",
         copies: 0,
