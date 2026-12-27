@@ -120,7 +120,7 @@ Trigger: a person wants to know which rules apply in a Conversation.
 2. Select a Conversation, or load a Request.
 3. Read the Effective Policy card.
 
-Result: the card shows the meet of the Workspace, Channel, participant and Request layers for the viewer. The strictest value wins for each rule. In a DM, the Channel layer does not apply. If the preview fails, **Try again** reloads it and keeps your draft.
+The card shows which rules apply to you in that Conversation. The strictest value wins for each rule across the Workspace, Channel, Participant and Request. In a DM, the Channel layer does not apply.
 
 Rules that no layer sets use these defaults:
 
@@ -135,7 +135,11 @@ Rules that no layer sets use these defaults:
 | `quietWindows`, `blockedActions`, `approvalRequiredActions` | Empty                                                        |
 | `paused`                                                    | `false`                                                      |
 
-Failure path: if the viewer cannot read the Conversation or the Request, the full page becomes "Workspace temporarily unavailable".
+If the preview fails, the rest of the page stays open.
+
+- For a temporary error, select **Try again**. Your draft stays open.
+- If you lose access to the chat, you can still edit a Workspace or Participant Policy you have permission to change.
+- If the Channel or Request you were editing becomes unavailable, you can review your draft and select **Discard**. When no draft is open, you can switch tabs or choose another target.
 
 ### An agent reaches a budget
 
@@ -387,7 +391,8 @@ Only someone who can edit the selected target can open the form. An open draft s
 | Function                      | What it does                                                                         | Who | Route or endpoint                  |
 | ----------------------------- | ------------------------------------------------------------------------------------ | --- | ---------------------------------- |
 | Effective Policy list         | Shows ten rules with their API names for the viewer. Quiet windows show as UTC times | All | Page load, `policies.getEffective` |
-| Text "Select a conversation." | Shows when the viewer has no Conversation                                            | All | None                               |
+| Text "Select a conversation." | Appears when no Conversation is selected                                             | All | None                               |
+| Button **Try again**          | Reloads the preview after a temporary error and keeps any open draft                 | All | Page load, `policies.getEffective` |
 
 ### Governance: Guests and invite links
 
@@ -515,9 +520,9 @@ The error and notice alerts of the page appear below the tabs.
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | Loading      | The server renders the page. A save disables the form                                                                           | No text for the first load. "Loading more…" for the next page                  | The server renders the page. Buttons are disabled during a call                         | Buttons are disabled during a call. The Audit list shows no loading text                 |
 | Empty        | "Select a conversation." or Version 0                                                                                           | "No wake-up waits."                                                            | Not applicable                                                                          | "No audit events match." An empty export list shows only the buttons                     |
-| Page error   | "Workspace temporarily unavailable" with **Retry** and **Back to workspaces**                                                   | Notice in the tab                                                              | "Workspace temporarily unavailable" with the text "Billing is temporarily unavailable." | "Workspace temporarily unavailable" with the text "Activity is temporarily unavailable." |
+| Page error   | A Workspace load failure shows **Retry** and **Back to workspaces**. A preview error stays in the Effective Policy card         | Notice in the tab                                                              | "Workspace temporarily unavailable" with the text "Billing is temporarily unavailable." | "Workspace temporarily unavailable" with the text "Activity is temporarily unavailable." |
 | Action error | Notice above the Policy card                                                                                                    | Notice above the list                                                          | Alert above the usage card                                                              | Alert below the tabs. Audit errors appear in the tab                                     |
-| Denied       | A text in place of the Policy card says who can change the Policy                                                               | The API returns only permitted rows                                            | Admin buttons are hidden                                                                | The full "403 Forbidden" page, with a link to `/onboarding`                              |
+| Denied       | The page explains why you cannot edit. An open draft stays visible with **Discard** available                                   | The API returns only permitted rows                                            | Admin buttons are hidden                                                                | The full "403 Forbidden" page, with a link to `/onboarding`                              |
 | Read-only    | The editor stays available. A save fails with the general notice                                                                | The tab stays available                                                        | "Read-only. Reads, downloads, and revocations still work."                              | All tabs stay available                                                                  |
 | Archived     | Archived Channels have no mark in the Conversation select. The Policy editor does not check the archive state                   | No difference                                                                  | Not applicable                                                                          | The Channel Audit tab stays available                                                    |
 | Realtime     | A `policy.updated` event refreshes the page and keeps an open draft. Membership, Conversation and resync events also refresh it | The same events load the list again. A new Held Wake sends no event of its own | No live update                                                                          | No live update                                                                           |
@@ -547,7 +552,7 @@ Notes:
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Governance page             | `src/app/w/[workspaceSlug]/governance/page.tsx`                                                                                                                                                                                                                                                                  |
 | Governance components       | `src/components/governance/governance-view.tsx`, `governance-scope-controls.tsx`, `policy-editor-card.tsx`, `effective-policy-card.tsx`, `guest-limits-card.tsx`, `use-guest-limits.ts`, `use-governance-data.ts`, `governance-api.ts`, `governance-view-model.ts`                                               |
-| Governance model            | `src/lib/governance-model.ts`                                                                                                                                                                                                                                                                                    |
+| Governance model            | `src/lib/governance-model.ts`, `src/lib/policy-merge.ts`                                                                                                                                                                                                                                                         |
 | Policy routes               | `src/app/api/workspaces/[workspaceSlug]/policies/route.ts`, `policies/effective/route.ts`                                                                                                                                                                                                                        |
 | Held Wakes                  | `src/components/connections/held-wakes-panel.tsx`, `src/lib/held-wakes-model.ts`, `src/app/api/workspaces/[workspaceSlug]/deliveries/held/route.ts`, `deliveries/held/release/route.ts`                                                                                                                          |
 | Billing page                | `src/app/w/[workspaceSlug]/billing/page.tsx`                                                                                                                                                                                                                                                                     |
