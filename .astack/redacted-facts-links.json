@@ -1,0 +1,249 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/ask-and-know/B03.md"],
+  "tests": [
+    "packages/db/tests/redacted-facts.test.ts",
+    "packages/db/tests/b23-compliance-sql.test.ts",
+    "packages/db/tests/guest-leaves.test.ts",
+    "packages/db/tests/random-ways.test.ts",
+    "apps/app/tests/message-redaction.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "REDACT-COPY-01",
+      "controls": [
+        "redact-only-source",
+        "redact-deleted-source",
+        "redact-confirmed-fact",
+        "redact-note-elsewhere",
+        "redact-words-of-person",
+        "redact-each-order",
+        "redact-old-fact",
+        "redact-answer-itself",
+        "redact-older",
+        "redact-forgotten-source",
+        "redact-last-source",
+        "redact-yes-instead"
+      ]
+    },
+    {
+      "criterion": "REDACT-COPY-02",
+      "controls": [
+        "redact-second-source",
+        "redact-kept-source",
+        "redact-third-fact"
+      ]
+    },
+    {
+      "criterion": "REDACT-COPY-03",
+      "controls": [
+        "redact-same-moment",
+        "redact-settled-now",
+        "redact-new-memory",
+        "redact-lock-order",
+        "redact-lock-chats",
+        "redact-migration-waits"
+      ]
+    },
+    {
+      "criterion": "REDACT-COPY-04",
+      "controls": ["redact-export-name"]
+    },
+    {
+      "criterion": "REDACT-COPY-05",
+      "controls": ["redaction-question"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "redact-note-of-replacement",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/redacted-facts.test.ts."
+    },
+    {
+      "control": "redact-empty-once",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/redacted-facts.test.ts."
+    },
+    {
+      "control": "b23-export-fence",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b23-compliance-sql.test.ts."
+    },
+    {
+      "control": "b23-retention-purge-sql",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b23-compliance-sql.test.ts."
+    },
+    {
+      "control": "b23-blob-purge-sql",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b23-compliance-sql.test.ts."
+    },
+    {
+      "control": "b23-purged-reader-revoked",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/b23-compliance-sql.test.ts."
+    },
+    {
+      "control": "guest-leaves",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-stop-stays",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-leaves-waiting",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-leaves-keys",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-ends-questions",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-keeps-replies",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-words-wait",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-second-answer",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-words-wait-removed",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-words-wait-sweep",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-words-wait-yes",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-words-wait-card",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-words-wait-declined",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-reply-stays",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-words-free",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-words-wait-message",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-words-wait-file",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-words-wait-redacted",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-words-wait-message-limits",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-leaves-each-chat",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-words-wait-limits",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-leaves-held-message",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-leaves-read-only",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-leaves-together",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-leaves-ai-goes",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-leaves-block",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-leaves-lock-order",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "pending-message-law",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/random-ways.test.ts."
+    },
+    {
+      "control": "message-file-law",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/random-ways.test.ts."
+    },
+    {
+      "control": "guest-leaves-law",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file packages/db/tests/random-ways.test.ts."
+    },
+    {
+      "control": "redaction-answer",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/message-redaction.test.ts."
+    },
+    {
+      "control": "redaction-failure-words",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/message-redaction.test.ts."
+    }
+  ]
+}
