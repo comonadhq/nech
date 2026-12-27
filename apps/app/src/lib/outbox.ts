@@ -7,7 +7,7 @@ export type OutboxStatus =
   | {
       readonly kind: "failed";
       readonly reason: string;
-      readonly isStopped?: true;
+      readonly isStopped?: true | undefined;
       readonly isFileGone?: true | undefined;
     }
   | {
@@ -144,6 +144,7 @@ export function reduceOutbox(outbox: Outbox, event: OutboxEvent): Outbox {
               kind: "failed",
               reason: event.reason,
               isFileGone: event.isFileGone,
+              isStopped: event.newKey === undefined ? undefined : true,
             },
             ...(event.newKey === undefined
               ? {
