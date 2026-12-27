@@ -4440,7 +4440,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         expect(leaveAttempts).toBe(1);
         expect(guestRef.current?.terminal).toBeNull();
         expect(guestRef.current?.session).not.toBeNull();
-        expect(guestRef.current?.logoutError).toBe({
+        expect(guestRef.current?.logoutError).toEqual({
           title: "You did not leave the chat yet",
           text: "Nech could not end your access, so this browser can still open the chat. Try again.",
         });
