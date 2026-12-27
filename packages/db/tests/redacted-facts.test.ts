@@ -649,6 +649,36 @@ test("[control:redact-yes-instead] the yes to a fact that replaced the removed o
     });
   }));
 
+test("[control:redact-note-of-replacement] the note of a yes to the removed fact in place of a disputed one goes away, and the dispute keeps its reason", () =>
+  fixture(async (f) => {
+    const office = await officeWithRoom(f);
+    const { alice, bob, claude, codex, room, mail } = office;
+    const source = await sourceIn(f, office, room);
+    const { fact } = await factOn(f, office, room, [source]);
+    await askAndAnswer(f, claude, codex, room, {
+      ...LORRY,
+      text: "Nobody drives it.",
+      source: await mail(),
+    });
+    const other = await factBy(f, codex);
+    expect(
+      await change(f, codex, other, "dispute", {
+        reason: "The plan names a driver",
+      }),
+    ).toBe("disputed");
+    expect(
+      await change(f, bob, next(other), "supersede", {
+        related: fact,
+        note: "Tom Reed drives since May",
+      }),
+    ).toBe("superseded");
+    expect(await redactAnswer(f, alice, source)).toBe("redacted");
+    expect(await storedOf(f, fact)).toMatchObject(EMPTY);
+    const [dispute] = await f.admin`
+      select reason, resolution_note as note from public.memory_conflicts where memory_id = ${other.id}`;
+    expect(dispute).toEqual({ reason: "The plan names a driver", note: null });
+  }));
+
 test("[control:redact-third-fact] a yes loses its note only when it settled a dispute with the removed fact", () =>
   fixture(async (f) => {
     const office = await officeWithRoom(f);

@@ -305,6 +305,15 @@ begin
      and v.memory_id = n.memory_id
      and v.version = n.version
      and v.change_reason is not null;
+  update public.memory_conflicts c
+     set resolution_note = null
+    from public.memory_versions v
+   where v.workspace_id = p_workspace_id
+     and v.related_memory_id = any(p_fact_ids)
+     and c.workspace_id = v.workspace_id
+     and c.memory_id = v.memory_id
+     and c.resolution_version = v.version
+     and c.resolution_note is not null;
 end;
 $$;
 
