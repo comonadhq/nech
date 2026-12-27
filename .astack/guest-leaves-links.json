@@ -288,6 +288,11 @@
       "reason": "Preserves existing regression control in shared test file apps/app/tests/people-guest-results.test.tsx."
     },
     {
+      "control": "share-late-press-offline",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/share-late-press.test.tsx."
+    },
+    {
       "control": "guest-limits-second-read",
       "kind": "regression",
       "reason": "Preserves existing regression control in shared test file apps/app/tests/guest-limits.test.tsx."

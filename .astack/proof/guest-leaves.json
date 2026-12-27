@@ -56,10 +56,6 @@
       "obligation": "GUEST-LEAVE-04"
     },
     {
-      "path": "apps/app/src/components/contacts/contacts-api.ts",
-      "obligation": "GUEST-LEAVE-01"
-    },
-    {
       "path": "apps/app/src/components/contacts/late-press.ts",
       "obligation": "GUEST-LEAVE-01"
     },
@@ -81,6 +77,10 @@
     },
     {
       "path": "apps/app/src/components/guest/guest-end.tsx",
+      "obligation": "GUEST-LEAVE-04"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-guardrails-banner.tsx",
       "obligation": "GUEST-LEAVE-04"
     },
     {
