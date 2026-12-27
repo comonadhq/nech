@@ -81,6 +81,16 @@ Stop ==
           /\ UNCHANGED named
   /\ UNCHANGED <<choice, key, presses, files, doubted>>
 
+StopWithNoAnswer ==
+  /\ form = "running"
+  /\ IF This \in doubted
+     THEN /\ form' = "unknown"
+          /\ claim' = "unknown"
+     ELSE /\ This \notin files \cup coming
+          /\ form' = "open"
+          /\ claim' = "not there"
+  /\ UNCHANGED <<choice, key, presses, coming, files, named, doubted>>
+
 LoseTheAnswer ==
   /\ form = "running"
   /\ form' = "unknown"
@@ -106,6 +116,7 @@ Next ==
   \/ Answer
   \/ Refuse
   \/ Stop
+  \/ StopWithNoAnswer
   \/ LoseTheAnswer
   \/ Remove
   \/ Rest

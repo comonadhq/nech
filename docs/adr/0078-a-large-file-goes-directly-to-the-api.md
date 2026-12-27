@@ -175,10 +175,12 @@ The Library uses the way of the chat, with the same tile, the same words and the
 
 - The work of the form ends when Nech has the file. The list shows the virus check. The app never opens the new file by itself, because a person can work in the list during an upload. The form has the button **Open**.
 - The upload, the file and the texts belong to the tab and not to the page. They stay when the person opens a different page of the app, and a different person never sees them.
-- No chat is chosen in advance, because the first chat of a list can change. A person who comes from a chat finds this chat chosen.
+- No chat is chosen in advance, because the first chat of a list can change. Only the address of the page can name one, with `conversationId`.
 - Only a file above 4 MB has **Stop**. A smaller one needs a second or two.
 - The app never takes back a file of the Library. When Stop came too late, the form says in which chat the file is.
 - One press has one key. When nobody knows if the file arrived, the form stays closed, and **Try again** sends the same file, chat and texts with the same key. So a lost answer never makes a second file. **Remove** opens the form again.
+- Such a doubt ends only with a clear answer about this key: the file is there, no file is there, or the API refuses it. A start that gives an address also says that no file is there. Stop, a busy API, no answer and a file that changed on the device keep the doubt.
+- When an upload fails while the person is on a different page, a note there names the reason and leads to the form.
 - A sign-out names a file on its way and ends it.
 
 ## The attack cases

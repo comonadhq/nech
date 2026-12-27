@@ -91,6 +91,18 @@ export function ChatMemoryProvider({
     const library = createLibraryUploads({
       upload: browserFileEffects.upload,
       newKey: () => crypto.randomUUID(),
+      tellFailure: ({ workspaceId, label, href }, words) => {
+        if (window.location.pathname === href) return;
+        toast.error(`Look at your upload to ${label}`, {
+          id: `library:${workspaceId}`,
+          description: words,
+          duration: Infinity,
+          action: {
+            label: "Open",
+            onAction: () => routerRef.current.push(href),
+          },
+        });
+      },
       leave,
     });
     const memory = createChatMemory({

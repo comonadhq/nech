@@ -23,6 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
   Textarea,
+  toast,
 } from "@nech/ui";
 import { Upload } from "lucide-react";
 import * as React from "react";
@@ -99,6 +100,7 @@ function StopUpload({
       type="button"
       variant="secondary"
       focusableWhenDisabled
+      className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
       disabled={isStopping}
       onClick={onStop}
     >
@@ -161,6 +163,10 @@ export function UploadFileCard({
     if (words !== null && words !== said.current) announce(words);
     said.current = words;
   }, [words]);
+
+  React.useEffect(() => {
+    toast.dismiss(`library:${workspaceId}`);
+  }, [workspaceId]);
 
   const showArrived = React.useEffectEvent(onArrived);
   React.useEffect(() => {

@@ -30,9 +30,13 @@ export type FileProgress =
 
 export type UploadOutcome =
   | { readonly kind: "stored"; readonly stored: StoredFile }
-  | { readonly kind: "refused"; readonly reason: string }
+  | {
+      readonly kind: "refused";
+      readonly reason: string;
+      readonly isFromDevice?: true;
+    }
   | { readonly kind: "no-access" }
-  | { readonly kind: "busy" }
+  | { readonly kind: "busy"; readonly reason?: string }
   | { readonly kind: "stopped"; readonly hasNoFile?: true }
   | { readonly kind: "no-answer" }
   | { readonly kind: "signed-out" };

@@ -300,7 +300,10 @@ export function createLargeUploads({
       if (begun === null || signal.aborted)
         return endAfterStop(large, person, canBeThere);
       if (begun.kind === "busy" || begun.kind === "no-answer") {
-        if (sends === 0) return { kind: "busy" };
+        if (sends === 0)
+          return begun.kind === "busy"
+            ? begun
+            : { kind: "busy", reason: BROKEN_WORDS };
         if (patience.isOver())
           return canBeThere
             ? { kind: "no-answer" }

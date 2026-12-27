@@ -59,6 +59,7 @@ export function M4ArtefactsClient({
     [conversations],
   );
 
+  const detailRef = React.useRef<HTMLElement>(null);
   const data = useArtefactsData({
     workspaceSlug,
     initialArtefacts,
@@ -80,7 +81,11 @@ export function M4ArtefactsClient({
           chats={activeConversations}
           askedChatId={initialConversationId}
           onArrived={() => void data.refreshList()}
-          onOpen={data.selectArtefact}
+          onOpen={(artefactId) => {
+            data.selectArtefact(artefactId);
+            detailRef.current?.scrollIntoView({ block: "start" });
+            detailRef.current?.focus({ preventScroll: true });
+          }}
         />
 
         <div className="grid gap-6 lg:grid-cols-12">
@@ -100,6 +105,7 @@ export function M4ArtefactsClient({
           />
 
           <ArtefactDetailCard
+            ref={detailRef}
             workspaceSlug={workspaceSlug}
             viewerParticipantId={viewerParticipantId}
             canManageWorkspace={canManageWorkspace}

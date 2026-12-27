@@ -2080,6 +2080,7 @@ describe("A message with files", () => {
     ).toEqual({
       kind: "refused",
       reason: "This file changed after you chose it. Add it again",
+      isFromDevice: true,
     });
   });
 

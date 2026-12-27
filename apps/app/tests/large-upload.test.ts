@@ -352,7 +352,7 @@ describe("A file above 4 MB", () => {
     const phone = createPhone({ starts: [{ kind: "no-answer" }] });
     const film = phone.begin();
     await settle();
-    expect(film.outcome()).toEqual({ kind: "busy" });
+    expect(film.outcome()).toEqual({ kind: "busy", reason: BROKEN_WORDS });
     expect(phone.calls).toEqual(["start film.mp4 at 0"]);
   });
 });

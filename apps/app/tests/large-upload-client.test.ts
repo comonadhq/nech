@@ -94,7 +94,7 @@ describe("The answers to a large file", () => {
         402,
         "QUOTA_EXCEEDED",
         "workspace is read-only (deletion_scheduled)",
-        "Nech did not take this file",
+        "This workspace is read-only now, so nobody can add a file",
       ],
       [
         402,

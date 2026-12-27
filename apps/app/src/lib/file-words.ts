@@ -12,6 +12,8 @@ export const UNKNOWN_WORDS =
 export const ARCHIVED_WORDS =
   "This channel is archived, so nobody can send a file there";
 export const NO_SPACE_WORDS = "This workspace has no space left for files";
+export const READ_ONLY_WORDS =
+  "This workspace is read-only now, so nobody can add a file";
 export const NOT_TAKEN_WORDS = "Nech did not take this file";
 export const ADD_AGAIN_WORDS = `${NOT_TAKEN_WORDS}. Add it again`;
 

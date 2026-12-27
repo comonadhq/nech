@@ -134,7 +134,7 @@ An archived chat refuses each action of a side. **End it** of an admin still wor
 
 ### Upload an Artefact
 
-1. Open **Library**, then **Artefacts**. Select a chat, and choose or drop one file of up to 25 MB. Enter a title if you want. The form has the chat already when you come from **Files** of a chat.
+1. Open **Library**, then **Artefacts**. Select a chat, and choose or drop one file of up to 25 MB. Enter a title if you want. The form has the chat already when the address of the page names it with `conversationId`.
 2. Select **Upload a file**. The button says what is missing. For a file above 4 MB, the tile shows how much of it is on its way, and **Stop** ends the upload.
 3. The upload goes on when you open a different page of the app. On a phone, keep the app open until the file is there.
 4. The form says in which chat the file arrived. **Open** shows it. The Artefact has version 1 with the scan status `pending`, then `scanning`.
@@ -148,7 +148,8 @@ Failure paths:
 - The form refuses a larger file and says its size and the limit. A GIF, an SVG, a TIFF, a BMP, a JPEG XL and a raw photo can have 4 MB, because Nech cannot remove the place from them.
 - After Stop, the texts and the file stay in the form. When Stop came too late, the form says in which chat the file is.
 - After a broken connection, the app starts a file above 4 MB again two times. Then the tile has the reason.
-- When nobody knows if a file arrived, the form is closed. **Try again** sends the same file, chat and texts, and no file is saved two times. **Remove** opens the form.
+- When nobody knows if a file arrived, the form is closed. **Try again** sends the same file, chat and texts, and no file is saved two times. **Stop** does not open the form when nobody knows it. **Remove** does.
+- When an upload fails while the user is on a different page, a note there names the reason. **Open** leads to the form.
 - A large file waits while a different large file of the same tab goes out. **Stop** works during this time.
 - A sign-out asks first when a file is on its way. It then stops the file.
 - The scan ends as `quarantined` or, after a maximum of 5 attempts, as `scan_failed`. The app has no action to scan again.

@@ -96,7 +96,7 @@ test("[control:library-e2e-send] a film shows its percent, goes on while the per
 }) => {
   await board.bob.login(page);
   await openLibrary(page, board);
-  await makeSlow(page, 700_000);
+  await makeSlow(page, 150_000);
   await fileInputOf(page).setInputFiles(FILM);
   await expect(tileOf(page)).toHaveText("workshop.mp45 MB");
   await titleOf(page).fill("Workshop Lisbon, day 2");
@@ -113,6 +113,7 @@ test("[control:library-e2e-send] a film shows its percent, goes on while the per
   await openWorkspacePage(page, "Library", "Artefacts");
   await expect(tileOf(page)).toContainText(/5 MB, [1-9]\d? %/);
   await expect(titleOf(page)).toHaveValue("Workshop Lisbon, day 2");
+  await makeSlow(page, -1);
   await expect(
     formOf(page).getByText("workshop.mp4 arrived in #general."),
   ).toBeVisible({
@@ -276,6 +277,74 @@ test("[control:library-e2e-return] a film that arrived while the person looked a
   await expect(
     page.getByRole("combobox", { name: "Chat", exact: true }),
   ).toHaveText("#general");
+});
+
+test("[control:library-e2e-open-phone] on a phone, Open brings the details into view and gives them the focus, also a second time", async ({
+  board,
+  page,
+}) => {
+  await board.bob.login(page);
+  for (const [index, name] of ["one", "two", "three", "four"].entries())
+    await board.bob.write("artefacts", {
+      conversationId: board.general,
+      title: `Offer ${name}`,
+      filename: `offer-${index}.txt`,
+      content: "Twelve tables",
+      encoding: "utf8",
+    });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openLibrary(page, board);
+  await expect(listOf(page)).toHaveCount(4);
+  await fileInputOf(page).setInputFiles(OFFER);
+  await uploadOf(page).click();
+  const details = page.getByRole("region", {
+    name: "Selected artefact details",
+  });
+  const open = formOf(page).getByRole("button", { name: "Open" });
+  await expect(open).toBeVisible();
+  await expect(details).not.toBeInViewport();
+  for (const turn of [1, 2]) {
+    await open.click();
+    await expect(details, `press ${turn}`).toBeFocused();
+    await expect(
+      details.getByRole("heading", { name: "offer-lisbon.txt" }),
+      `press ${turn}`,
+    ).toBeInViewport({ ratio: 1 });
+    await expect(open).not.toBeInViewport();
+  }
+});
+
+test("[control:library-e2e-elsewhere] an upload that fails while the person is on a different page says so there, and Open leads to the file", async ({
+  board,
+  page,
+}) => {
+  await board.bob.login(page);
+  await openLibrary(page, board);
+  const isHeld = Promise.withResolvers<void>();
+  await page.route("**/api/workspaces/*/artefacts", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await isHeld.promise;
+    return route.abort("connectionreset");
+  });
+  const note = page.getByText("Look at your upload to #general");
+  await fileInputOf(page).setInputFiles(OFFER);
+  await uploadOf(page).click();
+  await openWorkspacePage(page, "Library", "Memory");
+  isHeld.resolve();
+  await expect(note).toBeVisible();
+  await expect(
+    page
+      .getByText(
+        "offer-lisbon.txt: Nech does not know if this file arrived. It is safe to try again.",
+      )
+      .first(),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Try again" })).toBeEnabled();
+  await expect(note).toHaveCount(0);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(tileOf(page)).toHaveAttribute("data-state", "refused");
+  await expect(note).toHaveCount(0);
 });
 
 test("[control:library-e2e-closed] the button says what is missing, no chat is chosen before the person chooses one, and a chat that they come from is", async ({

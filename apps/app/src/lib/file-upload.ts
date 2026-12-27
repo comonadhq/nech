@@ -15,14 +15,13 @@ import {
   pathOf,
   postInTime,
   READ_TIMEOUT_MS,
+  refusalWords,
   titleWords,
   wait,
 } from "./file-calls";
 import {
   APP_UPLOAD_MAX_BYTES,
-  ARCHIVED_WORDS,
-  NO_SPACE_WORDS,
-  NOT_TAKEN_WORDS,
+  UNKNOWN_WORDS,
   type FileScan,
 } from "./file-words";
 import { createLargeUploads, type FoundFile } from "./large-upload";
@@ -32,7 +31,6 @@ import {
   parsePublishArtefactResponse,
 } from "./m4-client-model";
 import type { PendingSubmission } from "./pending-send";
-import { readApiErrorDto } from "./shared";
 import {
   refusalAsItIs,
   refusalOfContent,
@@ -42,19 +40,11 @@ import {
 
 const UPLOAD_TIMEOUT_MS = 120_000;
 
-function refusalWords(payload: unknown): string {
-  const { code = "", message = "" } = readApiErrorDto(payload) ?? {};
-  if (code === "QUOTA_EXCEEDED") return NO_SPACE_WORDS;
-  if (message.endsWith("archived conversation")) return ARCHIVED_WORDS;
-  return message.startsWith("Nech ")
-    ? message.replace(/\.$/, "")
-    : NOT_TAKEN_WORDS;
-}
-
 const largeUploads = createLargeUploads(browserLargeUploadEffects);
 const CHANGED_FILE: UploadOutcome = {
   kind: "refused",
   reason: "This file changed after you chose it. Add it again",
+  isFromDevice: true,
 };
 
 async function isReadable(file: File): Promise<boolean> {
@@ -76,7 +66,7 @@ async function prepare(
     const reason = refusalAsItIs(shown) ?? (await refusalOfContent(shown.file));
     return reason === null
       ? { kind: "goes-out", shown }
-      : { kind: "refused", reason };
+      : { kind: "refused", reason, isFromDevice: true };
   } catch {
     return CHANGED_FILE;
   }
@@ -115,8 +105,8 @@ async function upload(
     );
     if (response.status === 401) return { kind: "signed-out" };
     if (NO_ACCESS.has(response.status)) return { kind: "no-access" };
-    if (response.status === 503 || response.status === 429)
-      return { kind: "busy" };
+    if (response.status === 429) return { kind: "busy" };
+    if (response.status === 503) return { kind: "busy", reason: UNKNOWN_WORDS };
     if (response.status >= 500) return { kind: "no-answer" };
     if (!response.ok)
       return { kind: "refused", reason: refusalWords(response.payload) };

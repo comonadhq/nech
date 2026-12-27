@@ -4,7 +4,11 @@ import {
   type ChosenFile,
   type LibraryTexts,
 } from "./chosen-files";
-import type { FileProgress, FileSendingEffects } from "./file-sending";
+import type {
+  FileProgress,
+  FileSendingEffects,
+  UploadOutcome,
+} from "./file-sending";
 import { BUSY_WORDS, UNKNOWN_WORDS } from "./file-words";
 
 export interface LibraryDraft extends LibraryTexts {
@@ -50,6 +54,7 @@ export interface LibraryState {
 export interface LibraryUploadEffects {
   readonly upload: FileSendingEffects["upload"];
   readonly newKey: () => string;
+  readonly tellFailure: (scope: ChatScope, words: string) => void;
   readonly leave: () => void;
 }
 
@@ -105,9 +110,24 @@ export function endWords({
   }
 }
 
+function isClearAnswer(outcome: UploadOutcome): boolean {
+  switch (outcome.kind) {
+    case "stopped":
+      return outcome.hasNoFile === true;
+    case "refused":
+      return outcome.isFromDevice !== true;
+    case "busy":
+    case "no-answer":
+      return false;
+    default:
+      return true;
+  }
+}
+
 export function createLibraryUploads({
   upload: send,
   newKey,
+  tellFailure,
   leave,
 }: LibraryUploadEffects): LibraryUploads {
   const listeners = new Set<() => void>();
@@ -145,19 +165,26 @@ export function createLibraryUploads({
     const { chosen, title, description } = draft;
     if (chosen === null || chosen.refusal !== null) return;
     if (upload.kind === "running" || upload.kind === "unknown") return;
-    await sendOut({
-      scope,
-      file: { ...chosen, library: { title, description } },
-      key: newKey(),
-    });
+    await sendOut(
+      {
+        scope,
+        file: { ...chosen, library: { title, description } },
+        key: newKey(),
+      },
+      false,
+    );
   }
 
   async function tryAgain(workspaceId: string): Promise<void> {
     const { upload } = getState(workspaceId);
-    if (upload.kind === "unknown") await sendOut(upload.sending);
+    if (upload.kind === "unknown") await sendOut(upload.sending, true);
   }
 
-  async function sendOut(sending: Sending): Promise<void> {
+  async function sendOut(
+    sending: Sending,
+    canBeThereBefore: boolean,
+  ): Promise<void> {
+    let isInDoubt = canBeThereBefore;
     const { scope, file, key } = sending;
     const { workspaceId } = scope;
     const run: Run = {
@@ -168,7 +195,10 @@ export function createLibraryUploads({
     };
     const { signal: stop } = run.stop;
     const tell = (progress: FileProgress): void => {
-      if (runs.get(workspaceId) !== run || stop.aborted) return;
+      if (runs.get(workspaceId) !== run) return;
+      if (progress.kind === "uploading" && progress.percent !== null)
+        isInDoubt = false;
+      if (stop.aborted) return;
       put(workspaceId, {
         upload: { kind: "running", sending, progress, isStopping: false },
       });
@@ -182,13 +212,18 @@ export function createLibraryUploads({
       arrived: null,
     });
     tell({ kind: "uploading", percent: null, isAgain: false });
-    const outcome = await send(scope, file, key, run.person.signal, {
+    const end = await send(scope, file, key, run.person.signal, {
       stop,
       tell,
-    }).catch(() => ({ kind: "no-answer" }) as const);
+    }).catch((): UploadOutcome => ({ kind: "no-answer" }));
     if (runs.get(workspaceId) !== run) return;
+    const outcome: UploadOutcome =
+      isInDoubt && !isClearAnswer(end) ? { kind: "no-answer" } : end;
     runs.delete(workspaceId);
-    const end = (now: LibraryUpload) => put(workspaceId, { upload: now });
+    const show = (upload: LibraryUpload) => {
+      put(workspaceId, { upload });
+      tellFailure(scope, endWords(getState(workspaceId)) ?? "");
+    };
     switch (outcome.kind) {
       case "stored":
         put(workspaceId, {
@@ -203,19 +238,23 @@ export function createLibraryUploads({
         });
         break;
       case "stopped":
-        end({ kind: "stopped" });
+        put(workspaceId, { upload: { kind: "stopped" } });
         break;
       case "refused":
-        end(outcome);
+        show({ kind: "refused", reason: outcome.reason });
         break;
       case "no-access":
-        end({ kind: "refused", reason: NO_ACCESS_WORDS });
+        show({ kind: "refused", reason: NO_ACCESS_WORDS });
         break;
       case "busy":
-        end({ kind: "unknown", reason: BUSY_WORDS, sending });
+        show({
+          kind: "unknown",
+          reason: outcome.reason ?? BUSY_WORDS,
+          sending,
+        });
         break;
       case "no-answer":
-        end({ kind: "unknown", reason: UNKNOWN_WORDS, sending });
+        show({ kind: "unknown", reason: UNKNOWN_WORDS, sending });
         break;
       case "signed-out":
         clear();
@@ -238,11 +277,12 @@ export function createLibraryUploads({
     write: (workspaceId, change) => {
       const { draft, upload } = getState(workspaceId);
       const isNewFile = change.chosen !== undefined;
+      const isNewChat = change.conversationId !== undefined;
       if (upload.kind === "running") return;
       if (upload.kind === "unknown" && !isNewFile) return;
       put(workspaceId, {
         draft: { ...draft, ...change },
-        ...(isNewFile ? { upload: NOTHING } : {}),
+        ...(isNewFile || isNewChat ? { upload: NOTHING } : {}),
       });
     },
     begin,

@@ -533,7 +533,7 @@ describe("B04 Requests, Handoffs, Artefacts, and Message Feed refactor", () => {
     }
   });
 
-  test("retains idempotency key after unparseable 2xx response across all four workflow submission helpers", async () => {
+  test("retains idempotency key after unparseable 2xx response across all three workflow submission helpers", async () => {
     const originalFetch = globalThis.fetch;
     globalThis.fetch = Object.assign(
       async () =>

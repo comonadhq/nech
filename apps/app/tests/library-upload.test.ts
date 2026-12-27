@@ -6,10 +6,15 @@ import type {
   UploadOutcome,
 } from "../src/lib/file-sending";
 import { browserFileEffects } from "../src/lib/file-upload";
-import { browserLargeUploadEffects } from "../src/lib/large-upload-client";
+import type { LargeStep } from "../src/lib/large-upload";
+import {
+  answerOfStart,
+  browserLargeUploadEffects,
+} from "../src/lib/large-upload-client";
 import {
   createLibraryUploads,
   endWords,
+  type LibraryUpload,
   type LibraryUploads,
 } from "../src/lib/library-upload";
 
@@ -60,6 +65,7 @@ type Call = Parameters<FileSendingEffects["upload"]>;
 function createHarness() {
   const calls: Call[] = [];
   const answers: PromiseWithResolvers<UploadOutcome>[] = [];
+  const told: string[] = [];
   let left = 0;
   const library = createLibraryUploads({
     upload: (...call) => {
@@ -69,6 +75,7 @@ function createHarness() {
       return answer.promise;
     },
     newKey: () => `key ${calls.length + 1}`,
+    tellFailure: ({ label }, words) => told.push(`${label}, ${words}`),
     leave: () => {
       left += 1;
     },
@@ -76,6 +83,7 @@ function createHarness() {
   return {
     library,
     calls,
+    told,
     sent: () =>
       calls.map(([{ label }, { name, library: texts }, key]) =>
         [label, name, texts?.title, key].join(", "),
@@ -226,6 +234,90 @@ describe("the upload of one file into the Library", () => {
     }
   });
 
+  describe("[control:library-file-doubt] a second try after an unknown end", () => {
+    const UNKNOWN =
+      "film.mov: Nech does not know if this file arrived. It is safe to try again.";
+    const REFUSED = { kind: "refused", reason: "This file is too large" };
+    const percent = { kind: "uploading", percent: 0, isAgain: false } as const;
+    for (const [name, outcome, words, step] of [
+      ["Stop with no question", { kind: "stopped" }, UNKNOWN],
+      [
+        "Stop before a percent",
+        { kind: "stopped" },
+        UNKNOWN,
+        { kind: "waiting" },
+      ],
+      ["a file that changed", { ...REFUSED, isFromDevice: true }, UNKNOWN],
+      ["a busy API", { kind: "busy" }, UNKNOWN],
+      ["no line", { kind: "busy", reason: "The line broke" }, UNKNOWN],
+      ["no answer", NO_ANSWER, UNKNOWN],
+      ["no file", NO_FILE, "The upload of film.mov stopped."],
+      [
+        "Stop after a percent",
+        { kind: "stopped" },
+        "The upload of film.mov stopped.",
+        percent,
+      ],
+      ["a refusal of the API", REFUSED, "film.mov: This file is too large."],
+      [
+        "a lost access",
+        { kind: "no-access" },
+        "film.mov: You cannot write in this chat any more.",
+      ],
+      ["the file is there", FILM_IS_THERE, "film.mov arrived in #office."],
+    ] as readonly (readonly [string, UploadOutcome, string, LargeStep?])[])
+      test(name, async () => {
+        const { library, calls, told, sent, answer } = createHarness();
+        const first = press(library, office, FILM, "Workshop");
+        answer(NO_ANSWER);
+        await first;
+        const second = library.tryAgain("w1");
+        if (step !== undefined) calls[1]?.[4].tell(step);
+        answer(outcome);
+        await second;
+        expect(wordsOf(library)).toBe(words);
+        expect(told.slice(1)).toEqual(
+          ["none", "stopped"].includes(kindOf(library))
+            ? []
+            : [`#office, ${words}`],
+        );
+        expect(kindOf(library) === "unknown").toBe(words === UNKNOWN);
+        if (words !== UNKNOWN) return;
+        void library.tryAgain("w1");
+        expect(sent()).toEqual(
+          Array.from({ length: 3 }, () => "#office, film.mov, Workshop, key 1"),
+        );
+      });
+  });
+
+  test("[control:library-file-first-end] on the first try, Stop and a file that changed open the form, and a busy API has its own words", async () => {
+    for (const [outcome, kind, words] of [
+      [{ kind: "stopped" }, "stopped", "The upload of film.mov stopped."],
+      [
+        { kind: "refused", reason: "This file changed", isFromDevice: true },
+        "refused",
+        "film.mov: This file changed.",
+      ],
+      [
+        { kind: "busy" },
+        "unknown",
+        "film.mov: Nech takes no more files at this moment. Try again in one minute.",
+      ],
+      [
+        { kind: "busy", reason: "The connection broke. Try again" },
+        "unknown",
+        "film.mov: The connection broke. Try again.",
+      ],
+    ] satisfies readonly [UploadOutcome, LibraryUpload["kind"], string][]) {
+      const { library, answer } = createHarness();
+      const run = press(library, office, FILM);
+      answer(outcome);
+      await run;
+      expect(kindOf(library)).toBe(kind);
+      expect(wordsOf(library)).toBe(words);
+    }
+  });
+
   test("[control:library-file-remove] Remove opens the form again after an unknown end, and the next file has its own key", async () => {
     const { library, sent, answer } = createHarness();
     const run = press(library, office, OFFER, "Offer");
@@ -259,7 +351,10 @@ describe("the upload of one file into the Library", () => {
       answer(outcome);
       await run;
       expect(wordsOf(library)).toBe(words);
+      library.write("w1", { title: "Offer" });
+      expect(wordsOf(library)).toBe(words);
       library.write("w1", { conversationId: "sales" });
+      expect(wordsOf(library)).toBeNull();
       void library.begin(sales);
       expect(sent()[1]).toBe("#sales, offer.txt, Offer, key 2");
     }
@@ -336,43 +431,96 @@ describe("the upload of one file into the Library", () => {
     ]);
   });
 
-  test("[control:library-file-reasons] a small file shows the reason of the API when it speaks to people, and no words of the machine", async () => {
-    Object.defineProperty(globalThis, "window", {
-      configurable: true,
-      value: { location: { origin: "https://app.example" } },
-    });
-    const reasonOf = async (code: string, message: string) => {
-      globalThis.fetch = Object.assign(
-        async () =>
-          Response.json({ error: { code, message } }, { status: 409 }),
-        { preconnect: savedFetch.preconnect },
-      );
-      const outcome = await browserFileEffects.upload(
-        office,
-        OFFER,
-        "a:0",
-        never,
-        { stop: never, tell: () => undefined },
-      );
-      return outcome.kind === "refused" ? outcome.reason : outcome.kind;
+  describe("[control:library-file-answers] each answer to a small file", () => {
+    const send = async (answer: () => Response) => {
+      Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        value: { location: { origin: "https://app.example" } },
+      });
+      globalThis.fetch = Object.assign(async () => answer(), {
+        preconnect: savedFetch.preconnect,
+      });
+      return browserFileEffects.upload(office, OFFER, "a:0", never, {
+        stop: never,
+        tell: () => undefined,
+      });
     };
-    expect(
-      await reasonOf(
+    test.each([
+      [201, { kind: "no-answer" }],
+      [500, { kind: "no-answer" }],
+      [
+        503,
+        {
+          kind: "busy",
+          reason:
+            "Nech does not know if this file arrived. It is safe to try again",
+        },
+      ],
+      [429, { kind: "busy" }],
+      [403, { kind: "no-access" }],
+      [404, { kind: "no-access" }],
+      [401, { kind: "signed-out" }],
+    ])("the status %i with no body to read", async (status, outcome) => {
+      expect(
+        await send(() => new Response("<html>", { status })),
+      ).toEqual<unknown>(outcome);
+    });
+
+    const PRIVATE_DATA =
+      "Nech cannot remove the private data from this file, because it cannot read the structure. Save the file again and upload it";
+    const NECH_IS_FULL =
+      "Nech has no space for new files at this moment. Nothing was saved. Your administrator can write to help@example.com";
+    test.each([
+      ["INVALID_INPUT", `${PRIVATE_DATA}.`, PRIVATE_DATA],
+      ["QUOTA_EXCEEDED", `${NECH_IS_FULL}.`, NECH_IS_FULL],
+      [
+        "QUOTA_EXCEEDED",
+        "workspace storage quota exceeded (5 of 5)",
+        "This workspace has no space left for files",
+      ],
+      [
+        "QUOTA_EXCEEDED",
+        "workspace is read-only until billing is restored",
+        "This workspace is read-only now, so nobody can add a file",
+      ],
+      [
+        "QUOTA_EXCEEDED",
+        "workspace is read-only (deletion_scheduled)",
+        "This workspace is read-only now, so nobody can add a file",
+      ],
+      [
+        "QUOTA_EXCEEDED",
+        "workspace members quota exceeded",
+        "Nech did not take this file",
+      ],
+      [
+        "QUOTA_EXCEEDED",
+        "10 of your files are on their way. Wait until one is there.",
+        "10 of your files are on their way. Wait until one is there",
+      ],
+      [
+        "CONFLICT",
+        "cannot upload to an archived conversation",
+        "This channel is archived, so nobody can send a file there",
+      ],
+      [
+        "CONFLICT",
+        "the key belongs to a different file",
+        "Nech did not take this file. Add it again",
+      ],
+      [
         "INVALID_INPUT",
-        "Nech cannot remove the private data from this file, because it cannot read the structure. Save the file again and upload it.",
-      ),
-    ).toBe(
-      "Nech cannot remove the private data from this file, because it cannot read the structure. Save the file again and upload it",
-    );
-    expect(
-      await reasonOf("CONFLICT", "cannot upload to an archived conversation"),
-    ).toBe("This channel is archived, so nobody can send a file there");
-    expect(await reasonOf("QUOTA_EXCEEDED", "workspace storage is full")).toBe(
-      "This workspace has no space left for files",
-    );
-    expect(
-      await reasonOf("INVALID_INPUT", "sha256 must be 64 hex characters"),
-    ).toBe("Nech did not take this file");
+        "sha256 must be 64 hex characters",
+        "Nech did not take this file",
+      ],
+    ])("%s, %s", async (code, message, reason) => {
+      const answer = { error: { code, message } };
+      expect(await send(() => Response.json(answer, { status: 400 }))).toEqual({
+        kind: "refused",
+        reason,
+      });
+      expect(answerOfStart(400, answer)).toEqual({ kind: "refused", reason });
+    });
   });
 
   test("[control:library-original] the Library keeps the original of a photo, and refuses only what keeps its place", () => {

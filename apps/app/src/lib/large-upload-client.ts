@@ -1,10 +1,11 @@
-import { NO_ACCESS, postInTime, titleWords, wait } from "./file-calls";
 import {
-  ADD_AGAIN_WORDS,
-  ARCHIVED_WORDS,
-  NO_SPACE_WORDS,
-  NOT_TAKEN_WORDS,
-} from "./file-words";
+  NO_ACCESS,
+  postInTime,
+  refusalWords,
+  titleWords,
+  wait,
+} from "./file-calls";
+import { NOT_TAKEN_WORDS } from "./file-words";
 import type {
   BytesAnswer,
   CloseAnswer,
@@ -32,19 +33,6 @@ function wordsOfBytes(payload: unknown): string {
   return message === "" ? NOT_TAKEN_WORDS : message.replace(/\.$/, "");
 }
 
-function wordsOfStart(payload: unknown): string {
-  const error = readApiErrorDto(payload);
-  if (error?.code === "CONFLICT")
-    return error.message.endsWith("archived conversation")
-      ? ARCHIVED_WORDS
-      : ADD_AGAIN_WORDS;
-  if (error?.code !== "QUOTA_EXCEEDED") return NOT_TAKEN_WORDS;
-  if (error.message.startsWith("workspace storage")) return NO_SPACE_WORDS;
-  return error.message.startsWith("workspace ")
-    ? NOT_TAKEN_WORDS
-    : wordsOfBytes(payload);
-}
-
 function parseStored(
   value: unknown,
 ): Extract<StartAnswer, { readonly kind: "stored" }> | null {
@@ -64,7 +52,7 @@ export function answerOfStart(status: number, payload: unknown): StartAnswer {
   if (status === 429 || status === 503) return { kind: "busy" };
   if (status >= 500) return { kind: "no-answer" };
   if (readApiErrorDto(payload)?.message === TOOK_BACK) return { kind: "gone" };
-  if (status >= 400) return { kind: "refused", reason: wordsOfStart(payload) };
+  if (status >= 400) return { kind: "refused", reason: refusalWords(payload) };
   if (!isRecord(payload)) return { kind: "no-answer" };
   const { state, secret, uploadUrl } = payload;
   if (state === "stored") return parseStored(payload) ?? { kind: "no-answer" };

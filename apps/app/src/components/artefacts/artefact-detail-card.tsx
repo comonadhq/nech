@@ -28,6 +28,7 @@ import { formatUtcDateTime } from "../../lib/shared";
 import { canDownloadArtefactVersion } from "./artefacts-model";
 
 interface ArtefactDetailCardProps {
+  readonly ref?: React.Ref<HTMLElement>;
   readonly workspaceSlug: string;
   readonly viewerParticipantId: string;
   readonly canManageWorkspace: boolean;
@@ -46,6 +47,7 @@ interface ArtefactDetailCardProps {
 }
 
 export function ArtefactDetailCard({
+  ref,
   workspaceSlug,
   viewerParticipantId,
   canManageWorkspace,
@@ -64,8 +66,10 @@ export function ArtefactDetailCard({
 
   return (
     <section
+      ref={ref}
+      tabIndex={-1}
       aria-label="Selected artefact details"
-      className="space-y-4 lg:col-span-7"
+      className="scroll-mt-4 space-y-4 outline-none lg:col-span-7"
     >
       <Card>
         <CardHeader>
