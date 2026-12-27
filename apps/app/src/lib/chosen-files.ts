@@ -8,6 +8,7 @@ import { jpegReasonOf, refusalAsItIs, type NamedFile } from "./shown-picture";
 
 export const MESSAGE_FILES_MAX = 10;
 const NAME_MAX_CHARACTERS = 255;
+export const CHOOSE_AGAIN = "Choose it again, because the page was closed";
 
 export interface ChosenFile {
   readonly id: string;
@@ -113,6 +114,10 @@ export function addFiles({
       continue;
     }
     if (refusal === null) room -= 1;
+    const asked = files.findIndex(
+      (item) => item.refusal === CHOOSE_AGAIN && item.name === name,
+    );
+    if (asked >= 0) files.splice(asked, 1);
     files.push({
       id: newId(),
       file,

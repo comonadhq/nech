@@ -32,6 +32,7 @@ import { MessageComposer } from "../message-composer";
 import { ArtefactAttachmentPicker } from "../message-feed";
 import { AddFilesButton, TakePhotoButton } from "./composer-file-buttons";
 import { FieldFiles } from "./field-files";
+import { FieldNotes } from "./field-notes";
 
 const subscribeNever = (): (() => void) => () => undefined;
 
@@ -119,18 +120,13 @@ export function ChatField({
       setError(tooMany);
       return;
     }
-    const composed = composeShellMessage(
-      view,
-      draft.text,
-      crypto.randomUUID(),
-      {
-        conversationId: scope.conversationId,
-        artefactVersionIds: draft.artefactVersionIds,
-        hasNewFiles: outgoing.length > 0,
-        threadRootMessageId: scope.threadRootMessageId,
-        broadcastToChannel: draft.isAlsoForChannel,
-      },
-    );
+    const composed = composeShellMessage(view, draft.text, draft.messageKey, {
+      conversationId: scope.conversationId,
+      artefactVersionIds: draft.artefactVersionIds,
+      hasNewFiles: outgoing.length > 0,
+      threadRootMessageId: scope.threadRootMessageId,
+      broadcastToChannel: draft.isAlsoForChannel,
+    });
     if (!composed.ok) {
       setError(composed.reason);
       return;
@@ -145,6 +141,7 @@ export function ChatField({
         files: outgoing,
       }),
       afterSequence,
+      draft.mayHaveArrived,
     );
     memory.setDraft(scope, {
       ...EMPTY_DRAFT,
@@ -176,6 +173,7 @@ export function ChatField({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
+      <FieldNotes scope={scope} focusAfter={focusAfterFiles} />
       <Label htmlFor={inputId} className="sr-only">
         {label}
       </Label>

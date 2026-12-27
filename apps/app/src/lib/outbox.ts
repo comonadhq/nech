@@ -30,6 +30,7 @@ export type OutboxEvent =
       readonly kind: "write";
       readonly submission: PendingSubmission;
       readonly afterSequence: string;
+      readonly mayHaveArrived?: boolean | undefined;
     }
   | { readonly kind: "send"; readonly key: string }
   | {
@@ -44,6 +45,7 @@ export type OutboxEvent =
       readonly reason: string;
       readonly mayHaveArrived: boolean;
       readonly isFileGone?: true | undefined;
+      readonly newKey?: string | undefined;
     }
   | { readonly kind: "stop"; readonly key: string }
   | { readonly kind: "retry"; readonly key: string }
@@ -112,7 +114,7 @@ export function reduceOutbox(outbox: Outbox, event: OutboxEvent): Outbox {
               event.afterSequence,
             ),
           status: { kind: "waiting" },
-          mayHaveArrived: false,
+          mayHaveArrived: event.mayHaveArrived === true,
         },
       ];
     case "send":
@@ -141,7 +143,15 @@ export function reduceOutbox(outbox: Outbox, event: OutboxEvent): Outbox {
               reason: event.reason,
               isFileGone: event.isFileGone,
             },
-            mayHaveArrived: entry.mayHaveArrived || event.mayHaveArrived,
+            ...(event.newKey === undefined
+              ? { mayHaveArrived: entry.mayHaveArrived || event.mayHaveArrived }
+              : {
+                  mayHaveArrived: false,
+                  submission: {
+                    ...entry.submission,
+                    idempotencyKey: event.newKey,
+                  },
+                }),
           };
         return index > failed && entry.status.kind === "waiting"
           ? {
