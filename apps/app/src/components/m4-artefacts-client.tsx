@@ -60,6 +60,9 @@ export function M4ArtefactsClient({
   );
 
   const detailRef = React.useRef<HTMLElement>(null);
+  const [opened, setOpened] = React.useState<{
+    readonly artefactId: string;
+  } | null>(null);
   const data = useArtefactsData({
     workspaceSlug,
     initialArtefacts,
@@ -69,6 +72,15 @@ export function M4ArtefactsClient({
     selectedId,
     onSelectArtefact: handleSelect,
   });
+
+  const isOpenedLoaded =
+    opened?.artefactId === selectedId && !data.loadingDetail;
+  React.useEffect(() => {
+    if (opened === null || !isOpenedLoaded) return;
+    setOpened(null);
+    detailRef.current?.scrollIntoView({ block: "start" });
+    detailRef.current?.focus({ preventScroll: true });
+  }, [opened, isOpenedLoaded]);
 
   return (
     <main className="min-h-screen bg-canvas px-4 py-6 sm:px-6">
@@ -83,8 +95,7 @@ export function M4ArtefactsClient({
           onArrived={() => void data.refreshList()}
           onOpen={(artefactId) => {
             data.selectArtefact(artefactId);
-            detailRef.current?.scrollIntoView({ block: "start" });
-            detailRef.current?.focus({ preventScroll: true });
+            setOpened({ artefactId });
           }}
         />
 

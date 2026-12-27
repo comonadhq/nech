@@ -69,7 +69,7 @@ export function ArtefactDetailCard({
       ref={ref}
       tabIndex={-1}
       aria-label="Selected artefact details"
-      className="scroll-mt-4 space-y-4 outline-none lg:col-span-7"
+      className="scroll-mt-[calc(var(--shell-top)+1rem)] space-y-4 outline-none lg:col-span-7"
     >
       <Card>
         <CardHeader>

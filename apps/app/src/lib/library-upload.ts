@@ -85,6 +85,9 @@ const EMPTY: LibraryState = {
   arrived: null,
 };
 const NO_ACCESS_WORDS = "You cannot write in this chat any more";
+const NO_ACCESS_IN_DOUBT_WORDS = `${NO_ACCESS_WORDS}. Nech does not know if the file arrived there`;
+const CHANGED_IN_DOUBT_WORDS =
+  "This file changed after you chose it. Nech does not know if the first one arrived. Look in the chat";
 
 export function arrivedWords({ name, label, wasStopped }: ArrivedFile): string {
   return wasStopped
@@ -218,11 +221,12 @@ export function createLibraryUploads({
     runs.delete(workspaceId);
     const show = (upload: LibraryUpload) => {
       put(workspaceId, { upload });
-      tellFailure(scope, endWords(getState(workspaceId)) ?? "");
+      if (!run.person.signal.aborted)
+        tellFailure(scope, endWords(getState(workspaceId)) ?? "");
     };
     const inDoubt: LibraryUpload = {
       kind: "unknown",
-      reason: UNKNOWN_WORDS,
+      reason: end.kind === "refused" ? CHANGED_IN_DOUBT_WORDS : UNKNOWN_WORDS,
       sending: { ...sending, canBeThere: true },
     };
     switch (outcome.kind) {
@@ -245,7 +249,10 @@ export function createLibraryUploads({
         show({ kind: "refused", reason: outcome.reason });
         break;
       case "no-access":
-        show({ kind: "refused", reason: NO_ACCESS_WORDS });
+        show({
+          kind: "refused",
+          reason: canBeThere ? NO_ACCESS_IN_DOUBT_WORDS : NO_ACCESS_WORDS,
+        });
         break;
       case "busy":
         show(

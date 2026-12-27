@@ -309,7 +309,10 @@ test("[control:library-e2e-open-phone] on a phone, Open brings the details into 
     await expect(
       details.getByRole("heading", { name: "offer-lisbon.txt" }),
       `press ${turn}`,
-    ).toBeInViewport({ ratio: 1 });
+    ).toBeVisible();
+    const top = (await details.boundingBox())?.y ?? NaN;
+    expect(top, `press ${turn}`).toBeGreaterThanOrEqual(48);
+    expect(top, `press ${turn}`).toBeLessThan(422);
     await expect(open).not.toBeInViewport();
   }
 });

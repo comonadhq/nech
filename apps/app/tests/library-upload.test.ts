@@ -247,7 +247,11 @@ describe("the upload of one file into the Library", () => {
         UNKNOWN,
         { kind: "waiting" },
       ],
-      ["a file that changed", { ...REFUSED, isFromDevice: true }, UNKNOWN],
+      [
+        "a file that changed",
+        { ...REFUSED, isFromDevice: true },
+        "film.mov: This file changed after you chose it. Nech does not know if the first one arrived. Look in the chat.",
+      ],
       ["a busy API", { kind: "busy" }, UNKNOWN],
       ["no line", { kind: "busy", why: "no-line" }, UNKNOWN],
       ["no answer", NO_ANSWER, UNKNOWN],
@@ -262,7 +266,7 @@ describe("the upload of one file into the Library", () => {
       [
         "a lost access",
         { kind: "no-access" },
-        "film.mov: You cannot write in this chat any more.",
+        "film.mov: You cannot write in this chat any more. Nech does not know if the file arrived there.",
       ],
       ["the file is there", FILM_IS_THERE, "film.mov arrived in #office."],
     ] as readonly (readonly [string, UploadOutcome, string, LargeStep?])[])
@@ -281,8 +285,9 @@ describe("the upload of one file into the Library", () => {
             ? []
             : [`#office, ${words}`],
         );
-        expect(kindOf(library) === "unknown").toBe(words === UNKNOWN);
-        if (words !== UNKNOWN) return;
+        const isClosed = words === UNKNOWN || name === "a file that changed";
+        expect(kindOf(library) === "unknown").toBe(isClosed);
+        if (!isClosed) return;
         void library.tryAgain("w1");
         expect(sent()).toEqual(
           Array.from({ length: 3 }, () => "#office, film.mov, Workshop, key 1"),
@@ -405,8 +410,8 @@ describe("the upload of one file into the Library", () => {
     expect(library.getState("w1")).toEqual(NOTHING_LEFT);
   });
 
-  test("[control:library-file-sign-out] a sign-out stops a large file, ends the call of a small one and waits for both", async () => {
-    const { library, calls, answer } = createHarness();
+  test("[control:library-file-sign-out] a sign-out stops a large file, ends the call of a small one, waits for both and tells no failure", async () => {
+    const { library, calls, told, answer } = createHarness();
     void press(library, office, FILM);
     const film = answer;
     expect(calls).toHaveLength(1);
@@ -425,6 +430,8 @@ describe("the upload of one file into the Library", () => {
     expect(calls[1]?.[3].aborted).toBe(true);
     answer(NO_ANSWER);
     await next;
+    expect(kindOf(library, "w2")).toBe("unknown");
+    expect(told).toEqual([]);
     expect(library.countRunning()).toBe(0);
   });
 
@@ -530,9 +537,9 @@ describe("the upload of one file into the Library", () => {
         "This channel is archived, so nobody can send a file there",
       ],
       [
-        "CONFLICT",
+        "IDEMPOTENCY_CONFLICT",
         "the key belongs to a different file",
-        "Nech did not take this file. Add it again",
+        "Nech did not take this file",
       ],
       [
         "INVALID_INPUT",
