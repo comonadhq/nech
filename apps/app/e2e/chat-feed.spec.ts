@@ -459,7 +459,7 @@ test("[control:b04-e2e-failed-elsewhere] a send that fails after the person left
   await page.getByRole("link", { name: /^vault/i }).click();
   await expect(composerOf(page, "Message #vault")).toBeVisible();
   answer.resolve();
-  const notice = page.getByText("A Message to #general was not sent");
+  const notice = page.getByText("A message to #general waits for you");
   await expect(notice).toBeVisible();
   await assertZeroAxeViolations(page, "failed send in another Conversation");
   await page.getByRole("button", { name: "Open", exact: true }).click();

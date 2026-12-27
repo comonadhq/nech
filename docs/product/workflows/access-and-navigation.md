@@ -291,7 +291,7 @@ Trigger: the person selects Sign out in the account menu of the sidebar, the rai
 1. In a Workspace, the client stops the realtime stream and shows "Signing out". The page and its texts stay.
 2. The browser sends `POST /api/auth/logout`.
 3. The route clears the session, pending Workspace Invite and pending OAuth cookies.
-4. After a good answer, the client clears its cached data and opens `/login`.
+4. After a good answer, the client clears its cached data and its kept texts, and opens `/login`.
 
 Result: the person is signed out in this browser. A session on a different device stays. When a text or a file did not go out, Nech asks first. The active Workspace cookie and the sidebar mode stay in the browser.
 
@@ -639,9 +639,10 @@ Browser storage:
 | `sb-*` cookies                                                            | Auth session                           | Set by the auth service     |
 | `nech_pending_invite` cookie                                              | Raw Workspace Invite token, HTTP-only  | 15 minutes                  |
 | `__Host-nech_active_workspace` cookie, or `nech_active_workspace` on HTTP | Up to 10 recent Workspaces             | 180 days                    |
+| `nech.kept-texts` in session storage                                      | Typed texts of the chats, locked       | The tab and the session     |
 | `nech.sidebar.mode` in local storage                                      | `expanded`, `minimized` or `collapsed` | Until the browser clears it |
 
-A text field for a message, an answer, a request or a profile shows only what this person typed in this load of the page. The browser can fill in a name, an email and a password.
+A text field for a message, an answer, a request or a profile shows only what this person typed. A text of a chat comes back after a load of the page. The browser can fill in a name, an email and a password.
 
 ## Source map
 

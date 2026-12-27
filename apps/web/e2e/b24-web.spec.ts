@@ -49,9 +49,12 @@ test.describe("[control:b24-web-e2e]", () => {
     request,
     baseURL,
   }) => {
-    for (const [origin, check] of [
-      [baseURL, "reference"],
-      [process.env.NECH_WEB_ORIGIN ?? "http://localhost:3700", "api"],
+    for (const [origin, checks] of [
+      [baseURL, { reference: true }],
+      [
+        process.env.NECH_WEB_ORIGIN ?? "http://localhost:3700",
+        { api: true, typedText: true },
+      ],
     ] as const) {
       for (const endpoint of ["health", "ready"]) {
         const response = await request.get(
@@ -60,9 +63,7 @@ test.describe("[control:b24-web-e2e]", () => {
         expect(response.status()).toBe(200);
         expect(response.headers()["cache-control"]).toContain("no-store");
         expect(await response.json()).toEqual(
-          endpoint === "health"
-            ? { ok: true }
-            : { ok: true, checks: { [check]: true } },
+          endpoint === "health" ? { ok: true } : { ok: true, checks },
         );
       }
     }
