@@ -88,6 +88,10 @@
       "obligation": "BEFORE-01"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "BEFORE-01"
+    },
+    {
       "path": "apps/web/src/content/page-dates.generated.ts",
       "obligation": "BEFORE-01"
     },

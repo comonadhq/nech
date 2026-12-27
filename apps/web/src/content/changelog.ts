@@ -375,6 +375,18 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 93,
   },
   {
+    id: "camera-location-before-upload",
+    date: "2026-12-27",
+    label: "Better",
+    title: "Send original photos and scans up to 25 MB",
+    text: "You can send a TIFF, GIF, JPEG XL or common raw camera file in a chat or the Library. Your browser checks the original for location data before it leaves your device.",
+    points: [
+      "If the check finds a location or cannot read the file, remove it and send a JPEG copy. Your draft stays in place.",
+      "The check also works with a link from your AI and on the guest page. The guest limit stays at 4 MB.",
+    ],
+    pullRequest: 277,
+  },
+  {
     id: "camera-location-in-originals",
     date: "2026-12-27",
     label: "Fixed",
