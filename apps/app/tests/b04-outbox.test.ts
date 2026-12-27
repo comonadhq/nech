@@ -205,7 +205,7 @@ describe("Outbox", () => {
     expect(nextFailedKey(write(EMPTY_OUTBOX, "a"), "a")).toBeNull();
   });
 
-  test("[control:b04-outbox-used-key] a text whose key was used goes out only with its own Retry", () => {
+  test("[control:b04-outbox-used-key] a text whose key was used keeps this key until its own Retry, and only this Retry sends it", () => {
     const retry = (key: string) => reduceOutbox(outbox, { kind: "retry", key });
     let outbox = write(write(EMPTY_OUTBOX, "a"), "b");
     outbox = reduceOutbox(outbox, { kind: "send", key: "a" });
@@ -214,14 +214,14 @@ describe("Outbox", () => {
       key: "a",
       reason: "Used",
       mayHaveArrived: false,
-      newKey: "a2",
+      nextKey: "a2",
     });
     expect(countRetried(outbox, "b")).toBe(1);
     expect(statuses(retry("b"))).toEqual([
-      ["a2", "failed"],
+      ["a", "failed"],
       ["b", "waiting"],
     ]);
-    expect(statuses(retry("a2"))).toEqual([
+    expect(statuses(retry("a"))).toEqual([
       ["a2", "waiting"],
       ["b", "failed"],
     ]);
