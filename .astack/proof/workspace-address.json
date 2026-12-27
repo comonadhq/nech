@@ -72,6 +72,10 @@
       "obligation": "ADDRESS-01"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "ADDRESS-02"
+    },
+    {
       "path": "docs/adr/0031-workspace-naming-rename-and-switching.md",
       "obligation": "ADDRESS-01"
     },
