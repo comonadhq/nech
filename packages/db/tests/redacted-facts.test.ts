@@ -4,6 +4,7 @@ import {
   createMemoryInTx,
   revokeAgentParticipantInTx,
   withRlsTransaction,
+  type CreateMemoryDbInput,
   type MemoryDbRecord,
 } from "@nech/db";
 import { fixture, type Fixture } from "./b17-schema-counts.test";
@@ -721,6 +722,32 @@ test("[control:redact-last-source] a fact of an answer with 20 sources loses its
     }
   }));
 
+const proposeKeys = (
+  f: Fixture,
+  by: Somebody,
+  room: ConversationId,
+  sources: CreateMemoryDbInput["sources"],
+  replacesMemoryId: MemoryDbRecord["id"] | null,
+) =>
+  withRlsTransaction(f.db, by.principal, (tx) =>
+    createMemoryInTx(tx, by.principal, {
+      scope: "conversation",
+      conversationId: room,
+      kind: "fact",
+      requestedStatus: "proposed",
+      content: {
+        title: "The keys",
+        summary: null,
+        body: "The driver has the keys.",
+        tags: [],
+        knowledgeDomains: [],
+      },
+      sources,
+      replacesMemoryId,
+      idempotencyKey: key(),
+    }),
+  );
+
 test("[control:redact-lock-order] an AI that saves a memory and the removal of this AI at the same moment both end well", () =>
   fixture(async (f) => {
     const office = await officeWithRoom(f);
@@ -730,25 +757,6 @@ test("[control:redact-lock-order] an AI that saves a memory and the removal of t
       const room = await chat(alice, bob, claude, codex, third);
       const source = await idOf(say(f, bob, room, { text: "Mail of Acme" }));
       const { fact } = await factOn(f, office, room, [source]);
-      const save = () =>
-        withRlsTransaction(f.db, third.principal, (tx) =>
-          createMemoryInTx(tx, third.principal, {
-            scope: "conversation",
-            conversationId: room,
-            kind: "fact",
-            requestedStatus: "proposed",
-            content: {
-              title: "The keys",
-              summary: null,
-              body: "The driver has the keys.",
-              tags: [],
-              knowledgeDomains: [],
-            },
-            sources: [{ kind: "message", messageId: source }],
-            replacesMemoryId: way === "replaces" ? fact.id : null,
-            idempotencyKey: key(),
-          }),
-        );
       let saving: Promise<unknown> = Promise.resolve();
       let removal: Promise<unknown> = Promise.resolve();
       await f.admin.begin(async (tx) => {
@@ -756,7 +764,13 @@ test("[control:redact-lock-order] an AI that saves a memory and the removal of t
         saving =
           way === "sources"
             ? update(f, third, fact, LORRY.text, { sources: [source] })
-            : save().then((saved) => expect(saved).toMatchObject({ ok: true }));
+            : proposeKeys(
+                f,
+                third,
+                room,
+                [{ kind: "message", messageId: source }],
+                way === "replaces" ? fact.id : null,
+              ).then((saved) => expect(saved).toMatchObject({ ok: true }));
         await untilBlocked(f);
         removal = withRlsTransaction(f.db, alice.principal, (other) =>
           revokeAgentParticipantInTx(other, {
@@ -787,25 +801,12 @@ test("[control:redact-new-memory] a proposal that cites a question and a redacti
     let redacting: Promise<unknown> = Promise.resolve();
     await f.admin.begin(async (tx) => {
       await tx`select id from public.memory_records where id = ${fact.id} for update`;
-      proposing = withRlsTransaction(f.db, codex.principal, (other) =>
-        createMemoryInTx(other, codex.principal, {
-          scope: "conversation",
-          conversationId: room,
-          kind: "fact",
-          requestedStatus: "proposed",
-          content: {
-            title: "The keys",
-            summary: null,
-            body: "The driver has the keys.",
-            tags: [],
-            knowledgeDomains: [],
-          },
-          sources: [
-            { kind: "knowledge_request", knowledgeRequestId: asked.request.id },
-          ],
-          replacesMemoryId: fact.id,
-          idempotencyKey: key(),
-        }),
+      proposing = proposeKeys(
+        f,
+        codex,
+        room,
+        [{ kind: "knowledge_request", knowledgeRequestId: asked.request.id }],
+        fact.id,
       );
       await untilBlocked(f);
       redacting = redactAnswer(f, alice, asked.messageId);
@@ -814,6 +815,32 @@ test("[control:redact-new-memory] a proposal that cites a question and a redacti
     expect(await proposing).toMatchObject({ ok: true });
     expect(await redacting).toBe("redacted");
     expect(await storedOf(f, fact)).toMatchObject({ body: "[redacted]" });
+  }));
+
+test("[control:redact-lock-chats] a new memory with a source from a different chat locks the chats in the order of their IDs", () =>
+  fixture(async (f) => {
+    const { alice, bob, chat } = await officeWithRoom(f);
+    const chats = [await chat(alice, bob), await chat(alice, bob)];
+    const [low, high] = chats.toSorted();
+    if (low === undefined || high === undefined)
+      throw new Error("expected two chats");
+    const source = await idOf(say(f, bob, high, { text: "Mail of Acme" }));
+    let saving: Promise<unknown> = Promise.resolve();
+    await f.admin.begin(async (tx) => {
+      await tx`select id from public.conversations where id = ${low} for update`;
+      saving = proposeKeys(
+        f,
+        alice,
+        low,
+        [{ kind: "message", messageId: source }],
+        null,
+      );
+      await untilBlocked(f);
+      const free =
+        await tx`select id from public.conversations where id = ${high} for update skip locked`;
+      expect(free).toHaveLength(1);
+    });
+    expect(await saving).toMatchObject({ ok: true });
   }));
 
 test("[control:redact-settled-now] a dispute that somebody settles at the same moment ends well, and keeps no note about the removed fact", () =>
