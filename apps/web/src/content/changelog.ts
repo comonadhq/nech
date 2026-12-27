@@ -1002,7 +1002,7 @@ export const CHANGES: readonly DatedChange[] = [
       "Nech still removes the place and the device from a photo. The picture stays as your camera made it.",
       "A file with no title gets its own name as the title.",
     ],
-    pullRequest: 261,
+    pullRequest: 262,
   },
   {
     id: "the-reason-stays-when-you-lose-an-ai",
