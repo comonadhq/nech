@@ -330,6 +330,7 @@ function parseContact(raw: unknown): ContactRow | undefined {
     handle,
     historyMode,
     id,
+    leftAt,
     participantId,
     status,
   } = raw;
@@ -350,11 +351,13 @@ function parseContact(raw: unknown): ContactRow | undefined {
     !contactStatus(status) ||
     (canReplaceCredential !== undefined &&
       typeof canReplaceCredential !== "boolean") ||
+    (leftAt !== undefined && !nullableText(leftAt)) ||
     scopes === undefined
   )
     return;
   return {
     ...(canReplaceCredential === undefined ? {} : { canReplaceCredential }),
+    ...(leftAt === undefined ? {} : { leftAt }),
     conversationId,
     createdAt,
     displayName,

@@ -20,6 +20,7 @@ export interface GuestRow {
   readonly isAddressKnown: boolean;
   readonly place: string | null;
   readonly endsAt: string | null;
+  readonly leftAt: string | null;
   readonly invitedByName: string | null;
   readonly isInvitedByViewer: boolean;
   readonly lastMessageAt: string | null;
@@ -128,6 +129,7 @@ export function groupGuests({
           ? `one thread in ${place}`
           : place,
       endsAt: contact.hardExpiresAt,
+      leftAt: contact.leftAt ?? null,
       invitedByName: known?.invitedByName ?? null,
       isInvitedByViewer: known?.invitedById === viewerId,
       lastMessageAt: known?.lastMessageAt ?? null,
@@ -147,6 +149,7 @@ export function groupGuests({
       isAddressKnown: false,
       place: null,
       endsAt: null,
+      leftAt: null,
       invitedByName: row.invitedByName,
       isInvitedByViewer: row.invitedById === viewerId,
       lastMessageAt: row.lastMessageAt,

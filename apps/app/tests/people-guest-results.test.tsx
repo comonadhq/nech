@@ -476,6 +476,53 @@ describe("a result about the access of a guest", () => {
     expect(toasts.texts()).toEqual([]);
   });
 
+  test("[control:people-result-guest-left-first] a press that comes after the guest left says that the guest left", async () => {
+    const server = startServer();
+    const waiting = { ...harbour, status: "pending_approval" as const };
+    server.contacts = [waiting, reed];
+    server.answer = (name) => {
+      if (name !== "POST /contacts/approve") return null;
+      server.contacts = [
+        {
+          ...harbour,
+          status: "revoked",
+          leftAt: "2026-12-26T21:05:00.000Z",
+        },
+        reed,
+      ];
+      return refuse("not_pending");
+    };
+    const app = await openApp({ view: ADMIN, address: guestAddress(HARBOUR) });
+    await app.press("Let it in");
+    const pane = app.textOf("guest-pane");
+    expect(pane).toContain(
+      "Harbour orders left the chat. To let it in, make a new link.",
+    );
+    expect(pane).not.toContain("not_pending");
+    expect(pane).toContain("26 Dec 2026, 21:05 UTC");
+  });
+
+  test("[control:people-result-guest-stopped-first] a stop that comes after the guest left is no failure", async () => {
+    const server = startServer();
+    server.answer = (name) => {
+      if (name !== guestCall) return null;
+      server.contacts = [
+        {
+          ...harbour,
+          status: "revoked",
+          leftAt: "2026-12-26T21:05:00.000Z",
+        },
+        reed,
+      ];
+      return refuse("already_revoked");
+    };
+    const app = await openApp({ view: ADMIN, address: guestAddress(HARBOUR) });
+    await app.press(STOP);
+    await app.confirm(STOP);
+    expect(app.text()).toContain("Harbour orders has no access any more.");
+    expect(app.text()).not.toContain("already_revoked");
+  });
+
   test("[control:people-result-guest-second-read] after a lost answer the buttons stay closed until Nech looked at the guest again", async () => {
     const late = waitForAnswer();
     const server = startServer();

@@ -25,7 +25,7 @@ const END_WORDS: Readonly<
   },
   revoked: {
     title: "Your access to this chat has ended",
-    body: "This happens when a manager stops or renews your access, or when you leave in another tab. To come back, ask the person who sent your link for a new one.",
+    body: "This happens when a manager stops or renews your access. To come back, ask the person who sent your link for a new one.",
   },
   blocked: {
     title: "An admin blocked your access",

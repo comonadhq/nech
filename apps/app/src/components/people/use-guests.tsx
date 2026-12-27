@@ -37,6 +37,7 @@ import { useIsOnPage } from "../use-is-on-page";
 import { useWorkspaceEvent } from "../workspace-chrome";
 import {
   describeAccessFailure,
+  describeLatePress,
   nameAction,
   nameAccessItem,
 } from "./guest-words";
@@ -200,12 +201,14 @@ export function useGuests(
     action: ContactAction,
   ): Promise<Outcome> {
     const outcome = await run(contact, action).catch(() => UNKNOWN);
-    if (outcome.ok || outcome.refusal !== null || !isLasting(action))
-      return outcome;
+    if (outcome.ok) return outcome;
     const { data, isError } = await contacts.refetch();
     const newest = data?.contacts.find(({ id }) => id === contact.id);
-    return !isError && newest !== undefined && isInStateAfter(action, newest)
-      ? { ok: true, text: DONE_WORDS[action](contact.displayName) }
+    if (isError || newest === undefined) return outcome;
+    if (isLasting(action) && isInStateAfter(action, newest))
+      return { ok: true, text: DONE_WORDS[action](contact.displayName) };
+    return newest.status === "revoked"
+      ? { ok: false, refusal: describeLatePress(newest) }
       : outcome;
   }
 

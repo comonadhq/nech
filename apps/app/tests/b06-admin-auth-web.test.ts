@@ -4375,12 +4375,14 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       Reflect.set(window, "setInterval", () => 1);
       Reflect.set(window, "clearInterval", () => undefined);
 
-      let deleteAttempts = 0;
+      let leaveAttempts = 0;
+      const calls: string[] = [];
       dom.setFetch(async (input, init) => {
         const url = typeof input === "string" ? input : input.toString();
-        if (url === "/api/guest/session" && init?.method === "DELETE") {
-          deleteAttempts += 1;
-          if (deleteAttempts === 1) {
+        calls.push(`${init?.method ?? "GET"} ${url}`);
+        if (url === "/api/guest/session/leave") {
+          leaveAttempts += 1;
+          if (leaveAttempts === 1) {
             return Response.json(
               {
                 error: {
@@ -4435,7 +4437,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         await React.act(async () => {
           await guestRef.current?.logout();
         });
-        expect(deleteAttempts).toBe(1);
+        expect(leaveAttempts).toBe(1);
         expect(guestRef.current?.terminal).toBeNull();
         expect(guestRef.current?.session).not.toBeNull();
         expect(guestRef.current?.logoutError).toBe(
@@ -4445,9 +4447,13 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         await React.act(async () => {
           await guestRef.current?.logout();
         });
-        expect(deleteAttempts).toBe(2);
+        expect(leaveAttempts).toBe(2);
         expect(guestRef.current?.terminal).toBe("logged_out");
         expect(guestRef.current?.logoutError).toBeNull();
+        expect(calls.filter((call) => !call.startsWith("GET"))).toEqual([
+          "POST /api/guest/session/leave",
+          "POST /api/guest/session/leave",
+        ]);
         await mounted.unmount();
       } finally {
         window.setTimeout = origSetTimeout;
@@ -4936,6 +4942,128 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         window.clearTimeout = origClearTimeout;
         window.setInterval = origSetInterval;
         window.clearInterval = origClearInterval;
+      }
+    });
+  });
+
+  test("[control:guest-leave-tabs] a stream that ends during the leave and a second tab both say that the guest left", async () => {
+    await withMountedDom(async (dom) => {
+      const names = [
+        "setTimeout",
+        "clearTimeout",
+        "setInterval",
+        "clearInterval",
+      ] as const;
+      const real = names.map((name) => window[name]);
+      for (const name of names) Reflect.set(window, name, () => 1);
+      const contactId = "11111111-1111-4111-8111-111111111111";
+      const encoder = new TextEncoder();
+      let stream: ReadableStreamDefaultController<Uint8Array> | null = null;
+      let answerLeave: (answer: Response) => void = () => undefined;
+      dom.setFetch(async (input, init) => {
+        const { pathname } = new URL(String(input), "http://127.0.0.1:3700");
+        if (pathname === "/api/guest/session/leave")
+          return await new Promise<Response>((resolve) => {
+            answerLeave = resolve;
+          });
+        if (pathname === "/api/guest/session" && init?.method !== "DELETE")
+          return Response.json({
+            state: "active",
+            contactId,
+            participantId: "33333333-3333-4333-8333-333333333333",
+            workspaceId: WS_ID,
+            conversationId: CONV_ID,
+            handle: "partner",
+            displayName: "Partner",
+            workspaceName: "Acme",
+            conversationName: "general",
+            accessMode: "web_view",
+            historyMode: "none",
+            pinnedThreadRootId: null,
+            scopes: ["messages:read", "messages:send"],
+            hardExpiresAt: "2030-01-01T21:00:00.000Z",
+            retryAfterSeconds: null,
+          });
+        if (pathname === "/api/guest/events")
+          return new Response(
+            new ReadableStream<Uint8Array>({
+              start: (controller) => {
+                stream = controller;
+              },
+            }),
+            { headers: { "content-type": "text/event-stream" } },
+          );
+        if (pathname === "/api/guest/messages")
+          return Response.json({
+            messages: [],
+            hasMore: false,
+            nextBeforeSequence: null,
+          });
+        return Response.json({ ok: true });
+      });
+      const guest: { now: ReturnType<typeof useGuestSession> | null } = {
+        now: null,
+      };
+      function LeaveProbe() {
+        guest.now = useGuestSession();
+        return React.createElement("div", null, guest.now.terminal ?? "live");
+      }
+      const open = async () => {
+        const mounted = await dom.mount(React.createElement(LeaveProbe));
+        await flushDom();
+        await flushDom();
+        expect(guest.now?.session?.contactId).toBe(contactId);
+        return mounted;
+      };
+      const endStream = async () => {
+        await React.act(async () => {
+          stream?.enqueue(
+            encoder.encode(
+              'event: revoked\ndata: {"reason":"access_revoked"}\n\n',
+            ),
+          );
+          await new Promise((done) => setImmediate(done));
+        });
+        await flushDom();
+      };
+      const other = new BroadcastChannel("nech.guest.left");
+      const heard: unknown[] = [];
+      other.addEventListener("message", ({ data }) => heard.push(data));
+      const tell = async (left: string) => {
+        await React.act(async () => {
+          other.postMessage({ contactId: left });
+          await Bun.sleep(20);
+        });
+      };
+      try {
+        const first = await open();
+        let leaving: Promise<void> | undefined;
+        await React.act(async () => {
+          leaving = guest.now?.logout();
+          await new Promise((done) => setImmediate(done));
+        });
+        await endStream();
+        expect(guest.now?.terminal).toBe("logged_out");
+        await React.act(async () => {
+          answerLeave(Response.json({ ok: true }));
+          await leaving;
+          await Bun.sleep(20);
+        });
+        expect(guest.now?.terminal).toBe("logged_out");
+        expect(heard).toEqual([{ contactId }]);
+        await first.unmount();
+
+        const second = await open();
+        await tell("22222222-2222-4222-8222-222222222222");
+        expect(guest.now?.terminal).toBeNull();
+        await endStream();
+        expect(guest.now?.terminal).toBe("revoked");
+        await tell(contactId);
+        expect(guest.now?.terminal).toBe("logged_out");
+        await second.unmount();
+      } finally {
+        other.close();
+        names.forEach((name, index) => Reflect.set(window, name, real[index]));
       }
     });
   });

@@ -2786,11 +2786,13 @@ async function callPublicApi({
   method,
   path,
   body,
+  accessToken,
   guest,
 }: {
   readonly method: "GET" | "POST";
   readonly path: string;
   readonly body?: unknown;
+  readonly accessToken?: string;
   readonly guest: ConnectGuest;
 }): Promise<PublicApiResult> {
   try {
@@ -2801,6 +2803,9 @@ async function callPublicApi({
       headers: {
         accept: "application/json",
         ...(body === undefined ? {} : { "content-type": "application/json" }),
+        ...(accessToken === undefined
+          ? {}
+          : { authorization: `Bearer ${accessToken}` }),
         ...buildClientIpAttestationHeaders(
           extractOriginalClientIp(guest.headers),
         ),
@@ -2845,6 +2850,15 @@ export function redeemConnectInvitation(
     method: "POST",
     path: "/v1/connect/" + encodeURIComponent(token) + "/redeem",
     body,
+    guest,
+  });
+}
+
+export function leaveContact(accessToken: string, guest: ConnectGuest) {
+  return callPublicApi({
+    method: "POST",
+    path: "/v1/contact/leave",
+    accessToken,
     guest,
   });
 }

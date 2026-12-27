@@ -18,6 +18,7 @@ import {
   type GuestSessionPublicView,
   type GuestSessionTransitionState,
 } from "../../lib/guest-session-model";
+import { openGuestTabs, type GuestTabs } from "../../lib/guest-tabs";
 import {
   computeRealtimeReconnectDelayMs,
   createSseParser,
@@ -42,6 +43,7 @@ import {
   fetchGuestSession,
   fetchGuestThread,
   fetchGuestThreadBatches,
+  leaveGuestChat,
   logoutGuestSession,
   postGuestKnowledgeAction,
   postGuestMessage,
@@ -130,6 +132,8 @@ export function useGuestSession() {
   );
 
   const boundContactIdRef = React.useRef<string | null>(null);
+  const isLeavingRef = React.useRef(false);
+  const tabsRef = React.useRef<GuestTabs | null>(null);
   const knownBootHardExpiresAtRef = React.useRef<string | null>(null);
   const sessionRef = React.useRef<GuestSessionPublicView | null>(null);
   sessionRef.current = session;
@@ -173,7 +177,9 @@ export function useGuestSession() {
       artefactsAbortRef.current?.abort();
       artefactsAbortRef.current = null;
       setSession(null);
-      setTerminal(reason);
+      setTerminal(
+        reason === "revoked" && isLeavingRef.current ? "logged_out" : reason,
+      );
       setLogoutError(null);
       setStreamStatus("idle");
       setWebMcpToolNames([]);
@@ -194,6 +200,17 @@ export function useGuestSession() {
     },
     [confirmations],
   );
+
+  React.useEffect(() => {
+    const tabs = openGuestTabs((contactId) => {
+      if (contactId === boundContactIdRef.current) enterTerminal("logged_out");
+    });
+    tabsRef.current = tabs;
+    return () => {
+      tabsRef.current = null;
+      tabs?.close();
+    };
+  }, [enterTerminal]);
 
   const currentTransitionState = React.useCallback(
     (override?: GuestSessionPublicView | null): GuestSessionTransitionState => {
@@ -961,17 +978,21 @@ export function useGuestSession() {
     const contactId = boundContactIdRef.current ?? session?.contactId ?? null;
     if (contactId === null) return;
     setLogoutError(null);
-    const res = await logoutGuestSession(contactId);
+    isLeavingRef.current = true;
+    const res = await leaveGuestChat(contactId);
     if (!res.ok) {
-      if (res.status === 409 && res.code === "GUEST_SESSION_REPLACED") {
-        enterTerminal("replaced");
+      if (res.status === 401 && res.code !== "GUEST_SESSION_EXPIRED") {
+        enterTerminal("missing");
         return;
       }
+      isLeavingRef.current = res.status === 0 || res.status >= 500;
+      if (handleApiFailure(res.status, res.code)) return;
       setLogoutError(
         "Nech could not end your access, so this browser can still open the chat. Try again.",
       );
       return;
     }
+    tabsRef.current?.tellLeft(contactId);
     const transition = evaluateGuestSessionTransition({
       current: currentTransitionState(),
       event: { kind: "logout" },

@@ -122,7 +122,7 @@ export function LastMessage({
 }
 
 export function describeGuestNote(guest: GuestRow): string {
-  const { state, endsAt } = guest;
+  const { state, endsAt, leftAt } = guest;
   const inviter = nameInviter(guest);
   switch (state) {
     case "waits":
@@ -130,7 +130,7 @@ export function describeGuestNote(guest: GuestRow): string {
     case "blocked":
       return "blocked";
     case "ended":
-      return "no access any more";
+      return leftAt === null ? "no access any more" : "left the chat";
     case "in":
       return endsAt !== null
         ? `until ${DAY.format(new Date(endsAt))}`

@@ -146,7 +146,7 @@ export function GuestAccess({
   readonly contact: ContactRow;
 }): React.JSX.Element {
   const isOver = guest.state === "ended";
-  const { endsAt } = guest;
+  const { endsAt, leftAt } = guest;
   return (
     <PaneSection title="Access">
       <FactList>
@@ -155,6 +155,11 @@ export function GuestAccess({
         </Fact>
         {isOver ? null : (
           <Fact name="Can">{describeRights(contact.scopes)}</Fact>
+        )}
+        {leftAt === null ? null : (
+          <Fact name="Left">
+            <time dateTime={leftAt}>{writeUtcTime(leftAt)}</time>
+          </Fact>
         )}
         {contact.status === "revoked" ? null : (
           <Fact name={isOver ? "Ended" : "Ends"}>

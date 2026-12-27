@@ -27,8 +27,8 @@ export function describeLeaving(
     title: `Leave #${conversationName} of ${workspaceName}?`,
     text: [
       state === "active"
-        ? "You can no longer read or write here. The messages that you sent stay in the chat."
-        : "This browser then does not wait for the chat any more.",
+        ? "You can no longer read or write here. The messages that you sent stay in the chat. Your open questions are cancelled."
+        : "After this, nobody can let you in with this link.",
       "To come back, you need a new link from the person who sent you this one.",
       ...(hasText ? ["The text in the message field goes away."] : []),
       ...(hasFile ? ["What you put into the file form goes away."] : []),

@@ -302,7 +302,7 @@ test("[control:guest-leave-words] the question before a guest leaves says only w
     ),
   ).toEqual({
     title: "Leave #offers of Acme?",
-    text: "You can no longer read or write here. The messages that you sent stay in the chat. To come back, you need a new link from the person who sent you this one. The text in the message field goes away. What you put into the file form goes away.",
+    text: "You can no longer read or write here. The messages that you sent stay in the chat. Your open questions are cancelled. To come back, you need a new link from the person who sent you this one. The text in the message field goes away. What you put into the file form goes away.",
     button: "Leave the chat",
     look: "danger",
   });
@@ -312,7 +312,7 @@ test("[control:guest-leave-words] the question before a guest leaves says only w
       { hasText: false, hasFile: false },
     ).text,
   ).toBe(
-    "This browser then does not wait for the chat any more. To come back, you need a new link from the person who sent you this one.",
+    "After this, nobody can let you in with this link. To come back, you need a new link from the person who sent you this one.",
   );
 });
 

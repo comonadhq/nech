@@ -154,6 +154,20 @@ export function logoutGuestSession(
   );
 }
 
+export function leaveGuestChat(
+  contactId: string,
+): Promise<GuestApiResult<{ readonly ok: true }>> {
+  return withGuestCookieLock(() =>
+    callGuestJson(
+      "/api/guest/session/leave",
+      { method: "POST" },
+      contactId,
+      (raw) => (isRecord(raw) && raw.ok === true ? { ok: true } : undefined),
+      "Unable to end the access.",
+    ),
+  );
+}
+
 export function fetchGuestMessages(
   contactId: string,
   options?: {
