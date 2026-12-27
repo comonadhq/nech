@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { NECH_MCP_PROMPTS, resolveMcpPrompt } from "@nech/domain";
 import { parseSync } from "oxc-parser";
 import { NECH_MCP_PROMPT_GUIDES } from "../apps/web/src/lib/agent-guides";
+import { MAIN, runGit } from "../tooling/page-dates";
 import {
   formatLine,
   parseLegs,
@@ -206,139 +207,32 @@ describe("PR CI workflow security and pin invariants", () => {
     ).toBe(true);
   });
 
+  test("[control:records-stay-closed] each closed record of main is still closed", () => {
+    const listed = runGit(
+      REPO_ROOT,
+      "ls-tree",
+      "--name-only",
+      MAIN,
+      ".astack/archive/",
+    );
+    expect(listed.success, listed.reason).toBe(true);
+    const closed = listed.output.trim().split("\n");
+    expect(closed.length).toBeGreaterThan(90);
+    expect(
+      closed.filter(
+        (path) =>
+          !existsSync(join(REPO_ROOT, path)) ||
+          existsSync(join(REPO_ROOT, path.replace("/archive/", "/proof/"))),
+      ),
+    ).toEqual([]);
+  });
+
   test("[control:spec-trace-valid] app-redesign-b04 spec-links matrix, ChangeProof, and formal/ChatPlace reference existing files, all 7 criteria, 5 invariants, 4 negatives, and real exported symbols", () => {
     const planPath = "docs/plans/app-redesign/B04.md";
     const linksPath = ".astack/app-redesign-b04-links.json";
     const proofPath = ".astack/archive/app-redesign-b04.json";
-    for (const path of [
-      planPath,
-      linksPath,
-      proofPath,
-      ".astack/archive/shareable-webmcp-links-s1.json",
-      ".astack/archive/shareable-webmcp-links-s2.json",
-      ".astack/archive/agent-identity.json",
-      ".astack/archive/thread-drawer-refresh-race.json",
-      ".astack/archive/mutation-cache-secrets.json",
-      ".astack/archive/mcp-connection-metadata.json",
-      ".astack/archive/oauth-cimd.json",
-      ".astack/archive/workspace-urls-and-switching.json",
-      ".astack/archive/nech-project-channel-agents-md.json",
-      ".astack/archive/rich-message-presentation.json",
-      ".astack/archive/message-sender-harness.json",
-      ".astack/archive/marketing-landing.json",
-      ".astack/archive/waiting-list-open.json",
-      ".astack/archive/chat-experience-and-avatars.json",
-      ".astack/archive/app-redesign-b01.json",
-      ".astack/archive/app-redesign-b17.json",
-      ".astack/archive/app-redesign-b13.json",
-      ".astack/archive/deploy-smoke-docs-address.json",
-      ".astack/archive/app-redesign-b17-guest-privacy.json",
-      ".astack/archive/app-redesign-b18.json",
-      ".astack/archive/standing-merge-authority.json",
-      ".astack/archive/app-redesign-b02.json",
-      ".astack/archive/default-handoff-scopes.json",
-      ".astack/archive/home-back-history.json",
-      ".astack/archive/app-redesign-b03.json",
-      ".astack/archive/migration-resume-batches.json",
-      ".astack/archive/agent-owner-access.json",
-      ".astack/archive/expected-person.json",
-      ".astack/archive/owner-exports.json",
-      ".astack/archive/invite-and-sign-out.json",
-      ".astack/archive/agent-owner-change.json",
-      ".astack/archive/public-pages-for-agents.json",
-      ".astack/archive/access-rules.json",
-      ".astack/archive/access-rules-follow-up.json",
-      ".astack/archive/message-read-rule.json",
-      ".astack/archive/page-frame-route.json",
-      ".astack/archive/page-beside-layout.json",
-      ".astack/archive/message-read-one-call.json",
-      ".astack/archive/known-parameter-types.json",
-      ".astack/archive/lists-beside-frame.json",
-      ".astack/archive/repository-skills.json",
-      ".astack/archive/mcp-tool-hints.json",
-      ".astack/archive/guest-texts-and-words.json",
-      ".astack/archive/app-redesign-b05.json",
-      ".astack/archive/normal-apps-topics.json",
-      ".astack/archive/browser-test-report.json",
-      ".astack/archive/files-keep-and-clean.json",
-      ".astack/archive/named-test-database.json",
-      ".astack/archive/server-timing.json",
-      ".astack/archive/encoded-address.json",
-      ".astack/archive/file-places.json",
-      ".astack/archive/lost-answer.json",
-      ".astack/archive/mcp-ninth-ai.json",
-      ".astack/archive/normal-apps-steps.json",
-      ".astack/archive/normal-apps-names.json",
-      ".astack/archive/draw-once.json",
-      ".astack/archive/home-one-job.json",
-      ".astack/archive/list-parts.json",
-      ".astack/archive/temporary-objects.json",
-      ".astack/archive/home-steps.json",
-      ".astack/archive/app-redesign-b06.json",
-      ".astack/archive/files-picture-in-chat.json",
-      ".astack/archive/new-home.json",
-      ".astack/archive/conversation-read-rules.json",
-      ".astack/archive/pending-answers.json",
-      ".astack/archive/scanner-stays-up.json",
-      ".astack/archive/pending-messages.json",
-      ".astack/archive/chat-field.json",
-      ".astack/archive/chat-head.json",
-      ".astack/archive/work-page.json",
-      ".astack/archive/a-lost-page-says-so.json",
-      ".astack/archive/nothing-goes-away-unasked.json",
-      ".astack/archive/app-upload.json",
-      ".astack/archive/ai-also-wrote.json",
-      ".astack/archive/no-copy-of-a-text.json",
-      ".astack/archive/file-receiver.json",
-      ".astack/archive/one-page-refresh.json",
-      ".astack/archive/picture-process-limits.json",
-      ".astack/archive/true-public-pages.json",
-      ".astack/archive/phone-tabs-and-chats.json",
-      ".astack/archive/what-goes-out.json",
-      ".astack/archive/one-file-address.json",
-      ".astack/archive/held-files.json",
-      ".astack/archive/back-shows-its-chat.json",
-      ".astack/archive/guest-keeps-messages.json",
-      ".astack/archive/guest-files.json",
-      ".astack/archive/main-button.json",
-      ".astack/archive/guest-way-back.json",
-      ".astack/archive/deploy-needs-no-token.json",
-      ".astack/archive/people-page.json",
-      ".astack/archive/answer-becomes-fact.json",
-      ".astack/archive/message-files.json",
-      ".astack/archive/held-texts-on-home.json",
-      ".astack/archive/early-text.json",
-      ".astack/archive/guest-own-limit.json",
-      ".astack/archive/one-bar.json",
-      ".astack/archive/reply-is-answer.json",
-      ".astack/archive/setup-asks-again.json",
-    ]) {
+    for (const path of [planPath, linksPath, proofPath])
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
-    }
-    expect(
-      existsSync(
-        join(REPO_ROOT, ".astack/proof/workspace-urls-and-switching.json"),
-      ),
-    ).toBe(false);
-    expect(
-      existsSync(
-        join(REPO_ROOT, ".astack/proof/nech-project-channel-agents-md.json"),
-      ),
-    ).toBe(false);
-    expect(
-      existsSync(
-        join(REPO_ROOT, ".astack/proof/rich-message-presentation.json"),
-      ),
-    ).toBe(false);
-    expect(
-      existsSync(join(REPO_ROOT, ".astack/proof/message-sender-harness.json")),
-    ).toBe(false);
-    expect(
-      existsSync(join(REPO_ROOT, ".astack/proof/marketing-landing.json")),
-    ).toBe(false);
-    expect(
-      existsSync(join(REPO_ROOT, ".astack/proof/waiting-list-open.json")),
-    ).toBe(false);
     expect(existsSync(join(REPO_ROOT, "CLAUDE.md"))).toBe(false);
     const agentsMd = read("AGENTS.md");
     expect(agentsMd).toContain("## Nech project channel");
