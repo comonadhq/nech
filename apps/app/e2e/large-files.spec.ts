@@ -45,6 +45,24 @@ async function makeSlow(page: Page, bytesInOneSecond: number): Promise<void> {
   });
 }
 
+async function holdFirstLine(page: Page): Promise<() => Promise<void>> {
+  const arrived = Promise.withResolvers<void>();
+  const cut = Promise.withResolvers<void>();
+  let lines = 0;
+  await page.route(BYTES, async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    lines += 1;
+    if (lines > 1) return route.fallback();
+    arrived.resolve();
+    await cut.promise;
+    return route.abort("connectionreset");
+  });
+  return async () => {
+    await arrived.promise;
+    cut.resolve();
+  };
+}
+
 const filesOf = (board: Board) => board.sql<
   { size: number; isBack: boolean }[]
 >`
@@ -237,11 +255,12 @@ test("[control:large-page-e2e-offline] a lost connection stops the wait of the p
   const locksOf = () =>
     page.evaluate(() => ("locks" in window ? window.locks : null));
   await board.bob.login(page);
-  await makeSlow(page, 400_000);
+  const cutLine = await holdFirstLine(page);
   const message = await sendFilm(page, "Through the tunnel");
-  await expect(percentOf(page)).toBeVisible();
+  await expect(percentOf(page)).toHaveCount(1);
   await expect.poll(locksOf).toEqual({ held: 1 });
   await page.context().setOffline(true);
+  await cutLine();
   await expect(tileOf(page)).toHaveText(
     "workshop.mp4Waits for your connection",
     { timeout: 20_000 },
@@ -260,13 +279,7 @@ test("[control:large-page-e2e-hidden] a line that breaks in a hidden page starts
   page,
 }) => {
   await board.bob.login(page);
-  const lines: (() => void)[] = [];
-  await page.route(BYTES, async (route) => {
-    if (route.request().method() !== "PUT") return route.fallback();
-    if (lines.length > 0) return route.fallback();
-    await new Promise<void>((resolve) => lines.push(resolve));
-    await route.abort("connectionreset");
-  });
+  const cutLine = await holdFirstLine(page);
   const show = (state: "hidden" | "visible") =>
     page.evaluate((value) => {
       Object.defineProperty(document, "visibilityState", {
@@ -276,9 +289,9 @@ test("[control:large-page-e2e-hidden] a line that breaks in a hidden page starts
       document.dispatchEvent(new Event("visibilitychange"));
     }, state);
   const message = await sendFilm(page, "I look at the map");
-  await expect.poll(() => lines.length).toBe(1);
+  await expect(percentOf(page)).toHaveCount(1);
   await show("hidden");
-  lines[0]?.();
+  await cutLine();
   await page.waitForTimeout(2_000);
   await expect(message).toHaveCount(0);
   await show("visible");
@@ -301,7 +314,10 @@ test("[control:large-page-e2e-phone] a phone reads that the app must stay open, 
   try {
     await board.bob.login(page);
     await makeSlow(page, 400_000);
-    const words = page.getByText("Keep the app open until the message is out.");
+    const words = page.getByText(
+      "Keep the app open until the message is out.",
+      { exact: true },
+    );
     const chooser = page.waitForEvent("filechooser");
     await page.getByRole("button", { name: "Attach files" }).click();
     await page.getByRole("menuitem", { name: "From this device" }).click();
