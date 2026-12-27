@@ -83,12 +83,12 @@ None. `docs/plans/conversation-read-rules.md` holds the executable domain block,
 - In a new Workspace with no statistics, the read of Home asks 3 times and not 3,810 times for 60 chats. It takes 9 milliseconds with 80 chats, 0.2 seconds with 300 and 0.7 with 1,000. PostgreSQL still compares each chat with each other one, and each comparison is cheap now. A test counts the questions.
 - The list of Work with 1,000 open items in 200 chats goes from 1.5 to 0.12 seconds.
 - With 200,000 memberships, a read of one chat goes from 1 to 3 milliseconds. A read of all chats of a person goes from 287 to 5.
-- With 10 records, the list of Memory goes from 280 to 50 milliseconds. With 4,000 it goes from 3.8 to 0.2 seconds, and it does not grow with the records any more (D6). All questions to one AI go from 4.0 to 0.3 seconds with 3,000 of them. With one row nothing changes.
-- 29 kinds of caller read the same Memory Records, questions and answers with both rules, and a test names each row (D6).
+- With 10 records, the list of Memory goes from 280 to 50 milliseconds. With 4,000 it goes from 3.8 to 0.2 seconds. The time still grows a little with the records, but the number of questions about the caller stays the same (D6). All questions to one AI go from 4.0 to 0.3 seconds with 3,000 of them. A read of one row now loads the list of the caller too.
+- 30 kinds of caller read the same Memory Records, questions and answers with both rules, and a test names each row (D6). One of them is a guest who may read Messages and no questions.
 - Each row of a member outside the list still asks one time about a manager, for each kind of caller. The list of open work has one such statement. The number is never higher than before.
 - When the live number shows that the managers cost too much, one more step is possible. A manager outside the list is always an owner or an admin of the Workspace, and the Channel is public. The rule can then ask `private.is_workspace_admin()` one time for each statement, with no new function. This change does not do it, because the frame has no such row.
 - The check of each live event also loads the list. Without the index, it went from 0.9 to 2.4 milliseconds with 40,000 memberships, and to 6.3 for a person in 2,000 chats.
-- The three migrations replace three policies and remove one. They add one index and no table, role or function, and they change no row.
+- The three migrations of D1 and D2 replace three policies and remove one. They add one index. The three migrations of D6 replace one policy each and add no index. None of the six adds a table, a role or a function, and none changes a row.
 - A rollback of the API or the web app needs no change of the database.
 
 ## Alternatives considered
