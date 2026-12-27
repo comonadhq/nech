@@ -265,6 +265,9 @@ test("[control:kept-unsent] an unsent message comes back as a text, and Send bri
   await expect(
     page.getByText("This text perhaps arrived already."),
   ).toBeVisible();
+  await expect(composerOf(page)).toHaveAccessibleDescription(
+    /^This text perhaps arrived already\./u,
+  );
   await assertZeroAxeViolations(page, "a text that perhaps arrived");
   await page.unroute(messages);
   await send(page);

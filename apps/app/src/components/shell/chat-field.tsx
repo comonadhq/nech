@@ -82,6 +82,7 @@ export function ChatField({
   const error = hint?.files === draft.files ? hint.words : null;
   const errorId = React.useId();
   const noteId = React.useId();
+  const perhapsId = React.useId();
   const [isAttaching, setIsAttaching] = React.useState(false);
   const formRef = React.useRef<HTMLFormElement | null>(null);
   const isPickerShown = isAttaching || draft.artefactVersionIds.length > 0;
@@ -173,7 +174,11 @@ export function ChatField({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
-      <FieldNotes scope={scope} focusAfter={focusAfterFiles} />
+      <FieldNotes
+        scope={scope}
+        perhapsId={perhapsId}
+        focusAfter={focusAfterFiles}
+      />
       <Label htmlFor={inputId} className="sr-only">
         {label}
       </Label>
@@ -247,7 +252,11 @@ export function ChatField({
           isFramed
           isInvalid={error !== null}
           describedBy={
-            [error === null ? "" : errorId, note === null ? "" : noteId]
+            [
+              error === null ? "" : errorId,
+              draft.mayHaveArrived ? perhapsId : "",
+              note === null ? "" : noteId,
+            ]
               .join(" ")
               .trim() || undefined
           }

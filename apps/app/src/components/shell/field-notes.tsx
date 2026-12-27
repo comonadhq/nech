@@ -12,9 +12,11 @@ import {
 
 export function FieldNotes({
   scope,
+  perhapsId,
   focusAfter,
 }: {
   readonly scope: ChatScope;
+  readonly perhapsId: string;
   readonly focusAfter: () => void;
 }): React.JSX.Element {
   const memory = useChatMemory();
@@ -70,7 +72,7 @@ export function FieldNotes({
         </div>
       )}
       {mayHaveArrived ? (
-        <p className="mb-2 shrink-0 text-xs text-ink-secondary">
+        <p id={perhapsId} className="mb-2 shrink-0 text-xs text-ink-secondary">
           This text perhaps arrived already. Send is safe, because one message
           arrives only once.
         </p>
