@@ -1,0 +1,175 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/a-used-key-asks-again.md"],
+  "tests": [
+    "apps/app/e2e/kept-texts.spec.ts",
+    "apps/app/tests/b04-outbox.test.ts",
+    "apps/app/tests/kept-texts.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "USED-KEY-01",
+      "controls": ["text-back-used-key-load"]
+    },
+    {
+      "criterion": "USED-KEY-02",
+      "controls": ["text-back-used-key", "b04-outbox-used-key", "kept-used-key"]
+    },
+    {
+      "criterion": "USED-KEY-03",
+      "controls": ["kept-double-enter"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "kept-two-people",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/kept-texts.spec.ts."
+    },
+    {
+      "control": "kept-back",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/kept-texts.spec.ts."
+    },
+    {
+      "control": "kept-one-message",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/kept-texts.spec.ts."
+    },
+    {
+      "control": "kept-unsent",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/kept-texts.spec.ts."
+    },
+    {
+      "control": "kept-elsewhere",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/kept-texts.spec.ts."
+    },
+    {
+      "control": "kept-in-background",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/kept-texts.spec.ts."
+    },
+    {
+      "control": "kept-lost-answer",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/kept-texts.spec.ts."
+    },
+    {
+      "control": "kept-two-tabs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/kept-texts.spec.ts."
+    },
+    {
+      "control": "kept-early",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/kept-texts.spec.ts."
+    },
+    {
+      "control": "kept-double-press",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/kept-texts.spec.ts."
+    },
+    {
+      "control": "kept-only-texts",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/kept-texts.spec.ts."
+    },
+    {
+      "control": "b04-outbox-order",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b04-outbox.test.ts."
+    },
+    {
+      "control": "b04-outbox-retry",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b04-outbox.test.ts."
+    },
+    {
+      "control": "b04-outbox-retry-ahead",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b04-outbox.test.ts."
+    },
+    {
+      "control": "b04-outbox-after-sent",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b04-outbox.test.ts."
+    },
+    {
+      "control": "b04-outbox-delete",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b04-outbox.test.ts."
+    },
+    {
+      "control": "b04-send-key",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b04-outbox.test.ts."
+    },
+    {
+      "control": "text-back-draft",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/kept-texts.test.ts."
+    },
+    {
+      "control": "text-back-choose-again",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/kept-texts.test.ts."
+    },
+    {
+      "control": "text-back-early",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/kept-texts.test.ts."
+    },
+    {
+      "control": "text-back-one-message",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/kept-texts.test.ts."
+    },
+    {
+      "control": "text-back-unsent",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/kept-texts.test.ts."
+    },
+    {
+      "control": "text-back-still-unclear",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/kept-texts.test.ts."
+    },
+    {
+      "control": "text-back-refused",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/kept-texts.test.ts."
+    },
+    {
+      "control": "text-back-full-storage",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/kept-texts.test.ts."
+    },
+    {
+      "control": "text-back-one-person",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/kept-texts.test.ts."
+    },
+    {
+      "control": "text-back-first-key",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/kept-texts.test.ts."
+    },
+    {
+      "control": "text-back-forget",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/kept-texts.test.ts."
+    },
+    {
+      "control": "text-back-damaged",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/kept-texts.test.ts."
+    },
+    {
+      "control": "text-back-other-form",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/kept-texts.test.ts."
+    }
+  ]
+}
