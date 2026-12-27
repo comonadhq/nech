@@ -1,4 +1,5 @@
 import { READY_AFTER_MS } from "../../lib/decision-guard";
+import { isInField } from "../../lib/focus-place";
 
 const LATE_CLICK_REACH_PX = 24;
 const EVENTS_OF_A_PRESS = ["pointerdown", "mousedown", "click"] as const;
@@ -40,24 +41,30 @@ export function endWithNextKey(stop: () => void): void {
   window.addEventListener("keydown", stop, { capture: true, once: true });
 }
 
-function ignoreLateEnter(): void {
+export function ignoreLateKeys({ detail }: { readonly detail: number }): void {
+  if (detail > 0) return;
   const ignore = (event: KeyboardEvent) => {
-    if (event.key !== "Enter") return stop();
+    const isPress =
+      event.key === "Enter" || (event.key === " " && !isInField(event.target));
+    if (!isPress) return stop();
     event.preventDefault();
     event.stopPropagation();
+    if (!event.repeat) return;
+    clearTimeout(timer);
+    timer = setTimeout(stop, READY_AFTER_MS);
   };
   const stop = () => {
     clearTimeout(timer);
     window.removeEventListener("keydown", ignore, true);
   };
-  const timer = setTimeout(stop, READY_AFTER_MS);
+  let timer = setTimeout(stop, READY_AFTER_MS);
   window.addEventListener("keydown", ignore, true);
 }
 
 type Press = PressPlace & { readonly detail: number };
 
 export function pressOnce(press: Press, act: () => void): void {
-  if (press.detail === 0) ignoreLateEnter();
+  ignoreLateKeys(press);
   closeWithOnePress(press, act);
 }
 

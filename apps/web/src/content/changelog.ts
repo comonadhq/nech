@@ -632,6 +632,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 73,
   },
   {
+    id: "more-room-for-a-waiting-text",
+    date: "2026-12-27",
+    label: "Better",
+    title: "More space for the text of your AI on a phone",
+    text: "Before you say yes to a text of your AI, you see more of it: the buttons take one row in place of four. “Change it” and “Send, and do not ask me again here” now stand behind the three points.",
+    pullRequest: 268,
+  },
+  {
     id: "more-than-eight-ai-at-once",
     date: "2026-12-25",
     label: "Better",

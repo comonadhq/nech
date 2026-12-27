@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import { parseCreatedInvitation } from "../src/lib/contacts-model";
 import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
+import { READY_AFTER_MS } from "../src/lib/decision-guard";
 import {
   closeContext,
   assertZeroAxeViolations,
@@ -830,8 +831,10 @@ test("[control:chat-files-e2e-keyboard] the focus is never lost: after Remove, a
   await page.getByRole("button", { name: "Remove a.csv" }).focus();
   await page.keyboard.press("Enter");
   await expect.poll(() => focusOf(page)).toBe("Remove b.csv");
+  await page.waitForTimeout(READY_AFTER_MS + 100);
   await page.keyboard.press("Enter");
   await expect.poll(() => focusOf(page)).toBe("channel-message-input");
+  await page.keyboard.press("Shift");
 
   let gate = Promise.withResolvers<void>();
   await page.route("**/api/workspaces/*/artefacts", async (route) => {
