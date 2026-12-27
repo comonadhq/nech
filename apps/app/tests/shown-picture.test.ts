@@ -28,6 +28,9 @@ describe("A picture that Nech cannot show", () => {
       );
     }
     expect(reason("IMG_2.HEIC", "image/heic", 5_000_000)).toBe("size");
+    expect(reason("order.tif", "image/tiff", 5_000_000)).toBeNull();
+    expect(reason("photo.nef", "image/x-nikon-nef")).toBeNull();
+    expect(reason("photo.jxl", "image/jxl")).toBeNull();
     expect(reason("run.gif", "image/gif", 5_000_000)).toBeNull();
     expect(reason("plan.svg", "image/svg+xml", 5_000_000)).toBeNull();
     expect(reason("scan.tiff", "image/tiff", 60_000_001)).toBeNull();

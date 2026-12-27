@@ -9,10 +9,12 @@ import { fileKindOf } from "../../lib/file-kinds";
 import { fileSizeWords } from "../../lib/file-words";
 import { jpegReasonOf, type NamedFile } from "../../lib/shown-picture";
 import { pressOnce } from "../list-page/late-clicks";
+import { READING_WORDS } from "./use-photo-check";
 import { ICON_OF_SIGN } from "./file-card";
 
 export type FileTileState =
-  | { readonly kind: "chosen" }
+  | { readonly kind: "chosen"; readonly original?: boolean }
+  | { readonly kind: "reading" }
   | { readonly kind: "refused"; readonly reason: string }
   | FileProgress;
 
@@ -20,6 +22,8 @@ const MAY_SHOW = /^image\/(?!svg)/;
 
 function wordsOf(state: FileTileState, size: string): string {
   switch (state.kind) {
+    case "reading":
+      return READING_WORDS;
     case "chosen":
       return size;
     case "refused":
@@ -103,11 +107,17 @@ export function FileTile({
   const isBad = state.kind === "refused" || state.kind === "failed";
   const percent = state.kind === "uploading" ? state.percent : null;
   const isMoving =
+    state.kind === "reading" ||
     state.kind === "saving" ||
     state.kind === "checking" ||
     (state.kind === "uploading" && percent === null);
   const sizeWords = `${fileSizeWords(file.size)}${
-    canShow && library === undefined ? jpegWords({ file, name }) : ""
+    canShow &&
+    library === undefined &&
+    state.kind === "chosen" &&
+    !state.original
+      ? jpegWords({ file, name })
+      : ""
   }`;
   const Sign =
     ICON_OF_SIGN[
@@ -122,7 +132,7 @@ export function FileTile({
         isBad ? "bg-danger-subtle" : "bg-surface-subtle",
       )}
     >
-      {canShow && state.kind !== "refused" ? (
+      {canShow && state.kind !== "refused" && state.kind !== "reading" ? (
         <SmallPicture
           file={file}
           onFailure={() => {

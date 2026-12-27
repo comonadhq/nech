@@ -33,6 +33,7 @@ import {
   buildUploadSignature,
   canDownloadArtefactVersion,
 } from "../artefacts/artefacts-model";
+import { READING_WORDS, usePhotoCheck } from "../files/use-photo-check";
 import { useFormSend } from "./use-form-send";
 
 export interface UploadDraft {
@@ -81,6 +82,8 @@ export function GuestArtefactsPanel({
   const canRead = session.scopes.includes("artefacts:read");
   const canWrite = session.scopes.includes("artefacts:write");
   const { file: selectedFile, title, description } = draft;
+  const check = usePhotoCheck(selectedFile);
+  const cannotSend = uploading || check.kind !== "chosen";
   const [fileInputKey, setFileInputKey] = React.useState(0);
   const [localError, setLocalError] = React.useState<string | null>(null);
   const content =
@@ -107,7 +110,7 @@ export function GuestArtefactsPanel({
     event: React.FormEvent<HTMLFormElement>,
   ): Promise<void> {
     event.preventDefault();
-    if (!canWrite || uploading) return;
+    if (!canWrite || cannotSend) return;
     if (selectedFile === null) {
       setLocalError("Choose a file to upload.");
       return;
@@ -199,6 +202,13 @@ export function GuestArtefactsPanel({
                   </FileInputList>
                 ) : null}
               </FileInput>
+              {check.kind === "refused" ? (
+                <Alert tone="danger">
+                  <AlertDescription>{check.reason}</AlertDescription>
+                </Alert>
+              ) : check.kind === "reading" ? (
+                <p className="text-xs text-ink-muted">{READING_WORDS}</p>
+              ) : null}
             </Field>
 
             <div className="grid gap-3 sm:grid-cols-2">
@@ -243,7 +253,7 @@ export function GuestArtefactsPanel({
                 variant="primary"
                 size="sm"
                 data-testid="guest-upload-artefact-button"
-                disabled={uploading}
+                disabled={cannotSend}
               >
                 <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{uploading ? "Uploading..." : "Upload file"}</span>

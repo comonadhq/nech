@@ -1,0 +1,345 @@
+{
+  "version": 1,
+  "change": "photo-before-upload",
+  "base": "384de0ed5e1de2b4746b0f739609ca8307adf9ca",
+  "scope": [
+    {
+      "path": ".astack/archive/photo-location.json",
+      "obligation": "BEFORE-01"
+    },
+    {
+      "path": ".astack/photo-before-upload-links.json",
+      "obligation": "BEFORE-01"
+    },
+    {
+      "path": ".astack/proof/photo-before-upload.json",
+      "obligation": "BEFORE-01"
+    },
+    {
+      "path": ".astack/proof/photo-location.json",
+      "obligation": "BEFORE-01"
+    },
+    {
+      "path": "apps/app/e2e/library-files.spec.ts",
+      "obligation": "BEFORE-03"
+    },
+    {
+      "path": "apps/app/e2e/photo-location.spec.ts",
+      "obligation": "BEFORE-01"
+    },
+    {
+      "path": "apps/app/src/components/artefacts/upload-file-card.tsx",
+      "obligation": "BEFORE-03"
+    },
+    {
+      "path": "apps/app/src/components/files/file-tile.tsx",
+      "obligation": "BEFORE-03"
+    },
+    {
+      "path": "apps/app/src/components/files/use-photo-check.ts",
+      "obligation": "BEFORE-03"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-artefacts-panel.tsx",
+      "obligation": "BEFORE-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/chat-field.tsx",
+      "obligation": "BEFORE-03"
+    },
+    {
+      "path": "apps/app/src/components/shell/field-files.tsx",
+      "obligation": "BEFORE-03"
+    },
+    {
+      "path": "apps/app/src/components/upload/upload-address-view.tsx",
+      "obligation": "BEFORE-01"
+    },
+    {
+      "path": "apps/app/src/lib/file-upload.ts",
+      "obligation": "BEFORE-02"
+    },
+    {
+      "path": "apps/app/src/lib/photo-check.ts",
+      "obligation": "BEFORE-01"
+    },
+    {
+      "path": "apps/app/src/lib/shown-picture.ts",
+      "obligation": "BEFORE-02"
+    },
+    {
+      "path": "apps/app/tests/chosen-files.test.ts",
+      "obligation": "BEFORE-02"
+    },
+    {
+      "path": "apps/app/tests/large-upload-calls.test.ts",
+      "obligation": "BEFORE-02"
+    },
+    {
+      "path": "apps/app/tests/library-upload.test.ts",
+      "obligation": "BEFORE-02"
+    },
+    {
+      "path": "apps/app/tests/shown-picture.test.ts",
+      "obligation": "BEFORE-02"
+    },
+    {
+      "path": "apps/web/src/content/artefacts.ts",
+      "obligation": "BEFORE-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "BEFORE-01"
+    },
+    {
+      "path": "docs/adr/0061-files-that-people-and-ais-share.md",
+      "obligation": "BEFORE-01"
+    },
+    {
+      "path": "docs/adr/0078-a-large-file-goes-directly-to-the-api.md",
+      "obligation": "BEFORE-02"
+    },
+    {
+      "path": "docs/plans/photo-location.md",
+      "obligation": "BEFORE-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "BEFORE-01"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "BEFORE-01"
+    },
+    {
+      "path": "docs/product/workflows/work.md",
+      "obligation": "BEFORE-01"
+    },
+    {
+      "path": "formal/PhotoBeforeUpload.cfg",
+      "obligation": "BEFORE-03"
+    },
+    {
+      "path": "formal/PhotoBeforeUpload.tla",
+      "obligation": "BEFORE-03"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/photo-location.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/photo-check.ts",
+      "symbol": "PhotoCheck"
+    },
+    "terms": ["Workspace", "Conversation", "Artefact"],
+    "invariants": [
+      {
+        "name": "Only the current selection can change a pending check or supply its result.",
+        "modelRef": "CurrentResult"
+      },
+      {
+        "name": "The current file has finished its check before the sender starts.",
+        "modelRef": "WaitForCheck"
+      },
+      {
+        "name": "Neither coordinates nor unreadable metadata can pass the check.",
+        "modelRef": "NoRefusedUpload"
+      },
+      {
+        "name": "An original fits the member or guest limit.",
+        "modelRef": "WithinLimit"
+      },
+      {
+        "name": "An accepted original keeps every byte even if its name suggests conversion.",
+        "modelRef": "KeepOriginal"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/photo-before-upload-links.json",
+      "criteria": ["BEFORE-01", "BEFORE-02", "BEFORE-03"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0061-files-that-people-and-ais-share.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0078-a-large-file-goes-directly-to-the-api.md",
+        "decision": "D6"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "One selection check inspects the original once. The form and the upload function use the same result even if a preview is available.",
+    "callersKnow": [
+      "Use the current file object to look up the result. Wait for every current selection before starting a transfer.",
+      "A photo with coordinates or unreadable metadata stays in the form. A checked original goes out unchanged. The API checks again."
+    ],
+    "deletionTest": "Without a shared check each form and the sender would have to agree on metadata, file identity and whether to convert a picture.",
+    "alternatives": [
+      {
+        "name": "Look up a result by file name and size",
+        "rejectedBecause": "Different scans can share both values. An old answer could let a new file go out."
+      },
+      {
+        "name": "Draw the photo before inspection",
+        "rejectedBecause": "A browser that understands the format could change an original or hide a reason to refuse it."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/photo-check.ts",
+          "symbol": "checkPhoto"
+        },
+        "modelAction": "Check"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/files/use-photo-check.ts",
+          "symbol": "usePhotoChecks"
+        },
+        "modelAction": "Check"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/shell/field-files.tsx",
+          "symbol": "FieldFiles"
+        },
+        "modelAction": "Remove"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/shell/chat-field.tsx",
+          "symbol": "ChatField"
+        },
+        "modelAction": "Send"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/artefacts/upload-file-card.tsx",
+          "symbol": "UploadFileCard"
+        },
+        "modelAction": "Replace"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/guest/guest-artefacts-panel.tsx",
+          "symbol": "GuestArtefactsPanel"
+        },
+        "modelAction": "Send"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/upload/upload-address-view.tsx",
+          "symbol": "UploadAddressContent"
+        },
+        "modelAction": "Send"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/file-upload.ts",
+          "symbol": "browserFileEffects"
+        },
+        "modelAction": "Send"
+      }
+    ],
+    "omitted": [
+      "The reader supplies one of four results. Its byte and directory limits have a separate model. The upload tests verify real requests, names and stored bytes.",
+      "One selected file stands for each attachment. A browser test checks that a second attachment cannot leave while one is pending. Conversion of ordinary formats and later transport retries are outside this model."
+    ]
+  },
+  "model": {
+    "module": "formal/PhotoBeforeUpload.tla",
+    "config": "formal/PhotoBeforeUpload.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Five forms, two successive file objects, four inspection outcomes and three sizes per file. The sizes distinguish up to 4 MB, up to 25 MiB and larger originals.",
+      "The person can remove a file or choose a second file before either read ends. The two results can arrive in either order."
+    ],
+    "fairness": [
+      "Every pending read eventually finishes. The person need not send a file."
+    ],
+    "invariants": [
+      "CurrentResult",
+      "WaitForCheck",
+      "NoRefusedUpload",
+      "WithinLimit",
+      "KeepOriginal"
+    ],
+    "properties": ["Finish"]
+  },
+  "negative": [
+    {
+      "file": "formal/PhotoBeforeUpload.tla",
+      "action": "Check",
+      "original": "IF f = current THEN result[f]",
+      "replacement": "IF TRUE THEN result[f]",
+      "defect": "N01: A removed file changes the current result.",
+      "expect": {
+        "kind": "invariant",
+        "name": "CurrentResult"
+      }
+    },
+    {
+      "file": "formal/PhotoBeforeUpload.tla",
+      "action": "Replace",
+      "original": "answer' = \"waiting\"",
+      "replacement": "answer' = answer",
+      "defect": "N02: The new file takes the previous answer.",
+      "expect": {
+        "kind": "invariant",
+        "name": "CurrentResult"
+      }
+    },
+    {
+      "file": "formal/PhotoBeforeUpload.tla",
+      "action": "Send",
+      "original": "answer \\in {\"none\", \"other\"}",
+      "replacement": "answer \\in {\"none\", \"other\", \"waiting\"}",
+      "defect": "N03: The form sends a file during the read.",
+      "expect": {
+        "kind": "invariant",
+        "name": "WaitForCheck"
+      }
+    },
+    {
+      "file": "formal/PhotoBeforeUpload.tla",
+      "action": "Send",
+      "original": "answer \\in {\"none\", \"other\"}",
+      "replacement": "answer \\in {\"none\", \"other\", \"unreadable\"}",
+      "defect": "N04: The form lets unreadable metadata through.",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoRefusedUpload"
+      }
+    },
+    {
+      "file": "formal/PhotoBeforeUpload.tla",
+      "action": "Send",
+      "original": "form # \"guest\" \\/ size[current] = \"small\"",
+      "replacement": "TRUE",
+      "defect": "N05: A guest can send an original above 4 MB.",
+      "expect": {
+        "kind": "invariant",
+        "name": "WithinLimit"
+      }
+    },
+    {
+      "file": "formal/PhotoBeforeUpload.tla",
+      "action": "Send",
+      "original": "IF answer = \"other\"",
+      "replacement": "IF answer = \"none\"",
+      "defect": "N06: The chat converts an accepted original.",
+      "expect": {
+        "kind": "invariant",
+        "name": "KeepOriginal"
+      }
+    }
+  ],
+  "limits": [
+    "The check can miss a location in private camera notes. Raw files can keep the owner name and camera serial number. Maps, pictures inside documents and prior uploads remain outside this change.",
+    "A valid JPEG XL with compressed metadata may need a JPEG copy. The API still decides whether to store new uploads."
+  ]
+}

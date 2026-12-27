@@ -7,7 +7,7 @@ tracker: none
 delegate: off
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
-execute: [S1]
+execute: [S2]
 reviewed: 2026-12-27
 terms: [Workspace, Conversation, Artefact]
 ---
@@ -33,17 +33,15 @@ Done when. Every upload path applies the same rule and a person sees the refusal
 |---|---|---|---|---|---|---|
 | D1 | tech | One bounded reader requests ranges from a byte array or a file | Rewriting a raw file can silently damage its image | two-way | delegated | ADR 0061 D2 |
 | D2 | rule | The API decides before storage and ships first | A check only in the app leaves other clients out | two-way | delegated | ADR 0078 D6 |
+| D3 | tech | Check the selected original before conversion and share the result by file object | The same name and size can belong to a replacement with different coordinates | two-way | delegated | ADR 0061 D2 |
 
 ## Domain and effects
 
 ```domain
 context Communication
-agg  Photo @ packages/contracts/src/photo-location/index.ts: PhotoLocation
-inv  PHOTO1 Photo: both adapters reach the same decision within their work limits
-inv  PHOTO2 Photo: a refusal leaves no stored version and an accepted original keeps its bytes
-law  L1 PHOTO1 a cycle or a work limit ends both reads   check: prop photo-location-limits
-law  L2 PHOTO1 a slice and an array view have the same result   check: prop photo-location-slices
-law  L3 PHOTO2 all upload paths apply the same decision before storage   check: prop photo-location-upload
+agg  Selection @ apps/app/src/lib/photo-check.ts: PhotoCheck
+inv  PHOTO3 Selection: only the current file can pass the check and an original keeps its bytes
+law  L4 PHOTO3 selection and send share the result for this file   check: prop large-page-first-bytes
 rung R4
 ```
 
@@ -51,33 +49,35 @@ rung R4
 
 ### S1 The API checks new uploads
 
-State. now
-Depends on. None.
-Exit.
-- `[criterion:LOCATION-01]` Given camera coordinates, when any client sends the file, then Nech refuses it and suggests a JPEG. Unreadable metadata gets its own refusal.
-- `[criterion:LOCATION-02]` Given an accepted original, when the check ends, then the stored bytes are identical. A refusal stores no version.
-- `[criterion:LOCATION-03]` Given the same bytes, when a directory points back or work exceeds the limit, then both readers stop.
-Proof. `bun test ./packages/contracts/tests/photo-location.test.ts` and `bun run with-stack bun test ./apps/api/tests/photo-location.test.ts`.
-Baseline. The first 5 upload tests failed. The API accepted a TIFF with GPS coordinates.
-
-| # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
-|---|---|---|---|---|---|---|---|---|
-| 1 | Check metadata with both adapters | W1 | files | packages/contracts/ | D1 | `[control:photo-location-limits]` passes | `bun test ./packages/contracts/tests/photo-location.test.ts` | report |
-| 2 | Check before storage | W2 | files | packages/domain/, apps/api/tests/ | D2 | `[control:photo-location-upload]` passes | `bun run with-stack bun test ./apps/api/tests/photo-location.test.ts` | report |
-| 3 | Explain each outcome | W3 | files | docs/, apps/web/ | D2 | The files page names both refusals | `bun run check` | report |
+State. done
 
 ### S2 The browser checks before sending
 
-State. later
-Depends on. S1 live.
-Exit. Check the original before any conversion in a chat, a reply, the Library, the link page and the guest form. Keep the original of each newly checked format. Lift the member limit for these types to 25 MiB and keep the guest limit.
+State. now
+Depends on. S1.
+Exit.
+- `[criterion:BEFORE-01]` Given a photo with coordinates or unreadable metadata, when someone selects it, then the page gives the right reason before conversion or transfer.
+- `[criterion:BEFORE-02]` Given a checked original, when a member sends it, then the bytes stay unchanged up to 25 MiB. A guest keeps the limit of 4 MB.
+- `[criterion:BEFORE-03]` Given a pending or refused file, when someone tries to send, then the draft stays in place. They can remove or replace the file. A late result cannot change the replacement.
+Proof. `bun test ./apps/app/tests/large-upload-calls.test.ts` and `bun run with-stack bun run test:e2e:ui --part=app-1 --shard=1/1 photo-location.spec.ts`.
+Baseline. On the API release, 5 browser tests failed. None of these forms could explain a location or unreadable metadata before sending.
+
+| # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
+|---|---|---|---|---|---|---|---|---|
+| 1 | Check originals before conversion | W1 | files | apps/app/src/lib/, apps/app/tests/ | D1, D3 | `[control:large-page-first-bytes]` passes | `bun test ./apps/app/tests/large-upload-calls.test.ts` | report |
+| 2 | Keep drafts and allow replacement in all five forms | W2 | files | apps/app/src/components/, apps/app/e2e/ | D2, D3 | `[control:photo-before-replace]` passes | `bun run with-stack bun run test:e2e:ui --part=app-1 --shard=1/1 photo-location.spec.ts` | report |
+| 3 | Explain limits, refusals and retained data | W3 | files | apps/web/, docs/, formal/ | D2 | The files guide describes both results | `bun run check` | report |
 
 ## Proof
+
+The API and file readers agree within their work limits. A refusal stores no version and an accepted original keeps its bytes. The controls are `photo-location-limits`, `photo-location-slices` and `photo-location-upload`.
 
 - `bun run check` checks the reader and the package boundaries.
 - `bun run with-stack bun test ./apps/api/tests/photo-location.test.ts` checks the six upload paths.
 
-S1 checks the file the API receives. A chat can still send a JPEG copy first. S2 checks the original before conversion.
+[S1](https://github.com/comonadhq/nech/pull/276) reached production before S2. S1 checks the bytes the API receives. S2 checks the file on the device before conversion and sends an accepted TIFF, GIF, JPEG XL or common raw file unchanged.
+
+The browser model allows selection, removal, replacement and the two checks to finish in either order. Send waits for the current file. Tests cover the full forms, including a message with two files and the original bytes in storage.
 
 The REST and tRPC procedures, MCP, multipart form, one-time link and direct upload each returned the two reasons. Refused uploads left no object or version. The direct upload also kept a 25 MiB TIFF byte for byte.
 

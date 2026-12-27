@@ -76,7 +76,7 @@ describe("Files for one message", () => {
     expect(add([fileOf("limit.mov", 26_214_400)]).files[0]?.refusal).toBeNull();
   });
 
-  test("[control:chat-files-large-photo] a photo above the limit joins, and it is refused only when the browser cannot open it", () => {
+  test("[control:chat-files-large-photo] a JPEG and a GIF above 4 MB join the draft, even without a preview", () => {
     const photo = new File([new Uint8Array(5_200_000)], "IMG_1.jpg", {
       type: "image/jpeg",
     });
@@ -84,14 +84,12 @@ describe("Files for one message", () => {
       type: "image/gif",
     });
     const { files } = add([photo, moving, fileOf("small.jpg")]);
-    const gifWords =
-      "5.2 MB. This type of picture can have up to 4 MB, because Nech cannot remove the place where it was made";
-    expect(files.map(({ refusal }) => refusal)).toEqual([null, gifWords, null]);
+    expect(files.map(({ refusal }) => refusal)).toEqual([null, null, null]);
     const after = refuseUnreadable(refuseUnreadable(files, "f1"), "f3");
-    expect(after.map(({ refusal }) => refusal)).toEqual([null, gifWords, null]);
+    expect(after.map(({ refusal }) => refusal)).toEqual([null, null, null]);
   });
 
-  test("[control:large-page-kept-place] a large picture that the browser cannot open goes out only when Nech removes its place", () => {
+  test("[control:large-page-kept-place] large originals wait for the location check while BMP and SVG keep their limits", () => {
     const refusalOf = (name: string, type: string, size = 5_200_000) => {
       const file = new File([new Uint8Array(size)], name, { type });
       const { files } = add([file]);
@@ -112,14 +110,10 @@ describe("Files for one message", () => {
       ["poster.psd", ""],
       ["map.jp2", "image/jp2"],
       ["map.jp2", ""],
-    ] as const)
-      expect([name, refusalOf(name, type)]).toEqual([name, "goes out"]);
-    for (const [name, type] of [
       ["run.gif", "image/gif"],
       ["run.gif", ""],
       ["scan.tiff", "image/tiff"],
       ["scan.TIF", ""],
-      ["paint.bmp", "image/bmp"],
       ["new.jxl", "image/jxl"],
       ["new.jxl", ""],
       ["DSC_1.NEF", ""],
@@ -127,11 +121,16 @@ describe("Files for one message", () => {
       ["DSC_1.CR3", "application/octet-stream"],
       ["DSC_1.NEF", "image/x-nikon-nef"],
       ["photo", "image/x-canon-cr2"],
-      ["paint.bmp", "image/x-ms-bmp"],
       ["P1010001.ORI", ""],
       ["DSC_1.arw", ""],
       ["GOPR0123.GPR", ""],
       ["studio.fff", ""],
+    ] as const)
+      expect([name, refusalOf(name, type)]).toEqual([name, "goes out"]);
+    for (const [name, type] of [
+      ["paint.bmp", "image/bmp"],
+      ["paint.bmp", "image/x-ms-bmp"],
+      ["paint.BMP", ""],
     ] as const)
       expect([name, refusalOf(name, type)]).toEqual([
         name,

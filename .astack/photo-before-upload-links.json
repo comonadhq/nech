@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/photo-location.md"],
+  "tests": [
+    "apps/app/e2e/photo-location.spec.ts",
+    "apps/app/tests/large-upload-calls.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "BEFORE-01",
+      "controls": [
+        "large-page-first-bytes",
+        "photo-before-chat",
+        "photo-before-link",
+        "photo-before-guest",
+        "photo-before-library",
+        "photo-before-phone",
+        "photo-before-disk"
+      ]
+    },
+    {
+      "criterion": "BEFORE-02",
+      "controls": [
+        "photo-before-limit",
+        "photo-before-keep",
+        "photo-before-bytes",
+        "photo-before-library",
+        "photo-before-original",
+        "photo-before-guest"
+      ]
+    },
+    {
+      "criterion": "BEFORE-03",
+      "controls": [
+        "photo-before-replace",
+        "photo-before-chat",
+        "photo-before-library",
+        "photo-before-link",
+        "large-page-second-look"
+      ]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "large-page-old-api",
+      "kind": "regression",
+      "reason": "The existing upload transport test covers API responses, types or timeouts outside the local photo check."
+    },
+    {
+      "control": "small-file-end",
+      "kind": "regression",
+      "reason": "The existing upload transport test covers API responses, types or timeouts outside the local photo check."
+    },
+    {
+      "control": "large-page-close-answer",
+      "kind": "regression",
+      "reason": "The existing upload transport test covers API responses, types or timeouts outside the local photo check."
+    },
+    {
+      "control": "large-page-type-rule",
+      "kind": "regression",
+      "reason": "The existing upload transport test covers API responses, types or timeouts outside the local photo check."
+    },
+    {
+      "control": "large-page-own-limit",
+      "kind": "regression",
+      "reason": "The existing upload transport test covers API responses, types or timeouts outside the local photo check."
+    }
+  ]
+}

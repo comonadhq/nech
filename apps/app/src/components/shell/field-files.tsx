@@ -5,18 +5,36 @@ import { X } from "lucide-react";
 import * as React from "react";
 import type { Draft } from "../../lib/chat-memory";
 import { leftOutWords, refuseUnreadable } from "../../lib/chosen-files";
+import type { FileCheck } from "../files/use-photo-check";
 import { FileTile } from "../files/file-tile";
 
 export function FieldFiles({
   draft: { files, leftOutCount },
   onChange,
   onEmptied,
+  check,
 }: {
   readonly draft: Draft;
+  readonly check: (file: File) => FileCheck;
   readonly onChange: (change: Partial<Draft>) => void;
   readonly onEmptied: () => void;
 }): React.JSX.Element | null {
   const listRef = React.useRef<HTMLUListElement>(null);
+
+  const heard = React.useRef(new Set<string>());
+  React.useEffect(() => {
+    const now = new Set<string>();
+    const problems = [];
+    for (const { file, name, id, refusal } of files) {
+      if (refusal !== null) continue;
+      const checked = check(file);
+      if (checked.kind !== "refused") continue;
+      now.add(id);
+      if (!heard.current.has(id)) problems.push(`${name}: ${checked.reason}`);
+    }
+    heard.current = now;
+    if (problems.length > 0) announce(problems.join(" "));
+  }, [files, check]);
 
   function remove(id: string, name: string, index: number): void {
     onChange({ files: files.filter((file) => file.id !== id) });
@@ -44,7 +62,7 @@ export function FieldFiles({
               file={file}
               state={
                 file.refusal === null
-                  ? { kind: "chosen" }
+                  ? check(file.file)
                   : { kind: "refused", reason: file.refusal }
               }
               onRemove={() => remove(file.id, file.name, index)}

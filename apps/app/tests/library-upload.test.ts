@@ -573,7 +573,7 @@ describe("the upload of one file into the Library", () => {
     });
   });
 
-  test("[control:library-original] the Library keeps the original of a photo, and refuses only what keeps its place", () => {
+  test("[control:library-original] the Library lets original photos and scans up to 25 MiB reach the check", () => {
     const choose = (name: string, type: string, size: number) =>
       chooseForLibrary(new File([new Uint8Array(size)], name, { type }), name);
     for (const [name, type, size] of [
@@ -581,7 +581,11 @@ describe("the upload of one file into the Library", () => {
       ["IMG_2.heic", "image/heic", 6_000_000],
       ["film.mov", "video/quicktime", 18_000_000],
       ["contract.pdf", "application/pdf", 26_214_400],
+      ["run.gif", "image/gif", 4_000_001],
+      ["scan.tiff", "image/tiff", 6_000_000],
       ["run.gif", "image/gif", 4_000_000],
+      ["a.jxl", "image/jxl", 26_214_400],
+      ["a.cr3", "", 26_214_400],
     ] as const) {
       const chosen = choose(name, type, size);
       expect(chosen.refusal).toBeNull();
@@ -593,8 +597,7 @@ describe("the upload of one file into the Library", () => {
     );
     for (const [name, type, size] of [
       ["film.mov", "video/quicktime", 26_214_401],
-      ["run.gif", "image/gif", 4_000_001],
-      ["scan.tiff", "image/tiff", 6_000_000],
+      ["scan.tiff", "image/tiff", 26_214_401],
       ["paint.bmp", "image/bmp", 6_000_000],
     ] as const)
       expect(choose(name, type, size).refusal).not.toBeNull();

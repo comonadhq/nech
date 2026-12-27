@@ -26,45 +26,32 @@ import {
   parseGetArtefactResponse,
   parsePublishArtefactResponse,
 } from "./m4-client-model";
+import { checkPhoto, CHANGED_FILE, isReadable } from "./photo-check";
 import type { PendingSubmission } from "./pending-send";
-import {
-  refusalAsItIs,
-  refusalOfContent,
-  toShownPicture,
-  type NamedFile,
-} from "./shown-picture";
+import { refusalAsItIs, toShownPicture, type NamedFile } from "./shown-picture";
 
 const UPLOAD_TIMEOUT_MS = 120_000;
 
 const largeUploads = createLargeUploads(browserLargeUploadEffects);
-const CHANGED_FILE: UploadOutcome = {
-  kind: "refused",
-  reason: "This file changed after you chose it. Add it again",
-  isFromDevice: true,
-};
-
-async function isReadable(file: File): Promise<boolean> {
-  try {
-    await file.slice(0, 1).arrayBuffer();
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 async function prepare(
   chosen: ChosenFile,
 ): Promise<UploadOutcome | { readonly kind: "goes-out"; shown: NamedFile }> {
-  if (!(await isReadable(chosen.file))) return CHANGED_FILE;
   try {
+    const checked = await checkPhoto(chosen.file);
+    if (checked.kind === "refused") return { ...checked, isFromDevice: true };
+    if (!(await isReadable(chosen.file)))
+      return { ...CHANGED_FILE, isFromDevice: true };
     const shown =
-      chosen.library === undefined ? await toShownPicture(chosen) : chosen;
-    const reason = refusalAsItIs(shown) ?? (await refusalOfContent(shown.file));
+      chosen.library === undefined && !checked.original
+        ? await toShownPicture(chosen)
+        : chosen;
+    const reason = refusalAsItIs(shown);
     return reason === null
       ? { kind: "goes-out", shown }
       : { kind: "refused", reason, isFromDevice: true };
   } catch {
-    return CHANGED_FILE;
+    return { ...CHANGED_FILE, isFromDevice: true };
   }
 }
 
@@ -77,6 +64,7 @@ async function upload(
 ): Promise<UploadOutcome> {
   const prepared = await prepare(chosen);
   if (prepared.kind !== "goes-out") return prepared;
+  if (stop.aborted || person.aborted) return { kind: "stopped" };
   const { file, name } = prepared.shown;
   const title = chosen.library?.title.trim() || name;
   const description = chosen.library?.description.trim() ?? "";

@@ -365,13 +365,13 @@ test("[control:library-e2e-closed] the button says what is missing, no chat is c
   await expect(uploadOf(page)).toBeDisabled();
   await says("Choose a chat and a file first.");
   const heard = await listen(page);
-  const name = `${"harbour".repeat(33)}.gif`;
-  const gif = {
+  const name = `${"harbour".repeat(33)}.bmp`;
+  const bitmap = {
     name,
-    mimeType: "image/gif",
-    buffer: Buffer.alloc(4_100_000, "GIF89a"),
+    mimeType: "image/bmp",
+    buffer: Buffer.alloc(4_100_000, "BM"),
   };
-  await fileInputOf(page).setInputFiles(gif);
+  await fileInputOf(page).setInputFiles(bitmap);
   await expect
     .poll(async () => (await heard())[0])
     .toContain(`${name}: 4.1 MB`);
@@ -383,7 +383,7 @@ test("[control:library-e2e-closed] the button says what is missing, no chat is c
     .click();
   await says("Choose a file first.");
   await expect(formOf(page)).toBeFocused();
-  await fileInputOf(page).setInputFiles(gif);
+  await fileInputOf(page).setInputFiles(bitmap);
   await expect(tileOf(page)).toHaveAttribute("data-state", "refused");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,

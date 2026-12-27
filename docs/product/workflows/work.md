@@ -145,7 +145,7 @@ Result: a clean Artefact that members can attach to messages and Handoffs.
 Failure paths:
 
 - With no title, the file has its own name as the title.
-- The form refuses a larger file and says its size and the limit. GIF, SVG, TIFF, BMP, JPEG XL and raw photos have a 4 MB limit in the Library.
+- The form refuses a larger file and says its size and the limit. SVG and BMP have a 4 MB limit in the Library.
 - After Stop, the texts and the file stay in the form. When Stop came too late, the form says in which chat the file is.
 - After a broken connection, the app starts a file above 4 MB again two times. Then the tile has the reason.
 - When nobody knows if a file arrived, the form is closed. **Try again** sends the same file, chat and texts, and no file is saved two times. **Stop** does not open the form when nobody knows it. **Remove** does.
@@ -155,9 +155,9 @@ Failure paths:
 - The scan ends as `quarantined` or, after a maximum of 5 attempts, as `scan_failed`. The app has no action to scan again.
 - A badge then says `virus found`, `program file`, `wrong file type` or `check failed`. The detail card says the reason. For a wrong type or a failed check, it also says the next step.
 - The API refuses a photo or a film with private data when it cannot read the structure. The answer says to save the file again.
-- For TIFF, GIF, JPEG XL and common raw photos, the API says whether it found a location or could not check the file. In either case, save a copy as a JPEG and send that copy. An accepted original keeps its bytes, including any name and serial number.
+- When you choose a TIFF, GIF, JPEG XL or common raw photo, the browser checks the original before upload. The button waits until the check finishes. If the browser finds a location or cannot check the metadata, the tile tells you which happened. Remove the file and choose a JPEG copy. The chat, title and description stay in the form.
 
-The Library sends a photo in its original format. The message field can convert a photo to JPEG first. The API checks the file it receives.
+The Library sends photos in their original format. The API checks each file it receives. An accepted TIFF, GIF, JPEG XL or common raw photo keeps its bytes up to 25 MB. A raw photo keeps the name of its owner and the camera’s serial number.
 Nech removes the location, device details and notes from JPEG, PNG, WebP, HEIC and AVIF photos and MP4 and MOV films. The size and the hash belong to the stored bytes. A film from an action camera or drone can still show its location.
 
 The app always creates a new Artefact. Only the API can add a version to an Artefact.
@@ -176,7 +176,7 @@ Failure paths:
 
 - The link ends after 15 minutes, or earlier with the sign-in of the AI. The page then says `This link ended`, and the person asks the AI for a new one.
 - A second, different file through the same link gets the answer that the link has a file already.
-- The [photo check](#upload-an-artefact) also applies to a file sent through a link. If Nech finds coordinates or cannot check the file, send a JPEG copy instead.
+- The [photo check](#upload-an-artefact) runs before **Send the file** becomes available. A refusal leaves the link unused. Remove the file and choose a JPEG copy before the link expires.
 - Somebody else used the link first. The page says that a file came through it. It asks the person to tell their AI when they did not send it.
 - A broken line saves nothing. The file stays chosen, and the person selects **Send the file** again.
 - A very slow connection saves nothing. One upload can take 10 minutes and needs 32 KiB each second. When the line ends with no answer after 15 seconds or later, the page asks for Wi-Fi or a new try. When Nech finds the line too slow, the page says `The connection is too slow for this file`.
