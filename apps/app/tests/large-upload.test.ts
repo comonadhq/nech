@@ -1,11 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import type { ChatScope } from "../src/lib/chat-memory";
-import type { UploadOutcome } from "../src/lib/file-sending";
+import type { FoundFile, UploadOutcome } from "../src/lib/file-sending";
 import {
   createLargeUploads,
   LARGE_UPLOAD_LIMITS,
   type BytesAnswer,
-  type CloseAnswer,
   type LargeStep,
   type StartAnswer,
 } from "../src/lib/large-upload";
@@ -41,7 +40,7 @@ function createPhone({
   hidesAtStart = false,
 }: {
   readonly starts?: readonly (StartAnswer | Promise<StartAnswer>)[];
-  readonly closes?: readonly CloseAnswer[];
+  readonly closes?: readonly FoundFile[];
   readonly savesData?: boolean;
   readonly hidesAtStart?: boolean;
 } = {}) {
@@ -82,7 +81,7 @@ function createPhone({
     },
     close: async ({ name }) => {
       calls.push(`close ${name}`);
-      return answersOfClose.shift() ?? "no-file";
+      return answersOfClose.shift() ?? { kind: "none" };
     },
     wait: (ms, signal) =>
       new Promise((resolve) => {
@@ -610,7 +609,7 @@ describe("Stop during a large file", () => {
       [97, { kind: "no-answer" }],
       [100, { kind: "no-answer" }],
     ] as const) {
-      const phone = createPhone({ closes: ["no-answer"] });
+      const phone = createPhone({ closes: [{ kind: "unknown" }] });
       const film = phone.begin();
       await settle();
       await phone.sent(part(percent));
@@ -624,7 +623,7 @@ describe("Stop during a large file", () => {
   test("[control:large-page-gone] a file that somebody took back is no doubt after Stop, and a new try says the next step", async () => {
     const phone = createPhone({
       starts: [open, { kind: "gone" }],
-      closes: ["file-is-there"],
+      closes: [{ kind: "there", artefactId: "artefact" }],
     });
     const film = phone.begin();
     await settle();
@@ -647,7 +646,7 @@ describe("Stop during a large file", () => {
       [SIZE - lastBytes, { kind: "no-answer" }],
       [SIZE - lastBytes - 1, { kind: "stopped" }],
     ] as const) {
-      const phone = createPhone({ closes: ["no-answer"] });
+      const phone = createPhone({ closes: [{ kind: "unknown" }] });
       const film = phone.begin();
       await settle();
       await phone.sent(sentBytes);
@@ -672,7 +671,7 @@ describe("Stop during a large file", () => {
   test("[control:large-page-stop-stored] a file that was there already is named, and an unknown end is no clean end", async () => {
     const phone = createPhone({
       starts: [open, STORED],
-      closes: ["file-is-there"],
+      closes: [{ kind: "there", artefactId: "artefact" }],
     });
     const film = phone.begin();
     await settle();
@@ -680,7 +679,7 @@ describe("Stop during a large file", () => {
     await film.stop();
     expect(film.outcome()).toEqual(STORED);
 
-    const lost = createPhone({ closes: ["no-answer"] });
+    const lost = createPhone({ closes: [{ kind: "unknown" }] });
     const photo = lost.begin();
     await settle();
     await lost.sent(SIZE);

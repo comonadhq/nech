@@ -20,6 +20,13 @@ async function openCopy(locked: string | null): Promise<string> {
   return (locked === null ? null : await lock.open(locked)) ?? "";
 }
 
+const USED_KEY = {
+  kind: "failed",
+  reason: "Other",
+  mayHaveArrived: false,
+  needsNewKey: true,
+} as const;
+
 describe("a typed text after a load of the page", () => {
   test("[control:text-back-draft] the text of a chat and of a thread come back with their keys, and a new file only as a name", async () => {
     const store = createTabStorage();
@@ -187,14 +194,7 @@ describe("one text arrives one time", () => {
 
   test("[control:text-back-used-key] when the server has an earlier form, a changed text waits, and only Retry sends it with a new key", async () => {
     const { memory, type, press, sent } = openTab(createTabStorage(), {
-      answers: [
-        {
-          kind: "failed",
-          reason: "Other",
-          mayHaveArrived: false,
-          needsNewKey: true,
-        },
-      ],
+      answers: [USED_KEY],
     });
     type("Changed after it arrived");
     memory.setDraft(OFFICE, { mayHaveArrived: true });
@@ -213,6 +213,35 @@ describe("one text arrives one time", () => {
       "Changed after it arrived",
     ]);
     expect(sent[1]?.idempotencyKey).not.toBe(sent[0]?.idempotencyKey ?? "");
+  });
+
+  test("[control:text-back-used-key-load] after a load, a text whose key was used still warns, and Send asks the server with the first key", async () => {
+    const store = createTabStorage();
+    const before = openTab(store, { answers: [USED_KEY] });
+    before.type("Changed after it arrived");
+    before.memory.setDraft(OFFICE, { mayHaveArrived: true });
+    before.press();
+    await settle();
+    const firstKey = before.sent[0]?.idempotencyKey ?? "";
+    const back = openTab(store, { answers: [USED_KEY] });
+    await settle();
+    expect(back.read().field).toEqual({
+      text: "Changed after it arrived",
+      messageKey: firstKey,
+      mayHaveArrived: true,
+      files: [],
+    });
+    back.press();
+    await settle();
+    expect(back.sent.map((one) => one.idempotencyKey)).toEqual([firstKey]);
+    expect(back.memory.getOutbox(OFFICE)[0]?.status).toMatchObject({
+      kind: "failed",
+      reason: "Other",
+    });
+    back.memory.retry(OFFICE, firstKey);
+    await settle();
+    expect(back.sent).toHaveLength(2);
+    expect(back.sent[1]?.idempotencyKey).not.toBe(firstKey);
   });
 
   test("[control:text-back-still-unclear] a text that perhaps arrived stays unclear when the next try is refused", async () => {
@@ -258,6 +287,24 @@ describe("one text arrives one time", () => {
     await settle();
     expect(later.told).toEqual([]);
     expect(later.read().field.text).toBe("To a lost chat");
+  });
+
+  test("[control:text-back-chat-gone] a message whose chat left the list shows its text in a note, and the text is still there after a load", async () => {
+    const store = createTabStorage();
+    const { type, press, told, memory } = openTab(store, {
+      answers: [{ kind: "failed", reason: "Busy", mayHaveArrived: false }],
+    });
+    memory.setChats(OFFICE.workspaceId, new Set([OFFICE.conversationId]));
+    type("To a chat that goes away");
+    press();
+    await settle();
+    memory.setChats(OFFICE.workspaceId, new Set());
+    await settle();
+    expect(told.at(-1)).toBe("refused in #office: To a chat that goes away");
+    const back = openTab(store);
+    await settle();
+    expect(back.told).toEqual([]);
+    expect(back.read().field.text).toBe("To a chat that goes away");
   });
 
   test("[control:text-back-full-storage] a message still goes out when the browser stores nothing", async () => {

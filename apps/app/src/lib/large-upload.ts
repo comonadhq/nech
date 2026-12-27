@@ -1,5 +1,5 @@
 import type { ChatScope } from "./chat-memory";
-import type { UploadOutcome } from "./file-sending";
+import type { FoundFile, UploadOutcome } from "./file-sending";
 import { ADD_AGAIN_WORDS, BROKEN_WORDS, BUSY_WORDS } from "./file-words";
 
 export const LARGE_UPLOAD_LIMITS = {
@@ -55,8 +55,6 @@ export type BytesAnswer =
   | { readonly kind: "busy"; readonly waitMs: number }
   | { readonly kind: "broken" };
 
-export type CloseAnswer = "no-file" | "file-is-there" | "no-answer";
-
 export interface PageOfUpload {
   readonly isVisible: () => boolean;
   readonly isOnline: () => boolean;
@@ -76,7 +74,7 @@ export interface LargeUploadEffects {
     onSent: (sentBytes: number) => void,
     signal: AbortSignal,
   ) => Promise<BytesAnswer>;
-  readonly close: (large: LargeFile) => Promise<CloseAnswer>;
+  readonly close: (large: LargeFile) => Promise<FoundFile>;
   readonly wait: (ms: number, signal: AbortSignal) => Promise<void>;
   readonly now: () => number;
   readonly page: PageOfUpload;
@@ -223,8 +221,8 @@ export function createLargeUploads({
   ): Promise<UploadOutcome> {
     if (person.aborted) return { kind: "stopped" };
     const closed = await close(large);
-    if (closed === "no-file") return { kind: "stopped", hasNoFile: true };
-    if (closed === "file-is-there") {
+    if (closed.kind === "none") return { kind: "stopped", hasNoFile: true };
+    if (closed.kind === "there") {
       const answer = await start(large, person);
       if (answer.kind === "stored") return answer;
       if (answer.kind === "gone") return { kind: "stopped", hasNoFile: true };

@@ -3054,10 +3054,10 @@ export const REFERENCE = {
               "description": "Payload exceeds 25 MiB limit"
             },
             "503": {
-              "description": "This request saved nothing. Send it again after the seconds in Retry-After"
+              "description": "With Retry-After, this request saved nothing, and the header has the seconds to wait. Without it, nobody knows. Send the same request again with the same idempotencyKey"
             },
             "504": {
-              "description": "Nobody knows if the file was saved. Send the same file again with the same idempotencyKey. It is never saved two times"
+              "description": "Nobody knows if the file was saved. Send the same request again with the same idempotencyKey. The file is never saved two times"
             }
           }
         }

@@ -1,6 +1,7 @@
 import { filesToSend, type ChosenFile } from "./chosen-files";
 import {
   EMPTY_OUTBOX,
+  hasUsedKey,
   nextToSend,
   reduceOutbox,
   type Outbox,
@@ -302,17 +303,25 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     if (openChats.has(keyOf(scope))) return;
     const isLost = isGone(scope);
     for (const entry of getOutbox(scope)) {
-      const { idempotencyKey: key } = entry.submission;
-      const isRefused =
-        entry.status.kind === "failed" &&
-        (refused.has(key) || (isLost && !entry.mayHaveArrived));
-      if (!isRefused) continue;
-      refused.delete(key);
+      const { submission, status, mayHaveArrived } = entry;
+      const { idempotencyKey: key } = submission;
+      if (status.kind !== "failed") continue;
+      const isRefused = refused.delete(key);
+      if (!isRefused && (!isLost || mayHaveArrived)) continue;
       apply(scope, { kind: "delete", key });
       if (!getOutbox(scope).some(({ status }) => status.kind === "failed"))
         forgetTold(keyOf(scope));
       void letFilesGo(scope, entry);
-      effects.tellRefused(scope, entry.submission);
+      if (isRefused) effects.tellRefused(scope, submission);
+      else {
+        restoreOne({
+          place: keyOf(scope),
+          draft: toDraft(submission, hasUsedKey(entry)),
+          sentFrom: scope,
+          isRefused: true,
+        });
+        announce();
+      }
     }
   }
 
@@ -355,9 +364,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
           if (isSigningOut) stopForSignOut(scope, key);
           else apply(scope, { kind: "stop", key });
           break;
-        case "failed": {
-          const nextKey =
-            outcome.needsNewKey === true ? crypto.randomUUID() : key;
+        case "failed":
           if (outcome.isRefused === true) {
             for (const { submission: one, status } of getOutbox(scope))
               if (status.kind === "sending" || status.kind === "waiting")
@@ -369,12 +376,13 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
             reason: outcome.reason,
             mayHaveArrived: outcome.mayHaveArrived,
             isFileGone: outcome.isFileGone,
-            ...(nextKey === key ? {} : { newKey: nextKey }),
+            ...(outcome.needsNewKey === true
+              ? { nextKey: crypto.randomUUID() }
+              : {}),
           });
           moveRefusedIntoToast(scope);
-          if (entryOf(scope, nextKey) !== undefined) tellUnlessOpen(scope);
+          if (entryOf(scope, key) !== undefined) tellUnlessOpen(scope);
           break;
-        }
         case "signed-out":
           clear();
           effects.leave();
@@ -462,15 +470,19 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
         isRefused: false,
       }));
       const unsent = [...scopes.values()].flatMap((scope) =>
-        getOutbox(scope).flatMap(({ submission, status, mayHaveArrived }) => {
+        getOutbox(scope).flatMap((entry) => {
+          const { submission, status } = entry;
           const key = submission.idempotencyKey;
-          const isOut = sending.get(key)?.isMessageOut === true;
+          const mayHaveArrived =
+            entry.mayHaveArrived ||
+            hasUsedKey(entry) ||
+            sending.get(key)?.isMessageOut === true;
           return status.kind === "sent"
             ? []
             : [
                 {
                   place: keyOf(scope),
-                  draft: toDraft(submission, mayHaveArrived || isOut),
+                  draft: toDraft(submission, mayHaveArrived),
                   sentFrom: scope,
                   isRefused: refused.has(key),
                 },
@@ -555,11 +567,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
             if (running?.isMessageOut === false) running.control.abort();
             await running?.ended;
             if (!isSigningOut) return;
-            const entry = getOutbox(scope).find(
-              ({ submission: { idempotencyKey, files } }) =>
-                idempotencyKey === key ||
-                (files !== undefined && files === submission.files),
-            );
+            const entry = entryOf(scope, key);
             if (
               entry === undefined ||
               entry.status.kind === "sent" ||

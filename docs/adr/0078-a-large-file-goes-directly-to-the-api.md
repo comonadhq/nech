@@ -162,7 +162,7 @@ A release of the API also breaks an upload that needs more than ten seconds.
 - When the browser says that the person saves data, the app sends the bytes one time only.
 - A start with no answer costs no try. The app asks again each 5 seconds. Two minutes with no answer are the end, and they begin again when the person comes back.
 - When the person loses the chat after the last bytes left, a note names the file and the chat. In the Library, only a member of the chat can revoke the file: its sender, or an owner or admin of the Workspace.
-- The page of a chat is the only place of a message that did not go out. When this chat is no longer in the list of the person, the message moves into a note. A message that perhaps arrived stays.
+- The page of a chat is the only place of a message that did not go out. When this chat is no longer in the list of the person, the message moves into a note. Its text also stays in the field of the chat, so a load of the page does not lose it. A message that perhaps arrived stays.
 - The app remembers if the last bytes left. When they did not, no file can be there, and the tile says that the connection broke. When they did, the tile says that Nech does not know it.
 - Delete and "Send without" of such a file close the upload with its key. The answer names the file that they take back. A warning comes only when nobody knows the answer.
 - The API can still work on a small file when it finds no file with the key. So a small file with a lost answer keeps its warning.

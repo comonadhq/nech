@@ -111,38 +111,35 @@ test("[control:large-page-close-answer] the page takes a file as not there only 
     file: new File(["x"], "film"),
   };
   const named = { conversationId: "office", idempotencyKey: "a:0" };
-  const unknown = [{ kind: "unknown" }, "no-answer"] as const;
-  for (const [ofTheApi, [found, closed]] of [
+  const unknown = { kind: "unknown" } as const;
+  for (const [ofTheApi, found] of [
     [
       () => Response.json({ storedArtefactId: null, isMember: true }),
-      [{ kind: "none" }, "no-file"],
+      { kind: "none" },
     ],
     [
       () => Response.json({ storedArtefactId: "film" }),
-      [{ kind: "there", artefactId: "film" }, "file-is-there"],
+      { kind: "there", artefactId: "film" },
     ],
     [() => Response.json({ storedArtefactId: null, isMember: false }), unknown],
     [() => Response.json({ storedArtefactId: null }), unknown],
     [lost, unknown],
   ] as const) {
     answerEachCall(ofTheApi);
-    const relay = async () =>
-      relayApiResult(await closeUpload("token", "w1", named));
-    const [forDelete, forStop] = [await relay(), await relay()];
-    answerEachCall(() => forDelete);
+    const relayed = relayApiResult(await closeUpload("token", "w1", named));
+    answerEachCall(() => relayed.clone());
     expect(
       await browserFileEffects.lookForFile(office, "a:0"),
     ).toEqual<unknown>(found);
-    expect(bodies).toEqual([named]);
-    answerEachCall(() => forStop);
-    expect(await browserLargeUploadEffects.close(film)).toBe(closed);
+    expect(await browserLargeUploadEffects.close(film)).toEqual<unknown>(found);
+    expect(bodies).toEqual([named, named]);
   }
   const ofTheLastRelease = () => Response.json({ storedArtefactId: null });
   for (const respond of [lost, ofTheLastRelease]) {
     answerEachCall(respond);
-    expect(await browserFileEffects.lookForFile(office, "a:0")).toEqual({
-      kind: "unknown",
-    });
+    expect(await browserFileEffects.lookForFile(office, "a:0")).toEqual(
+      unknown,
+    );
   }
 });
 

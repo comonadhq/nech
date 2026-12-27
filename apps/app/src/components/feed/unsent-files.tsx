@@ -8,6 +8,7 @@ import type { PendingSubmission } from "../../lib/pending-send";
 import { useFilesProgress } from "../chat-memory-provider";
 import { FileTile } from "../files/file-tile";
 import { useSaidSteps } from "../files/large-file-steps";
+import { pressOnce } from "../list-page/late-clicks";
 import { useFocusAfterRemoval } from "../use-focus-after-removal";
 
 export function UnsentFiles({
@@ -62,7 +63,7 @@ function StopButton({
       ref={buttonRef}
       type="button"
       variant="secondary"
-      onClick={onStop}
+      onClick={(press) => pressOnce(press, onStop)}
     >
       Stop
     </CompactButton>
@@ -87,7 +88,7 @@ export function SendWithoutStoredFiles({
       type="button"
       variant="secondary"
       className={SEND_WITHOUT_CLASS}
-      onClick={onSendWithout}
+      onClick={(press) => pressOnce(press, onSendWithout)}
     >
       Send without the {count === 1 ? "file" : `${count} files`} from this chat
     </CompactButton>
@@ -112,7 +113,7 @@ export function SendWithoutFiles({
       type="button"
       variant="secondary"
       className={SEND_WITHOUT_CLASS}
-      onClick={() => onSendWithout(failed)}
+      onClick={(press) => pressOnce(press, () => onSendWithout(failed))}
     >
       Send without{" "}
       {only === undefined ? `these ${failed.length} files` : only.name}

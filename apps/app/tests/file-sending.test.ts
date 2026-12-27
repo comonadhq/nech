@@ -524,6 +524,14 @@ describe("A message with files", () => {
     ]);
   });
 
+  test("[control:chat-files-used-key-elsewhere] a message with a used key says that it waits when its chat is not open", async () => {
+    const run = createHarness({ answers: [USED_KEY] });
+    run.write("a");
+    await settle();
+    expect(run.toldElsewhere).toEqual(["#office"]);
+    expect(run.memory.getOutbox(office)).toHaveLength(1);
+  });
+
   test("[control:chat-files-not-taken-back] a file that Nech could not take back is named", async () => {
     const run = createHarness({
       takeBack: () => false,
@@ -832,6 +840,23 @@ describe("A message with files", () => {
       answer.resolve({ kind: "no-answer" });
       expect(await lookAt(run)).toEqual(moved);
       expect(run.toldElsewhere).toEqual([]);
+    });
+
+    test("the text and the file stay in the field of the chat, also when a second message or a typed text is there", async () => {
+      const run = createHarness({ upload: noAnswer });
+      list(run, "office");
+      run.write("a");
+      await settle();
+      run.writeAs("next", "The second one", "b");
+      await settle();
+      list(run);
+      await settle();
+      const { text, files, mayHaveArrived } = run.memory.getDraft(office);
+      expect([text, mayHaveArrived]).toEqual(["The window of today", false]);
+      expect(files.map(({ id }) => id)).toEqual(["a"]);
+      expect(run.memory.getOlder(office).map((draft) => draft.text)).toEqual([
+        "The second one",
+      ]);
     });
 
     test("a message stays when the chat is back, when no list ever had the chat, and when it perhaps arrived", async () => {

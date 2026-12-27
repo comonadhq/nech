@@ -10,7 +10,6 @@ import type { FoundFile } from "./file-sending";
 import { NOT_TAKEN_WORDS } from "./file-words";
 import type {
   BytesAnswer,
-  CloseAnswer,
   LargeFile,
   LargeUploadEffects,
   OpenAddress,
@@ -148,16 +147,6 @@ export async function lookForFile(
   }
 }
 
-const CLOSE_ANSWERS = {
-  there: "file-is-there",
-  none: "no-file",
-  unknown: "no-answer",
-} as const satisfies Record<FoundFile["kind"], CloseAnswer>;
-
-async function close({ scope, key }: LargeFile): Promise<CloseAnswer> {
-  return CLOSE_ANSWERS[(await lookForFile(scope, key)).kind];
-}
-
 function keepAwake(): () => void {
   if (!("wakeLock" in navigator)) return () => undefined;
   let isWanted = true;
@@ -205,7 +194,7 @@ const browserPage: PageOfUpload = {
 export const browserLargeUploadEffects: LargeUploadEffects = {
   start,
   sendBytes,
-  close,
+  close: ({ scope, key }) => lookForFile(scope, key),
   wait,
   now: () => performance.now(),
   page: browserPage,

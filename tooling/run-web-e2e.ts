@@ -275,10 +275,12 @@ export const E2E_PARTS = [
   "app-1",
   "app-2",
   "app-3",
+  "app-4",
   "website-1",
   "website-2",
 ] as const;
 type E2ePart = (typeof E2E_PARTS)[number];
+const APP_PARTS = E2E_PARTS.filter((part) => part.startsWith("app-"));
 
 export interface E2ePlan {
   readonly builds: readonly ("apps/app" | "apps/web")[];
@@ -319,9 +321,13 @@ export function planE2eRun(args: readonly string[]): E2ePlan {
     case "app-1":
     case "app-2":
     case "app-3":
+    case "app-4":
       return {
         builds: ["apps/app"],
-        appTestArgs: [`--shard=${part.slice("app-".length)}/3`, ...testArgs],
+        appTestArgs: [
+          `--shard=${APP_PARTS.indexOf(part) + 1}/${APP_PARTS.length}`,
+          ...testArgs,
+        ],
         websiteTestArgs: null,
       };
     case "website-1":
