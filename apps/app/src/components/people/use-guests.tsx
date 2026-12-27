@@ -29,11 +29,7 @@ import {
   verifyWorkspaceContactDomain,
   type ContactWriteOutcome,
 } from "../contacts/contacts-api";
-import {
-  settlePress,
-  type PressResult,
-  type RefusedWrite,
-} from "../contacts/late-press";
+import { settlePress, type RefusedWrite } from "../contacts/late-press";
 import { useCopyOnce } from "../copy-once-dialog";
 import { useDecisionStores } from "../home/decision-store";
 import { useOptionalWorkspaceId } from "../providers";
@@ -208,11 +204,7 @@ export function useGuests(
   ): Promise<Outcome> {
     const result = await run(contact, action).catch(() => LOST);
     if (result.ok) return result;
-    const { data, isError } = await contacts.refetch();
-    const newest = isError
-      ? undefined
-      : data?.contacts.find(({ id }) => id === contact.id);
-    const settled: PressResult = settlePress(action, result, newest);
+    const settled = await settlePress(slug, action, contact, result);
     if (settled.kind === "done" && isLasting(action))
       return { ok: true, text: DONE_WORDS[action](contact.displayName) };
     return {

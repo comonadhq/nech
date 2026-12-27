@@ -114,7 +114,8 @@ export function useShareDialog(options: {
     action: "approve" | "revoke",
     contactId: string,
   ): Promise<void> {
-    if (busy) return;
+    const guest = guests.data?.contacts.find(({ id }) => id === contactId);
+    if (busy || guest === undefined) return;
     options.onBusyChange(true);
     setWriteError(null);
     try {
@@ -125,21 +126,13 @@ export function useShareDialog(options: {
             contactId,
             "Stopped in the Share dialog",
           ));
-      const [{ data, isError }] = await Promise.all([
-        guests.refetch(),
-        links.refetch(),
-      ]);
       const settled = outcome.ok
         ? DONE
-        : settlePress(
-            action,
-            outcome,
-            isError
-              ? undefined
-              : data?.contacts.find(({ id }) => id === contactId),
-          );
+        : await settlePress(workspaceSlug, action, guest, outcome);
       if (settled.kind === "done") options.onChanged?.();
       else setWriteError(settled.text);
+      const reads = Promise.all([links.refetch(), guests.refetch()]);
+      if (settled.kind !== "unknown") await reads;
     } finally {
       options.onBusyChange(false);
     }

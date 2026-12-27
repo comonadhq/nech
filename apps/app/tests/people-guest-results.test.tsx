@@ -522,14 +522,23 @@ describe("a result about the access of a guest", () => {
       "Nech could not check the address of Harbour orders now. Try again later.",
     unknown:
       "The result is unknown. Look here again before you try it a second time.",
+    noRight:
+      "You cannot do this for Harbour orders any more. Ask a person who manages the channel.",
+    archived: "The channel is archived, so nobody can come in.",
+    noAddress:
+      "Harbour orders has no address any more, so there is nothing to check.",
   } as const;
+  const STATUS_OF: Readonly<Record<string, number>> = {
+    forbidden: 403,
+    conversation_unavailable: 404,
+  };
   type Late = readonly [
     what: string,
     before: ContactRow["status"],
     action: string,
     call: string,
     code: string,
-    after: Partial<ContactRow> | null,
+    after: Partial<ContactRow> | "gone" | null,
     words: string,
   ];
   const LATE_PRESSES: readonly Late[] = [
@@ -606,6 +615,51 @@ describe("a result about the access of a guest", () => {
       LATE.address,
     ],
     [
+      "the guest removed the address",
+      "active",
+      "Check the address",
+      "verify-domain",
+      "no_domain",
+      { domain: null },
+      LATE.noAddress,
+    ],
+    [
+      "the time of a blocked guest ended before the new key",
+      "blocked",
+      "Make a new key",
+      "rotate-credential",
+      "hard_expired",
+      { hardExpiresAt: "2026-12-26T21:05:00.000Z" },
+      LATE.over,
+    ],
+    [
+      "the clock of the browser is late",
+      "active",
+      "Make a new key",
+      "rotate-credential",
+      "hard_expired",
+      {},
+      LATE.over,
+    ],
+    [
+      "a colleague archived the channel",
+      "pending_approval",
+      "Let it in",
+      "approve",
+      "conversation_unavailable",
+      {},
+      LATE.archived,
+    ],
+    [
+      "a colleague took the right away",
+      "pending_approval",
+      "Let it in",
+      "approve",
+      "forbidden",
+      "gone",
+      LATE.noRight,
+    ],
+    [
       "nobody can read the guests again",
       "pending_approval",
       "Let it in",
@@ -626,10 +680,13 @@ describe("a result about the access of a guest", () => {
           return new Response("{}", { status: 503 });
         if (name !== `POST /contacts/${call}`) return null;
         isLate = true;
-        server.contacts = [{ ...harbour, status: before, ...after }, reed];
+        server.contacts =
+          after === "gone"
+            ? [reed]
+            : [{ ...harbour, status: before, ...after }, reed];
         return Response.json(
-          { error: { code: "CONFLICT", message: code } },
-          { status: 409 },
+          { error: { code: "REFUSED", message: code } },
+          { status: STATUS_OF[code] ?? 409 },
         );
       };
       const app = await openApp({

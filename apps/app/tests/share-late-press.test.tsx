@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClientProvider } from "@tanstack/react-query";
 import * as React from "react";
 import { useShareDialog } from "../src/components/contacts/use-share-dialog";
 import { createAppQueryClient } from "../src/components/providers";
@@ -56,6 +56,7 @@ function Dialog() {
         Stop access
       </button>
       <p data-testid="error">{state.error ?? "none"}</p>
+      <p data-testid="busy">{busy ? "busy" : "free"}</p>
     </main>
   );
 }
@@ -120,3 +121,38 @@ test.each([
     expect(app.textOf("error")).toBe(words);
   },
 );
+
+test("[control:share-late-press-offline] with no connection, a press says that the result is unknown and leaves the dialog open", async () => {
+  let isOnline = true;
+  const serve = async (input: string | URL | Request) => {
+    if (!isOnline) throw new TypeError("network");
+    return Response.json(
+      String(input).includes("/invitations")
+        ? { invitations: [] }
+        : { contacts: [DANA] },
+    );
+  };
+  globalThis.fetch = Object.assign(serve, {
+    preconnect: globalThis.fetch.preconnect,
+  });
+  const client = createAppQueryClient();
+  const app = await openRoot(
+    <QueryClientProvider client={client}>
+      <WorkspaceChromeProvider value={CHROME}>
+        <Dialog />
+      </WorkspaceChromeProvider>
+    </QueryClientProvider>,
+    () => client.isFetching() > 0,
+  );
+  isOnline = false;
+  onlineManager.setOnline(false);
+  try {
+    await app.press("Let in");
+    expect(app.textOf("error")).toBe(
+      "The result is unknown. Look here again before you try it a second time.",
+    );
+    expect(app.textOf("busy")).toBe("free");
+  } finally {
+    onlineManager.setOnline(true);
+  }
+});

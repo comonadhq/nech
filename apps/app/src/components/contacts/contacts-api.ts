@@ -23,7 +23,6 @@ export type ContactWriteOutcome<T> =
       readonly ok: false;
       readonly error: string;
       readonly isUnknown?: true;
-      readonly isConflict?: true;
     };
 
 async function readChecked<T>(
@@ -88,7 +87,6 @@ async function writeChecked<T>(
       ok: false,
       error: readApiError(raw, fallback),
       ...(response.status >= 500 ? { isUnknown: true } : {}),
-      ...(response.status === 409 ? { isConflict: true } : {}),
     };
   }
   const parsed = parse(raw);
