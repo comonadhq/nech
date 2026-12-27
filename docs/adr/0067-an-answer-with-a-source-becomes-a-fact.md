@@ -4,6 +4,7 @@ Status: Accepted
 Date: 2026-12-25
 Supersedes: none
 Amends: 0014, 0015, 0023
+Amended by: 0079
 
 ## Context
 
@@ -41,7 +42,7 @@ When a person leaves the Channel, its facts go away for them too.
 
 ### D3. The end is a date, and no job writes it
 
-`memory_records.ends_at` is 30 days after the date of the answer. Lists and searches leave out a fact after its end. A read by its ID still gives it, and nothing deletes it.
+`memory_records.ends_at` is 30 days after the date of the answer. Lists and searches leave out a fact after its end. A read by its ID still gives it, and only a redaction removes its text (`ADR 0079`).
 
 Three things change the date:
 

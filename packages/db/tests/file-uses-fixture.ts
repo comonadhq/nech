@@ -11,7 +11,7 @@ import { must, type Fixture } from "./b17-schema-counts.test";
 import { sendInTx, type StoredFile } from "./message-files-fixture";
 import { ask, key, office } from "./pending-messages-fixture";
 
-const PARAMETERS_HASH =
+export const PARAMETERS_HASH =
   "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a";
 
 export async function fairOffice(f: Fixture) {

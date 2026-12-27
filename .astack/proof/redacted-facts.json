@@ -1,0 +1,362 @@
+{
+  "version": 1,
+  "change": "redacted-facts",
+  "base": "ab7095ff204e8ba905bd376db7cb4130b41db9df",
+  "scope": [
+    {
+      "path": ".astack/archive/a-typed-text-comes-back.json",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": ".astack/proof/a-typed-text-comes-back.json",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": ".astack/proof/redacted-facts.json",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": ".astack/redacted-facts-links.json",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": "apps/app/src/lib/message-redaction.ts",
+      "obligation": "REDACT-COPY-05"
+    },
+    {
+      "path": "apps/app/tests/message-redaction.test.ts",
+      "obligation": "REDACT-COPY-05"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": "docs/adr/0023-audit-redaction-gdpr-export-retention-and-residency.md",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": "docs/adr/0067-an-answer-with-a-source-becomes-a-fact.md",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": "docs/adr/0079-a-redaction-also-empties-a-saved-copy.md",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": "docs/plans/ask-and-know/B03.md",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": "docs/product/workflows/governance-and-admin.md",
+      "obligation": "REDACT-COPY-05"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "REDACT-COPY-05"
+    },
+    {
+      "path": "formal/RedactedFacts.cfg",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": "formal/RedactedFacts.tla",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": "packages/db/src/memory.ts",
+      "obligation": "REDACT-COPY-03"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": "packages/db/tests/b23-compliance-sql.test.ts",
+      "obligation": "REDACT-COPY-04"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": "packages/db/tests/file-uses-fixture.ts",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": "packages/db/tests/guest-leaves.test.ts",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": "packages/db/tests/kept-answers-fixture.ts",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": "packages/db/tests/pending-messages-fixture.ts",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways/law.ts",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways/steps.ts",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways/wrong-versions.ts",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": "packages/db/tests/redacted-facts.test.ts",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": "packages/db/tests/redaction-fixture.ts",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270129000100_redacted_facts.sql",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zt_redacted_facts.sql",
+      "obligation": "REDACT-COPY-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "REDACT-COPY-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/ask-and-know/B03.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/message-redaction.ts",
+      "symbol": "RedactionQuestion"
+    },
+    "terms": [
+      "Workspace",
+      "Message",
+      "Memory Record",
+      "Knowledge Request",
+      "Handoff",
+      "Artefact",
+      "Correlated Redaction"
+    ],
+    "invariants": [
+      {
+        "name": "A fact with no source left has no text when an admin redacted one of its sources",
+        "modelRef": "NoTextWithoutASource"
+      },
+      {
+        "name": "A fact with a source that stays keeps its text",
+        "modelRef": "AGoodSourceKeepsTheText"
+      },
+      {
+        "name": "A note about an empty fact is empty too",
+        "modelRef": "NoNoteStays"
+      },
+      {
+        "name": "An empty fact has ended",
+        "modelRef": "AnEmptyFactHasEnded"
+      },
+      {
+        "name": "The name of a ZIP file has no title of a redacted Handoff",
+        "modelRef": "TheFileNameIsPlain"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/redacted-facts-links.json",
+      "criteria": [
+        "REDACT-COPY-01",
+        "REDACT-COPY-02",
+        "REDACT-COPY-03",
+        "REDACT-COPY-04",
+        "REDACT-COPY-05"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0079-a-redaction-also-empties-a-saved-copy.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0079-a-redaction-also-empties-a-saved-copy.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0079-a-redaction-also-empties-a-saved-copy.md",
+        "decision": "D3"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Which facts stand on a removed Message, in which order they are locked, and which notes of other facts speak about them.",
+    "callersKnow": [
+      "A redaction gives redacted or already_redacted, as before.",
+      "An empty fact reads as [redacted], as each fact that an admin emptied before."
+    ],
+    "deletionTest": "Without the function, a redaction, a deletion and a change of the sources must each find the facts, their versions, their disputes and the notes in other facts.",
+    "alternatives": [
+      {
+        "name": "The server deletes the row of the fact",
+        "rejectedBecause": "Disputes, Handoffs and the audit name its ID."
+      },
+      {
+        "name": "New words of a person stay",
+        "rejectedBecause": "A removed text stayed beside them in eight cases, and each repair made a new case."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/message-redaction.ts",
+          "symbol": "askAboutRedaction"
+        },
+        "modelAction": "RedactSource"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/memory.ts",
+          "symbol": "transitionMemoryInTx"
+        },
+        "modelAction": "ChangeSources"
+      }
+    ],
+    "omitted": [
+      "Two people at the same moment. The database tests hold them.",
+      "The redaction of the question of the fact itself, which empties the fact with no look at its sources."
+    ]
+  },
+  "model": {
+    "module": "formal/RedactedFacts.tla",
+    "config": "formal/RedactedFacts.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One fact with two possible sources, one note in a different fact, and one Handoff with one ZIP file."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "NoTextWithoutASource",
+      "AGoodSourceKeepsTheText",
+      "NoNoteStays",
+      "AnEmptyFactHasEnded",
+      "TheFileNameIsPlain"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/RedactedFacts.tla",
+      "action": "RedactSource",
+      "original": "  /\\ Settle(standsOn, named, source')\n",
+      "replacement": "  /\\ Settle(standsOn, standsOn, source')\n",
+      "defect": "N01: A redaction looks only at the sources of now",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoTextWithoutASource"
+      }
+    },
+    {
+      "file": "formal/RedactedFacts.tla",
+      "action": "ChangeSources",
+      "original": "  /\\ Settle(chosen, named', source)\n",
+      "replacement": "  /\\ UNCHANGED <<text, note, isLive>>\n",
+      "defect": "N02: A change that takes the last source away empties nothing",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoTextWithoutASource"
+      }
+    },
+    {
+      "file": "formal/RedactedFacts.tla",
+      "action": "Settle",
+      "original": "  /\\ text' = IF loses THEN \"empty\" ELSE text\n",
+      "replacement": "  /\\ text' = IF loses /\\ ~hasOwnWords THEN \"empty\" ELSE text\n",
+      "defect": "N03: The words of a person stay",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoTextWithoutASource"
+      }
+    },
+    {
+      "file": "formal/RedactedFacts.tla",
+      "action": "Settle",
+      "original": "  LET loses == LosesItsText(on, ever, state) IN\n",
+      "replacement": "  LET loses == \\E i \\in ever: state[i] = \"redacted\" IN\n",
+      "defect": "N04: A redaction of one source empties a fact that has a good one",
+      "expect": {
+        "kind": "invariant",
+        "name": "AGoodSourceKeepsTheText"
+      }
+    },
+    {
+      "file": "formal/RedactedFacts.tla",
+      "action": "Settle",
+      "original": "  /\\ note' = IF loses /\\ note = \"there\" THEN \"empty\" ELSE note\n",
+      "replacement": "  /\\ note' = note\n",
+      "defect": "N05: A note in a different fact stays",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoNoteStays"
+      }
+    },
+    {
+      "file": "formal/RedactedFacts.tla",
+      "action": "Settle",
+      "original": "(isLive /\\ ~loses /\\ (on = {} \\/ ~NoSource(on, state)))",
+      "replacement": "isLive",
+      "defect": "N06: An empty fact stays active",
+      "expect": {
+        "kind": "invariant",
+        "name": "AnEmptyFactHasEnded"
+      }
+    },
+    {
+      "file": "formal/RedactedFacts.tla",
+      "action": "RedactHandoff",
+      "original": "  /\\ zip' = \"plain\"\n",
+      "replacement": "  /\\ zip' = zip\n",
+      "defect": "N07: The ZIP file keeps the title",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheFileNameIsPlain"
+      }
+    }
+  ],
+  "limits": [
+    "The model has no time and no rights of the database. The tests of the database hold them.",
+    "A copy that left the product stays, such as a sent email or an export."
+  ]
+}
