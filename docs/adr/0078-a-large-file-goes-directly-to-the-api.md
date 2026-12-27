@@ -23,7 +23,7 @@ The API writes the bytes of an upload address into a temporary file. This needs 
 - The API opens the temporary file, removes its name at once and keeps only the open file. So only the processes of the API can read it, and it ends with them.
 - A child process, such as the one for small pictures, does not get the open file. It cannot open the file through the API either, because the API is closed for its own child processes (`ADR 0061` D5).
 - The temporary folder of a machine at Fly stands on its root disk and not in memory. This disk has the same limits as a volume, so our machine writes 16 MiB each second ([Fly Volumes](https://fly.io/docs/volumes/overview/)).
-- The file is part of the work and no storage. Nech still removes the place of a photo before it stores the file (`ADR 0061` D2).
+- The temporary file lasts only for the upload. Nech applies the location rule for the format it receives before storage (`ADR 0061` D2).
 - A line that breaks costs one try of the address and no place.
 - The limit of one place for the addresses of a Workspace goes away. An address now holds a place for the time of the work only, like each other upload.
 
@@ -137,14 +137,16 @@ No token of a person reaches the browser.
 
 ### D6. Small files and photos stay on their way
 
+The API now checks the bytes it receives for camera coordinates in TIFF, GIF, JPEG XL and common raw photos (`ADR 0061` D2). It refuses a location and unreadable metadata separately. The API ships first so that a client with a larger limit cannot send an unchecked original. This step keeps the current form limits and the chat conversion rules.
+
 - A file of up to 4 MB goes through the app server, as before. Old tabs and a return to an older API need this way in any case.
-- A photo above 4 MB still goes out as a smaller JPEG. The space of all Workspaces together is 900 MB, and a chat shows no more points than the JPEG has.
+- The chat can convert a photo to a smaller JPEG before sending it. In that case the API checks only the JPEG. The space of all Workspaces together is 900 MB, and a chat shows no more points than the JPEG has.
 - When the browser cannot open such a photo, it goes out as it is only when the API removes its place. This holds for JPEG, PNG, WebP, HEIC, HEIF and AVIF.
 - A GIF and an SVG above 4 MB stay in the field with the reason. A TIFF, a BMP, a JPEG XL and a raw photo do the same when the browser cannot open them (`ADR 0061` D2).
 - The app also reads the first 16 bytes, because a raw photo can have a wrong name. It knows the starts of a TIFF, a GIF, a JPEG XL and the usual raw photos.
 - A design file, such as one of Photoshop, goes out as each document does. Its data stays in it.
-- The Library keeps the original of each photo, up to 25 MiB. The chat sends a smaller picture because it is quick, and the Library is the place to keep a thing.
-- So the Library draws no photo again. Above 4 MB it refuses each GIF, SVG, TIFF, BMP, JPEG XL and raw photo, because the API cannot remove their place.
+- The Library sends a photo in its original format, up to 25 MiB.
+- In this step, the Library keeps the 4 MB limit for GIF, SVG, TIFF, BMP, JPEG XL and raw photos.
 - A chat shows the small picture of such an original, and **Download** gives the original. The process for small pictures needs 1.3 seconds for a JPEG of 25 MB with 49 megapixels on two processors. Its limit is 10 seconds.
 - The page of a guest stays at 4 MB until there is more space. The database knows guests already, so this needs no new migration. The doors refuse them until then.
 

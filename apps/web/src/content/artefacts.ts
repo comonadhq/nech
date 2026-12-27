@@ -133,7 +133,7 @@ An upload over REST needs \`artefacts:write\`, and a download needs \`artefacts:
 
 In 24 hours, one person can send 300 MiB in files above 4 MB from the app. A photo that goes out as a smaller picture does not count.
 
-The Library keeps the original of a photo. A photo above 4 MB in the message field goes out as a smaller JPEG, because that is quick. To send the original, upload it in the Library first. Then choose **From this chat** in the message field.
+The message field can turn a photo into a JPEG before sending it. To keep the original format, upload the photo in the Library first. Then choose **From this chat** in the message field.
 
 ## Send a file through your AI
 
@@ -156,7 +156,7 @@ One person or AI can have 10 open links. In 24 hours, it can send 100 MiB and us
 
 Send the \`artefactId\` with \`publish_artefact\` or with the REST upload. Leave out the title and the description. Nech gives the version the next number and scans it. The earlier versions stay.
 
-The SHA-256 hash proves which content a version has. Send the hash of your file as \`expectedSha256\`, and Nech refuses an upload that does not match it. For a photo, the version can have a different hash, because Nech removes the private data. The app shows the first 16 characters of the hash.
+The SHA-256 hash proves which content a version has. Send the hash of your file as \`expectedSha256\`, and Nech refuses an upload that does not match it. When Nech removes private data, the stored version has a different hash. The app shows the first 16 characters of the hash.
 
 ## Scan statuses
 
@@ -174,17 +174,27 @@ Nech deletes a version with the status \`quarantined\`, and the page of the file
 
 ## What Nech removes from a photo
 
-A phone writes the place and the device into each photo and film. Nech removes both before it stores the file. The picture keeps its colours and its rotation.
+A phone can record where you took a photo. Nech removes the location and device details from JPEG, PNG, WebP, HEIC and AVIF photos before it saves them. The colours and rotation stay the same. The hash of the version belongs to the file Nech saved.
 
-This works for JPEG, PNG, WebP, HEIC and AVIF photos, and for MP4 and MOV films. Nech cannot do this for a GIF, a TIFF, a raw photo of a camera, a design file, a PDF or an office file. Remove such data from these files before you upload them. A film of an action camera or a drone can still show its place, because such a camera writes it into a separate track. A film keeps the time of the recording.
+Nech checks the file the API receives. If the chat sends a JPEG copy, Nech sees only that copy.
 
-The hash of the version belongs to the file without this data.
+When the API receives a TIFF, GIF, JPEG XL or common raw camera file, it checks for location data. If Nech finds coordinates or cannot check the data, it refuses the file. This can happen when a JPEG XL file has compressed metadata. Save a copy as a JPEG and send that copy.
+
+Nech keeps each accepted original of these types unchanged. A raw photo keeps the camera’s serial number and the owner’s name. A map in a GeoTIFF keeps its coordinates.
+
+The check can miss a place in a camera maker’s own notes. It does not cover older uploads or pictures inside documents, drawings or design files. Check those files yourself before you share them.
+
+For MP4 and MOV films, Nech removes the location and device details that phones usually record. A separate track in a film from a drone or action camera can still show the location. The recording time stays in the film.
 
 ## See a picture in the chat
 
 A picture shows inside its message. Press it to see it large, and go to the next picture with the arrow keys or a swipe. This also works on a phone and on the page of a guest.
 
-This works for JPEG, PNG, WebP, GIF and BMP with up to 50 megapixels. A GIF shows its first picture, and an animated WebP shows as a line. A HEIC photo, a drawing in SVG and each other file show as one line. When your browser can open a HEIC photo, the app sends a JPEG of it, and it shows as a picture. A photo above 4 MB also goes out as a smaller JPEG. A GIF and a drawing in SVG can have up to 4 MB. The same is true for a TIFF or a raw photo that your browser cannot open, because Nech cannot remove the place from it. In the Library, each TIFF, BMP and raw photo has this limit. Press the line to download the file.
+This works for JPEG, PNG, WebP, GIF and BMP with up to 50 megapixels. A GIF shows its first picture, and an animated WebP shows as a line. A HEIC photo, a drawing in SVG and each other file show as one line. Press the line to download the file.
+
+When your browser can open a HEIC photo, the chat sends a JPEG copy. It can also send a smaller JPEG for a photo above 4 MB.
+
+The chat accepts GIF and SVG files up to 4 MB. The same limit applies to TIFF, BMP, JPEG XL and raw photos when the browser cannot convert them. In the Library, all six types have a 4 MB limit.
 
 The chat loads a small copy, so it needs little data on a phone. **Download** gives the full file. Nech asks for the access each time, so the address of a picture does not work for other people.
 
