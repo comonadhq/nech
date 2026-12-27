@@ -1,0 +1,378 @@
+{
+  "version": 1,
+  "change": "library-large-files",
+  "base": "69f0be950c5ec20d6a49fc57795a6faefa6b21d9",
+  "scope": [
+    {
+      "path": ".astack/archive/guest-leaves.json",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": ".astack/library-large-files-links.json",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": ".astack/proof/guest-leaves.json",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": ".astack/proof/library-large-files.json",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "apps/app/e2e/chat-files.spec.ts",
+      "obligation": "LIBRARY-FILE-ORIGINAL-01"
+    },
+    {
+      "path": "apps/app/e2e/early-text.spec.ts",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "apps/app/e2e/large-files.spec.ts",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "apps/app/e2e/library-files.spec.ts",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "apps/app/e2e/m4-workflows.spec.ts",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "apps/app/e2e/support/photo.ts",
+      "obligation": "LIBRARY-FILE-ORIGINAL-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/artefacts/uploads/route.ts",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "apps/app/src/components/artefacts/artefacts-api.ts",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "apps/app/src/components/artefacts/artefacts-model.ts",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "apps/app/src/components/artefacts/upload-artefact-card.tsx",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "apps/app/src/components/artefacts/upload-file-card.tsx",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "apps/app/src/components/artefacts/use-artefacts-data.ts",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "apps/app/src/components/chat-memory-provider.tsx",
+      "obligation": "LIBRARY-FILE-STOP-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/sign-out-question.tsx",
+      "obligation": "LIBRARY-FILE-STOP-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/unsent-files.tsx",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/unsent-message.tsx",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "apps/app/src/components/files/file-tile.tsx",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "apps/app/src/components/files/large-file-steps.tsx",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "apps/app/src/components/m4-artefacts-client.tsx",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "apps/app/src/components/use-focus-after-removal.ts",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "apps/app/src/lib/chosen-files.ts",
+      "obligation": "LIBRARY-FILE-ORIGINAL-01"
+    },
+    {
+      "path": "apps/app/src/lib/file-calls.ts",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "apps/app/src/lib/file-sending.ts",
+      "obligation": "LIBRARY-FILE-ONCE-01"
+    },
+    {
+      "path": "apps/app/src/lib/file-upload.ts",
+      "obligation": "LIBRARY-FILE-ORIGINAL-01"
+    },
+    {
+      "path": "apps/app/src/lib/file-words.ts",
+      "obligation": "LIBRARY-FILE-ONCE-01"
+    },
+    {
+      "path": "apps/app/src/lib/large-upload-client.ts",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "apps/app/src/lib/large-upload.ts",
+      "obligation": "LIBRARY-FILE-ONCE-01"
+    },
+    {
+      "path": "apps/app/src/lib/library-upload.ts",
+      "obligation": "LIBRARY-FILE-ONCE-01"
+    },
+    {
+      "path": "apps/app/src/lib/said-steps.ts",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "apps/app/tests/b04-workflow-feed-web.test.ts",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "apps/app/tests/chosen-files.test.ts",
+      "obligation": "LIBRARY-FILE-ORIGINAL-01"
+    },
+    {
+      "path": "apps/app/tests/file-sending.test.ts",
+      "obligation": "LIBRARY-FILE-ONCE-01"
+    },
+    {
+      "path": "apps/app/tests/large-upload-client.test.ts",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "apps/app/tests/large-upload.test.ts",
+      "obligation": "LIBRARY-FILE-ONCE-01"
+    },
+    {
+      "path": "apps/app/tests/library-upload.test.ts",
+      "obligation": "LIBRARY-FILE-ONCE-01"
+    },
+    {
+      "path": "apps/web/src/content/artefacts.ts",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "docs/adr/0061-files-that-people-and-ais-share.md",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "docs/adr/0078-a-large-file-goes-directly-to-the-api.md",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "docs/plans/large-files.md",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "docs/product/workflows/work.md",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "formal/LibraryUpload.cfg",
+      "obligation": "LIBRARY-FILE-ONCE-01"
+    },
+    {
+      "path": "formal/LibraryUpload.tla",
+      "obligation": "LIBRARY-FILE-ONCE-01"
+    },
+    {
+      "path": "packages/domain/src/uploads.ts",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "tests/public-docs-facts.test.ts",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "tests/ui-sdk.test.ts",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    }
+  ],
+  "domain": {
+    "context": "Platform",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/large-files.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/library-upload.ts",
+      "symbol": "LibraryUploads"
+    },
+    "terms": ["Workspace", "Participant", "Conversation", "Artefact"],
+    "invariants": [
+      {
+        "name": "One choice makes one file",
+        "modelRef": "OneChoiceMakesOneFile"
+      },
+      {
+        "name": "The words are true",
+        "modelRef": "TheWordsAreTrue"
+      },
+      {
+        "name": "No file arrives without a word",
+        "modelRef": "NoFileArrivesWithoutAWord"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/library-large-files-links.json",
+      "criteria": [
+        "LIBRARY-FILE-WAY-01",
+        "LIBRARY-FILE-STOP-01",
+        "LIBRARY-FILE-ONCE-01",
+        "LIBRARY-FILE-ORIGINAL-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0078-a-large-file-goes-directly-to-the-api.md",
+        "decision": "D6"
+      },
+      {
+        "file": "docs/adr/0078-a-large-file-goes-directly-to-the-api.md",
+        "decision": "D8"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Which key a press has, what a second press sends, and what the form may change while a file is on its way.",
+    "callersKnow": [
+      "The form writes a draft, begins and stops one upload of a Workspace, and shows one state and one file that arrived."
+    ],
+    "deletionTest": "Without this module, the form, the sign-out and the provider each decide on their own what became of a file.",
+    "alternatives": [
+      {
+        "name": "The rules of a message for the Library",
+        "rejectedBecause": "Delete of a message takes its files back, and a file of the Library must stay until a person revokes it."
+      },
+      {
+        "name": "A form that stays open after an unknown end",
+        "rejectedBecause": "Each changed chat, title or file then needs a rule of its own, so that no second file and no lost text comes."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/library-upload.ts",
+          "symbol": "begin"
+        },
+        "modelAction": "Press"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/library-upload.ts",
+          "symbol": "begin"
+        },
+        "modelAction": "TryAgain"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/file-upload.ts",
+          "symbol": "upload"
+        },
+        "modelAction": "Answer"
+      }
+    ],
+    "omitted": [
+      "The rules of one large file. A different model has them.",
+      "Two Workspaces in one tab. One test starts a file in each of them.",
+      "The virus check. The list of files shows it."
+    ]
+  },
+  "model": {
+    "module": "formal/LibraryUpload.tla",
+    "config": "formal/LibraryUpload.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Four presses, with a stop, a lost answer, a refusal or a late file at each moment."
+    ],
+    "fairness": ["The bytes end, and each call has an end."],
+    "invariants": [
+      "TypeOK",
+      "OneChoiceMakesOneFile",
+      "TheWordsAreTrue",
+      "NoFileArrivesWithoutAWord"
+    ],
+    "properties": ["EachFormGetsFree"]
+  },
+  "negative": [
+    {
+      "file": "formal/LibraryUpload.tla",
+      "action": "TryAgain",
+      "original": "  /\\ key' = key\n  /\\ presses'",
+      "replacement": "  /\\ key' = presses + 1\n  /\\ presses'",
+      "defect": "N01: Try again takes a new key",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneChoiceMakesOneFile"
+      }
+    },
+    {
+      "file": "formal/LibraryUpload.tla",
+      "action": "Stop",
+      "original": "          /\\ coming' = coming \\ {This}\n          /\\ UNCHANGED named",
+      "replacement": "          /\\ UNCHANGED <<coming, named>>",
+      "defect": "N02: Stop does not close the address",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheWordsAreTrue"
+      }
+    },
+    {
+      "file": "formal/LibraryUpload.tla",
+      "action": "Refuse",
+      "original": "  /\\ This \\notin files \\cup coming\n  /\\ form' = \"open\"",
+      "replacement": "  /\\ form' = \"open\"",
+      "defect": "N03: A refusal stands for a file that is there",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheWordsAreTrue"
+      }
+    },
+    {
+      "file": "formal/LibraryUpload.tla",
+      "action": "LoseTheAnswer",
+      "original": "  /\\ doubted' = doubted \\cup {This}\n",
+      "replacement": "  /\\ doubted' = doubted\n",
+      "defect": "N04: A lost answer says nothing to the person",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoFileArrivesWithoutAWord"
+      }
+    },
+    {
+      "file": "formal/LibraryUpload.tla",
+      "action": "Answer",
+      "original": "  /\\ NameTheFile\n  /\\ UNCHANGED <<choice, key, presses, coming, files, doubted>>",
+      "replacement": "  /\\ form' = \"open\"\n  /\\ claim' = \"none\"\n  /\\ UNCHANGED <<choice, key, presses, coming, files, named, doubted>>",
+      "defect": "N05: The form does not name the file that arrived",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoFileArrivesWithoutAWord"
+      }
+    }
+  ],
+  "limits": [
+    "A tab that closes during an upload loses its result. The browser asks before that, and the list shows a file that arrived.",
+    "A person who presses Remove after an unknown end gets no later word. The tile said before that nobody knows it, and the list shows the truth.",
+    "A person who loses the chat right after Stop reads that the upload stopped. The API tells nobody outside the chat what is in it.",
+    "The page of a file in the Library shows no picture. A chat shows a small one."
+  ]
+}

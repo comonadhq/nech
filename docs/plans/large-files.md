@@ -50,14 +50,9 @@ Done when. Ten people on slow lines send 25 MiB each at the same moment, and eac
 
 ```domain
 context Platform
-agg  LargeFileOnPage @ apps/app/src/lib/large-upload.ts: LargeUploads
-inv  LFP1 LargeFileOnPage: the words at the end are true, and a file that is there goes out one time
-inv  LFP2 LargeFileOnPage: an absence of the person costs no try, and the sends have an end
-law  L1 LFP1 after a lost answer the app asks for the file before it sends a byte   check: prop large-page-lost-answer
-law  L2 LFP2 a line that broke while the page was hidden starts again and does not count   check: prop large-page-away
 agg  LibraryUpload @ apps/app/src/lib/library-upload.ts: LibraryUploads
 inv  LIB1 LibraryUpload: each file that arrived is named, and one choice makes one file
-law  L3 LIB1 after an unknown end the next press sends the same file, chat and texts with the same key   check: prop library-file-unknown
+law  L1 LIB1 after an unknown end the next press sends the same file, chat and texts with the same key   check: prop library-file-unknown
 rung R4
 ```
 
@@ -80,7 +75,7 @@ State. done
 State. now
 Depends on. S3.
 Exit.
-- `[criterion:LIBRARY-FILE-WAY-01]` Given a file of up to 25 MiB, when a person uploads it in the Library, then the form shows the percent and names the file at the end. A different page does not stop it.
+- `[criterion:LIBRARY-FILE-WAY-01]` Given a file of up to 25 MiB, when a person uploads it in the Library, then the form names it at the end. It shows the percent of a large file, and a different page does not stop it.
 - `[criterion:LIBRARY-FILE-STOP-01]` Given Stop, a sign-out or a different person, when a file above 4 MB is on its way, then its bytes stop. When it arrived before, the form names it.
 - `[criterion:LIBRARY-FILE-ONCE-01]` Given a lost answer, when the person presses again, then the same file, chat and texts go out with the same key. No chat is chosen in advance.
 - `[criterion:LIBRARY-FILE-ORIGINAL-01]` Given a photo above 4 MB, when the API removes its place, then the Library keeps the original. A type that keeps its place is refused.
