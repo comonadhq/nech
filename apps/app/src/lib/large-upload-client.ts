@@ -5,6 +5,8 @@ import {
   titleWords,
   wait,
 } from "./file-calls";
+import type { ChatScope } from "./chat-memory";
+import type { FoundFile } from "./file-sending";
 import { NOT_TAKEN_WORDS } from "./file-words";
 import type {
   BytesAnswer,
@@ -126,7 +128,10 @@ async function sendBytes(
   );
 }
 
-async function close({ scope, key }: LargeFile): Promise<CloseAnswer> {
+export async function lookForFile(
+  scope: ChatScope,
+  key: string,
+): Promise<FoundFile> {
   try {
     const { ok, payload } = await postInTime(
       scope,
@@ -134,11 +139,23 @@ async function close({ scope, key }: LargeFile): Promise<CloseAnswer> {
       { conversationId: scope.conversationId, idempotencyKey: key },
       new AbortController().signal,
     );
-    if (!ok || !isRecord(payload)) return "no-answer";
-    return payload.storedArtefactId === null ? "no-file" : "file-is-there";
+    if (!ok || !isRecord(payload)) return { kind: "unknown" };
+    const { storedArtefactId: artefactId, isMember } = payload;
+    if (typeof artefactId === "string") return { kind: "there", artefactId };
+    return { kind: isMember === true ? "none" : "unknown" };
   } catch {
-    return "no-answer";
+    return { kind: "unknown" };
   }
+}
+
+const CLOSE_ANSWERS = {
+  there: "file-is-there",
+  none: "no-file",
+  unknown: "no-answer",
+} as const satisfies Record<FoundFile["kind"], CloseAnswer>;
+
+async function close({ scope, key }: LargeFile): Promise<CloseAnswer> {
+  return CLOSE_ANSWERS[(await lookForFile(scope, key)).kind];
 }
 
 function keepAwake(): () => void {

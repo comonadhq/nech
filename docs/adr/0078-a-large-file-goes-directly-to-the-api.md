@@ -129,6 +129,7 @@ No token of a person reaches the browser.
 - The stored file has the key of the choice. So a lost answer never stores a file two times, also when the address is gone.
 - A new start with the same key ends the old address and makes a new one. When the last transaction of the old file runs, the start waits for it and then names this file. It waits 8 seconds at most. A caller that disappears in a transaction keeps its locks for 5 seconds. Before this moment the old file ends, and all bytes go out again. So the app waits some seconds when it sent the last byte and got no answer.
 - Only a member of the chat learns that a file with this key is there, also at the close.
+- The close says if the caller is a member. A person who is not in the chat gets the same answer with a file and with no file. So the app does not read it as "no file is there".
 - The API asks the database each 5 seconds while the bytes of the app arrive. So a closed upload loses its line and its slot, also on a different machine.
 - One person sends 300 MiB in one day at most, in all present Workspaces together. An open upload keeps its part of it, and a closed or ended one gives it back. A person has 10 open uploads in one Workspace.
 - This limit stays: the bytes in a Workspace that the person left do not count for the day. The space of all Workspaces still has its limit.
@@ -138,6 +139,9 @@ No token of a person reaches the browser.
 ### D6. Small files and photos stay on their way
 
 - A file of up to 4 MB goes through the app server, as before. Old tabs and a return to an older API need this way in any case.
+- For a small file, the API answers 503 with `Retry-After` when nothing was saved. It answers 504 when the database did not say if the file is there.
+- The app reads only a 503 with `Retry-After` as "nothing was saved". Each other failure of a server leaves a doubt, also a 504 of a proxy with a page of its own. So an older API or an older app server never makes a false promise.
+- After 503 and 504 the message field sends the same key again by itself. A doubt of one try stays when the next try finds a busy API.
 - A photo above 4 MB still goes out as a smaller JPEG. The space of all Workspaces together is 900 MB, and a chat shows no more points than the JPEG has.
 - When the browser cannot open such a photo, it goes out as it is only when the API removes its place. This holds for JPEG, PNG, WebP, HEIC, HEIF and AVIF.
 - A GIF and an SVG above 4 MB stay in the field with the reason. A TIFF, a BMP, a JPEG XL and a raw photo do the same when the browser cannot open them (`ADR 0061` D2).
@@ -157,8 +161,10 @@ A release of the API also breaks an upload that needs more than ten seconds.
 - A browser does not always report a dead line. So the app ends a call with no byte for 60 seconds, and after the last byte for 190 seconds. Both are longer than each wait of the API, and one test compares the numbers.
 - When the browser says that the person saves data, the app sends the bytes one time only.
 - A start with no answer costs no try. The app asks again each 5 seconds. Two minutes with no answer are the end, and they begin again when the person comes back.
+- When the person loses the chat after the last bytes left, a note names the file and the chat. In the Library, only a member of the chat can revoke the file: its sender, or an owner or admin of the Workspace.
 - The app remembers if the last bytes left. When they did not, no file can be there, and the tile says that the connection broke. When they did, the tile says that Nech does not know it.
-- Delete and "Send without" of such a file ask the API again with the same key. A warning comes only when nobody knows the answer.
+- Delete and "Send without" of such a file close the upload with its key. The answer names the file that they take back. A warning comes only when nobody knows the answer.
+- The API can still work on a small file when it finds no file with the key. So a small file with a lost answer keeps its warning.
 - One large file of a tab goes out at a time. So a person does not take both of their slots and then wait.
 
 A phone can stop a page that the person does not see, and it can remove the page with no event. No way around this works in all main browsers. So an upload needs the open page:

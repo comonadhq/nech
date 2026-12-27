@@ -129,7 +129,6 @@ function createPhone({
   return {
     calls,
     steps,
-    lookFor: uploads.find,
     countAwake: () => awake,
     countListeners: () => listeners.size,
     hide: () => say(() => (isVisible = false)),
@@ -303,6 +302,31 @@ describe("A file above 4 MB", () => {
       "close film.mp4",
     ]);
     expect(film.outcome()).toEqual({ kind: "refused", reason: ENDED_WORDS });
+  });
+
+  test("[control:large-page-lost-access] a person who loses the chat after the last bytes hears that the file can be there", async () => {
+    for (const [percent, outcome] of [
+      [100, { kind: "no-access", canBeThere: true }],
+      [40, { kind: "no-access" }],
+    ] as const) {
+      const phone = createPhone({ starts: [open, { kind: "no-access" }] });
+      const film = phone.begin();
+      await settle();
+      await phone.sent(part(percent));
+      await phone.answer({ kind: "broken" });
+      await phone.pass(5);
+      expect(film.outcome()).toEqual(outcome);
+    }
+
+    const again = createPhone({ starts: [open, open, { kind: "no-access" }] });
+    const film = again.begin();
+    await settle();
+    for (const percent of [100, 10]) {
+      await again.sent(part(percent));
+      await again.answer({ kind: "broken" });
+      await again.pass(5);
+    }
+    expect(film.outcome()).toEqual({ kind: "no-access" });
   });
 
   test("[control:large-page-busy] a busy API gets its time, and after three tries the person reads when to try again", async () => {
@@ -632,26 +656,6 @@ describe("Stop during a large file", () => {
       await film.stop();
       expect(film.outcome()).toEqual(outcome);
     }
-  });
-
-  test("[control:large-page-find] the app asks again for a file with an unknown end", async () => {
-    const large = {
-      scope: office,
-      file: new File([new Uint8Array(SIZE)], "film.mp4"),
-      name: "film.mp4",
-      key: "film.mp4:0",
-    };
-    const { signal } = new AbortController();
-    for (const [closes, starts, found] of [
-      [["no-file"], [], { kind: "none" }],
-      [["no-answer"], [], { kind: "unknown" }],
-      [["file-is-there"], [STORED], STORED],
-      [["file-is-there"], [{ kind: "no-answer" }], { kind: "unknown" }],
-      [["file-is-there"], [{ kind: "gone" }], { kind: "gone" }],
-    ] as const)
-      expect(
-        await createPhone({ closes, starts }).lookFor(large, signal),
-      ).toEqual(found);
   });
 
   test("[control:large-page-stop] the bytes stop and the upload closes", async () => {

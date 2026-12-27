@@ -166,6 +166,40 @@ test("[control:large-page-e2e-ended] after three broken tries the person reads i
   expect(await filesOf(board)).toHaveLength(1);
 });
 
+test("[control:lost-file-e2e-chat] a person who loses the chat after the last byte of a file reads that the file can still be there", async ({
+  board,
+  page,
+}) => {
+  await page.exposeFunction("loseTheAnswer", async () => {
+    await board.sql`update public.conversation_members set revoked_at = clock_timestamp()
+      where conversation_id = ${board.general} and participant_id = ${board.bob.id}`;
+  });
+  await page.addInitScript(() => {
+    window.XMLHttpRequest = class extends XMLHttpRequest {
+      constructor() {
+        super();
+        this.addEventListener("load", async (event) => {
+          event.stopImmediatePropagation();
+          await Reflect.apply(Reflect.get(window, "loseTheAnswer"), window, []);
+          this.dispatchEvent(new ProgressEvent("error"));
+        });
+      }
+    };
+  });
+  await board.bob.login(page);
+  await sendFilm(page, "The film of the trip");
+  const note = page.getByRole("listitem", {
+    name: "workshop.mp4 can still be in #general",
+  });
+  await expect(note).toHaveCount(1, { timeout: 30_000 });
+  await expect(note).toContainText(
+    "Nech could not take it back. While you are in the chat, you can revoke it in the Library. A workspace admin in the chat can do it too.",
+  );
+  expect(await filesOf(board)).toEqual([
+    { size: FILM.buffer.length, isBack: false },
+  ]);
+});
+
 test("[control:large-page-e2e-stop] Stop ends the bytes and the upload, and Delete leaves no file", async ({
   board,
   page,

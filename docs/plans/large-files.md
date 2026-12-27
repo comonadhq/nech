@@ -7,7 +7,7 @@ tracker: none
 delegate: on
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
-execute: [S4]
+execute: [S5]
 reviewed: 2026-12-26
 terms: [Workspace, Participant, Conversation, Message, Artefact, External Contact]
 ---
@@ -45,14 +45,15 @@ Done when. Ten people on slow lines send 25 MiB each at the same moment, and eac
 | D6 | rule | Files up to 4 MB, photos of a chat and guests stay on the present way | All files on the new way | two-way | delegated | ADR 0078 D6 |
 | D7 | rule | The app starts again two times, and an absence of the person does not count | A new start for ever, which takes the data of a phone | two-way | delegated | ADR 0078 D7 |
 | D8 | rule | The Library keeps the original of a photo, has no chat in advance, and sends the same again when nobody knows the end | A form that stays open after an unknown end, which needs a rule for each changed chat or text | two-way | delegated | ADR 0078 D8 |
+| D9 | rule | A person who is not in the chat hears that, and nothing about a file | A close that says that no file is there, which can be false | two-way | delegated | ADR 0078 D5 |
 
 ## Domain and effects
 
 ```domain
 context Platform
-agg  LibraryUpload @ apps/app/src/lib/library-upload.ts: LibraryUploads
-inv  LIB1 LibraryUpload: each file that arrived is named, and one choice makes one file
-law  L1 LIB1 after an unknown end the next press sends the same file, chat and texts with the same key   check: prop library-file-unknown
+agg  FileSending @ apps/app/src/lib/file-sending.ts: FileSending
+inv  LOST1 FileSending: a file that can be in the chat has a word when its person loses it
+law  L1 LOST1 a doubt of one try stays until an answer names the file, or until no file of this upload can come   check: prop chat-files-doubt-of-a-try
 rung R4
 ```
 
@@ -72,21 +73,24 @@ State. done
 
 ### S4 The Library takes 25 MB too
 
+State. done
+
+### S5 A file with a lost answer stays with a word
+
 State. now
-Depends on. S3.
+Depends on. S4.
 Exit.
-- `[criterion:LIBRARY-FILE-WAY-01]` Given a file of up to 25 MiB, when a person uploads it in the Library, then the form names it at the end. It shows the percent of a large file, and a different page does not stop it.
-- `[criterion:LIBRARY-FILE-STOP-01]` Given Stop, a sign-out or a different person, when a file above 4 MB is on its way, then its bytes stop. When it arrived before, the form names it.
-- `[criterion:LIBRARY-FILE-ONCE-01]` Given a lost answer, when the person presses again, then the same file, chat and texts go out with the same key. No chat is chosen in advance.
-- `[criterion:LIBRARY-FILE-ORIGINAL-01]` Given a photo above 4 MB, when the API removes its place, then the Library keeps the original. A type that keeps its place is refused.
+- `[criterion:LOST-FILE-NOTE-01]` Given a file whose last bytes left, when the person loses the chat, then one note names the file and the chat. Delete gives the same note.
+- `[criterion:LOST-FILE-CLOSE-01]` Given a person who is not in the chat, when they close an upload, then the answer says nothing about a file.
+- `[criterion:LOST-FILE-END-01]` Given a small file, when nobody knows its end, then Delete takes it back or gives the note. A file that a busy API refused gets no note.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
-Baseline. The Library takes 4 MB, refuses a file with no title, and a sign-out does not name an upload.
+Baseline. The close gives a person who left the chat the answer of an empty chat, and the app reads it as "no file". A small file with an unknown end looks like a busy API.
 
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Write the state of an upload with no message | W1 | l | apps/app/src/lib/, apps/app/tests/ | D8 | `[control:library-file-unknown]` and `[control:library-file-stop]` pass | `bun test ./apps/app/tests/library-upload.test.ts` | report |
-| 2 | Show the tile and Stop in the form, and keep the upload on a different page | W2 | l | apps/app/src/components/, apps/app/e2e/ | D8 | `[control:library-e2e-send]` and `[control:library-e2e-original]` pass | `bun run test:e2e:ui` | report |
-| 3 | Record the model and the proof | W3 | integrator | docs/, formal/, .astack/ | D8 | All gates pass | `bun run check:all` | report |
+| 1 | Tell an unknown end from a refusal at the doors, and say who is a member | W1 | l | apps/api/, packages/ | D9 | `[control:app-upload-close-former]` and `[control:lost-upload-ended]` pass | `bun run test:rls` | report |
+| 2 | Keep the doubt of each try, and name the file | W1 | l | apps/app/src/lib/, apps/app/tests/ | D9 | `[control:lost-file-then-chat]` and `[control:lost-file-taken-back]` pass | `bun test ./apps/app/tests/lost-file.test.ts` | report |
+| 3 | Record the model and the proof | W2 | integrator | docs/, formal/, .astack/ | D9 | All gates pass | `bun run check:all` | report |
 
 ## Proof
 

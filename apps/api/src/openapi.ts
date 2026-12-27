@@ -580,7 +580,14 @@ export function buildOpenApiDocument(
             description: "Conflict, revoked Artefact, or idempotency conflict",
           },
           "413": { description: "Payload exceeds 25 MiB limit" },
-          "503": { description: "Storage temporarily unavailable" },
+          "503": {
+            description:
+              "This request saved nothing. Send it again after the seconds in Retry-After",
+          },
+          "504": {
+            description:
+              "Nobody knows if the file was saved. Send the same file again with the same idempotencyKey. It is never saved two times",
+          },
         },
       },
     },

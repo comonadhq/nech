@@ -121,6 +121,8 @@ ${COMMAND_VALUES} The tool \`workspaces_shell\` gives the \`conversationId\` of 
 
 An upload over REST needs \`artefacts:write\`, and a download needs \`artefacts:read\`.
 
+\`POST /v1/artefacts/upload\` answers 504 when nobody knows if the file was saved. Its answer 503 says that this request saved nothing, and \`Retry-After\` has the seconds to wait. After both, send the same request again with the same \`idempotencyKey\`. Nech never saves it two times.
+
 ## What works where
 
 | Where | Add a file | Largest file | Download |

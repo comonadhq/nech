@@ -87,19 +87,12 @@ export interface EndsOfUpload {
   readonly person: AbortSignal;
 }
 
-export type FoundFile =
-  | Final<"stored">
-  | { readonly kind: "none" }
-  | { readonly kind: "gone" }
-  | { readonly kind: "unknown" };
-
 export interface LargeUploads {
   readonly send: (
     large: LargeFile,
     ends: EndsOfUpload,
     tell: (step: LargeStep) => void,
   ) => Promise<UploadOutcome>;
-  readonly find: (large: LargeFile, person: AbortSignal) => Promise<FoundFile>;
 }
 
 const ENDED_WORDS = "This upload ended before the file was there. Try again";
@@ -223,35 +216,20 @@ export function createLargeUploads({
     return { answer, areBytesOut, canBeThere, wasAway };
   }
 
-  async function find(
-    large: LargeFile,
-    person: AbortSignal,
-  ): Promise<FoundFile> {
-    const closed = await close(large);
-    if (closed === "no-file") return { kind: "none" };
-    if (closed === "no-answer") return { kind: "unknown" };
-    const answer = await start(large, person);
-    return answer.kind === "stored" || answer.kind === "gone"
-      ? answer
-      : { kind: "unknown" };
-  }
-
   async function endAfterStop(
     large: LargeFile,
     person: AbortSignal,
     canBeThere: boolean,
   ): Promise<UploadOutcome> {
     if (person.aborted) return { kind: "stopped" };
-    const found = await find(large, person);
-    switch (found.kind) {
-      case "stored":
-        return found;
-      case "none":
-      case "gone":
-        return { kind: "stopped", hasNoFile: true };
-      case "unknown":
-        return { kind: canBeThere ? "no-answer" : "stopped" };
+    const closed = await close(large);
+    if (closed === "no-file") return { kind: "stopped", hasNoFile: true };
+    if (closed === "file-is-there") {
+      const answer = await start(large, person);
+      if (answer.kind === "stored") return answer;
+      if (answer.kind === "gone") return { kind: "stopped", hasNoFile: true };
     }
+    return { kind: canBeThere ? "no-answer" : "stopped" };
   }
 
   interface Patience {
@@ -315,6 +293,8 @@ export function createLargeUploads({
       patience.endWait();
       if (begun.kind === "gone")
         return { kind: "refused", reason: ADD_AGAIN_WORDS };
+      if (begun.kind === "no-access" && canBeThere)
+        return { kind: "no-access", canBeThere };
       if (begun.kind !== "open") return begun;
       if (lastWords !== null) {
         await close(large);
@@ -396,5 +376,5 @@ export function createLargeUploads({
     }
   };
 
-  return { send, find };
+  return { send };
 }

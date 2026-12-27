@@ -7,6 +7,7 @@ import {
   generateArtefactVersionId,
   hashBearerToken,
   openUploadAddress,
+  parseConversationId,
   parseIdempotencyKey,
   type ArtefactVersionId,
   type IdempotencyKey,
@@ -620,15 +621,13 @@ test("[control:app-upload-close] a closed upload stores nothing, and the close n
     const address = must(await open(f, started.rawToken));
     const versionId = must(await begin(f, address));
     const other = await person(f, true);
-    expect(await close(f, requestKey, other)).toEqual({
+    const nothing = {
       ok: true,
-      value: { storedArtefactId: null },
-    });
+      value: { storedArtefactId: null, isMember: true },
+    } as const;
+    expect(await close(f, requestKey, other)).toEqual(nothing);
     must(await open(f, started.rawToken));
-    expect(await close(f, requestKey)).toEqual({
-      ok: true,
-      value: { storedArtefactId: null },
-    });
+    expect(await close(f, requestKey)).toEqual(nothing);
     expect(await open(f, started.rawToken)).toEqual(NOT_FOUND);
     expect(await begin(f, address)).toEqual(GONE);
     expect(await store(f, address, versionId)).toEqual(GONE);
@@ -638,26 +637,26 @@ test("[control:app-upload-close] a closed upload stores nothing, and the close n
     const sent = await send(f, { requestKey: kept });
     expect(await close(f, kept)).toEqual({
       ok: true,
-      value: { storedArtefactId: sent.address.artefactId },
+      value: { storedArtefactId: sent.address.artefactId, isMember: true },
     });
-    expect(await close(f, kept, other)).toEqual({
-      ok: true,
-      value: { storedArtefactId: null },
-    });
+    expect(await close(f, kept, other)).toEqual(nothing);
   }));
 
-test("[control:app-upload-close-former] a person who left the chat can end an upload, and does not learn about a stored file", () =>
+test("[control:app-upload-close-former] a person who left the chat can end an upload, and hears only that they are not in the chat", () =>
   withUploads(async (f) => {
-    const [kept, open_] = [newKey(), newKey()];
+    const [kept, open_, never] = [newKey(), newKey(), newKey()];
     await send(f, { requestKey: kept });
     must(await start(f, { requestKey: open_ }));
+    const notInTheChat = {
+      ok: true,
+      value: { storedArtefactId: null, isMember: false },
+    } as const;
+    const noSuchChat = must(parseConversationId(randomUUID()));
+    expect(await close(f, kept, f.human, noSuchChat)).toEqual(notInTheChat);
     await f.admin`update public.conversation_members set revoked_at = now()
       where conversation_id = ${f.conv} and participant_id = ${f.owner}`;
-    for (const requestKey of [kept, open_])
-      expect(await close(f, requestKey)).toEqual({
-        ok: true,
-        value: { storedArtefactId: null },
-      });
+    for (const requestKey of [kept, open_, never])
+      expect(await close(f, requestKey)).toEqual(notInTheChat);
     expect((await countRows(f)).open).toBe(0);
   }));
 

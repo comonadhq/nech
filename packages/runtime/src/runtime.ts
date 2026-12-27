@@ -4776,9 +4776,9 @@ export function createProcessRuntime(
         Effect.flatMap((command) =>
           Effect.gen(function* () {
             const artefacts = yield* ArtefactService;
-            return yield* closeUploadContract.encodeOutput({
-              storedArtefactId: yield* artefacts.closeUpload(command),
-            });
+            return yield* closeUploadContract.encodeOutput(
+              yield* artefacts.closeUpload(command),
+            );
           }),
         ),
       );

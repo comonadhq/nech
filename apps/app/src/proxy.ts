@@ -302,7 +302,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
             message: "authentication service temporarily unavailable",
           },
         },
-        { status: 503 },
+        { status: 503, headers: { "Retry-After": "5" } },
       );
       applySecurityHeaders(response, pathname);
       return response;
