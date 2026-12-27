@@ -47,6 +47,7 @@ test("[control:b24-route-limits] public routes use their shared budget and prese
       ["GET", "/connect/test", 60, "RATE_LIMITED"],
       ["GET", "/v1/connect/test/manifest", 60, "RATE_LIMITED"],
       ["POST", "/v1/connect/test/redeem", 10, "RATE_LIMITED"],
+      ["POST", "/v1/contact/leave", 10, "RATE_LIMITED"],
       ["POST", "/a2a", 60, "jsonrpc"],
       ["POST", "/adapters/email/id", 120, ""],
       ["POST", "/adapters/telegram/id", 120, ""],
