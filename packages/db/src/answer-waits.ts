@@ -26,7 +26,7 @@ const SAME_WORDS_WAIT =
 const SAME_WORDS_STOP_A_STEP =
   "The same words wait for your person in this chat, so nothing happened here. Try it again after the decision, or ask your person.";
 const LOST_ASKER_STOPS_A_STEP =
-  "These words waited for the yes of your person, and then their asker left. So nothing happened here. Send the words as a message first, so that your person can decide. Then try this again.";
+  "These words waited for the yes of your person, and then their asker left. So nothing happened here. Send only the title, or only the note, as its own message, so that your person can decide. Then try this again.";
 const EDIT_CANNOT_WAIT =
   "This text needs the yes of your person, and an edit cannot wait for it. Send a new message with the correction.";
 

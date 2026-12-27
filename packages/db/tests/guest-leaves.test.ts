@@ -5,10 +5,12 @@ import {
   type KnowledgeRequestId,
 } from "@nech/auth";
 import {
+  answerKnowledgeRequest,
   answerKnowledgeRequestInTx,
   approveContactInTx,
   blockContactInTx,
   createPgCredentialLookupStore,
+  getKnowledgeRequest,
   leaveAsContact,
   listPendingMessagesInTx,
   revokeAgentParticipantInTx,
@@ -489,12 +491,69 @@ test("[control:guest-words-wait-card] a step with words that lost their asker sa
     expect(await step()).toContain("The same words wait");
     await dana.leave();
     expect(await step()).toBe(
-      "These words waited for the yes of your person, and then their asker left. So nothing happened here. Send the words as a message first, so that your person can decide. Then try this again.",
+      "These words waited for the yes of your person, and then their asker left. So nothing happened here. Send only the title, or only the note, as its own message, so that your person can decide. Then try this again.",
     );
     expect(await fateOf(say(f, claude, room, { text: "Done." }))).toBe("waits");
     expect(await step()).toContain("The same words wait");
     expect(await decide(f, alice, await onlyWaiting(f, alice))).toBe("sent");
     expect(await step()).toBe("sent");
+  }));
+
+test("[control:guest-words-wait-declined] words wait also when the AI closed the question with no answer", () =>
+  fixture(async (f) => {
+    const { alice, ai, person, chat } = await office(f);
+    const claude = await ai(alice);
+    const room = await chat(alice, await person(), claude);
+    for (const outcome of ["declined", "unknown"] as const) {
+      const dana = await joined(f, room);
+      const { id } = await ask(f, dana, claude, room);
+      await answer(f, claude, id, outcome);
+      must(
+        await answerKnowledgeRequest(f.db, claude.principal, {
+          knowledgeRequestId: id,
+          outcome,
+          answer: null,
+          note: null,
+          sources: [],
+          uncertainties: [],
+          asOfAt: null,
+          idempotencyKey: key(),
+        }),
+      );
+      expect(await questionsOf(f, [id])).toEqual(["responded"]);
+      await dana.leave();
+      expect(await fateOf(say(f, claude, room, { text: outcome }))).toBe(
+        "waits",
+      );
+      await forget(f, "message");
+    }
+  }));
+
+test("[control:guest-reply-stays] after the leave, the asked AI gets no step that fails, and a later message is not the answer", () =>
+  fixture(async (f) => {
+    const { alice, ai, chat } = await office(f);
+    const claude = await ai(alice);
+    const room = await chat(alice, claude);
+    const dana = await joined(f, room);
+    await permit(f, alice, claude, room, dana);
+    const { id, originMessageId } = await ask(f, dana, claude, room);
+    if (originMessageId === null) throw new Error("expected a message");
+    const write = (by: Somebody, text: string) =>
+      idOf(say(f, by, room, { text, thread: originMessageId }));
+    await write(claude, "I look into it.");
+    const response = async () =>
+      must(await getKnowledgeRequest(f.db, claude.principal, id)).response;
+    expect(await response()).toMatchObject({
+      answer: "I look into it.",
+      takesAnAnswer: true,
+    });
+    await dana.leave();
+    expect(await response()).toMatchObject({
+      answer: "I look into it.",
+      takesAnAnswer: false,
+    });
+    await write(claude, "9 March.");
+    expect(await response()).toMatchObject({ answer: "I look into it." });
   }));
 
 test("[control:guest-words-free] words go out at once when only the side of the person reads the chat, and when the AI took them back", () =>

@@ -227,6 +227,7 @@ as $$
          select 1 from public.knowledge_responses r
           where r.workspace_id = pa.workspace_id
             and r.knowledge_request_id = pa.knowledge_request_id
+            and r.outcome in ('answered', 'partial')
             and r.created_at < pg_catalog.transaction_timestamp()
        )
        and not exists (

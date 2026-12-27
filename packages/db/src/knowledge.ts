@@ -676,7 +676,7 @@ const replyOfQuestion = sql`lateral private.find_reply_to_question(
     then ${knowledgeRequests.originMessageId} end,
   ${knowledgeRequests.requesterParticipantId},
   ${knowledgeRequests.recipientParticipantId},
-  ${knowledgeRequests.expiresAt}) as reply`;
+  least(${knowledgeRequests.expiresAt}, ${knowledgeRequests.terminalAt})) as reply`;
 
 const questionColumns = {
   id: knowledgeRequests.id,
@@ -1239,7 +1239,7 @@ interface QuestionReply {
   readonly text: string;
   readonly postedAt: Date;
   readonly laterMessageId: MessageId | null;
-  readonly hasWaitingAnswer: boolean;
+  readonly takesAnAnswer: boolean;
 }
 
 function parseQuestionReply(row: {
@@ -1247,6 +1247,7 @@ function parseQuestionReply(row: {
   readonly replyText: unknown;
   readonly replyPostedAt: unknown;
   readonly laterReplyMessageId: unknown;
+  readonly status: string;
   readonly waitingForPersonSince: unknown;
 }): Result<QuestionReply | null, StorageFailure> {
   if (row.replyMessageId === null) return { ok: true, value: null };
@@ -1272,7 +1273,8 @@ function parseQuestionReply(row: {
           text: row.replyText,
           postedAt: postedAt.value,
           laterMessageId: laterMessageId.value,
-          hasWaitingAnswer: row.waitingForPersonSince !== null,
+          takesAnAnswer:
+            row.status === "open" && row.waitingForPersonSince === null,
         },
       }
     : storageFailure("corrupt reply of a question");
@@ -1580,7 +1582,7 @@ async function loadKnowledgeDetailInternalInTx(
                 createdAt: reply.postedAt,
                 personDecision: null,
                 laterReplyMessageId: reply.laterMessageId,
-                takesAnAnswer: !reply.hasWaitingAnswer,
+                takesAnAnswer: reply.takesAnAnswer,
               },
       },
     };
