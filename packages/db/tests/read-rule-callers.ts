@@ -121,16 +121,17 @@ export async function buildWorkspace(
       readonly root?: string;
     },
     status: "active" | "blocked" | "revoked" = "active",
+    scopes: readonly string[] = readScopes,
   ) {
     const id = randomUUID();
     const contact = randomUUID();
     const credential = randomUUID();
     await admin`insert into public.participants ${admin({ id, workspace_id: ws, kind: "external_contact", role: "contact", display_name: handle, handle })}`;
     await admin`insert into public.contacts (id, workspace_id, participant_id, external_identifier, scopes, status, created_by_participant_id, blocked_at, revoked_at)
-      values (${contact}, ${ws}, ${id}, ${`${handle}@example.test`}, ${[...readScopes]}, ${status}, ${alice.id},
+      values (${contact}, ${ws}, ${id}, ${`${handle}@example.test`}, ${[...scopes]}, ${status}, ${alice.id},
         ${status === "blocked" ? new Date() : null}, ${status === "revoked" ? new Date() : null})`;
     await admin`insert into private.credentials (id, workspace_id, participant_id, contact_id, principal_kind, token_hash, scopes)
-      values (${credential}, ${ws}, ${id}, ${contact}, 'external-contact', ${tokenHash()}, ${[...readScopes]})`;
+      values (${credential}, ${ws}, ${id}, ${contact}, 'external-contact', ${tokenHash()}, ${[...scopes]})`;
     await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence, pinned_thread_root_id)
       values (${ws}, ${general}, ${id}, 'guest', ${window.mode}, ${window.mode === "authorised" ? 0 : WINDOW_FLOOR}, ${window.mode === "thread_only" ? (window.root ?? null) : null})`;
     if (window.mode === "selected")
@@ -258,6 +259,7 @@ export async function buildWorkspace(
     sequences,
     person,
     program,
+    guest,
     conversation,
     vault,
     alice,

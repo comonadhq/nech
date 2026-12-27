@@ -60,9 +60,16 @@ const NEW = "general, after the window opens";
 const OF_GUEST = "general, asked by a guest";
 const OVER = "general, ended";
 const DISPUTED = "general, disputed";
-const FACTS = ["general", DISPUTED, OVER];
-const QUESTIONS = [EARLY, NEW, OF_GUEST, OVER];
-const IN_WINDOW = [NEW, OF_GUEST, OVER];
+const PROPOSED = "general, proposed";
+const SUPERSEDED = "general, superseded";
+const PUT_AWAY = "general, archived";
+const OPEN = "general, open";
+const CANCELLED = "general, cancelled";
+const WITH_NO_ANSWER = [OPEN, CANCELLED];
+const OTHER_OUTCOMES = ["partial", "unknown", "restricted", "declined"];
+const FACTS = ["general", DISPUTED, OVER, PROPOSED, SUPERSEDED, PUT_AWAY];
+const IN_WINDOW = [NEW, OF_GUEST, OVER, ...WITH_NO_ANSWER, ...OTHER_OUTCOMES];
+const QUESTIONS = [EARLY, ...IN_WINDOW];
 const CHATS_OF_ALICE = ["lobby", "vault", "archived", "direct", "group"];
 const ALL = "for all in the Workspace";
 const own = (handle: string) => `personal of ${handle}`;
@@ -73,7 +80,9 @@ const reads = (
 ): Reads<readonly string[]> => ({
   memory_records: facts,
   knowledge_requests: questions,
-  knowledge_responses: questions,
+  knowledge_responses: questions.filter(
+    (label) => !WITH_NO_ANSWER.includes(label),
+  ),
 });
 const NOTHING = reads([], []);
 const EVERYTHING_OF_ALICE = reads(
@@ -126,7 +135,7 @@ async function addKnowledge(admin: Sql, workspace: Workspace, mute: string) {
       conversationId: string,
       from: string,
       to: string,
-      { root = null, status = "responded" }: Asked = {},
+      { root = null, status = "responded", outcome = "answered" }: Asked = {},
     ) {
       const id = randomUUID();
       const response = randomUUID();
@@ -161,20 +170,22 @@ async function addKnowledge(admin: Sql, workspace: Workspace, mute: string) {
         origin_message_id: await say(from),
         correlation_id: id,
         expires_at: new Date(Date.now() + 86_400_000),
-        terminal_at: new Date(),
+        terminal_at: status === "open" ? null : new Date(),
         expiry_trigger: status === "expired" ? "sweep" : null,
         create_idempotency_key: id,
         create_payload_hash: HASH,
       })}`;
+      if (status === "open" || status === "cancelled") return;
+      const hasText = outcome === "answered" || outcome === "partial";
       await tx`insert into public.knowledge_responses ${tx({
         id: response,
         workspace_id: ws,
         conversation_id: conversationId,
         knowledge_request_id: id,
         responder_participant_id: to,
-        outcome: "answered",
-        answer: "Answer",
-        as_of_at: new Date(),
+        outcome,
+        answer: hasText ? "Answer" : null,
+        as_of_at: hasText ? new Date() : null,
         message_id: await say(to),
         idempotency_key: response,
         payload_hash: HASH,
@@ -185,7 +196,27 @@ async function addKnowledge(admin: Sql, workspace: Workspace, mute: string) {
     await remember(
       DISPUTED,
       { conversation: general },
-      { status: "disputed", current_version: 2 },
+      { status: "disputed", current_version: 2, kind: "preference" },
+    );
+    await remember(
+      PROPOSED,
+      { conversation: general },
+      { status: "proposed", kind: "decision" },
+    );
+    await remember(
+      SUPERSEDED,
+      { conversation: general },
+      {
+        status: "superseded",
+        kind: "procedure",
+        superseded_by_memory_id: randomUUID(),
+        terminal_at: new Date(),
+      },
+    );
+    await remember(
+      PUT_AWAY,
+      { conversation: general },
+      { status: "archived", kind: "instruction", terminal_at: new Date() },
     );
     await remember(
       OVER,
@@ -213,6 +244,12 @@ async function addKnowledge(admin: Sql, workspace: Workspace, mute: string) {
     await askAndAnswer(NEW, general, bob.id, ai.id);
     await askAndAnswer(OF_GUEST, general, windowGuest.id, ai.id);
     await askAndAnswer(OVER, general, alice.id, ai.id, { status: "expired" });
+    await askAndAnswer(OPEN, general, alice.id, ai.id, { status: "open" });
+    await askAndAnswer(CANCELLED, general, alice.id, ai.id, {
+      status: "cancelled",
+    });
+    for (const outcome of OTHER_OUTCOMES)
+      await askAndAnswer(outcome, general, alice.id, ai.id, { outcome });
     for (const [label, conversationId, from, to] of [
       ["lobby", workspace.lobby, alice.id, carol.id],
       ["vault", workspace.vault, alice.id, ai.id],
@@ -230,7 +267,8 @@ async function addKnowledge(admin: Sql, workspace: Workspace, mute: string) {
 
 interface Asked {
   readonly root?: string | null;
-  readonly status?: "responded" | "expired";
+  readonly status?: "open" | "responded" | "cancelled" | "expired";
+  readonly outcome?: string;
 }
 
 async function build(admin: Sql) {
@@ -246,6 +284,9 @@ async function build(admin: Sql) {
       values (${ws}, ${general}, ${id}, 'member', 'authorised', 0)`;
   return {
     ...workspace,
+    talkGuest: await workspace.guest("talk", { mode: "authorised" }, "active", [
+      "messages:read",
+    ]),
     mute,
     memoryReader,
     questionReader,
@@ -408,6 +449,11 @@ describe("the rules that decide which Memory Records, questions and answers a ca
         "a guest with the authorised history",
         home.trustedGuest.caller,
         reads([], QUESTIONS),
+      ],
+      [
+        "a guest with the authorised history who reads only Messages",
+        home.talkGuest.caller,
+        NOTHING,
       ],
       ["a blocked guest", home.blockedGuest.caller, NOTHING],
       ["a revoked guest", home.revokedGuest.caller, NOTHING],
@@ -762,6 +808,13 @@ describe("the rules that decide which Memory Records, questions and answers a ca
         () =>
           admin`update private.credentials set scopes = array['knowledge:read'] where id = ${ending.approver.credential}`,
         reads([], QUESTIONS),
+      ],
+      [
+        "the right of a guest to read questions ends",
+        ending.trustedGuest.caller,
+        () =>
+          admin`update private.credentials set scopes = array['messages:read'] where id = ${ending.trustedGuest.caller.credential_id}`,
+        NOTHING,
       ],
       [
         "the Connection of a service ends",

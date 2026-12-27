@@ -72,7 +72,7 @@ State. now
 Ticket. #119
 Depends on. S1.
 Exit.
-- `[criterion:KNOWS-SAME-01]` Given 29 kinds of caller, when each reads with both rules, then the rows of the three tables are equal.
+- `[criterion:KNOWS-SAME-01]` Given 30 kinds of caller, when each reads with both rules, then the rows of the three tables are equal.
 - `[criterion:KNOWS-ALONE-01]` Given a statement with two callers, when it runs, then each row is one that one of them reads alone.
 - `[criterion:KNOWS-NULL-01]` Given a caller, when one setting is empty or broken, then the caller reads no new row.
 - `[criterion:KNOWS-END-01]` Given an open transaction, when an access ends, then the next statement does not read its rows.
