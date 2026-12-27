@@ -71,7 +71,7 @@ export function useGovernanceData(props: GovernanceClientProps) {
     ? rawScope
     : "workspace";
   const participantId = params.get("participantId") ?? undefined;
-  const requestId = params.get("requestId");
+  const requestId = scope === "request" ? params.get("requestId") : null;
   const [request, setRequest] = useState(requestId ?? "");
 
   const viewer: PolicyViewer = {

@@ -239,3 +239,39 @@ test("[control:rules-chat-ends] when the person loses the chat of a request duri
   await tab(page, "workspace").click();
   await expect(tab(page, "workspace")).toHaveAttribute("aria-selected", "true");
 });
+
+for (const other of ["valid", "missing"]) {
+  test(`[control:rules-mixed-link] an unrelated ${other} request cannot change the channel or its rules`, async ({
+    page,
+    board,
+  }) => {
+    const target = { scope: "channel", conversationId: board.vault };
+    const request = await board.alice.write("requests", {
+      conversationId: board.general,
+      assigneeParticipantId: board.bot,
+      title: "Invoice",
+      body: "Check the amount",
+    });
+    await writeRules(board, target, 0, { maxHopDepth: 2 });
+    const requestId = other === "valid" ? field(request.request) : randomUUID();
+    await board.alice.login(
+      page,
+      `governance?scope=channel&conversationId=${board.vault}&requestId=${requestId}`,
+    );
+    await expect(
+      page.getByRole("heading", { name: /^Policy for Vault/u }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("combobox", { name: "Conversation" }),
+    ).toHaveText("Vault");
+    await expect(result(page)).toHaveText("2");
+    await button(page, "Edit policy").click();
+    await chain(page).fill("1");
+    expect(await save(page, 200)).toMatchObject({
+      target,
+      expectedVersion: 1,
+      rules: { maxHopDepth: 1 },
+    });
+    await expect(result(page)).toHaveText("1");
+  });
+}

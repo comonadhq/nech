@@ -42,13 +42,13 @@ export default async function Page({
   const ctx = { accessToken, workspaceId: view.workspace.id },
     signal = new AbortController().signal;
   const query = new URL(path, "http://nech.local").searchParams;
-  const requestId = query.get("requestId");
+  const scope = query.get("scope") ?? "workspace";
+  const requestId = scope === "request" ? query.get("requestId") : null;
   const request = requestId
     ? await getRequestStatus(accessToken, ctx.workspaceId, requestId)
     : null;
   const signIn = "/login?next=" + encodeURIComponent(path);
   if (request?.ok === false && request.status === 401) redirect(signIn);
-  const scope = query.get("scope") ?? "workspace";
   const conversationId =
     request !== null
       ? request.ok
