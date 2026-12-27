@@ -185,6 +185,7 @@ test("[control:kept-back] a text of a chat and of a thread come back after a loa
   await expect(composerOf(page)).toHaveValue(`${text} today`);
   await send(page);
   await expect.poll(() => countInDatabase(board, `${text} today`)).toBe(1);
+  await expect(unsentOf(page)).toHaveCount(0);
   await loadAgain(page);
   await expect(replyOf(page)).toHaveValue(reply);
   await expect(composerOf(page)).toHaveValue("");
@@ -440,7 +441,7 @@ test("[control:kept-file] a file of an unsent message comes back with it, Delete
   await unsentOf(copiedTab).getByRole("button", { name: "Delete" }).click();
   await expect(unsentOf(copiedTab)).toHaveCount(0);
   await expect(
-    copiedTab.getByText("salaries.csv can still be in #general"),
+    copiedTab.getByText("salaries.csv can still be in #general").first(),
   ).toBeVisible();
   expect(await revokedAt()).toEqual([false]);
 
