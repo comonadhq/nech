@@ -539,5 +539,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 243,
     "merged": "2026-12-27",
     "title": "fix(app): the app asks before it removes a text or a file, and an early press loses nothing"
+  },
+  {
+    "number": 248,
+    "merged": "2026-12-27",
+    "title": "feat(app): a page that did not load completely says so, and an empty chat says who can read"
   }
 ];

@@ -5,6 +5,20 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-27",
     changes: [
       {
+        id: "leave-the-chat-ends-the-access",
+        label: "Better",
+        title: "“Leave the chat” ends the access of a guest",
+        text: "A guest who leaves has no access any more, and their place in the limit is free at once. People and AI shows when the guest left.",
+        pullRequest: 249,
+      },
+      {
+        id: "a-card-goes-with-its-guest",
+        label: "Better",
+        title: "A card goes away when its guest is gone",
+        text: "When a guest leaves or you stop their access, their open questions end. No answer of your AI waits for your yes any more, and the same words still need a yes before a different guest can read them.",
+        pullRequest: 249,
+      },
+      {
         id: "a-page-says-that-it-did-not-load",
         label: "Better",
         title: "A page says when it did not load completely",
