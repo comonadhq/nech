@@ -130,6 +130,7 @@ Trigger: the person selects a row with the kind "Answer" or "Message". The row s
 3. When the server confirms, the row goes away, a line says what happened, and the next row opens.
 
 Result: the person decides about a text of their AI in the same place as each other item.
+Edge: on a phone, the send button and "Do not send" stand in one row with a menu. The menu has "Change it". For a message it can also have "Send, and do not ask me again here". It says why a choice is off.
 Edge: when the text does not fit, the send button waits until the person saw its end and who reads it. "Show the rest" goes there. This also counts for a changed text. "Do not send" does not wait.
 Edge: the send button also waits until the files are there and until each picture loaded or failed. When the files do not load, the person can send without a look, and the pane says so. A changed answer goes out with no source, so it does not wait for the files.
 Edge: one opening of the pane reads the files one time. "Try again" reads them again.

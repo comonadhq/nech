@@ -102,6 +102,7 @@ A typed topic counts when the person selects "Save", also with no Enter. "car in
 
 Failure paths:
 
+- When the page cannot read the profile, a note says so and has "Try again".
 - With no change, the form says "You changed nothing."
 - Each field with a wrong value has the reason below it. The foot names what to change first.
 - After a `409` response, the form says "Somebody changed this profile. Your text is still here." and offers "Load the new one".

@@ -1,0 +1,335 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/one-row-of-buttons.md"],
+  "tests": [
+    "apps/app/e2e/chat-files.spec.ts",
+    "apps/app/e2e/held-foot.spec.ts",
+    "apps/app/e2e/kept-texts.spec.ts",
+    "apps/app/e2e/library-files.spec.ts",
+    "apps/app/e2e/people-changes.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "ONE-ROW-01",
+      "controls": ["held-foot-one-row"]
+    },
+    {
+      "criterion": "ONE-ROW-02",
+      "controls": ["held-foot-menu-waits"]
+    },
+    {
+      "criterion": "ONE-ROW-03",
+      "controls": ["held-foot-menu-press"]
+    },
+    {
+      "criterion": "ONE-ROW-04",
+      "controls": ["people-e2e-profile-again"]
+    },
+    {
+      "criterion": "ONE-ROW-05",
+      "controls": ["field-file-double-press"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "chat-files-e2e-send",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-files.spec.ts."
+    },
+    {
+      "control": "message-files-e2e-only",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-files.spec.ts."
+    },
+    {
+      "control": "message-files-e2e-edit",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-files.spec.ts."
+    },
+    {
+      "control": "message-files-e2e-refused",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-files.spec.ts."
+    },
+    {
+      "control": "message-files-e2e-gone",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-files.spec.ts."
+    },
+    {
+      "control": "message-files-e2e-guest",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-files.spec.ts."
+    },
+    {
+      "control": "chat-files-e2e-phone",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-files.spec.ts."
+    },
+    {
+      "control": "chat-files-e2e-refused",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-files.spec.ts."
+    },
+    {
+      "control": "chat-files-e2e-leave",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-files.spec.ts."
+    },
+    {
+      "control": "chat-files-e2e-receiver",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-files.spec.ts."
+    },
+    {
+      "control": "chat-files-e2e-many",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-files.spec.ts."
+    },
+    {
+      "control": "chat-files-e2e-private",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-files.spec.ts."
+    },
+    {
+      "control": "chat-files-e2e-jpeg",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-files.spec.ts."
+    },
+    {
+      "control": "chat-files-e2e-stopped",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-files.spec.ts."
+    },
+    {
+      "control": "chat-files-e2e-sign-out",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-files.spec.ts."
+    },
+    {
+      "control": "chat-files-e2e-keyboard",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-files.spec.ts."
+    },
+    {
+      "control": "chat-files-e2e-said",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-files.spec.ts."
+    },
+    {
+      "control": "chat-files-e2e-small",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-files.spec.ts."
+    },
+    {
+      "control": "chat-files-e2e-tablet",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-files.spec.ts."
+    },
+    {
+      "control": "chat-files-e2e-renamed",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-files.spec.ts."
+    },
+    {
+      "control": "chat-files-e2e-photo",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-files.spec.ts."
+    },
+    {
+      "control": "chat-files-e2e-sign-out-upload",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-files.spec.ts."
+    },
+    {
+      "control": "chat-files-e2e-sign-out-dead",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-files.spec.ts."
+    },
+    {
+      "control": "chat-files-e2e-both-sources",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-files.spec.ts."
+    },
+    {
+      "control": "kept-two-people",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/kept-texts.spec.ts."
+    },
+    {
+      "control": "kept-back",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/kept-texts.spec.ts."
+    },
+    {
+      "control": "kept-one-message",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/kept-texts.spec.ts."
+    },
+    {
+      "control": "kept-used-key",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/kept-texts.spec.ts."
+    },
+    {
+      "control": "kept-unsent",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/kept-texts.spec.ts."
+    },
+    {
+      "control": "kept-elsewhere",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/kept-texts.spec.ts."
+    },
+    {
+      "control": "kept-in-background",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/kept-texts.spec.ts."
+    },
+    {
+      "control": "kept-lost-answer",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/kept-texts.spec.ts."
+    },
+    {
+      "control": "kept-two-tabs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/kept-texts.spec.ts."
+    },
+    {
+      "control": "kept-early",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/kept-texts.spec.ts."
+    },
+    {
+      "control": "kept-double-press",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/kept-texts.spec.ts."
+    },
+    {
+      "control": "kept-double-enter",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/kept-texts.spec.ts."
+    },
+    {
+      "control": "kept-only-texts",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/kept-texts.spec.ts."
+    },
+    {
+      "control": "library-e2e-send",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/library-files.spec.ts."
+    },
+    {
+      "control": "library-e2e-stop",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/library-files.spec.ts."
+    },
+    {
+      "control": "library-e2e-stop-late",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/library-files.spec.ts."
+    },
+    {
+      "control": "library-e2e-unknown",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/library-files.spec.ts."
+    },
+    {
+      "control": "library-e2e-gone-chat",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/library-files.spec.ts."
+    },
+    {
+      "control": "library-e2e-return",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/library-files.spec.ts."
+    },
+    {
+      "control": "library-e2e-open-phone",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/library-files.spec.ts."
+    },
+    {
+      "control": "library-e2e-elsewhere",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/library-files.spec.ts."
+    },
+    {
+      "control": "library-e2e-closed",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/library-files.spec.ts."
+    },
+    {
+      "control": "library-e2e-keyboard",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/library-files.spec.ts."
+    },
+    {
+      "control": "library-e2e-row",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/library-files.spec.ts."
+    },
+    {
+      "control": "library-e2e-sign-out",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/library-files.spec.ts."
+    },
+    {
+      "control": "library-e2e-broken",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/library-files.spec.ts."
+    },
+    {
+      "control": "library-e2e-original",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/library-files.spec.ts."
+    },
+    {
+      "control": "people-e2e-new-guest",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/people-changes.spec.ts."
+    },
+    {
+      "control": "people-e2e-role-change",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/people-changes.spec.ts."
+    },
+    {
+      "control": "people-e2e-trouble-seen",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/people-changes.spec.ts."
+    },
+    {
+      "control": "people-e2e-pane-focus",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/people-changes.spec.ts."
+    },
+    {
+      "control": "people-e2e-phone-search",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/people-changes.spec.ts."
+    },
+    {
+      "control": "people-e2e-clear-focus",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/people-changes.spec.ts."
+    },
+    {
+      "control": "people-e2e-stop-each",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/people-changes.spec.ts."
+    },
+    {
+      "control": "people-e2e-connect-again",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/people-changes.spec.ts."
+    },
+    {
+      "control": "people-e2e-no-field",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/people-changes.spec.ts."
+    }
+  ]
+}

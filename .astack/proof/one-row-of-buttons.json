@@ -1,0 +1,238 @@
+{
+  "version": 1,
+  "change": "one-row-of-buttons",
+  "base": "6cde039d725d1b5ad7a4f0f4ee9b49c3879c79d9",
+  "scope": [
+    {
+      "path": ".astack/archive/card-of-two-questions.json",
+      "obligation": "ONE-ROW-01"
+    },
+    {
+      "path": ".astack/one-row-of-buttons-links.json",
+      "obligation": "ONE-ROW-01"
+    },
+    {
+      "path": ".astack/proof/card-of-two-questions.json",
+      "obligation": "ONE-ROW-01"
+    },
+    {
+      "path": ".astack/proof/one-row-of-buttons.json",
+      "obligation": "ONE-ROW-01"
+    },
+    {
+      "path": "apps/app/e2e/chat-files.spec.ts",
+      "obligation": "ONE-ROW-01"
+    },
+    {
+      "path": "apps/app/e2e/held-foot.spec.ts",
+      "obligation": "ONE-ROW-01"
+    },
+    {
+      "path": "apps/app/e2e/kept-texts.spec.ts",
+      "obligation": "ONE-ROW-05"
+    },
+    {
+      "path": "apps/app/e2e/library-files.spec.ts",
+      "obligation": "ONE-ROW-01"
+    },
+    {
+      "path": "apps/app/e2e/people-changes.spec.ts",
+      "obligation": "ONE-ROW-04"
+    },
+    {
+      "path": "apps/app/src/components/files/file-tile.tsx",
+      "obligation": "ONE-ROW-05"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answer-foot.tsx",
+      "obligation": "ONE-ROW-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answer-menu.tsx",
+      "obligation": "ONE-ROW-02"
+    },
+    {
+      "path": "apps/app/src/components/list-page/late-clicks.ts",
+      "obligation": "ONE-ROW-01"
+    },
+    {
+      "path": "apps/app/src/components/people/people-client.tsx",
+      "obligation": "ONE-ROW-01"
+    },
+    {
+      "path": "apps/app/src/components/people/use-profile.ts",
+      "obligation": "ONE-ROW-04"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "ONE-ROW-01"
+    },
+    {
+      "path": "docs/adr/0065-a-message-that-answers-a-guest-waits-for-the-person-of-the-ai.md",
+      "obligation": "ONE-ROW-02"
+    },
+    {
+      "path": "docs/plans/one-row-of-buttons.md",
+      "obligation": "ONE-ROW-01"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "ONE-ROW-04"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "ONE-ROW-05"
+    },
+    {
+      "path": "docs/product/workflows/home.md",
+      "obligation": "ONE-ROW-01"
+    },
+    {
+      "path": "formal/AnswerMenu.cfg",
+      "obligation": "ONE-ROW-03"
+    },
+    {
+      "path": "formal/AnswerMenu.tla",
+      "obligation": "ONE-ROW-03"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/one-row-of-buttons.md",
+    "aggregate": {
+      "path": "apps/app/src/components/knowledge/pending-answer-menu.tsx",
+      "symbol": "AnswerChoice"
+    },
+    "terms": ["Participant", "Message", "Conversation"],
+    "invariants": [
+      {
+        "name": "No text goes out before its person saw this form of it",
+        "modelRef": "NoTextGoesOutUnseen"
+      },
+      {
+        "name": "A text gets one decision",
+        "modelRef": "ATextGetsOneDecision"
+      },
+      {
+        "name": "A menu closes with its text",
+        "modelRef": "AMenuClosesWithItsText"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/one-row-of-buttons-links.json",
+      "criteria": [
+        "ONE-ROW-01",
+        "ONE-ROW-02",
+        "ONE-ROW-03",
+        "ONE-ROW-04",
+        "ONE-ROW-05"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0065-a-message-that-answers-a-guest-waits-for-the-person-of-the-ai.md",
+        "decision": "D4"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Which choices of a waiting text stand in the menu, when they are off, why, and where the focus goes after each one.",
+    "callersKnow": [
+      "The foot gives each choice its name, its state and what it does."
+    ],
+    "deletionTest": "Without the menu, the buttons take four rows on a phone.",
+    "alternatives": [
+      {
+        "name": "A row that scrolls sideways",
+        "rejectedBecause": "A button can then be out of view."
+      },
+      {
+        "name": "Change it in the row when the menu has nothing else",
+        "rejectedBecause": "Three buttons need 371 px and have 358 px, and its place then changes."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/components/knowledge/pending-answer-menu.tsx",
+          "symbol": "PendingAnswerMenu"
+        },
+        "modelAction": "OpenMenu"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/knowledge/pending-answer-foot.tsx",
+          "symbol": "PendingAnswerFoot"
+        },
+        "modelAction": "Send"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/knowledge/use-held-decision.ts",
+          "symbol": "useHeldDecision"
+        },
+        "modelAction": "Refuse"
+      }
+    ],
+    "omitted": [
+      "The height of the row and the words. The browser tests measure and read them.",
+      "The files of a text. The present tests of waiting files read them."
+    ]
+  },
+  "model": {
+    "module": "formal/AnswerMenu.tla",
+    "config": "formal/AnswerMenu.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Three texts one after the other, each with two forms, in each order of the presses."
+    ],
+    "fairness": [],
+    "invariants": [
+      "NoTextGoesOutUnseen",
+      "ATextGetsOneDecision",
+      "AMenuDecidesForItsText",
+      "AMenuClosesWithItsText"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/AnswerMenu.tla",
+      "action": "Send",
+      "original": "  /\\ seen = text\n",
+      "replacement": "  /\\ way = \"row\" => seen = text\n",
+      "defect": "N01: The menu does not wait for the end of the text",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoTextGoesOutUnseen"
+      }
+    },
+    {
+      "file": "formal/AnswerMenu.tla",
+      "action": "Send",
+      "original": "  /\\ seen = text\n  /\\ isReady\n  /\\ ~isSending\n",
+      "replacement": "  /\\ seen = text\n  /\\ isReady\n",
+      "defect": "N02: A second press decides again",
+      "expect": {
+        "kind": "invariant",
+        "name": "ATextGetsOneDecision"
+      }
+    },
+    {
+      "file": "formal/AnswerMenu.tla",
+      "action": "TheNextTextOpens",
+      "original": "  /\\ isSending' = FALSE\n  /\\ menu' = Closed\n",
+      "replacement": "  /\\ isSending' = FALSE\n  /\\ menu' = menu\n",
+      "defect": "N03: The menu stays open for the next text",
+      "expect": {
+        "kind": "invariant",
+        "name": "AMenuClosesWithItsText"
+      }
+    }
+  ],
+  "limits": [
+    "The CI runs the browser tests in Chromium only.",
+    "No real iPhone and no real screen reader are tested."
+  ]
+}
