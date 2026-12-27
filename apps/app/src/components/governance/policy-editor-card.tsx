@@ -72,7 +72,7 @@ export function PolicyEditorCard({
               <p tabIndex={-1} ref={focusConflict}>
                 Somebody saved version {state.newest.version} of these rules.{" "}
                 {review.questions.length
-                  ? "Choose a value for each rule you both changed. Apply your choices, then review the draft before you save."
+                  ? "For each rule, select “Keep” for the saved value or “Use” for yours. Apply your choices to review the draft before saving."
                   : "Reload to add your changes to that version. You can review the draft before you save."}
               </p>
               {review.questions.map(({ field, mine, now }) => (

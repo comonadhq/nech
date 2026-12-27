@@ -234,7 +234,10 @@ for (const width of [1280, 390]) {
       const use = button(page, "Use 8");
       const other = button(page, "Use 90");
       await expect(
-        page.getByText(/Somebody saved version 2/u),
+        page.getByText(
+          "Somebody saved version 2 of these rules. For each rule, select “Keep” for the saved value or “Use” for yours. Apply your choices to review the draft before saving.",
+          { exact: true },
+        ),
       ).toBeInViewport();
       await expect(use).toBeInViewport();
       const place = await other.boundingBox();

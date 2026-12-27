@@ -248,6 +248,9 @@ test("[control:rules-conflict-retry] reading a newer version again sends no seco
   });
   await app.settle();
   expect(calls).toEqual(["POST", "GET", "GET"]);
+  expect(app.text()).toContain(
+    "For each rule, select “Keep” for the saved value or “Use” for yours. Apply your choices to review the draft before saving.",
+  );
   expect(app.has("Use 2")).toBe(true);
   expect(app.has("Keep 1")).toBe(true);
 });
