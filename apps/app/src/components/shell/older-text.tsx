@@ -42,6 +42,7 @@ export function OlderText({
       <div className="flex gap-2">
         <CompactButton
           type="button"
+          variant="secondary"
           onClick={() => {
             memory.bringBack(scope);
             announce("Your message is in the field.");
@@ -52,7 +53,7 @@ export function OlderText({
         </CompactButton>
         <CompactButton
           type="button"
-          variant="secondary"
+          variant="ghost"
           onClick={() => {
             memory.deleteOlder(scope);
             announce("You deleted the message.");

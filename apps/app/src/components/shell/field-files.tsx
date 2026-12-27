@@ -81,7 +81,7 @@ export function FieldFiles({
       {notes.map(({ words, onClose }) => (
         <div
           key={words}
-          className="flex items-center justify-between gap-2 pr-1.5 pl-3 text-xs/4 text-danger"
+          className="flex items-center justify-between gap-2 py-1 pr-1.5 pl-3 text-xs/4 text-danger"
         >
           <p className="min-w-0 [overflow-wrap:anywhere]">{words}</p>
           <CompactButton
