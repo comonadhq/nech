@@ -1,0 +1,526 @@
+{
+  "version": 1,
+  "change": "guest-leaves",
+  "base": "81cac4486449a0716530030309153522a3a501d2",
+  "scope": [
+    {
+      "path": ".astack/archive/a-lost-page-says-so.json",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": ".astack/guest-leaves-links.json",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": ".astack/proof/a-lost-page-says-so.json",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": ".astack/proof/guest-leaves.json",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/api/src/connect.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/api/src/main.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/api/src/openapi.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/api/tests/b17-connect-routes.test.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/api/tests/b17-contact-doors.test.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/app/e2e/guest-leaves.spec.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/app/src/app/api/guest/session/leave/route.ts",
+      "obligation": "GUEST-LEAVE-04"
+    },
+    {
+      "path": "apps/app/src/components/governance/guest-limits-card.tsx",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-api.ts",
+      "obligation": "GUEST-LEAVE-04"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-end.tsx",
+      "obligation": "GUEST-LEAVE-04"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-leave.tsx",
+      "obligation": "GUEST-LEAVE-04"
+    },
+    {
+      "path": "apps/app/src/components/guest/use-guest-session.ts",
+      "obligation": "GUEST-LEAVE-04"
+    },
+    {
+      "path": "apps/app/src/components/people/guest-pane.tsx",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/app/src/components/people/guest-parts.tsx",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/app/src/components/people/guest-words.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/app/src/components/people/people-row-parts.tsx",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/app/src/components/people/use-guests.tsx",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/app/src/lib/api-client.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/app/src/lib/contacts-model.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/app/src/lib/guest-rows.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/app/src/lib/guest-tabs.ts",
+      "obligation": "GUEST-LEAVE-04"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "GUEST-LEAVE-04"
+    },
+    {
+      "path": "apps/app/tests/guest-keeps-messages.test.ts",
+      "obligation": "GUEST-LEAVE-04"
+    },
+    {
+      "path": "apps/app/tests/guest-leave-route.test.ts",
+      "obligation": "GUEST-LEAVE-04"
+    },
+    {
+      "path": "apps/app/tests/people-guest-results.test.tsx",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/app/tests/people-guests-pane.test.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/app/tests/people-list.test.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/app/tests/tab-person.test.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "docs/adr/0017-external-agent-connect-isolation-and-pointer-wakes.md",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "docs/adr/0029-shareable-webmcp-links-and-thread-isolation.md",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "docs/adr/0062-an-answer-to-an-outsider-waits-for-the-person-of-the-ai.md",
+      "obligation": "GUEST-LEAVE-03"
+    },
+    {
+      "path": "docs/adr/0071-a-reply-in-the-thread-of-a-question-is-its-answer.md",
+      "obligation": "GUEST-LEAVE-03"
+    },
+    {
+      "path": "docs/adr/0077-a-guest-who-leaves-has-no-access-any-more.md",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/B23.md",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "docs/product/workflows/governance-and-admin.md",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "formal/GuestLeaves.cfg",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "formal/GuestLeaves.tla",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "packages/db/src/agent-connect.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "packages/db/src/answer-waits.ts",
+      "obligation": "GUEST-LEAVE-03"
+    },
+    {
+      "path": "packages/db/src/knowledge.ts",
+      "obligation": "GUEST-LEAVE-02"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "packages/db/tests/guest-leaves.test.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "packages/db/tests/one-side-honest.test.ts",
+      "obligation": "GUEST-LEAVE-03"
+    },
+    {
+      "path": "packages/db/tests/participant-access.test.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "packages/db/tests/random-ways-wrong.test.ts",
+      "obligation": "GUEST-LEAVE-03"
+    },
+    {
+      "path": "packages/db/tests/random-ways.test.ts",
+      "obligation": "GUEST-LEAVE-03"
+    },
+    {
+      "path": "packages/db/tests/random-ways/law.ts",
+      "obligation": "GUEST-LEAVE-03"
+    },
+    {
+      "path": "packages/db/tests/random-ways/rows.ts",
+      "obligation": "GUEST-LEAVE-03"
+    },
+    {
+      "path": "packages/db/tests/random-ways/scene.ts",
+      "obligation": "GUEST-LEAVE-03"
+    },
+    {
+      "path": "packages/db/tests/random-ways/steps.ts",
+      "obligation": "GUEST-LEAVE-03"
+    },
+    {
+      "path": "packages/db/tests/random-ways/walk.ts",
+      "obligation": "GUEST-LEAVE-03"
+    },
+    {
+      "path": "packages/db/tests/random-ways/wrong-versions.ts",
+      "obligation": "GUEST-LEAVE-03"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "packages/domain/src/agent-connect.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "packages/domain/src/knowledge.ts",
+      "obligation": "GUEST-LEAVE-02"
+    },
+    {
+      "path": "packages/domain/tests/question-next-steps.test.ts",
+      "obligation": "GUEST-LEAVE-02"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "packages/runtime/src/runtime.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270128000100_guest_leaves.sql",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zs_guest_leaves.sql",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "GUEST-LEAVE-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/app-redesign/B23.md",
+    "aggregate": {
+      "path": "apps/app/src/components/guest/use-guest-session.ts",
+      "symbol": "GuestTerminalReason"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "External Contact",
+      "Invitation",
+      "Channel",
+      "Message",
+      "Knowledge Request",
+      "Pending Answer",
+      "Agent Owner"
+    ],
+    "invariants": [
+      {
+        "name": "After the end of an access, no question of the guest is open and no answer waits",
+        "modelRef": "NothingWaitsAfterTheEnd"
+      },
+      {
+        "name": "The place in the limit is free after the end, and only then",
+        "modelRef": "ThePlaceIsFree"
+      },
+      {
+        "name": "A question with a reply keeps its answer",
+        "modelRef": "TheReplyStays"
+      },
+      {
+        "name": "Words that waited for a yes reach no different side without one",
+        "modelRef": "WordsNeedAYes"
+      },
+      {
+        "name": "The page says that the guest left only after the access ended",
+        "modelRef": "ThePageIsTrue"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/guest-leaves-links.json",
+      "criteria": [
+        "GUEST-LEAVE-01",
+        "GUEST-LEAVE-02",
+        "GUEST-LEAVE-03",
+        "GUEST-LEAVE-04"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0077-a-guest-who-leaves-has-no-access-any-more.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0077-a-guest-who-leaves-has-no-access-any-more.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0077-a-guest-who-leaves-has-no-access-any-more.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0077-a-guest-who-leaves-has-no-access-any-more.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0077-a-guest-who-leaves-has-no-access-any-more.md",
+        "decision": "D5"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Which rows end with an access, in which order they are locked, and which words still need a yes.",
+    "callersKnow": [
+      "leaveAsContact takes the hash of the key and gives left, ended, blocked or unknown.",
+      "A second call with the same key changes nothing."
+    ],
+    "deletionTest": "Without the function, the route must end the contact, its keys, its webhook, each membership and each question itself, and a manager must do the same a second time.",
+    "alternatives": [
+      {
+        "name": "Each end of a session in the browser ends the access",
+        "rejectedBecause": "A wrong clock of a browser then ends a good access for ever."
+      },
+      {
+        "name": "A new state for a contact that left",
+        "rejectedBecause": "The app of the last release refuses the full list of guests for an unknown state."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/agent-connect.ts",
+          "symbol": "leaveAsContact"
+        },
+        "modelAction": "LeaveIsConfirmed"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/guest/guest-leave.tsx",
+          "symbol": "GuestLeave"
+        },
+        "modelAction": "PressLeave"
+      }
+    ],
+    "omitted": [
+      "The 7 days after which the same words go out again. The database tests hold them.",
+      "A step of a Request, a Handoff or an Approval with such words. The database tests hold it.",
+      "The end of a question by its own time."
+    ]
+  },
+  "model": {
+    "module": "formal/GuestLeaves.tla",
+    "config": "formal/GuestLeaves.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One guest with one question, one waiting answer, one second guest who comes and goes, and one page of the browser."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "NothingWaitsAfterTheEnd",
+      "ThePlaceIsFree",
+      "TheReplyStays",
+      "WordsNeedAYes",
+      "ThePageIsTrue"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/GuestLeaves.tla",
+      "action": "EndAccess",
+      "original": "  /\\ question' = IF question = \"open\" THEN (IF hasReply THEN \"expired\" ELSE \"cancelled\") ELSE question\n",
+      "replacement": "  /\\ question' = question\n",
+      "defect": "N01: An end of the access that leaves the question open",
+      "expect": {
+        "kind": "invariant",
+        "name": "NothingWaitsAfterTheEnd"
+      }
+    },
+    {
+      "file": "formal/GuestLeaves.tla",
+      "action": "EndAccess",
+      "original": "  /\\ card' = IF card = \"waiting\" THEN \"ended\" ELSE card\n",
+      "replacement": "  /\\ card' = card\n",
+      "defect": "N02: A person keeps a card that they can only refuse",
+      "expect": {
+        "kind": "invariant",
+        "name": "NothingWaitsAfterTheEnd"
+      }
+    },
+    {
+      "file": "formal/GuestLeaves.tla",
+      "action": "EndAccess",
+      "original": "  /\\ isCounted' = FALSE\n",
+      "replacement": "  /\\ isCounted' = isCounted\n",
+      "defect": "N03: A guest who left still has a place in the limit",
+      "expect": {
+        "kind": "invariant",
+        "name": "ThePlaceIsFree"
+      }
+    },
+    {
+      "file": "formal/GuestLeaves.tla",
+      "action": "EndAccess",
+      "original": "(IF hasReply THEN \"expired\" ELSE \"cancelled\")",
+      "replacement": "\"cancelled\"",
+      "defect": "N04: A question loses the reply that was its answer",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheReplyStays"
+      }
+    },
+    {
+      "file": "formal/GuestLeaves.tla",
+      "action": "SendSameWords",
+      "original": "  /\\ ~LostItsAsker\n",
+      "replacement": "",
+      "defect": "N05: The same words go to a second guest with no yes",
+      "expect": {
+        "kind": "invariant",
+        "name": "WordsNeedAYes"
+      }
+    },
+    {
+      "file": "formal/GuestLeaves.tla",
+      "action": "AnswerOfLeaveIsLost",
+      "original": "  /\\ page' = \"not_ended\"\n",
+      "replacement": "  /\\ page' = \"left\"\n",
+      "defect": "N06: The page says that the guest left when nobody confirmed it",
+      "expect": {
+        "kind": "invariant",
+        "name": "ThePageIsTrue"
+      }
+    }
+  ],
+  "limits": [
+    "The model has no time and no rights of the database. The tests of the database hold them.",
+    "The random walks hold more guests, chats and questions than the model.",
+    "The browser controls ran in Chromium only."
+  ]
+}
