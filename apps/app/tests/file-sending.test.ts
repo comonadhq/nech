@@ -71,6 +71,18 @@ const STOPPED = {
   isStopped: true,
 } as const;
 
+const LOST_ANSWER = {
+  kind: "failed",
+  reason: "No answer",
+  mayHaveArrived: true,
+} as const;
+const USED_KEY = {
+  kind: "failed",
+  reason: "Used",
+  mayHaveArrived: false,
+  needsNewKey: true,
+} as const;
+
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const neverStops = (): UploadInParts => ({
   stop: new AbortController().signal,
@@ -88,6 +100,7 @@ function createHarness({
   look = () => "read",
   onLook = () => undefined,
   waitsUntilStopped = false,
+  isSecondTry = false,
 }: {
   readonly upload?: Upload;
   readonly scanOf?: (versionId: string, read: number) => FileScan;
@@ -97,6 +110,7 @@ function createHarness({
   readonly look?: () => "read" | "no-answer" | "no-access";
   readonly onLook?: (files: readonly StoredFile[]) => void;
   readonly waitsUntilStopped?: boolean;
+  readonly isSecondTry?: boolean;
 } = {}) {
   const calls: string[] = [];
   const messages: PendingSubmission[] = [];
@@ -176,6 +190,7 @@ function createHarness({
         files: ids.map(fileOf),
       }),
       "7",
+      isSecondTry,
     );
   const write = (...ids: readonly string[]) =>
     writeAs("key", "The window of today", ...ids);
@@ -381,36 +396,43 @@ describe("A message with files", () => {
     expect(run.calls).toEqual(["upload a:0", "message"]);
   });
 
-  test("[control:chat-files-stop] Stop ends the message at once, and Delete takes back each file that went up, also a late one", async () => {
-    const gate = Promise.withResolvers<void>();
-    const run = createHarness({
-      upload: async (_scope, file) => {
-        if (file.id === "b") await gate.promise;
-        return stored(file.id);
-      },
-    });
-    run.write("a", "b", "c");
-    await settle();
-    expect(run.kinds("a", "b", "c")).toEqual([
-      "checking",
-      "uploading",
-      "waiting",
-    ]);
-    run.memory.stop(office, "key");
-    await settle();
-    expect(run.status()).toEqual(STOPPED);
-    run.memory.remove(office, "key");
-    gate.resolve();
-    await settle();
-    expect(run.calls).toEqual([
-      "upload a:0",
-      "upload b:0",
-      "take back artefact-a",
-      "take back artefact-b",
-    ]);
-    expect(run.memory.getOutbox(office)).toEqual([]);
-    expect(run.messages).toEqual([]);
-  });
+  test.each([
+    { words: "a new text", isSecondTry: false },
+    { words: "a text that perhaps arrived before", isSecondTry: true },
+  ])(
+    "[control:chat-files-stop] Stop ends $words at once, and Delete takes back each file that went up, also a late one",
+    async ({ isSecondTry }) => {
+      const gate = Promise.withResolvers<void>();
+      const run = createHarness({
+        isSecondTry,
+        upload: async (_scope, file) => {
+          if (file.id === "b") await gate.promise;
+          return stored(file.id);
+        },
+      });
+      run.write("a", "b", "c");
+      await settle();
+      expect(run.kinds("a", "b", "c")).toEqual([
+        "checking",
+        "uploading",
+        "waiting",
+      ]);
+      run.memory.stop(office, "key");
+      await settle();
+      expect(run.status()).toEqual(STOPPED);
+      run.memory.remove(office, "key");
+      gate.resolve();
+      await settle();
+      expect(run.calls).toEqual([
+        "upload a:0",
+        "upload b:0",
+        "take back artefact-a",
+        "take back artefact-b",
+      ]);
+      expect(run.memory.getOutbox(office)).toEqual([]);
+      expect(run.messages).toEqual([]);
+    },
+  );
 
   test("[control:chat-files-stop-waiting] Stop also ends a message that waits behind the files of another one", async () => {
     const gate = Promise.withResolvers<void>();
@@ -473,6 +495,27 @@ describe("A message with files", () => {
     run.memory.remove(office, "key");
     await settle();
     expect(run.calls).toEqual(["upload a:0", "message", "still there a.jpg"]);
+  });
+
+  test("[control:chat-files-used-key] a used key says that this form never arrived, so Delete takes its file back", async () => {
+    const run = createHarness({
+      isSecondTry: true,
+      answers: [LOST_ANSWER, USED_KEY],
+    });
+    run.write("a");
+    await settle();
+    run.memory.retry(office, "key");
+    await settle();
+    const [entry] = run.memory.getOutbox(office);
+    run.memory.remove(office, entry?.submission.idempotencyKey ?? "");
+    await settle();
+    expect(run.memory.getOutbox(office)).toEqual([]);
+    expect(run.calls).toEqual([
+      "upload a:0",
+      "message",
+      "message",
+      "take back artefact-a",
+    ]);
   });
 
   test("[control:chat-files-not-taken-back] a file that Nech could not take back is named", async () => {
@@ -1490,6 +1533,14 @@ describe("A message with files", () => {
       expect(run.messages).toEqual([]);
     });
 
+    test("a new file at a text that perhaps arrived before: it goes back", async () => {
+      const run = createHarness({ scanOf: () => CHECKING, isSecondTry: true });
+      run.write("a");
+      await settle();
+      await signOut(run);
+      expect(run.calls).toEqual(["upload a:0", "take back artefact-a"]);
+    });
+
     test("a refused file that Nech stored: it goes back", async () => {
       const run = createHarness({ scanOf: () => VIRUS });
       run.write("a");
@@ -1596,14 +1647,12 @@ describe("A message with files", () => {
         answer: { kind: "sent", messageId: "m1", sequence: "8" },
         callsAfter: [],
       },
-      {
-        answer: { kind: "failed", reason: "No answer", mayHaveArrived: true },
-        callsAfter: [],
-      },
+      { answer: LOST_ANSWER, callsAfter: [] },
       {
         answer: { kind: "failed", reason: "Refused", mayHaveArrived: false },
         callsAfter: ["take back artefact-a"],
       },
+      { answer: USED_KEY, callsAfter: ["take back artefact-a"] },
     ];
     for (const { answer, callsAfter } of cases) {
       const gate = Promise.withResolvers<SendOutcome>();

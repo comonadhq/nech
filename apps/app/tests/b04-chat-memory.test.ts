@@ -254,18 +254,21 @@ describe("Feed rows", () => {
         afterSequence: "5",
         status: { kind: "failed", reason: "Offline" },
         mayHaveArrived: false,
+        mayFilesHaveArrived: false,
       },
       {
         submission: submission("b"),
         afterSequence: "5",
         status: { kind: "failed", reason: "Offline" },
         mayHaveArrived: false,
+        mayFilesHaveArrived: false,
       },
       {
         submission: submission("c"),
         afterSequence: "8",
         status: { kind: "sent", messageId: "m9", sequence: "7" },
         mayHaveArrived: false,
+        mayFilesHaveArrived: false,
       },
     ];
     expect(names(placeUnsent(rows(3, 5, 8), outbox))).toEqual([

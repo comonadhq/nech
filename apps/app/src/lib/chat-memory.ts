@@ -234,9 +234,9 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
 
   async function letFilesGo(
     scope: ChatScope,
-    { submission: { files = [] }, mayHaveArrived }: OutboxEntry,
+    { submission: { files = [] }, mayFilesHaveArrived }: OutboxEntry,
   ): Promise<void> {
-    if (mayHaveArrived) effects.nameFiles(scope, files);
+    if (mayFilesHaveArrived) effects.nameFiles(scope, files);
     else await dropFiles(scope, files);
   }
 
@@ -532,11 +532,15 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
             if (running?.isMessageOut === false) running.control.abort();
             await running?.ended;
             if (!isSigningOut) return;
-            const entry = entryOf(scope, key);
+            const entry = getOutbox(scope).find(
+              ({ submission: { idempotencyKey, files } }) =>
+                idempotencyKey === key ||
+                (files !== undefined && files === submission.files),
+            );
             if (
               entry === undefined ||
               entry.status.kind === "sent" ||
-              entry.mayHaveArrived
+              entry.mayFilesHaveArrived
             )
               return;
             await effects.dropFiles(scope, entry.submission.files ?? []);

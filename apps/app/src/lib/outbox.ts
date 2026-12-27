@@ -21,6 +21,7 @@ export interface OutboxEntry {
   readonly afterSequence: string;
   readonly status: OutboxStatus;
   readonly mayHaveArrived: boolean;
+  readonly mayFilesHaveArrived: boolean;
 }
 
 export type Outbox = readonly OutboxEntry[];
@@ -115,6 +116,7 @@ export function reduceOutbox(outbox: Outbox, event: OutboxEvent): Outbox {
             ),
           status: { kind: "waiting" },
           mayHaveArrived: event.mayHaveArrived === true,
+          mayFilesHaveArrived: false,
         },
       ];
     case "send":
@@ -144,9 +146,14 @@ export function reduceOutbox(outbox: Outbox, event: OutboxEvent): Outbox {
               isFileGone: event.isFileGone,
             },
             ...(event.newKey === undefined
-              ? { mayHaveArrived: entry.mayHaveArrived || event.mayHaveArrived }
+              ? {
+                  mayHaveArrived: entry.mayHaveArrived || event.mayHaveArrived,
+                  mayFilesHaveArrived:
+                    entry.mayFilesHaveArrived || event.mayHaveArrived,
+                }
               : {
                   mayHaveArrived: false,
+                  mayFilesHaveArrived: false,
                   submission: {
                     ...entry.submission,
                     idempotencyKey: event.newKey,
