@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import type { ConversationId, MessageId } from "@nech/auth";
 import {
   createMemoryInTx,
+  revokeAgentParticipantInTx,
   withRlsTransaction,
   type MemoryDbRecord,
 } from "@nech/db";
@@ -679,6 +680,57 @@ test("[control:redact-third-fact] a yes loses its note only when it settled a di
       expect((await versionsOf(f, draft)).at(-1)?.note).toBe(
         isSettledByYes ? null : "The new list starts in May",
       );
+    }
+  }));
+
+test("[control:redact-lock-order] an AI that saves a memory and the removal of this AI at the same moment both end well", () =>
+  fixture(async (f) => {
+    const office = await officeWithRoom(f);
+    const { alice, bob, claude, codex, chat, ai } = office;
+    for (const way of ["new", "replaces", "sources"] as const) {
+      const third = await ai(bob);
+      const room = await chat(alice, bob, claude, codex, third);
+      const source = await idOf(say(f, bob, room, { text: "Mail of Acme" }));
+      const { fact } = await factOn(f, office, room, [source]);
+      const save = () =>
+        withRlsTransaction(f.db, third.principal, (tx) =>
+          createMemoryInTx(tx, third.principal, {
+            scope: "conversation",
+            conversationId: room,
+            kind: "fact",
+            requestedStatus: "proposed",
+            content: {
+              title: "The keys",
+              summary: null,
+              body: "The driver has the keys.",
+              tags: [],
+              knowledgeDomains: [],
+            },
+            sources: [{ kind: "message", messageId: source }],
+            replacesMemoryId: way === "replaces" ? fact.id : null,
+            idempotencyKey: key(),
+          }),
+        );
+      let saving: Promise<unknown> = Promise.resolve();
+      let removal: Promise<unknown> = Promise.resolve();
+      await f.admin.begin(async (tx) => {
+        await tx`select id from public.connections where participant_id = ${third.id} for update`;
+        saving =
+          way === "sources"
+            ? update(f, third, fact, LORRY.text, { sources: [source] })
+            : save().then((saved) => expect(saved).toMatchObject({ ok: true }));
+        await untilBlocked(f);
+        removal = withRlsTransaction(f.db, alice.principal, (other) =>
+          revokeAgentParticipantInTx(other, {
+            workspaceId: alice.principal.workspaceId,
+            participantId: third.id,
+            actorParticipantId: alice.id,
+          }),
+        );
+        await untilBlocked(f, 2);
+      });
+      await saving;
+      expect([way, await removal]).toMatchObject([way, { ok: true }]);
     }
   }));
 

@@ -184,6 +184,59 @@ begin
 end;
 $$;
 
+create or replace function private.lock_sources_in_tx(p_memory_id uuid, p_sources jsonb)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_workspace_id uuid := private.current_workspace_id();
+  v_message_ids uuid[] := array(
+    select (s.value ->> 'messageId')::uuid
+      from pg_catalog.jsonb_array_elements(p_sources) s
+     where s.value ->> 'kind' = 'message'
+  );
+  v_question_ids uuid[] := array(
+    select (s.value ->> 'knowledgeRequestId')::uuid
+      from pg_catalog.jsonb_array_elements(p_sources) s
+     where s.value ->> 'kind' = 'knowledge_request'
+  );
+begin
+  if private.current_principal_kind() = 'machine' then
+    perform private.lock_active_credential(v_workspace_id, private.current_credential_id());
+    perform private.lock_active_connection(v_workspace_id, private.current_connection_id());
+  end if;
+  perform 1
+    from public.participants p
+   where p.workspace_id = v_workspace_id
+     and p.id = private.current_participant_id()
+   for share;
+  perform 1
+    from public.conversations c
+   where c.workspace_id = v_workspace_id
+     and c.id in (
+       select r.conversation_id from public.memory_records r
+        where r.workspace_id = v_workspace_id and r.id = p_memory_id
+       union
+       select m.conversation_id from public.messages m
+        where m.workspace_id = v_workspace_id and m.id = any(v_message_ids)
+       union
+       select kr.conversation_id from public.knowledge_requests kr
+        where kr.workspace_id = v_workspace_id and kr.id = any(v_question_ids)
+     )
+   order by c.id::text
+   for share;
+  perform 1
+    from public.knowledge_requests kr
+   where kr.workspace_id = v_workspace_id
+     and kr.id = any(v_question_ids)
+   order by kr.id::text
+   for share;
+end;
+$$;
+
 create or replace function private.empty_facts(p_workspace_id uuid, p_fact_ids uuid[])
 returns void
 language plpgsql
