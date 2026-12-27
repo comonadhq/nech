@@ -343,6 +343,7 @@ describe("the question before an action on a guest", () => {
   test("[control:people-guest-question-result] each question says the result as something that comes after the press", () => {
     for (const [action, over, result] of [
       ["revoke", {}, "After this, it cannot read or write here."],
+      ["revoke", {}, "The open questions from it and to it end."],
       ["revoke", { status: "pending_approval" }, "After this, it cannot come"],
       ["revoke", { status: "blocked" }, "After this, nobody can unblock it."],
       ["revoke", { hardExpiresAt: EARLIER }, "After this, it does not count"],

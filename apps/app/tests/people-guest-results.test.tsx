@@ -490,7 +490,10 @@ describe("a result about the access of a guest", () => {
         },
         reed,
       ];
-      return refuse("not_pending");
+      return Response.json(
+        { error: { code: "CONFLICT", message: "not_pending" } },
+        { status: 409 },
+      );
     };
     const app = await openApp({ view: ADMIN, address: guestAddress(HARBOUR) });
     await app.press("Let it in");
@@ -502,6 +505,145 @@ describe("a result about the access of a guest", () => {
     expect(pane).not.toContain("not_pending");
     expect(pane).toContain("26 Dec 2026, 21:05 UTC");
   });
+
+  const LEFT = {
+    status: "revoked",
+    leftAt: "2026-12-26T21:05:00.000Z",
+  } as const;
+  const LATE = {
+    left: "Harbour orders left the chat. To let them in again, make a new link.",
+    stopped:
+      "Harbour orders has no access any more. To let them in again, make a new link.",
+    blocked: "Harbour orders is blocked now, so nothing changed.",
+    over: "The time of Harbour orders is over. To let them in again, make a new link.",
+    changed:
+      "The access of Harbour orders changed at the same moment. Look at it, and then try again.",
+    address:
+      "Nech could not check the address of Harbour orders now. Try again later.",
+    unknown:
+      "The result is unknown. Look here again before you try it a second time.",
+  } as const;
+  type Late = readonly [
+    what: string,
+    before: ContactRow["status"],
+    action: string,
+    call: string,
+    code: string,
+    after: Partial<ContactRow> | null,
+    words: string,
+  ];
+  const LATE_PRESSES: readonly Late[] = [
+    [
+      "a colleague stopped the guest",
+      "pending_approval",
+      "Let it in",
+      "approve",
+      "not_pending",
+      { status: "revoked" },
+      LATE.stopped,
+    ],
+    [
+      "a colleague blocked the guest",
+      "pending_approval",
+      "Let it in",
+      "approve",
+      "not_pending",
+      { status: "blocked" },
+      LATE.blocked,
+    ],
+    [
+      "the guest left before the block",
+      "active",
+      "Block it",
+      "block",
+      "invalid_transition",
+      LEFT,
+      LATE.left,
+    ],
+    [
+      "the guest left before the new key",
+      "active",
+      "Make a new key",
+      "rotate-credential",
+      "contact_revoked",
+      LEFT,
+      LATE.left,
+    ],
+    [
+      "the time of the guest ended before the new key",
+      "active",
+      "Make a new key",
+      "rotate-credential",
+      "hard_expired",
+      { hardExpiresAt: "2026-12-26T21:05:00.000Z" },
+      LATE.over,
+    ],
+    [
+      "a colleague renewed the access",
+      "active",
+      "Block it",
+      "block",
+      "invalid_transition",
+      {},
+      LATE.changed,
+    ],
+    [
+      "the guest left before the check of the address",
+      "active",
+      "Check the address",
+      "verify-domain",
+      "contact_revoked",
+      LEFT,
+      LATE.left,
+    ],
+    [
+      "the check of the address is busy",
+      "active",
+      "Check the address",
+      "verify-domain",
+      "throttled",
+      {},
+      LATE.address,
+    ],
+    [
+      "nobody can read the guests again",
+      "pending_approval",
+      "Let it in",
+      "approve",
+      "not_pending",
+      null,
+      LATE.unknown,
+    ],
+  ];
+  test.each(LATE_PRESSES)(
+    "[control:people-result-late-press] %s, and the pane says it with no code",
+    async (_, before, action, call, code, after, words) => {
+      const server = startServer();
+      server.contacts = [{ ...harbour, status: before }, reed];
+      let isLate = false;
+      server.answer = (name) => {
+        if (isLate && after === null && name === "GET /contacts")
+          return new Response("{}", { status: 503 });
+        if (name !== `POST /contacts/${call}`) return null;
+        isLate = true;
+        server.contacts = [{ ...harbour, status: before, ...after }, reed];
+        return Response.json(
+          { error: { code: "CONFLICT", message: code } },
+          { status: 409 },
+        );
+      };
+      const app = await openApp({
+        view: ADMIN,
+        address: guestAddress(HARBOUR),
+      });
+      if (app.has(action)) await app.press(action);
+      else await app.choose(action);
+      if (action === "Block it" || action === "Make a new key")
+        await app.confirm(action);
+      expect(app.text()).toContain(words);
+      expect(app.text()).not.toContain(code);
+    },
+  );
 
   test("[control:people-result-guest-stopped-first] a stop that comes after the guest left is no failure", async () => {
     const server = startServer();
@@ -515,7 +657,10 @@ describe("a result about the access of a guest", () => {
         },
         reed,
       ];
-      return refuse("already_revoked");
+      return Response.json(
+        { error: { code: "CONFLICT", message: "already_revoked" } },
+        { status: 409 },
+      );
     };
     const app = await openApp({ view: ADMIN, address: guestAddress(HARBOUR) });
     await app.press(STOP);

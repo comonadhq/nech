@@ -91,17 +91,7 @@ export function listGuestActions(
   );
 }
 
-const NEW_LINK = "To let them in again, make a new link.";
-
-export const describeLatePress = ({
-  displayName,
-  leftAt,
-}: Pick<ContactRow, "displayName" | "leftAt">): string =>
-  `${displayName} ${
-    leftAt === null || leftAt === undefined
-      ? "has no access any more"
-      : "left the chat"
-  }. ${NEW_LINK}`;
+export const NEW_LINK = "To let them in again, make a new link.";
 
 export function describeReading(
   {
@@ -142,11 +132,11 @@ export const nameStop = ({ state }: Pick<GuestRow, "state">): string =>
 
 const AFTER_STOP = {
   waits: "After this, it cannot come in. To let it in later, make a new link.",
-  in: "After this, it cannot read or write here. Its messages stay. To let it in again, make a new link.",
+  in: "After this, it cannot read or write here. Its messages stay. The open questions from it and to it end. To let it in again, make a new link.",
   blocked:
-    "It is blocked, so it reads and writes nothing now. After this, nobody can unblock it. Its messages stay. To let it in again, make a new link.",
+    "It is blocked, so it reads and writes nothing now. After this, nobody can unblock it. Its messages stay. The open questions from it and to it end. To let it in again, make a new link.",
   ended:
-    "Its time is over already. After this, it does not count in the limit for guests. Its messages stay.",
+    "Its time is over already. After this, it does not count in the limit for guests. Its messages stay. The open questions from it and to it end.",
 } as const satisfies Readonly<Record<GuestState, string>>;
 
 const WITH_NEW_KEY = {
