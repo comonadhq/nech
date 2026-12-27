@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "library-large-files",
-  "base": "ab7095ff204e8ba905bd376db7cb4130b41db9df",
+  "base": "b64b08c10563d8bf74ae7fd06ddcd44044e2fabc",
   "scope": [
     {
-      "path": ".astack/archive/a-typed-text-comes-back.json",
+      "path": ".astack/archive/redacted-facts.json",
       "obligation": "LIBRARY-FILE-WAY-01"
     },
     {
@@ -12,11 +12,11 @@
       "obligation": "LIBRARY-FILE-WAY-01"
     },
     {
-      "path": ".astack/proof/a-typed-text-comes-back.json",
+      "path": ".astack/proof/library-large-files.json",
       "obligation": "LIBRARY-FILE-WAY-01"
     },
     {
-      "path": ".astack/proof/library-large-files.json",
+      "path": ".astack/proof/redacted-facts.json",
       "obligation": "LIBRARY-FILE-WAY-01"
     },
     {
@@ -25,6 +25,10 @@
     },
     {
       "path": "apps/app/e2e/early-text.spec.ts",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "apps/app/e2e/guest-keeps-messages.spec.ts",
       "obligation": "LIBRARY-FILE-WAY-01"
     },
     {
@@ -93,6 +97,10 @@
     },
     {
       "path": "apps/app/src/components/files/large-file-steps.tsx",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
+      "path": "apps/app/src/components/guest/use-guest-session.ts",
       "obligation": "LIBRARY-FILE-WAY-01"
     },
     {
