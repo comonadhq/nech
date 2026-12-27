@@ -137,7 +137,7 @@ function isRefresh(request: Request) {
   return headers.rsc === "1" && !headers["next-router-prefetch"];
 }
 
-async function holdRefresh(page: Page, path: string) {
+async function holdPageRead(page: Page, path: string) {
   const asked = Promise.withResolvers<Request>();
   const renamed = Promise.withResolvers<void>();
   await page.route(path + "?**", async (route) => {
@@ -154,7 +154,7 @@ test("[control:address-in-flight] a rename during a page refresh keeps the open 
   page,
   board,
 }) => {
-  const refresh = await holdRefresh(page, board.url + "governance");
+  const refresh = await holdPageRead(page, board.url + "governance");
   await board.alice.login(page, "governance");
   await page.getByRole("button", { name: "Edit policy" }).click();
   const rule = page.getByLabel("maxHopDepth");
@@ -167,37 +167,74 @@ test("[control:address-in-flight] a rename during a page refresh keeps the open 
   await expect(rule).toHaveValue("4");
 });
 
-test("[control:address-in-flight-reuse] an open chat stays with its Workspace when another takes the address during a refresh", async ({
-  page,
-  board,
-}) => {
-  const chat = board.url + "channels/general";
-  await board.alice.login(page);
-  const refresh = await holdRefresh(page, chat);
-  const draft = "The chairs are at the old building";
-  await composer(page).fill(draft);
-  await addMember(board);
-  const request = await refresh.asked;
-  await renameElsewhere(page, board);
+async function takeAddress(page: Page, board: Board, slug: string) {
   const other = await page.request.post(webOrigin + "/api/workspaces", {
     headers: {
       origin: webOrigin,
       [EXPECTED_PERSON_ID_HEADER]: board.alice.user,
     },
-    data: { slug: board.slug, name: "Second Workspace" },
+    data: { slug, name: "Second Workspace" },
   });
   expect(other.ok()).toBe(true);
-  refresh.release();
-  await expect(openAddress(page)).toBeVisible();
-  expect(request.headers()[EXPECTED_WORKSPACE_ID_HEADER]).toBe(board.id);
-  await expect(page).toHaveURL(chat);
-  await expect(composer(page)).toHaveValue(draft);
+}
+
+async function checkFreshBookmark(page: Page, chat: string) {
   const bookmark = await page.context().newPage();
   await bookmark.goto(chat);
   await expect(bookmark.getByTestId("workspace-menu-trigger")).toContainText(
     "Second Workspace",
   );
   await expect(composer(bookmark)).toHaveValue("");
+  await bookmark.close();
+}
+
+test("[control:address-during-open] a second move while the chat opens keeps the draft with its Workspace", async ({
+  page,
+  board,
+}) => {
+  await board.alice.login(page);
+  const draft = "The first van is nearly full";
+  await composer(page).fill(draft);
+  await waitForKept(page);
+  await renameElsewhere(page, board);
+  await board.bob.message("How many chairs are left?");
+  await expect(openAddress(page)).toBeVisible();
+  const next = await holdPageRead(page, newChat(board));
+  await openAddress(page).click();
+  const request = await next.asked;
+  const latest = "last-" + board.slug;
+  await renameElsewhere(page, board, newSlug(board), latest);
+  await takeAddress(page, board, newSlug(board));
+  next.release();
+  await expect(page).toHaveURL(newChat(board));
+  await expect(composer(page)).toHaveValue(draft);
+  await expect(openAddress(page)).toBeVisible();
+  expect(request.headers()[EXPECTED_WORKSPACE_ID_HEADER]).toBe(board.id);
+  await checkFreshBookmark(page, newChat(board));
+  await openAddress(page).click();
+  await expect(page).toHaveURL(`${webOrigin}/w/${latest}/channels/general`);
+  await expect(composer(page)).toHaveValue(draft);
+});
+
+test("[control:address-in-flight-reuse] an open chat stays with its Workspace when another takes the address during a refresh", async ({
+  page,
+  board,
+}) => {
+  const chat = board.url + "channels/general";
+  await board.alice.login(page);
+  const refresh = await holdPageRead(page, chat);
+  const draft = "The chairs are at the old building";
+  await composer(page).fill(draft);
+  await addMember(board);
+  const request = await refresh.asked;
+  await renameElsewhere(page, board);
+  await takeAddress(page, board, board.slug);
+  refresh.release();
+  await expect(openAddress(page)).toBeVisible();
+  expect(request.headers()[EXPECTED_WORKSPACE_ID_HEADER]).toBe(board.id);
+  await expect(page).toHaveURL(chat);
+  await expect(composer(page)).toHaveValue(draft);
+  await checkFreshBookmark(page, chat);
   await openAddress(page).click();
   await expect(page).toHaveURL(newChat(board));
   await expect(composer(page)).toHaveValue(draft);

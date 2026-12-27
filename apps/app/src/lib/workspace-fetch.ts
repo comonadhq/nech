@@ -10,9 +10,24 @@ interface ActiveTabWorkspace {
   readonly workspaceId: string;
   readonly workspaceSlug: string;
   readonly moved: () => void;
+  openingPath: string | null;
 }
 
 let activeTabWorkspace: ActiveTabWorkspace | null = null;
+
+export function prepareWorkspaceMove(
+  here: string,
+  workspaceId: string,
+  slug: string,
+): string | null {
+  const tab = activeTabWorkspace;
+  if (tab?.workspaceId !== workspaceId) return null;
+  const url = new URL(here);
+  if (url.pathname.split("/")[2] !== tab.workspaceSlug) return null;
+  url.pathname = url.pathname.replace(`/w/${tab.workspaceSlug}`, `/w/${slug}`);
+  tab.openingPath = url.pathname;
+  return url.href;
+}
 
 export function withPageWorkspace(
   send: typeof fetch,
@@ -35,11 +50,12 @@ export function withPageWorkspace(
     )
       return send(input, init);
     const url = new URL(input, location.href);
-    if (
-      url.origin !== location.origin ||
+    if (url.origin !== location.origin || !url.pathname.startsWith("/w/"))
+      return send(input, init);
+    if (url.pathname === tab.openingPath) tab.openingPath = null;
+    else if (
       url.pathname !== location.pathname ||
-      url.pathname.split("/")[2] !== tab.workspaceSlug ||
-      !url.pathname.startsWith("/w/")
+      url.pathname.split("/")[2] !== tab.workspaceSlug
     )
       return send(input, init);
     headers.set(EXPECTED_WORKSPACE_ID_HEADER, tab.workspaceId);
@@ -54,6 +70,7 @@ export function bindActiveTabWorkspace(
 ): () => void {
   const next: ActiveTabWorkspace = {
     moved,
+    openingPath: null,
     workspaceId,
     workspaceSlug: workspaceSlug.trim().toLowerCase(),
   };

@@ -21,6 +21,7 @@ import { shouldStopRealtimeReconnect } from "../src/lib/realtime-client";
 import {
   bindActiveTabWorkspace,
   fetchWorkspaceApi,
+  prepareWorkspaceMove,
   withPageWorkspace,
 } from "../src/lib/workspace-fetch";
 import { handleRenameWorkspacePatch } from "../src/lib/workspace-rename-route";
@@ -120,7 +121,7 @@ function renderWithAppContext(element: React.ReactElement): string {
   );
 }
 
-test("[control:address-refresh-header] only the open page's own refresh names the Workspace", async () => {
+test("[control:address-refresh-header] the current page and a single move name the Workspace", async () => {
   const here = new URL("https://app.nech.ai/w/team/channels/general");
   const calls: RequestInit[] = [];
   const send = withPageWorkspace(
@@ -143,6 +144,19 @@ test("[control:address-refresh-header] only the open page's own refresh names th
       new Headers(current?.headers).get(EXPECTED_WORKSPACE_ID_HEADER),
     ).toBe(WS_A);
     expect(current?.mode).toBe("same-origin");
+    const target = new URL("/w/studio/channels/general?view=tasks#item", here);
+    const from = new URL("?view=tasks#item", here).href;
+    expect(prepareWorkspaceMove(from, WS_B, "studio")).toBeNull();
+    expect(prepareWorkspaceMove(from, WS_A, "studio")).toBe(target.href);
+    await send(target, {
+      headers: { ...headers, "next-router-prefetch": "1" },
+    });
+    await send(new URL(target.pathname, "https://other.example"), { headers });
+    await send(target, { headers });
+    expect(
+      new Headers(calls.pop()?.headers).get(EXPECTED_WORKSPACE_ID_HEADER),
+    ).toBe(WS_A);
+    await send(target, { headers });
     await send(new URL(here.pathname, "https://other.example"), { headers });
     await send(new URL("/w/team/work", here), { headers });
     await send(url, { headers: { ...headers, "next-router-prefetch": "1" } });
@@ -153,7 +167,7 @@ test("[control:address-refresh-header] only the open page's own refresh names th
     unbind();
   }
   await send(url, { headers });
-  expect(calls).toHaveLength(7);
+  expect(calls).toHaveLength(10);
   for (const call of calls)
     expect(new Headers(call.headers).has(EXPECTED_WORKSPACE_ID_HEADER)).toBe(
       false,

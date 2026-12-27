@@ -16,6 +16,7 @@
         "address-refresh-header",
         "address-refresh-membership",
         "address-in-flight-reuse",
+        "address-during-open",
         "workspace-rename-bff",
         "workspace-e2e-slug-reuse-isolation",
         "address-ticket",

@@ -228,7 +228,7 @@
       }
     ],
     "omitted": [
-      "The model holds the person and Conversation fixed. Browser tests cover both signs of a change of account, delayed replies, a live change to rules and reuse while the page loads.",
+      "The model holds the person and Conversation fixed. Browser tests cover both signs of a change of account, delayed replies, a live change to rules and address reuse during a refresh or after a press.",
       "The model represents a stream by whether it can deliver updates. The restoration test checks both missed and new Messages.",
       "The model includes a definitive refusal before a write. It makes no claim about a send with a lost reply."
     ]

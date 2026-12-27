@@ -18,7 +18,10 @@ import { countForYou, type ChatNumbers } from "../../lib/chats-model";
 import type { OversightConversationSummary } from "../../lib/oversight-model";
 import type { RealtimeConnectionStatus } from "../../lib/realtime-client";
 import { WORKSPACE_SLUG_PATTERN } from "../../lib/return-url";
-import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
+import {
+  fetchWorkspaceApi,
+  prepareWorkspaceMove,
+} from "../../lib/workspace-fetch";
 import {
   phoneNavigation,
   workspaceNavigation,
@@ -154,8 +157,10 @@ export function WorkspaceChromeShell({
     if (!slug && reply && [403, 404, 409].includes(reply.status))
       return onAddressChecked("revoked");
     if (!slug || !WORKSPACE_SLUG_PATTERN.test(slug)) return setProblem(true);
+    const next = prepareWorkspaceMove(here, view.workspace.id, slug);
+    if (!next) return setProblem(true);
     client.removeQueries({ queryKey });
-    router.replace(here.replace(`/w/${workspaceSlug}`, `/w/${slug}`));
+    router.replace(next);
   }
   const [navState, dispatchNav] = React.useReducer(
     reduceMobileNavState,

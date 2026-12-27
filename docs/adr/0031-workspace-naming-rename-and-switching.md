@@ -56,7 +56,9 @@ An open tab can learn the new Workspace Slug only from a current membership for 
 
 The address can change after a check, while the router reads the page. A refresh of the open page carries its expected Workspace ID. The server looks for that ID in the current person's memberships. If the ID is missing, the server does not try the Workspace that now has the old address. The layout can report a move while the chat still uses the open address until the press.
 
-Next.js gives `router.refresh()` no header option. The client adds the ID only to a same-origin page request for the current path with the router state and no prefetch header. A fresh visit still resolves the address by name. When upgrading Next.js, run `address-in-flight` and `address-in-flight-reuse` to check the request and the result.
+The address can change again after **Open the new address** checks the membership. The next page request for that destination carries the same ID once. If another Workspace has already taken the address, the tab keeps the original chat and offers the button again. A fresh visit still resolves the address by name.
+
+Next.js gives `router.refresh()` and `router.replace()` no header option. The client adds the ID only to a same-origin page request for the current path or the chosen destination with the router state and no prefetch header. When upgrading Next.js, run `address-in-flight`, `address-in-flight-reuse` and `address-during-open` to check the request and the result.
 
 ### D3. Active-Workspace UUID cookie and one / entry resolver drive Slack-like open and switch
 
