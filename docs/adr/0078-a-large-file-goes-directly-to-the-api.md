@@ -179,7 +179,7 @@ The Library uses the way of the chat, with the same tile, the same words and the
 - Only a file above 4 MB has **Stop**. A smaller one needs a second or two.
 - The app never takes back a file of the Library. When Stop came too late, the form says in which chat the file is.
 - One press has one key. When nobody knows if the file arrived, the form stays closed, and **Try again** sends the same file, chat and texts with the same key. So a lost answer never makes a second file. **Remove** opens the form again.
-- Such a doubt ends only with a clear answer about this key: the file is there, no file is there, or the API refuses it. A start that gives an address also says that no file is there. Stop, a busy API, no answer and a file that changed on the device keep the doubt.
+- Such a doubt ends only with a clear answer about this key: the file is there, no file is there, or the API refuses it. A start that gives an address also says that no file is there. Stop, a busy API, no answer and a file that changed on the device keep the doubt. A file that never left the device makes no doubt.
 - When an upload fails while the person is on a different page, a note there names the reason and leads to the form.
 - A sign-out names a file on its way and ends it.
 

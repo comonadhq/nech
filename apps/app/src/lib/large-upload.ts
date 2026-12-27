@@ -303,7 +303,7 @@ export function createLargeUploads({
         if (sends === 0)
           return begun.kind === "busy"
             ? begun
-            : { kind: "busy", reason: BROKEN_WORDS };
+            : { kind: "busy", why: "no-line" };
         if (patience.isOver())
           return canBeThere
             ? { kind: "no-answer" }

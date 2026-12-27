@@ -249,7 +249,7 @@ describe("the upload of one file into the Library", () => {
       ],
       ["a file that changed", { ...REFUSED, isFromDevice: true }, UNKNOWN],
       ["a busy API", { kind: "busy" }, UNKNOWN],
-      ["no line", { kind: "busy", reason: "The line broke" }, UNKNOWN],
+      ["no line", { kind: "busy", why: "no-line" }, UNKNOWN],
       ["no answer", NO_ANSWER, UNKNOWN],
       ["no file", NO_FILE, "The upload of film.mov stopped."],
       [
@@ -290,6 +290,33 @@ describe("the upload of one file into the Library", () => {
       });
   });
 
+  test("[control:library-file-no-doubt] a file that never left the device makes no doubt, also after a second try", async () => {
+    const { library, sent, answer } = createHarness();
+    const NO_LINE = { kind: "busy", why: "no-line" } as const;
+    const first = press(library, office, FILM);
+    answer(NO_LINE);
+    await first;
+    const second = library.tryAgain("w1");
+    answer(NO_LINE);
+    await second;
+    expect(wordsOf(library)).toBe("film.mov: The connection broke. Try again.");
+    const third = library.tryAgain("w1");
+    library.stop("w1");
+    answer({ kind: "stopped" });
+    await third;
+    expect(wordsOf(library)).toBe("The upload of film.mov stopped.");
+    const fourth = library.begin(office);
+    answer({ kind: "busy", why: "can-be-there" });
+    await fourth;
+    const fifth = library.tryAgain("w1");
+    answer(NO_LINE);
+    await fifth;
+    expect(wordsOf(library)).toBe(
+      "film.mov: Nech does not know if this file arrived. It is safe to try again.",
+    );
+    expect(new Set(sent()).size).toBe(2);
+  });
+
   test("[control:library-file-first-end] on the first try, Stop and a file that changed open the form, and a busy API has its own words", async () => {
     for (const [outcome, kind, words] of [
       [{ kind: "stopped" }, "stopped", "The upload of film.mov stopped."],
@@ -304,7 +331,7 @@ describe("the upload of one file into the Library", () => {
         "film.mov: Nech takes no more files at this moment. Try again in one minute.",
       ],
       [
-        { kind: "busy", reason: "The connection broke. Try again" },
+        { kind: "busy", why: "no-line" },
         "unknown",
         "film.mov: The connection broke. Try again.",
       ],
@@ -452,8 +479,7 @@ describe("the upload of one file into the Library", () => {
         503,
         {
           kind: "busy",
-          reason:
-            "Nech does not know if this file arrived. It is safe to try again",
+          why: "can-be-there",
         },
       ],
       [429, { kind: "busy" }],

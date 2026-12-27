@@ -36,7 +36,7 @@ export type UploadOutcome =
       readonly isFromDevice?: true;
     }
   | { readonly kind: "no-access" }
-  | { readonly kind: "busy"; readonly reason?: string }
+  | { readonly kind: "busy"; readonly why?: "no-line" | "can-be-there" }
   | { readonly kind: "stopped"; readonly hasNoFile?: true }
   | { readonly kind: "no-answer" }
   | { readonly kind: "signed-out" };

@@ -9,7 +9,7 @@ import type {
   FileSendingEffects,
   UploadOutcome,
 } from "./file-sending";
-import { BUSY_WORDS, UNKNOWN_WORDS } from "./file-words";
+import { BROKEN_WORDS, BUSY_WORDS, UNKNOWN_WORDS } from "./file-words";
 
 export interface LibraryDraft extends LibraryTexts {
   readonly conversationId: string | null;
@@ -20,6 +20,7 @@ interface Sending {
   readonly scope: ChatScope;
   readonly file: ChosenFile;
   readonly key: string;
+  readonly canBeThere: boolean;
 }
 
 export type LibraryUpload =
@@ -165,27 +166,22 @@ export function createLibraryUploads({
     const { chosen, title, description } = draft;
     if (chosen === null || chosen.refusal !== null) return;
     if (upload.kind === "running" || upload.kind === "unknown") return;
-    await sendOut(
-      {
-        scope,
-        file: { ...chosen, library: { title, description } },
-        key: newKey(),
-      },
-      false,
-    );
+    await sendOut({
+      scope,
+      file: { ...chosen, library: { title, description } },
+      key: newKey(),
+      canBeThere: false,
+    });
   }
 
   async function tryAgain(workspaceId: string): Promise<void> {
     const { upload } = getState(workspaceId);
-    if (upload.kind === "unknown") await sendOut(upload.sending, true);
+    if (upload.kind === "unknown") await sendOut(upload.sending);
   }
 
-  async function sendOut(
-    sending: Sending,
-    canBeThereBefore: boolean,
-  ): Promise<void> {
-    let isInDoubt = canBeThereBefore;
+  async function sendOut(sending: Sending): Promise<void> {
     const { scope, file, key } = sending;
+    let { canBeThere } = sending;
     const { workspaceId } = scope;
     const run: Run = {
       stop: new AbortController(),
@@ -197,7 +193,7 @@ export function createLibraryUploads({
     const tell = (progress: FileProgress): void => {
       if (runs.get(workspaceId) !== run) return;
       if (progress.kind === "uploading" && progress.percent !== null)
-        isInDoubt = false;
+        canBeThere = false;
       if (stop.aborted) return;
       put(workspaceId, {
         upload: { kind: "running", sending, progress, isStopping: false },
@@ -218,11 +214,16 @@ export function createLibraryUploads({
     }).catch((): UploadOutcome => ({ kind: "no-answer" }));
     if (runs.get(workspaceId) !== run) return;
     const outcome: UploadOutcome =
-      isInDoubt && !isClearAnswer(end) ? { kind: "no-answer" } : end;
+      canBeThere && !isClearAnswer(end) ? { kind: "no-answer" } : end;
     runs.delete(workspaceId);
     const show = (upload: LibraryUpload) => {
       put(workspaceId, { upload });
       tellFailure(scope, endWords(getState(workspaceId)) ?? "");
+    };
+    const inDoubt: LibraryUpload = {
+      kind: "unknown",
+      reason: UNKNOWN_WORDS,
+      sending: { ...sending, canBeThere: true },
     };
     switch (outcome.kind) {
       case "stored":
@@ -247,14 +248,18 @@ export function createLibraryUploads({
         show({ kind: "refused", reason: NO_ACCESS_WORDS });
         break;
       case "busy":
-        show({
-          kind: "unknown",
-          reason: outcome.reason ?? BUSY_WORDS,
-          sending,
-        });
+        show(
+          outcome.why === "can-be-there"
+            ? inDoubt
+            : {
+                kind: "unknown",
+                reason: outcome.why === "no-line" ? BROKEN_WORDS : BUSY_WORDS,
+                sending: { ...sending, canBeThere: false },
+              },
+        );
         break;
       case "no-answer":
-        show({ kind: "unknown", reason: UNKNOWN_WORDS, sending });
+        show(inDoubt);
         break;
       case "signed-out":
         clear();

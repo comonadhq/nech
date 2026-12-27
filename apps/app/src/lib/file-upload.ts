@@ -19,11 +19,7 @@ import {
   titleWords,
   wait,
 } from "./file-calls";
-import {
-  APP_UPLOAD_MAX_BYTES,
-  UNKNOWN_WORDS,
-  type FileScan,
-} from "./file-words";
+import { APP_UPLOAD_MAX_BYTES, type FileScan } from "./file-words";
 import { createLargeUploads, type FoundFile } from "./large-upload";
 import { browserLargeUploadEffects } from "./large-upload-client";
 import {
@@ -106,7 +102,7 @@ async function upload(
     if (response.status === 401) return { kind: "signed-out" };
     if (NO_ACCESS.has(response.status)) return { kind: "no-access" };
     if (response.status === 429) return { kind: "busy" };
-    if (response.status === 503) return { kind: "busy", reason: UNKNOWN_WORDS };
+    if (response.status === 503) return { kind: "busy", why: "can-be-there" };
     if (response.status >= 500) return { kind: "no-answer" };
     if (!response.ok)
       return { kind: "refused", reason: refusalWords(response.payload) };
