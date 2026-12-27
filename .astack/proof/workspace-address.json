@@ -1,0 +1,323 @@
+{
+  "version": 1,
+  "change": "workspace-address",
+  "base": "3cc57b484fdfa6d389b23fccf75f531f08026ad1",
+  "scope": [
+    {
+      "path": ".astack/archive/rules-keep-their-target.json",
+      "obligation": "ADDRESS-01"
+    },
+    {
+      "path": ".astack/proof/rules-keep-their-target.json",
+      "obligation": "ADDRESS-01"
+    },
+    {
+      "path": ".astack/proof/workspace-address.json",
+      "obligation": "ADDRESS-01"
+    },
+    {
+      "path": ".astack/workspace-address-links.json",
+      "obligation": "ADDRESS-01"
+    },
+    {
+      "path": "apps/app/e2e/web-shell.spec.ts",
+      "obligation": "ADDRESS-04"
+    },
+    {
+      "path": "apps/app/e2e/workspace-address.spec.ts",
+      "obligation": "ADDRESS-02"
+    },
+    {
+      "path": "apps/app/src/components/chrome/mobile-shell-bar.tsx",
+      "obligation": "ADDRESS-02"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-menu.tsx",
+      "obligation": "ADDRESS-02"
+    },
+    {
+      "path": "apps/app/src/components/workspace-chrome.tsx",
+      "obligation": "ADDRESS-03"
+    },
+    {
+      "path": "apps/app/src/lib/active-workspace.ts",
+      "obligation": "ADDRESS-01"
+    },
+    {
+      "path": "apps/app/src/lib/route-helpers.ts",
+      "obligation": "ADDRESS-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-fetch.ts",
+      "obligation": "ADDRESS-02"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-rename-route.ts",
+      "obligation": "ADDRESS-02"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell-route.ts",
+      "obligation": "ADDRESS-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell.ts",
+      "obligation": "ADDRESS-01"
+    },
+    {
+      "path": "apps/app/tests/workspace-menu.test.ts",
+      "obligation": "ADDRESS-01"
+    },
+    {
+      "path": "apps/app/tests/workspace-shell-route.test.ts",
+      "obligation": "ADDRESS-01"
+    },
+    {
+      "path": "docs/adr/0031-workspace-naming-rename-and-switching.md",
+      "obligation": "ADDRESS-01"
+    },
+    {
+      "path": "docs/plans/workspace-address.md",
+      "obligation": "ADDRESS-02"
+    },
+    {
+      "path": "docs/product/workflows/access-and-navigation.md",
+      "obligation": "ADDRESS-02"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "ADDRESS-04"
+    },
+    {
+      "path": "formal/WorkspaceAddress.cfg",
+      "obligation": "ADDRESS-03"
+    },
+    {
+      "path": "formal/WorkspaceAddress.tla",
+      "obligation": "ADDRESS-03"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/workspace-address.md",
+    "aggregate": {
+      "path": "apps/app/src/components/chrome/mobile-shell-bar.tsx",
+      "symbol": "WorkspaceChromeShellProps"
+    },
+    "terms": ["Workspace", "Workspace Slug", "Conversation", "Message"],
+    "invariants": [
+      {
+        "name": "The tab cannot leave the original address before a press.",
+        "modelRef": "WaitForThePerson"
+      },
+      {
+        "name": "Only the current address of the same accessible Workspace may open. Another Workspace receives no Message.",
+        "modelRef": "OnlyThisWorkspace"
+      },
+      {
+        "name": "A draft stays in place until sent. A restored address resumes live updates.",
+        "modelRef": "KeepTheChat"
+      },
+      {
+        "name": "Only Retry sends the refused Message and it uses the original key.",
+        "modelRef": "RetryKeepsTheKey"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/workspace-address-links.json",
+      "criteria": ["ADDRESS-01", "ADDRESS-02", "ADDRESS-03", "ADDRESS-04"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0031-workspace-naming-rename-and-switching.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+        "decision": "D11"
+      },
+      {
+        "file": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+        "decision": "D12"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "How the open tab distinguishes a move from a loss of membership and from another Workspace taking the old address.",
+    "callersKnow": [
+      "The page keeps the Workspace ID and the current person. A move pauses the stream and leaves the draft visible.",
+      "The person can ask for the address again. Opening it never retries a Message."
+    ],
+    "deletionTest": "Without a membership check by ID, the tab can mistake the new holder of the address for the original Workspace.",
+    "alternatives": [
+      {
+        "name": "Redirect the open tab on the first reply",
+        "rejectedBecause": "The person can be typing, and the address may already have changed again."
+      },
+      {
+        "name": "Follow the old address on a retry",
+        "rejectedBecause": "A different Workspace may now use it."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/route-helpers.ts",
+          "symbol": "resolveWorkspaceRouteContext"
+        },
+        "modelAction": "Notice"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/workspace-fetch.ts",
+          "symbol": "fetchWorkspaceApi"
+        },
+        "modelAction": "Notice"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/chrome/mobile-shell-bar.tsx",
+          "symbol": "WorkspaceChromeShell"
+        },
+        "modelAction": "Press"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/active-workspace.ts",
+          "symbol": "newSlug"
+        },
+        "modelAction": "CheckAddress"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/workspace-shell-route.ts",
+          "symbol": "handleWorkspaceShellGet"
+        },
+        "modelAction": "CheckAddress"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/workspace-chrome.tsx",
+          "symbol": "LiveWorkspace"
+        },
+        "modelAction": "CheckAddress"
+      }
+    ],
+    "omitted": [
+      "A single tab keeps its person and Conversation. Browser tests cover the request headers and navigation.",
+      "The model represents a stream by whether it can deliver updates. The restoration test checks both missed and new Messages.",
+      "The model includes a definitive refusal before a write. It makes no claim about a send with a lost reply."
+    ]
+  },
+  "model": {
+    "module": "formal/WorkspaceAddress.tla",
+    "config": "formal/WorkspaceAddress.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One tab with a draft or a refused Message, one Workspace with three possible addresses and another Workspace that can reuse the original address.",
+      "The owner can change or restore the address and membership can end before a check finishes. Failed checks can be repeated."
+    ],
+    "fairness": [],
+    "invariants": [
+      "WaitForThePerson",
+      "OnlyThisWorkspace",
+      "KeepTheChat",
+      "RetryKeepsTheKey"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/WorkspaceAddress.tla",
+      "action": "Notice",
+      "original": "page' = page",
+      "replacement": "page' = current",
+      "defect": "N01: The tab follows the first notice without a press.",
+      "expect": {
+        "kind": "invariant",
+        "name": "WaitForThePerson"
+      }
+    },
+    {
+      "file": "formal/WorkspaceAddress.tla",
+      "action": "Notice",
+      "original": "AtOriginal = \"team\"",
+      "replacement": "AtOriginal # \"none\"",
+      "defect": "N02: A stale write accepts the Workspace that claimed the released address.",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyThisWorkspace"
+      }
+    },
+    {
+      "file": "formal/WorkspaceAddress.tla",
+      "action": "CheckAddress",
+      "original": "page' = IF Member THEN current ELSE page",
+      "replacement": "page' = IF Member THEN \"second\" ELSE page",
+      "defect": "N03: The press trusts the first address even after a second rename.",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyThisWorkspace"
+      }
+    },
+    {
+      "file": "formal/WorkspaceAddress.tla",
+      "action": "CheckAddress",
+      "original": "live' = Member",
+      "replacement": "live' = (Member /\\ current # \"original\")",
+      "defect": "N04: The original address stays offline after restoration.",
+      "expect": {
+        "kind": "invariant",
+        "name": "KeepTheChat"
+      }
+    },
+    {
+      "file": "formal/WorkspaceAddress.tla",
+      "action": "CheckAddress",
+      "original": "sentTo' = sentTo",
+      "replacement": "sentTo' = IF Member /\\ message = \"refused\" THEN \"team\" ELSE sentTo",
+      "defect": "N05: Opening the address retries a refused Message without a press on Retry.",
+      "expect": {
+        "kind": "invariant",
+        "name": "RetryKeepsTheKey"
+      }
+    },
+    {
+      "file": "formal/WorkspaceAddress.tla",
+      "action": "Retry",
+      "original": "key' = key",
+      "replacement": "key' = \"new\"",
+      "defect": "N06: Retry invents a second key.",
+      "expect": {
+        "kind": "invariant",
+        "name": "RetryKeepsTheKey"
+      }
+    },
+    {
+      "file": "formal/WorkspaceAddress.tla",
+      "action": "CheckAddress",
+      "original": "phase' = IF Member THEN \"open\" ELSE \"revoked\"",
+      "replacement": "phase' = IF Member \\/ reused THEN \"open\" ELSE \"revoked\"",
+      "defect": "N07: A membership of the new holder of an address replaces a lost membership.",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyThisWorkspace"
+      }
+    },
+    {
+      "file": "formal/WorkspaceAddress.tla",
+      "action": "CheckAddress",
+      "original": "draft' = draft",
+      "replacement": "draft' = IF Member /\\ current # page THEN \"cleared\" ELSE draft",
+      "defect": "N08: A change of address clears a draft.",
+      "expect": {
+        "kind": "invariant",
+        "name": "KeepTheChat"
+      }
+    }
+  ],
+  "limits": [
+    "The model stops after the address check or one explicit retry. A new move starts a new check.",
+    "The browser tests use a phone viewport. No physical phone was tested."
+  ]
+}

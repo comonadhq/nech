@@ -52,6 +52,8 @@ Inside the transaction, `private.rename_workspace_in_tx`:
 The old Workspace Slug releases immediately on rename: `/w/<old-slug>` returns uniform `404` while unclaimed or inaccessible (`ADR 0016`), and resolves to a new claimant only for authorized members of that claimant.
 To prevent a stale browser tab from addressing a different Workspace after slug reuse, `WorkspaceChrome`, React Query caches, and `PendingSendContext` key state by `workspaceId`, and web BFF mutations bind `expectedWorkspaceId` and reject mismatches before side effects.
 
+An open tab can learn the new Workspace Slug only from a current membership for its expected Workspace ID. A reply with `x-nech-new-workspace-slug` pauses live updates and offers **Open the new address**. The press checks the membership again. It opens the same page at the latest address or resumes live updates in place if the owner restored the original address. A missing membership gives no new address. The chat keeps the draft in the tab (`ADR 0043 D12`). A refused Message still needs **Retry**.
+
 ### D3. Active-Workspace UUID cookie and one / entry resolver drive Slack-like open and switch
 
 `apps/app/src/lib/active-workspace.ts` stores up to 10 recent `{ workspaceId, conversationId }` UUID pairs (bounded to `1024` bytes, `SameSite=Lax`, `Path=/`, `__Host-` and `Secure` on HTTPS), written by client state only after a Workspace mounts or opens an actual route Conversation in `WorkspaceShellClient` (recording `conversationId: null` on non-conversation views, never from `proxy.ts`, and never leaking private Channel names).
