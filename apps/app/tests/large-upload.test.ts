@@ -575,6 +575,23 @@ describe("Stop during a large file", () => {
     }
   });
 
+  test("[control:large-page-late-progress] a browser tells the progress only each 50 ms, so the last 2 MiB count as sent", async () => {
+    const lastBytes = 2 * 1_048_576;
+    for (const [sentBytes, outcome] of [
+      [SIZE - lastBytes, { kind: "no-answer" }],
+      [SIZE - lastBytes - 1, { kind: "stopped" }],
+    ] as const) {
+      const phone = createPhone({ closes: ["no-answer"] });
+      const film = phone.begin();
+      await settle();
+      await phone.sent(sentBytes);
+      await phone.lose();
+      await phone.answer({ kind: "broken" });
+      await film.stop();
+      expect(film.outcome()).toEqual(outcome);
+    }
+  });
+
   test("[control:large-page-find] the app asks again for a file with an unknown end", async () => {
     const large = {
       scope: office,
