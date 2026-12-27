@@ -5,7 +5,10 @@ import type * as React from "react";
 import { UUID_PATTERN } from "../../lib/return-url";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { Choice, TextField } from "../workspace-chrome";
-import type { GovernanceScope } from "./governance-view-model";
+import {
+  participantLabel,
+  type GovernanceScope,
+} from "./governance-view-model";
 
 export interface GovernanceScopeControlsProps {
   readonly scope: GovernanceScope;
@@ -85,7 +88,7 @@ export function GovernanceScopeControls({
           disabled={navigationDisabled}
           options={participants.map((p) => ({
             id: p.participantId,
-            label: p.displayName,
+            label: participantLabel(p),
           }))}
           onChange={(id) =>
             onNavigate(scope, {

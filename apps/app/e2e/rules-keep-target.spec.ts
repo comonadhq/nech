@@ -2,10 +2,12 @@ import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import {
   assertZeroAxeViolations,
+  choose,
   field,
   test,
   type Board,
 } from "./support/harness";
+import { addAi } from "./support/ai";
 import { seedPerson } from "./support/people";
 
 const button = (page: Page, name: string) =>
@@ -35,11 +37,14 @@ const writeRules = (
 ) => board.alice.api("policies", { target, expectedVersion, rules });
 
 const WORKSPACE = { scope: "workspace" } as const;
+const result = (page: Page) =>
+  page.locator("dl div").filter({ hasText: "maxHopDepth" }).locator("dd");
 
 test("[control:rules-target] with no target the page asks for one, and a draft stays with its AI when a new name comes first", async ({
   page,
   board,
 }) => {
+  await addAi(board, "Alpha Bot", board.alice.id);
   await board.alice.login(page, "governance");
   await tab(page, "participant").click();
   await expect(page.getByText("Choose a person or an AI first.")).toBeVisible();
@@ -48,20 +53,19 @@ test("[control:rules-target] with no target the page asks for one, and a draft s
   await expect(page.getByText("Choose a channel first.")).toBeVisible();
   await expect(button(page, "Edit policy")).toHaveCount(0);
   await assertZeroAxeViolations(page, "rules with no target");
-  await page.goto(
-    `${board.url}governance?scope=participant&participantId=${board.bot}`,
-  );
+  await tab(page, "participant").click();
+  await choose(page, "Participant", "@alpha-bot · Alpha Bot");
   await expect(
-    page.getByRole("heading", { name: /^Policy for Alpha Bot/u }),
+    page.getByRole("heading", {
+      name: "Policy for @alpha-bot · Alpha Bot · Version 0",
+    }),
   ).toBeVisible();
   await button(page, "Edit policy").click();
   await chain(page).fill("2");
   await seedPerson(board, "Aaron First");
   await board.alice.message("A new name comes first");
   await writeRules(board, WORKSPACE, 0, { maxHopDepth: 4 });
-  await expect(
-    page.locator("dl div").filter({ hasText: "maxHopDepth" }).locator("dd"),
-  ).toHaveText("4");
+  await expect(result(page)).toHaveText("4");
   await expect(chain(page)).toHaveValue("2");
   expect(await save(page, 200)).toMatchObject({
     target: { scope: "participant", participantId: board.bot },

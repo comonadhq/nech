@@ -39,7 +39,7 @@ test.describe("[control:b21-e2e-governance] Governance", () => {
       await expect(tab).toHaveAttribute("aria-selected", "true");
       if (name === "channel") await choose(page, "Conversation", "General");
       if (name === "participant")
-        await choose(page, "Participant", "Alpha Bot");
+        await choose(page, "Participant", "@alpha-bot · Alpha Bot");
       if (name === "request") {
         await page.getByLabel("Request ID").fill(field(request.request));
         await scan(page, "request lookup");

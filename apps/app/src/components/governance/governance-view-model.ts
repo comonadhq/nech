@@ -1,8 +1,5 @@
 import type { PolicyTargetDto } from "@nech/contracts";
-import {
-  policyTargetKey,
-  type PolicyDraftState,
-} from "../../lib/governance-model";
+import type { PolicyDraftState } from "../../lib/governance-model";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 
 export const GOVERNANCE_SCOPES = [
@@ -21,17 +18,25 @@ export const CHOOSE_FIRST: Readonly<Record<GovernanceScope, string>> = {
   request: "Load a request first.",
 };
 
+export const participantLabel = (
+  p: WorkspaceShellView["participants"][number],
+) => `@${p.handle} · ${p.displayName}`;
+
 export function nameTarget(
   target: PolicyTargetDto,
   names: Pick<WorkspaceShellView, "channels" | "participants">,
 ): string {
-  const id = policyTargetKey(target);
-  return target.scope === "workspace"
-    ? "the workspace"
-    : (names.channels.find((one) => one.conversationId === id)?.name ??
-        names.participants.find((one) => one.participantId === id)
-          ?.displayName ??
-        `this ${target.scope}`);
+  if (target.scope === "workspace") return "the workspace";
+  if (target.scope === "request") return "this request";
+  if (target.scope === "channel")
+    return (
+      names.channels.find((c) => c.conversationId === target.conversationId)
+        ?.name ?? "this channel"
+    );
+  const person = names.participants.find(
+    (p) => p.participantId === target.participantId,
+  );
+  return person ? participantLabel(person) : "this participant";
 }
 
 export interface GovernanceEditGuardInput {
