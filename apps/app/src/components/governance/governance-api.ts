@@ -16,14 +16,11 @@ export type PolicySaveOutcome =
 export async function submitWorkspacePolicySave(
   workspaceSlug: string,
   target: PolicyTargetDto,
-  input: SetPolicyInputDto,
+  input: SetPolicyInputDto | null,
 ): Promise<PolicySaveOutcome> {
-  const { status, data } = await workspaceRequest(
-    workspaceSlug,
-    "policies",
-    input,
-  );
-  if (status === 409) {
+  const response =
+    input && (await workspaceRequest(workspaceSlug, "policies", input));
+  if (!response || response.status === 409) {
     const latest = await findPolicyAcrossPages(target, async (cursor) => {
       const res = await workspaceRequest(
         workspaceSlug,
@@ -46,12 +43,13 @@ export async function submitWorkspacePolicySave(
     }
     return { kind: "conflict-unreadable" };
   }
+  const { status, data } = response;
+  if (status === 403) return { kind: "forbidden" };
   if (status === 200 && governanceResponses.setPolicy(data)) {
     return {
       kind: "saved",
-      saved: { version: data.version, rules: input.rules },
+      saved: { version: data.version, rules: data.rules },
     };
   }
-  if (status === 403) return { kind: "forbidden" };
   return { kind: "error" };
 }

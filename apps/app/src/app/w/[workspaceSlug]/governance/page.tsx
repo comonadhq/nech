@@ -17,7 +17,7 @@ import {
   resolvePolicyTarget,
 } from "../../../../lib/governance-model";
 
-const NOT_NOW = "Nech could not read this now. Load the page again.";
+const NOT_NOW = "Nech could not load the rules.";
 
 export const dynamic = "force-dynamic";
 export default async function Page({
@@ -49,17 +49,12 @@ export default async function Page({
     : null;
   const signIn = "/login?next=" + encodeURIComponent(path);
   if (request?.ok === false && request.status === 401) redirect(signIn);
+  const [firstChat] =
+    scope === "channel" ? [] : [...view.channels, ...view.directMessages];
   const conversationId =
-    request !== null
-      ? request.ok
-        ? request.data.request.conversationId
-        : null
-      : (query.get("conversationId") ??
-        (scope === "channel"
-          ? null
-          : (view.channels[0]?.conversationId ??
-            view.directMessages[0]?.conversationId ??
-            null)));
+    (request === null
+      ? (query.get("conversationId") ?? firstChat?.conversationId)
+      : request.ok && request.data.request.conversationId) || null;
   const target = resolvePolicyTarget(scope, {
     conversationId: query.get("conversationId"),
     participantId: query.get("participantId"),
@@ -99,12 +94,21 @@ export default async function Page({
   ]);
   if (!policies.ok && policies.error.status === 401) redirect(signIn);
   if (effective?.ok === false && effective.status === 401) redirect(signIn);
-  const problem =
-    request?.ok === false && request.status === 404
-      ? "Nech cannot find this request, or you cannot read it."
-      : request?.ok === false || !policies.ok
-        ? NOT_NOW
-        : null;
+  const denied = (status?: number) => status === 403 || status === 404;
+  const noChat = denied(effective?.status);
+  const gone =
+    target?.scope === "channel" &&
+    (noChat ||
+      !view.channels.some((c) => c.conversationId === target.conversationId))
+      ? "Nech cannot find this channel, or you cannot read it."
+      : target?.scope === "request" && (noChat || denied(request?.status))
+        ? "Nech cannot find this request, or you cannot read it."
+        : target?.scope === "participant" &&
+            !view.participants.some(
+              (one) => one.participantId === target.participantId,
+            )
+          ? "Nech cannot find this person or AI."
+          : null;
   return (
     <GovernancePage
       workspaceSlug={workspaceSlug}
@@ -119,15 +123,18 @@ export default async function Page({
         direct={view.directMessages}
         participants={view.participants}
         policies={policies.ok ? policies.items : []}
-        problem={problem}
+        gone={gone}
+        problem={
+          !gone && (request?.ok === false || !policies.ok) ? NOT_NOW : null
+        }
         conversationId={conversationId}
         effective={effective?.ok === true ? effective.data.rules : null}
         effectiveProblem={
-          effective?.ok === false
-            ? effective.status === 404
-              ? "You cannot read the result for this chat."
-              : NOT_NOW
-            : null
+          noChat
+            ? "You cannot read the result for this chat."
+            : effective?.ok === false
+              ? "Nech could not load the result for this chat."
+              : null
         }
       />
     </GovernancePage>

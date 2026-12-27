@@ -4,6 +4,7 @@ import type { GetConnectLimitsResponseDto } from "@nech/contracts";
 import {
   Alert,
   AlertDescription,
+  Button,
   Tabs,
   TabsList,
   TabsPanel,
@@ -78,7 +79,14 @@ export function GovernanceClient(
             participants={props.participants}
             onNavigate={gov.navigate}
           />
-          {gov.notice ? (
+          {gov.problem ? (
+            <Alert tone="danger">
+              <AlertDescription>{gov.problem}</AlertDescription>
+              <Button variant="secondary" onClick={gov.retry}>
+                Try again
+              </Button>
+            </Alert>
+          ) : gov.notice ? (
             <Alert>
               <AlertDescription>{gov.notice}</AlertDescription>
             </Alert>
@@ -88,7 +96,7 @@ export function GovernanceClient(
               targetName={nameTarget(gov.target, props)}
               state={gov.state}
               setDraft={gov.setDraft}
-              whyClosed={gov.canEdit ? null : gov.whyClosed}
+              whyClosed={gov.whyClosed}
               busy={gov.busy}
               guard={gov.guard}
               onEdit={gov.edit}
@@ -96,14 +104,15 @@ export function GovernanceClient(
               onSave={gov.save}
               onDiscard={gov.discard}
             />
-          ) : (
+          ) : gov.whyClosed ? (
             <p className="text-sm text-ink-secondary">{gov.whyClosed}</p>
-          )}
+          ) : null}
         </TabsPanel>
       </Tabs>
       <EffectivePolicyCard
         effective={props.effective}
         problem={props.effectiveProblem}
+        retry={gov.problem || props.gone ? null : gov.refreshPage}
       />
     </div>
   );

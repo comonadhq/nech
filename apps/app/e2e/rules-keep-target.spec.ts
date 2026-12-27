@@ -183,6 +183,20 @@ test("[control:rules-old-link] an old link says what it cannot read, and the pag
   await tab(page, "workspace").click();
   await expect(button(page, "Edit policy")).toBeVisible();
   await page.goto(
+    `${board.url}governance?scope=participant&participantId=${randomUUID()}`,
+  );
+  await expect(
+    page.getByText("Nech cannot find this person or AI."),
+  ).toBeVisible();
+  await expect(button(page, "Edit policy")).toHaveCount(0);
+  await page.goto(
+    `${board.url}governance?scope=channel&conversationId=${randomUUID()}`,
+  );
+  await expect(
+    page.getByText("Nech cannot find this channel, or you cannot read it."),
+  ).toBeVisible();
+  await expect(button(page, "Edit policy")).toHaveCount(0);
+  await page.goto(
     `${board.url}governance?scope=workspace&conversationId=${board.vault}`,
   );
   await expect(
@@ -190,112 +204,6 @@ test("[control:rules-old-link] an old link says what it cannot read, and the pag
   ).toBeVisible();
   await expect(button(page, "Edit policy")).toBeVisible();
 });
-
-test("[control:rules-right-ends] when the right ends during an edit, the text stays, the page says why, and Discard leads out", async ({
-  page,
-  board,
-}) => {
-  await board.sql`
-    update public.conversation_members set role = 'owner'
-    where conversation_id = ${board.general} and participant_id = ${board.bob.id}`;
-  const target = { scope: "channel", conversationId: board.general } as const;
-  await board.bob.login(
-    page,
-    `governance?scope=channel&conversationId=${board.general}`,
-  );
-  await button(page, "Edit policy").click();
-  await chain(page).fill("2");
-  await board.sql`
-    update public.conversation_members set role = 'member'
-    where conversation_id = ${board.general} and participant_id = ${board.bob.id}`;
-  expect(await save(page, 403)).toMatchObject({ target });
-  const why = page.getByText(
-    "Only a person who manages this Channel can change this Policy.",
-  );
-  await expect(why).toBeVisible();
-  await expect(chain(page)).toHaveValue("2");
-  await writeRules(board, target, 0, { maxHopDepth: 7 });
-  await expect(chain(page)).toBeDisabled();
-  await expect(why).toBeVisible();
-  await assertZeroAxeViolations(page, "a right that ended");
-  await button(page, "Discard").click();
-  await expect(tab(page, "workspace")).toBeEnabled();
-  await tab(page, "workspace").click();
-  await expect(tab(page, "workspace")).toHaveAttribute("aria-selected", "true");
-});
-
-test("[control:rules-chat-ends] when the person loses the chat of a request during an edit, the text stays, and Discard leads out", async ({
-  page,
-  board,
-}) => {
-  await board.sql`
-    update public.conversation_members set role = 'owner'
-    where conversation_id = ${board.general} and participant_id = ${board.bob.id}`;
-  const sent = await board.alice.write("requests", {
-    conversationId: board.general,
-    assigneeParticipantId: board.bot,
-    title: "Review",
-    body: "Check draft",
-  });
-  const requestId = field(sent.request);
-  await board.bob.login(
-    page,
-    `governance?scope=request&requestId=${requestId}`,
-  );
-  await button(page, "Edit policy").click();
-  await chain(page).fill("2");
-  await board.sql`
-    update public.conversation_members set revoked_at = clock_timestamp()
-    where conversation_id = ${board.general} and participant_id = ${board.bob.id}`;
-  await writeRules(board, WORKSPACE, 0, { maxHopDepth: 4 });
-  await expect(chain(page)).toBeDisabled();
-  await expect(chain(page)).toHaveValue("2");
-  const why = page.getByText(
-    "Nech cannot find this request, or you cannot read it.",
-  );
-  await expect(why).toBeVisible();
-  await button(page, "Discard").click();
-  await expect(button(page, "Edit policy")).toHaveCount(0);
-  await expect(why).toBeVisible();
-  await tab(page, "workspace").click();
-  await expect(tab(page, "workspace")).toHaveAttribute("aria-selected", "true");
-});
-
-for (const other of ["valid", "missing"]) {
-  test(`[control:rules-mixed-link] an unrelated ${other} request cannot change the channel or its rules`, async ({
-    page,
-    board,
-  }) => {
-    const target = { scope: "channel", conversationId: board.vault };
-    const request = await board.alice.write("requests", {
-      conversationId: board.general,
-      assigneeParticipantId: board.bot,
-      title: "Invoice",
-      body: "Check the amount",
-    });
-    await writeRules(board, target, 0, { maxHopDepth: 2 });
-    const requestId = other === "valid" ? field(request.request) : randomUUID();
-    await board.alice.login(
-      page,
-      `governance?scope=channel&conversationId=${board.vault}&requestId=${requestId}`,
-    );
-    await expect(
-      page.getByRole("heading", { name: /^Policy for Vault/u }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("combobox", { name: "Conversation" }),
-    ).toHaveText("Vault");
-    await expect(result(page)).toHaveText("2");
-    await button(page, "Edit policy").click();
-    await chain(page).fill("1");
-    expect(await save(page, 200)).toMatchObject({
-      target,
-      expectedVersion: 1,
-      rules: { maxHopDepth: 1 },
-    });
-    await expect(result(page)).toHaveText("1");
-  });
-}
 
 for (const width of [1280, 390]) {
   test.describe(`[control:rules-one-press] at ${width} px`, () => {
@@ -350,6 +258,145 @@ for (const width of [1280, 390]) {
   });
 }
 
+async function revokeOnSave(page: Page, board: Board) {
+  const setRole = (role: "owner" | "member") => board.sql`
+    update public.conversation_members set role = ${role}
+    where conversation_id = ${board.general} and participant_id = ${board.bob.id}`;
+  await setRole("owner");
+  await board.bob.login(
+    page,
+    `governance?scope=channel&conversationId=${board.general}`,
+  );
+  await button(page, "Edit policy").click();
+  await chain(page).fill("2");
+  await page.route(
+    /\/policies$/u,
+    async (route) => {
+      await setRole("member");
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  return () => setRole("owner");
+}
+
+test("[control:rules-right-ends] when the right ends during an edit, the text stays, the page says why, and the form opens again with the right", async ({
+  page,
+  board,
+}) => {
+  const target = { scope: "channel", conversationId: board.general } as const;
+  const restore = await revokeOnSave(page, board);
+  const release = await holdRefreshes(page);
+  const why = page.getByText(
+    "Only a person who manages this Channel can change this Policy.",
+  );
+  try {
+    expect(await save(page, 403)).toMatchObject({ target });
+    await expect(why).toBeVisible();
+    await expect(button(page, "Save")).toBeDisabled();
+  } finally {
+    release();
+  }
+  await writeRules(board, target, 0, { maxHopDepth: 1 });
+  await expect(result(page)).toHaveText("1");
+  await expect(chain(page)).toBeDisabled();
+  await expect(chain(page)).toHaveValue("2");
+  await expect(why).toBeVisible();
+  await assertZeroAxeViolations(page, "a right that ended");
+  await restore();
+  await writeRules(board, target, 1, { maxHopDepth: 0 });
+  await expect(result(page)).toHaveText("0");
+  await expect(chain(page)).toBeEnabled();
+  await expect(chain(page)).toHaveValue("2");
+  await expect(why).toHaveCount(0);
+});
+
+for (const role of ["member", "admin"] as const) {
+  test.describe(`[control:rules-chat-ends] as ${role}`, () => {
+    test("when the person loses the chat of a request during an edit, the text stays with the reason, and Discard leads out", async ({
+      page,
+      board,
+    }) => {
+      const conversationId = role === "admin" ? board.vault : board.general;
+      await board.sql`
+        update public.participants set role = ${role} where id = ${board.bob.id}`;
+      await board.sql`
+        insert into public.conversation_members
+          (workspace_id, conversation_id, participant_id, role)
+        values (${board.id}, ${conversationId}, ${board.bob.id}, 'owner'),
+          (${board.id}, ${conversationId}, ${board.bot}, 'member')
+        on conflict (workspace_id, conversation_id, participant_id)
+          do update set role = excluded.role`;
+      const sent = await board.alice.write("requests", {
+        conversationId,
+        assigneeParticipantId: board.bot,
+        title: "Review",
+        body: "Check draft",
+      });
+      await board.bob.login(
+        page,
+        `governance?scope=request&requestId=${field(sent.request)}`,
+      );
+      await button(page, "Edit policy").click();
+      await chain(page).fill("2");
+      await board.sql`
+        update public.conversation_members set revoked_at = clock_timestamp()
+        where conversation_id = ${conversationId} and participant_id = ${board.bob.id}`;
+      await writeRules(board, WORKSPACE, 0, { maxHopDepth: 4 });
+      const why = page.getByText(
+        "Nech cannot find this request, or you cannot read it.",
+      );
+      await expect(why).toBeVisible();
+      await expect(chain(page)).toBeDisabled();
+      await expect(chain(page)).toHaveValue("2");
+      await button(page, "Discard").click();
+      await expect(button(page, "Edit policy")).toHaveCount(0);
+      await expect(why).toBeVisible();
+      await tab(page, "workspace").click();
+      await expect(tab(page, "workspace")).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+    });
+  });
+}
+
+for (const other of ["valid", "missing"]) {
+  test(`[control:rules-mixed-link] an unrelated ${other} request cannot change the channel or its rules`, async ({
+    page,
+    board,
+  }) => {
+    const target = { scope: "channel", conversationId: board.vault };
+    const request = await board.alice.write("requests", {
+      conversationId: board.general,
+      assigneeParticipantId: board.bot,
+      title: "Invoice",
+      body: "Check the amount",
+    });
+    await writeRules(board, target, 0, { maxHopDepth: 2 });
+    const requestId = other === "valid" ? field(request.request) : randomUUID();
+    await board.alice.login(
+      page,
+      `governance?scope=channel&conversationId=${board.vault}&requestId=${requestId}`,
+    );
+    await expect(
+      page.getByRole("heading", { name: /^Policy for Vault/u }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("combobox", { name: "Conversation" }),
+    ).toHaveText("Vault");
+    await expect(result(page)).toHaveText("2");
+    await button(page, "Edit policy").click();
+    await chain(page).fill("1");
+    expect(await save(page, 200)).toMatchObject({
+      target,
+      expectedVersion: 1,
+      rules: { maxHopDepth: 1 },
+    });
+    await expect(result(page)).toHaveText("1");
+  });
+}
+
 test("[control:rules-save-twice] a second press on Save cannot choose a value that appears there", async ({
   page,
   board,
@@ -397,4 +444,32 @@ test("[control:rules-save-twice] a second press on Save cannot choose a value th
   await page.mouse.click(x, y);
   await expect(use).toHaveAttribute("aria-pressed", "false");
   await expect(button(page, "Apply choices")).toBeDisabled();
+});
+
+test("[control:rules-right-restored] after a refused save the draft waits for a fresh read even when the right returns at once", async ({
+  page,
+  board,
+}) => {
+  const restore = await revokeOnSave(page, board);
+  const read = Promise.withResolvers<void>();
+  await page.route(/_rsc=/u, async (route) => {
+    await read.promise;
+    await route.continue();
+  });
+  const why = page.getByText(
+    "Only a person who manages this Channel can change this Policy.",
+  );
+  try {
+    await save(page, 403);
+    await expect(why).toBeVisible();
+    await restore();
+    await writeRules(board, WORKSPACE, 0, { maxHopDepth: 1 });
+    await expect(button(page, "Save")).toBeDisabled();
+  } finally {
+    read.resolve();
+  }
+  await expect(result(page)).toHaveText("1");
+  await expect(why).toHaveCount(0);
+  await expect(button(page, "Save")).toBeEnabled();
+  await expect(chain(page)).toHaveValue("2");
 });

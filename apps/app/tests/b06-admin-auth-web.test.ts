@@ -791,6 +791,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         conversationId: CONV_ID,
         effective: null,
         effectiveProblem: null,
+        gone: null,
         problem: null,
       }),
       { chrome: SAMPLE_CHROME, searchParams: "?scope=request" },

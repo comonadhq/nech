@@ -72,7 +72,7 @@ export function evaluateGovernanceEditGuard(
     navigationDisabled: state.kind !== "viewing",
     fieldsetDisabled: busy || !canEdit || state.kind === "conflict",
     canSave: state.kind === "editing" && !busy && canEdit,
-    canReload: state.kind === "conflict" && !busy,
+    canReload: state.kind === "conflict" && !busy && canEdit,
     canDiscard: state.kind !== "viewing" && !busy,
   };
 }
