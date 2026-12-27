@@ -1017,6 +1017,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 262,
   },
   {
+    id: "the-card-names-who-asked-first",
+    date: "2026-12-27",
+    label: "Fixed",
+    title: "When your AI writes to two people, the card names who asked first",
+    text: "Before, the card for your yes named one of them at random. With no open question, it now names the guest who joined first. The list of readers still has everybody.",
+    pullRequest: 265,
+  },
+  {
     id: "the-reason-stays-when-you-lose-an-ai",
     date: "2026-12-26",
     label: "Fixed",
