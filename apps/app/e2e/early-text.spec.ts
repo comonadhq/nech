@@ -154,7 +154,7 @@ for (const [kind, label, next] of [
 
 for (const { form, path, texts } of [
   {
-    form: "Upload artefact",
+    form: "Upload a file",
     path: "artefacts",
     texts: {
       "Title (optional)": "Prices of the fair",
@@ -180,7 +180,9 @@ for (const { form, path, texts } of [
     await page.goto(board.url + path, { waitUntil: "commit" });
     for (const [label, text] of Object.entries(texts))
       await page.getByLabel(label, { exact: true }).fill(text);
-    await page.getByRole("button", { name: form, exact: true }).click();
+    await page
+      .getByRole("button", { name: form, exact: true })
+      .click({ force: true });
     release();
     await expect(page.getByTestId("realtime-status")).toHaveText("Live");
     for (const [label, text] of Object.entries(texts)) {

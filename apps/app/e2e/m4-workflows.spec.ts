@@ -235,7 +235,9 @@ test.describe("B13/S1 M4 human web workflows: Requests, Artefacts, Handoffs, ZIP
         buffer: Buffer.from(fileContents, "utf8"),
       });
     await page.getByLabel("Title (optional)").fill("M4 Release Notes");
-    await page.getByRole("button", { name: "Upload artefact" }).click();
+    await choose(page, "Chat", "#general");
+    await page.getByRole("button", { name: "Upload a file" }).click();
+    await page.getByRole("button", { name: "Open", exact: true }).click();
 
     await expect(
       page.getByTestId("artefact-version-status").first(),

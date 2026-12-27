@@ -1,11 +1,35 @@
 import { EXPECTED_WORKSPACE_ID_HEADER } from "./active-workspace";
 import type { ChatScope } from "./chat-memory";
-import { readJsonSafe } from "./shared";
+import {
+  ADD_AGAIN_WORDS,
+  ARCHIVED_WORDS,
+  NO_SPACE_WORDS,
+  NOT_TAKEN_WORDS,
+  READ_ONLY_WORDS,
+} from "./file-words";
+import { readApiErrorDto, readJsonSafe } from "./shared";
 import { fetchWorkspaceApi } from "./workspace-fetch";
 
 export const READ_TIMEOUT_MS = 15_000;
-export const TITLE_MAX_CHARACTERS = 200;
+const TITLE_MAX_CHARACTERS = 200;
 export const NO_ACCESS: ReadonlySet<number> = new Set([403, 404]);
+
+export function titleWords(title: string): string {
+  return [...title].slice(0, TITLE_MAX_CHARACTERS).join("");
+}
+
+export function refusalWords(payload: unknown): string {
+  const { code, message = "" } = readApiErrorDto(payload) ?? {};
+  const words = message.replace(/\.$/, "");
+  if (words.startsWith("Nech ")) return words;
+  if (words.startsWith("workspace storage")) return NO_SPACE_WORDS;
+  if (words.startsWith("workspace is read-only")) return READ_ONLY_WORDS;
+  if (words.endsWith("archived conversation")) return ARCHIVED_WORDS;
+  if (code === "CONFLICT") return ADD_AGAIN_WORDS;
+  const isLimitOfThePerson =
+    code === "QUOTA_EXCEEDED" && !/^workspace |^$/.test(words);
+  return isLimitOfThePerson ? words : NOT_TAKEN_WORDS;
+}
 
 export function pathOf({ workspaceSlug }: ChatScope): string {
   return `/api/workspaces/${encodeURIComponent(workspaceSlug)}/artefacts`;

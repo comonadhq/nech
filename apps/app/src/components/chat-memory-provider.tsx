@@ -18,6 +18,11 @@ import {
 } from "../lib/file-sending";
 import { browserFileEffects, sendWithFiles } from "../lib/file-upload";
 import { readTexts, writeTexts } from "../lib/kept-texts";
+import {
+  createLibraryUploads,
+  type LibraryState,
+  type LibraryUploads,
+} from "../lib/library-upload";
 import type { Outbox } from "../lib/outbox";
 import type { PendingSubmission } from "../lib/pending-send";
 import { sendChatMessage } from "../lib/send-message";
@@ -33,6 +38,7 @@ import { useAskBeforeLoss } from "./use-ask-before-loss";
 interface ChatStores {
   readonly memory: ChatMemory;
   readonly files: FileSending;
+  readonly library: LibraryUploads;
   readonly keeper: TextKeeper;
 }
 
@@ -88,6 +94,27 @@ export function ChatMemoryProvider({
         });
       },
     });
+    const leave = (): void => {
+      queryClient.clear();
+      window.location.assign("/login");
+    };
+    const library = createLibraryUploads({
+      upload: browserFileEffects.upload,
+      newKey: () => crypto.randomUUID(),
+      tellFailure: ({ workspaceId, label, href }, words) => {
+        if (window.location.pathname === href) return;
+        toast.error(`Look at your upload to ${label}`, {
+          id: `library:${workspaceId}`,
+          description: words,
+          duration: Infinity,
+          action: {
+            label: "Open",
+            onAction: () => routerRef.current.push(href),
+          },
+        });
+      },
+      leave,
+    });
     const memory: ChatMemory = createChatMemory({
       send: sendWithFiles(files, async (scope, submission) => {
         await keeper.save();
@@ -97,6 +124,7 @@ export function ChatMemoryProvider({
       keepFilesAfterAll: files.keepAfterAll,
       nameFiles: files.name,
       forgetFiles: () => {
+        library.clear();
         files.clear();
         keeper.forget();
       },
@@ -135,17 +163,14 @@ export function ChatMemoryProvider({
       forgetFailedElsewhere: ({ href }) => {
         toast.dismiss(`unsent:${href}`);
       },
-      leave: () => {
-        queryClient.clear();
-        window.location.assign("/login");
-      },
+      leave,
     });
     const keeper = createTextKeeper({
       store: browserKeptStore,
       takeCopy: () => writeTexts(memory.listTexts()),
       restore: (copy) => memory.restore(readTexts(copy)),
     });
-    return { memory, files, keeper };
+    return { memory, files, library, keeper };
   });
   React.useEffect(() => {
     const { memory, keeper } = stores;
@@ -159,7 +184,9 @@ export function ChatMemoryProvider({
       window.removeEventListener("pagehide", save);
     };
   }, [stores]);
-  useAskBeforeLoss(stores.memory.hasUnsentWork);
+  useAskBeforeLoss(
+    () => stores.memory.hasUnsentWork() || stores.library.countRunning() > 0,
+  );
   return (
     <ChatMemoryContext.Provider value={stores}>
       {children}
@@ -175,6 +202,16 @@ function useChatStores(): ChatStores {
 
 export function useChatMemory(): ChatMemory {
   return useChatStores().memory;
+}
+
+export function useLibraryUploads(): LibraryUploads {
+  return useChatStores().library;
+}
+
+export function useLibraryState(workspaceId: string): LibraryState {
+  const { library } = useChatStores();
+  const read = () => library.getState(workspaceId);
+  return React.useSyncExternalStore(library.subscribe, read, read);
 }
 
 export function useTextKeeper(): TextKeeper {

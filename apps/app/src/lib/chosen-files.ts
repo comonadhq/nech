@@ -1,13 +1,10 @@
 import { removeHiddenCharacters } from "@nech/contracts";
-import {
-  APP_UPLOAD_MAX_BYTES,
-  CHAT_FILE_MAX_WORDS,
-  formRefusal,
-} from "./file-words";
+import { APP_UPLOAD_MAX_BYTES } from "./file-words";
 import { jpegReasonOf, refusalAsItIs, type NamedFile } from "./shown-picture";
 
 export const MESSAGE_FILES_MAX = 10;
 const NAME_MAX_CHARACTERS = 255;
+const EMPTY_FILE_WORDS = "This file is empty";
 export const CHOOSE_AGAIN = "Choose it again, because the page was closed";
 
 export interface ChosenFile {
@@ -15,6 +12,12 @@ export interface ChosenFile {
   readonly file: File;
   readonly name: string;
   readonly refusal: string | null;
+  readonly library?: LibraryTexts | undefined;
+}
+
+export interface LibraryTexts {
+  readonly title: string;
+  readonly description: string;
 }
 
 export interface FilesToAdd {
@@ -59,19 +62,15 @@ function nameOf(file: File, isPasted: boolean, now: Date): string {
 }
 
 function refusalOf(chosen: NamedFile): string | null {
-  if (chosen.file.size === 0) return "This file is empty";
+  if (chosen.file.size === 0) return EMPTY_FILE_WORDS;
   return jpegReasonOf(chosen) === null ? refusalAsItIs(chosen) : null;
 }
 
-export function libraryFileRefusal(file: File): string | null {
-  const goesInAChat = refusalOf({ file, name: file.name }) === null;
-  return formRefusal(
-    file,
-    "The Library",
-    goesInAChat
-      ? `Send it in a chat, which takes up to ${CHAT_FILE_MAX_WORDS}.`
-      : "Choose a smaller file.",
-  );
+export function chooseForLibrary(file: File, id: string): ChosenFile {
+  const name = nameOf(file, false, new Date(0));
+  const refusal =
+    file.size === 0 ? EMPTY_FILE_WORDS : refusalAsItIs({ file, name });
+  return { id, file, name, refusal, library: { title: "", description: "" } };
 }
 
 export function needsOpenApp(files: readonly ChosenFile[]): boolean {
