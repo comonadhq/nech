@@ -7,7 +7,7 @@ const NAME_MAX_CHARACTERS = 255;
 
 export interface ChosenFile {
   readonly id: string;
-  readonly file: File;
+  readonly file: File | null;
   readonly name: string;
   readonly refusal: string | null;
 }
@@ -66,7 +66,9 @@ export function refuseUnreadable(
   id: string,
 ): readonly ChosenFile[] {
   return files.map((item) =>
-    item.id === id && item.file.size > APP_UPLOAD_MAX_BYTES
+    item.id === id &&
+    item.file !== null &&
+    item.file.size > APP_UPLOAD_MAX_BYTES
       ? { ...item, refusal: limitWords(item.file.size) }
       : item,
   );
@@ -122,7 +124,11 @@ export function leftOutWords(count: number): string {
 }
 
 export function chooseAgainWords(names: readonly string[]): string {
-  return `Choose ${names.join(", ")} again, because the page was closed.`;
+  const words = [...new Set(names)].map((name) => {
+    const count = names.filter((other) => other === name).length;
+    return count === 1 ? name : `${name} (${count} files)`;
+  });
+  return `Choose ${words.join(", ")} again, because the page was closed.`;
 }
 
 export function addedWords(

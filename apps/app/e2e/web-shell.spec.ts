@@ -1640,7 +1640,9 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       releaseStaleReply?.();
       const unsentReply = threadDrawer.getByTestId("unsent-message");
       await expect(
-        bobPage.getByText(/^A Message to a thread in .+ was not sent$/),
+        bobPage.getByText(
+          /^Nech does not know if your message to a thread in .+ arrived$/,
+        ),
       ).toBeVisible();
       await expect(unsentReply).toHaveCount(0);
 

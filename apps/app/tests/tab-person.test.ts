@@ -419,6 +419,21 @@ describe("the person of a tab", () => {
   });
 });
 
+test("[control:sign-out-unclear-tab] after a sign-out with no answer, the tab counts as signed out until the server accepts a call", async () => {
+  const tab = createTabPerson({
+    markReload: () => true,
+    takeReloadMark: () => false,
+    load: () => undefined,
+  });
+  tab.enter(ALICE);
+  expect(tab.mayBeSignedOut()).toBe(false);
+  tab.startSignOut(Promise.resolve(false));
+  await tab.hasSignedOut();
+  expect(tab.mayBeSignedOut()).toBe(true);
+  tab.confirm();
+  expect(tab.mayBeSignedOut()).toBe(false);
+});
+
 describe("[control:late-refusal-after-sign-out] a refused call beside a sign-out", () => {
   test.each([
     ["no sign-out runs", null, 401],

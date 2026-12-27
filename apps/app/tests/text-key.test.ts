@@ -67,7 +67,7 @@ describe("[control:text-key-time] the same key comes back", () => {
     ["never after a change of the secret", { secret: OTHER_SECRET }, false],
     [
       "never with a changed cookie",
-      { cookie: cookie.replace("v1.", "v1.A") },
+      { cookie: cookie.replace("v1.", "v1.A"), nowMs: START_MS + DAY_MS },
       false,
     ],
   ])("%s", (_name, change, isSame) => {
@@ -91,6 +91,19 @@ describe("[control:text-key-time] the same key comes back", () => {
       made.key,
     );
   });
+});
+
+test("[control:text-key-two-loads] two loads at the same time with no cookie get the same key, and no other load does", () => {
+  const { key } = renew();
+  expect(renew({ nowMs: START_MS + 50 }).key).toBe(key);
+  for (const change of [
+    { nowMs: START_MS + 31 * DAY_MS },
+    { sessionId: "second" },
+    { personId: BOB },
+    { signedOut: String(START_MS - 1) },
+  ])
+    expect(renew(change).key).not.toBe(key);
+  expect(renew({ sessionId: "" }).key).not.toBe(renew({ sessionId: "" }).key);
 });
 
 describe("[control:text-key-person] one key opens only the texts of one person", () => {

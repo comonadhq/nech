@@ -1,17 +1,15 @@
 import type { ChatScope } from "./chat-scope";
-import { placeOf } from "./chat-scope";
 import type { ChosenFile } from "./chosen-files";
+import { hasContent, type Draft, type DraftPlace } from "./drafts";
 import {
-  EMPTY_DRAFT,
-  isEmptyDraft,
-  type Draft,
-  type DraftPlace,
-} from "./drafts";
+  lastingOf,
+  type FileProgress,
+  type LastingProgress,
+} from "./file-sending";
 import type { OutboxEntry } from "./outbox";
 import type { PendingSubmission } from "./pending-send";
-import { isRecord } from "./shared";
 
-const VERSION = 1;
+export const KEPT_VERSION = 1;
 
 type Decision = "kept" | "other form" | "dropped";
 type KeptPart<Shape, Decisions extends Record<keyof Shape, Decision>> = {
@@ -31,7 +29,13 @@ type KeptDraft = KeptPart<
     files: "other form";
     leftOutCount: "dropped";
   }
->;
+> & {
+  readonly refusedFiles: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly refusal: string;
+  }[];
+};
 
 type KeptScope = KeptPart<
   ChatScope,
@@ -63,6 +67,12 @@ type KeptSubmission = KeptPart<
   }
 >;
 
+export interface KeptFile {
+  readonly id: string;
+  readonly name: string;
+  readonly progress: LastingProgress;
+}
+
 type KeptUnsent = KeptPart<
   OutboxEntry,
   {
@@ -73,6 +83,7 @@ type KeptUnsent = KeptPart<
   }
 > & {
   readonly submission: KeptSubmission;
+  readonly files: readonly KeptFile[];
   readonly reason: string;
   readonly isStopped: boolean;
   readonly isFileGone: boolean;
@@ -91,7 +102,14 @@ export interface TextsNow {
     readonly scope: ChatScope;
     readonly unsent: readonly UnsentNow[];
   }[];
-  readonly readyVersionOf: (file: ChosenFile) => string | null;
+  readonly progressOf: (file: ChosenFile) => FileProgress;
+  readonly pageId: string;
+}
+
+interface LastFile {
+  readonly id: string;
+  readonly name: string;
+  readonly progress: LastingProgress | null;
 }
 
 interface KeptPlace {
@@ -102,9 +120,11 @@ interface KeptPlace {
 interface KeptChat {
   readonly scope: KeptScope;
   readonly unsent: readonly KeptUnsent[];
+  readonly backInField: readonly KeptDraft[];
 }
 
 export interface TextsBack {
+  readonly pageId: string;
   readonly places: readonly {
     readonly place: string;
     readonly drafts: readonly Draft[];
@@ -113,22 +133,36 @@ export interface TextsBack {
     readonly scope: ChatScope;
     readonly unsent: readonly {
       readonly entry: OutboxEntry;
+      readonly files: readonly KeptFile[];
       readonly isRefused: boolean;
     }[];
+    readonly backInField: readonly Draft[];
   }[];
 }
 
 export const NOT_SENT_REASON = "The page closed before Nech sent it.";
 export const NO_ANSWER_REASON =
   "The page closed before the answer came. Retry is safe, because one message arrives only once.";
-
-const namesOf = (files: readonly ChosenFile[]): readonly string[] =>
-  files.flatMap(({ name, refusal }) => (refusal === null ? [name] : []));
+export const COPIED_REASON =
+  "This message also stands in a different tab. Retry is safe, because one message arrives only once.";
+const CONTENT_GONE: LastingProgress = {
+  kind: "failed",
+  reason: "The page was closed before Nech had this file",
+  stored: null,
+};
 
 const keepDraft = (draft: Draft): KeptDraft => ({
   text: draft.text,
   artefactVersionIds: draft.artefactVersionIds,
-  missingFiles: [...draft.missingFiles, ...namesOf(draft.files)],
+  missingFiles: [
+    ...draft.missingFiles,
+    ...draft.files.flatMap(({ name, refusal }) =>
+      refusal === null ? [name] : [],
+    ),
+  ],
+  refusedFiles: draft.files.flatMap(({ id, name, refusal }) =>
+    refusal === null ? [] : [{ id, name, refusal }],
+  ),
   isAlsoForChannel: draft.isAlsoForChannel,
   messageKey: draft.messageKey,
 });
@@ -143,42 +177,47 @@ const keepScope = (scope: ChatScope): KeptScope => ({
   href: scope.href,
 });
 
-function keepSubmission(
+const keepSubmission = (submission: PendingSubmission): KeptSubmission => ({
+  idempotencyKey: submission.idempotencyKey,
+  conversationId: submission.conversationId,
+  channelSlug: submission.channelSlug,
+  channelName: submission.channelName,
+  text: submission.text,
+  threadRootMessageId: submission.threadRootMessageId,
+  broadcastToChannel: submission.broadcastToChannel,
+  mentionParticipantIds: submission.mentionParticipantIds,
+  artefactVersionIds: submission.artefactVersionIds,
+});
+
+function keepAsDraft(
   submission: PendingSubmission,
-  newVersionIds: readonly string[],
-): KeptSubmission {
+  files: readonly LastFile[],
+): KeptDraft {
   return {
-    idempotencyKey: submission.idempotencyKey,
-    conversationId: submission.conversationId,
-    channelSlug: submission.channelSlug,
-    channelName: submission.channelName,
     text: submission.text,
-    threadRootMessageId: submission.threadRootMessageId,
-    broadcastToChannel: submission.broadcastToChannel,
-    mentionParticipantIds: submission.mentionParticipantIds,
-    artefactVersionIds: [
-      ...(submission.artefactVersionIds ?? []),
-      ...newVersionIds,
-    ],
+    artefactVersionIds: submission.artefactVersionIds ?? [],
+    missingFiles: files.flatMap(({ name, progress }) =>
+      progress?.kind === "failed" ? [] : [name],
+    ),
+    refusedFiles: files.flatMap(({ id, name, progress }) =>
+      progress?.kind === "failed"
+        ? [{ id, name, refusal: progress.reason }]
+        : [],
+    ),
+    isAlsoForChannel: submission.broadcastToChannel === true,
+    messageKey: submission.idempotencyKey,
   };
 }
 
-const keepAsDraft = (submission: PendingSubmission): KeptDraft => ({
-  text: submission.text,
-  artefactVersionIds: submission.artefactVersionIds ?? [],
-  missingFiles: namesOf(submission.files ?? []),
-  isAlsoForChannel: submission.broadcastToChannel === true,
-  messageKey: submission.idempotencyKey,
-});
-
 function keepUnsent(
   { entry, isMessageOut, isRefused }: UnsentNow,
-  newVersionIds: readonly string[],
+  files: readonly KeptFile[],
 ): KeptUnsent {
   const { status } = entry;
   const mayHaveArrived = entry.mayHaveArrived || isMessageOut;
   return {
-    submission: keepSubmission(entry.submission, newVersionIds),
+    submission: keepSubmission(entry.submission),
+    files,
     afterSequence: entry.afterSequence,
     mayHaveArrived,
     reason:
@@ -196,167 +235,47 @@ function keepUnsent(
 export function writeTexts({
   places,
   chats,
-  readyVersionOf,
+  progressOf,
+  pageId,
 }: TextsNow): string | null {
-  const drafts = new Map<string, readonly KeptDraft[]>();
-  const add = (place: string, more: readonly KeptDraft[]): void => {
-    if (more.length > 0)
-      drafts.set(place, [...(drafts.get(place) ?? []), ...more]);
-  };
-  for (const [place, { field, older }] of places)
-    add(
-      place,
-      [field, ...older].flatMap((draft) => {
-        const kept = keepDraft(draft);
-        return isEmptyDraft({ ...EMPTY_DRAFT, ...kept }) ? [] : [kept];
-      }),
-    );
+  const keptPlaces = places.flatMap(
+    ([place, { field, older }]): readonly KeptPlace[] => {
+      const drafts = [field, ...older].filter(hasContent).map(keepDraft);
+      return drafts.length === 0 ? [] : [{ place, drafts }];
+    },
+  );
   const keptChats = chats.flatMap(({ scope, unsent }): readonly KeptChat[] => {
+    const backInField: KeptDraft[] = [];
     const kept = unsent.flatMap((now): readonly KeptUnsent[] => {
       if (now.entry.status.kind === "sent") return [];
-      const files = now.entry.submission.files ?? [];
-      const versionIds = files.flatMap((file) => readyVersionOf(file) ?? []);
-      if (versionIds.length === files.length)
-        return [keepUnsent(now, versionIds)];
-      add(placeOf(scope), [keepAsDraft(now.entry.submission)]);
+      const files = (now.entry.submission.files ?? []).map((file) => ({
+        id: file.id,
+        name: file.name,
+        progress: lastingOf(progressOf(file)),
+      }));
+      if (now.isRefused || files.every(({ progress }) => progress !== null))
+        return [
+          keepUnsent(
+            now,
+            files.map(({ id, name, progress }) => ({
+              id,
+              name,
+              progress: progress ?? CONTENT_GONE,
+            })),
+          ),
+        ];
+      backInField.push(keepAsDraft(now.entry.submission, files));
       return [];
     });
-    return kept.length === 0 ? [] : [{ scope: keepScope(scope), unsent: kept }];
+    return kept.length + backInField.length === 0
+      ? []
+      : [{ scope: keepScope(scope), unsent: kept, backInField }];
   });
-  if (drafts.size === 0 && keptChats.length === 0) return null;
-  const keptPlaces: readonly KeptPlace[] = [...drafts].map(([place, kept]) => ({
-    place,
-    drafts: kept,
-  }));
+  if (keptPlaces.length + keptChats.length === 0) return null;
   return JSON.stringify({
-    version: VERSION,
+    version: KEPT_VERSION,
+    pageId,
     places: keptPlaces,
     chats: keptChats,
   });
-}
-
-class NotAKeptText extends Error {}
-
-function readText(value: unknown): string {
-  if (typeof value !== "string") throw new NotAKeptText();
-  return value;
-}
-
-function readFlag(value: unknown): boolean {
-  if (typeof value !== "boolean") throw new NotAKeptText();
-  return value;
-}
-
-function readList<Item>(
-  value: unknown,
-  readItem: (item: unknown) => Item,
-): readonly Item[] {
-  if (!Array.isArray(value)) throw new NotAKeptText();
-  return value.map(readItem);
-}
-
-function readFields(value: unknown): Readonly<Record<string, unknown>> {
-  if (!isRecord(value)) throw new NotAKeptText();
-  return value;
-}
-
-const readOptional = <Value>(
-  value: unknown,
-  read: (given: unknown) => Value,
-): Value | undefined => (value === undefined ? undefined : read(value));
-
-function readSequence(value: unknown): string {
-  const sequence = readText(value);
-  if (!/^\d+$/u.test(sequence)) throw new NotAKeptText();
-  return sequence;
-}
-
-const readTexts = (value: unknown): readonly string[] =>
-  readList(value, readText);
-
-function readDraft(value: unknown): Draft {
-  const draft = readFields(value);
-  return {
-    text: readText(draft.text),
-    artefactVersionIds: readTexts(draft.artefactVersionIds),
-    files: [],
-    missingFiles: readTexts(draft.missingFiles),
-    leftOutCount: 0,
-    isAlsoForChannel: readFlag(draft.isAlsoForChannel),
-    messageKey: readText(draft.messageKey),
-  };
-}
-
-function readScope(value: unknown): ChatScope {
-  const scope = readFields(value);
-  return {
-    workspaceId: readText(scope.workspaceId),
-    workspaceSlug: readText(scope.workspaceSlug),
-    participantId: readText(scope.participantId),
-    conversationId: readText(scope.conversationId),
-    threadRootMessageId: readOptional(scope.threadRootMessageId, readText),
-    label: readText(scope.label),
-    href: readText(scope.href),
-  };
-}
-
-function readSubmission(value: unknown): PendingSubmission {
-  const submission = readFields(value);
-  const versionIds = readTexts(submission.artefactVersionIds);
-  return {
-    idempotencyKey: readText(submission.idempotencyKey),
-    conversationId: readText(submission.conversationId),
-    channelSlug: readText(submission.channelSlug),
-    channelName: readText(submission.channelName),
-    text: readText(submission.text),
-    threadRootMessageId: readOptional(submission.threadRootMessageId, readText),
-    broadcastToChannel: readOptional(submission.broadcastToChannel, readFlag),
-    mentionParticipantIds: readOptional(
-      submission.mentionParticipantIds,
-      readTexts,
-    ),
-    artefactVersionIds: versionIds.length === 0 ? undefined : versionIds,
-    errorMessage: null,
-  };
-}
-
-function readUnsent(value: unknown) {
-  const unsent = readFields(value);
-  const reason = readText(unsent.reason);
-  return {
-    entry: {
-      submission: readSubmission(unsent.submission),
-      afterSequence: readSequence(unsent.afterSequence),
-      mayHaveArrived: readFlag(unsent.mayHaveArrived),
-      status: {
-        kind: "failed" as const,
-        reason,
-        ...(readFlag(unsent.isStopped) ? { isStopped: true as const } : {}),
-        ...(readFlag(unsent.isFileGone) ? { isFileGone: true as const } : {}),
-      },
-    },
-    isRefused: readFlag(unsent.isRefused),
-  };
-}
-
-export function readKeptTexts(json: string): TextsBack | null {
-  try {
-    const kept = readFields(JSON.parse(json));
-    if (kept.version !== VERSION) return null;
-    return {
-      places: readList(kept.places, (item) => {
-        const { place, drafts } = readFields(item);
-        return { place: readText(place), drafts: readList(drafts, readDraft) };
-      }),
-      chats: readList(kept.chats, (item) => {
-        const { scope, unsent } = readFields(item);
-        return {
-          scope: readScope(scope),
-          unsent: readList(unsent, readUnsent),
-        };
-      }),
-    };
-  } catch {
-    return null;
-  }
 }

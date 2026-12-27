@@ -89,12 +89,21 @@ async function upload(
   idempotencyKey: string,
   signal: AbortSignal,
 ): Promise<UploadOutcome> {
-  if (!(await isReadable(chosen.file)))
+  const { file: content, name: chosenName } = chosen;
+  if (content === null)
+    return {
+      kind: "refused",
+      reason: "This file is gone. Write a new message with it",
+    };
+  if (!(await isReadable(content)))
     return {
       kind: "refused",
       reason: "This file changed after you chose it. Add it again",
     };
-  const { file, name } = await toShownPicture(chosen);
+  const { file, name } = await toShownPicture({
+    file: content,
+    name: chosenName,
+  });
   if (file.size > APP_UPLOAD_MAX_BYTES)
     return { kind: "refused", reason: limitWords(file.size) };
   const form = new FormData();

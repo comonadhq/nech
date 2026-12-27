@@ -10,6 +10,7 @@ import { isRecord } from "./shared";
 
 const COOKIE_LABEL = "nech:typed-text:cookie:v1";
 const KEY_LABEL = "nech:typed-text:key:v1";
+const SEED_LABEL = "nech:typed-text:seed:v1";
 const VERSION = "v1";
 const DAY_MS = 86_400_000;
 const SAME_SESSION_MS = 30 * DAY_MS;
@@ -135,6 +136,20 @@ export const deriveTextKey = (
     `${KEY_LABEL}:${personId}`,
   ).toString("base64url");
 
+function makeSeed(
+  secret: Buffer,
+  { signedOut, personId, sessionId, nowMs }: TextKeyRequest,
+): string {
+  if (sessionId === "") return randomBytes(32).toString("base64url");
+  const day = Math.floor(nowMs / DAY_MS);
+  return createHmac("sha256", derive(secret, Buffer.alloc(0), SEED_LABEL))
+    .update(
+      JSON.stringify([personId, sessionId, signOutMs(signedOut), day]),
+      "utf8",
+    )
+    .digest("base64url");
+}
+
 export function readTextKey(request: TextKeyRequest): string | null {
   const secret = request.secret ?? resolveAppCookieSecret();
   if (secret === undefined) return null;
@@ -148,7 +163,7 @@ export function renewTextKey(request: TextKeyRequest): TextKey | null {
   const { signedOut, personId, sessionId, nowMs } = request;
   const known = findCounting(secret, request);
   const next: TextKeyCookie = {
-    seed: known?.seed ?? randomBytes(32).toString("base64url"),
+    seed: known?.seed ?? makeSeed(secret, request),
     bornMs: known?.bornMs ?? Math.max(nowMs, signOutMs(signedOut) + 1),
     seenMs: nowMs,
     personId,

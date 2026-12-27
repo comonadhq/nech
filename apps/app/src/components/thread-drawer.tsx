@@ -45,7 +45,6 @@ import type { Reading } from "./feed/use-reading";
 import { MessageCard } from "./message-feed";
 import { fetchThreadPage } from "./thread-page";
 import { threadScopeOf, type ChatScope } from "../lib/chat-scope";
-import { EMPTY_DRAFT, isEmptyDraft } from "../lib/drafts";
 import type { AttachableArtefactOption } from "../lib/m4-client-model";
 import {
   countRetried,
@@ -58,6 +57,7 @@ import { useChatMemory, useDraft, useOutbox } from "./chat-memory-provider";
 import { focusAfterUnsent, UnsentMessage } from "./feed/unsent-message";
 import { useIsTouchScreen } from "./feed/use-touch-screen";
 import { ChatField } from "./shell/chat-field";
+import { ClosedReply } from "./shell/closed-reply";
 import { ChatFileDrop } from "./shell/chat-file-drop";
 
 function preferNewerThreadRoot(
@@ -1119,28 +1119,7 @@ export function ThreadDrawer({
                 The root message was deleted. Existing replies stay readable,
                 but new replies are closed.
               </AlertDescription>
-              {isEmptyDraft(draft) ? null : (
-                <div className="mt-2 space-y-2">
-                  {draft.text === "" ? null : (
-                    <p className="max-h-40 overflow-y-auto whitespace-pre-wrap text-sm text-ink select-all">
-                      {draft.text}
-                    </p>
-                  )}
-                  {draft.files.length === 0 ? null : (
-                    <p className="text-sm text-ink [overflow-wrap:anywhere]">
-                      {draft.files.map(({ name }) => name).join(", ")}
-                    </p>
-                  )}
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => memory.setDraft(threadScope, EMPTY_DRAFT)}
-                  >
-                    Delete your reply
-                  </Button>
-                </div>
-              )}
+              <ClosedReply scope={threadScope} />
             </Alert>
           ) : (
             <ChatField

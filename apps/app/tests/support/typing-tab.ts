@@ -1,7 +1,8 @@
 import { createChatMemory, type SendOutcome } from "../../src/lib/chat-memory";
 import type { ChatScope } from "../../src/lib/chat-scope";
 import type { ChosenFile } from "../../src/lib/chosen-files";
-import { readKeptTexts, writeTexts } from "../../src/lib/kept-texts";
+import type { FileProgress } from "../../src/lib/file-sending";
+import { writeTexts } from "../../src/lib/kept-texts";
 import {
   createPendingSubmission,
   type PendingSubmission,
@@ -12,6 +13,7 @@ import {
   type TextKeeper,
 } from "../../src/lib/text-keeper";
 import { createTextLock } from "../../src/lib/text-lock";
+import { readKeptTexts } from "../../src/lib/read-kept-texts";
 
 const keyOf = (sign: string): string =>
   Buffer.alloc(32, sign).toString("base64url");
@@ -78,25 +80,39 @@ export function openTab(
     person = "alice",
     key = KEY,
     outcomes = [],
-    readyFiles = {},
+    progress = {},
+    hasFirstTab = false,
+    isRefusedBeforeFiles = false,
+    mayBeSignedOut = () => false,
     askForKey = async () => null,
     onLock = () => undefined,
   }: {
     readonly person?: string;
     readonly key?: string | null;
     readonly outcomes?: readonly (SendOutcome | "never")[];
-    readonly readyFiles?: Readonly<Record<string, string>>;
+    readonly progress?: Readonly<Record<string, FileProgress>>;
+    readonly hasFirstTab?: boolean;
+    readonly isRefusedBeforeFiles?: boolean;
+    readonly mayBeSignedOut?: () => boolean;
     readonly askForKey?: () => Promise<string | null>;
     readonly onLock?: () => void;
   } = {},
 ) {
   const queue = [...outcomes];
+  const restored = new Map<string, FileProgress>();
+  const progressOf = ({ id, name }: ChosenFile): FileProgress =>
+    restored.get(id) ?? progress[name] ?? { kind: "uploading" };
   const sent: PendingSubmission[] = [];
   const keptAtSend: (string | null)[] = [];
   const told: string[] = [];
   const memory = createChatMemory({
     send: async (_scope, submission, _signal, tellMessageGoesOut) => {
-      if ((submission.files ?? []).some(({ name }) => !(name in readyFiles)))
+      if (
+        !isRefusedBeforeFiles &&
+        (submission.files ?? []).some(
+          (file) => progressOf(file).kind !== "ready",
+        )
+      )
         return new Promise(() => undefined);
       await tellMessageGoesOut();
       sent.push(submission);
@@ -108,15 +124,25 @@ export function openTab(
       };
       return outcome === "never" ? new Promise(() => undefined) : outcome;
     },
-    dropFiles: async () => undefined,
+    dropFiles: async (_scope, files) => {
+      for (const file of files) {
+        const last = progressOf(file);
+        if ("stored" in last && last.stored !== null)
+          told.push(`takes back ${last.stored.artefactId}`);
+      }
+    },
     keepFilesAfterAll: () => undefined,
     nameFiles: () => undefined,
     forgetFiles: () => undefined,
     refreshFeed: () => undefined,
-    tellRefused: (_scope, { text }) => told.push(`refused: ${text}`),
-    tellFailedElsewhere: ({ label }) => told.push(`not sent: ${label}`),
+    tellRefused: (_scope, { text }, mayHaveArrived) =>
+      told.push(`${mayHaveArrived ? "unclear" : "refused"}: ${text}`),
+    tellFailedElsewhere: ({ label }, state) => told.push(`${state}: ${label}`),
     forgetFailedElsewhere: () => undefined,
-    readyVersionOf: ({ name }) => readyFiles[name] ?? null,
+    progressOf,
+    restoreFiles: (files) => {
+      for (const { id, progress: last } of files) restored.set(id, last);
+    },
     saveCopy: () => keeper.save(),
     endSession: () => keeper.endSession(),
     leave: () => told.push("left"),
@@ -137,10 +163,12 @@ export function openTab(
           };
     },
     askForKey,
-    takeCopy: () => writeTexts(memory.listTexts()),
-    restore: (copy) => {
+    takeCopy: () => writeTexts({ ...memory.listTexts(), pageId: "a page" }),
+    isCopied: async () => hasFirstTab,
+    mayBeSignedOut,
+    restore: (copy, isCopied) => {
       const kept = readKeptTexts(copy);
-      if (kept !== null) memory.restore(kept);
+      if (kept !== null) memory.restore(kept, isCopied);
     },
     pauseMs: 1,
   });

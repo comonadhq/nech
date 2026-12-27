@@ -1,8 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { threadScopeOf } from "../src/lib/chat-scope";
+import { chooseAgainWords } from "../src/lib/chosen-files";
 import { EMPTY_DRAFT } from "../src/lib/drafts";
-import { NO_ANSWER_REASON, NOT_SENT_REASON } from "../src/lib/kept-texts";
-import { USED_KEY_REASON } from "../src/lib/outbox";
+import {
+  COPIED_REASON,
+  NO_ANSWER_REASON,
+  NOT_SENT_REASON,
+} from "../src/lib/kept-texts";
+import { SIGNED_OUT_UNCLEAR_REASON, USED_KEY_REASON } from "../src/lib/outbox";
 import {
   chosen,
   createTabStorage,
@@ -16,11 +21,20 @@ import {
 } from "./support/typing-tab";
 
 const THREAD = threadScopeOf(OFFICE, "root");
+const readyFile = (name: string) => ({
+  [name]: {
+    kind: "ready" as const,
+    stored: { artefactId: `stored ${name}`, versionId: `version ${name}` },
+  },
+});
 const unsentOf = ({ memory }: ReturnType<typeof openTab>) =>
   memory.getOutbox(OFFICE).map(({ submission, status, mayHaveArrived }) => ({
     text: submission.text,
     key: submission.idempotencyKey,
-    files: submission.artefactVersionIds,
+    files: [
+      ...(submission.artefactVersionIds ?? []),
+      ...(submission.files ?? []).map(({ name }) => name),
+    ],
     status: status.kind === "failed" ? status.reason : status.kind,
     mayHaveArrived,
   }));
@@ -51,6 +65,14 @@ describe("a typed text after a load of the page", () => {
       ...EMPTY_DRAFT,
       text: "The offer for the fair",
       artefactVersionIds: ["stored-1"],
+      files: [
+        {
+          id: "id-huge.zip",
+          file: null,
+          name: "huge.zip",
+          refusal: "This file is too large",
+        },
+      ],
       missingFiles: ["prices.csv"],
       messageKey,
     });
@@ -58,8 +80,46 @@ describe("a typed text after a load of the page", () => {
       text: "A reply",
       isAlsoForChannel: true,
     });
-    back.memory.setDraft(OFFICE, { files: [chosen("prices.csv")] });
-    expect(back.memory.getDraft(OFFICE).missingFiles).toEqual([]);
+  });
+
+  test("[control:text-back-missing-files] each new choice takes one file from the list, also when two files have the same name", async () => {
+    const store = createTabStorage();
+    const { memory } = openTab(store);
+    await settle();
+    const [first, second] = ["1", "2"].map((id) => ({
+      ...chosen("image.jpg"),
+      id,
+    }));
+    if (first === undefined || second === undefined) throw new Error("No file");
+    memory.setDraft(OFFICE, { text: "Two photos", files: [first, second] });
+    await settle();
+    const back = openTab(store);
+    await settle();
+    const missing = () => back.memory.getDraft(OFFICE).missingFiles;
+    expect(missing()).toEqual(["image.jpg", "image.jpg"]);
+    expect(chooseAgainWords(missing())).toBe(
+      "Choose image.jpg (2 files) again, because the page was closed.",
+    );
+    const again = { ...chosen("image.jpg"), id: "3" };
+    back.memory.setDraft(OFFICE, { files: [again] });
+    back.memory.setDraft(OFFICE, { text: "Two photos of the van" });
+    expect(missing()).toEqual(["image.jpg"]);
+    back.memory.setDraft(OFFICE, {
+      files: [again, { ...chosen("image.jpg"), id: "4" }],
+    });
+    expect(missing()).toEqual([]);
+  });
+
+  test("[control:text-back-blank] a field with only a space never waits as an older text", async () => {
+    const store = createTabStorage();
+    const { memory } = openTab(store);
+    await settle();
+    memory.setDraft(OFFICE, { text: " \n" });
+    memory.writeEarly(OFFICE, "Early");
+    expect(memory.getOlderDrafts(OFFICE)).toEqual([]);
+    memory.setDraft(OFFICE, { text: " " });
+    await settle();
+    expect(store.peek()).toBeNull();
   });
 
   test("[control:text-back-early] an early text keeps its field, and each older one waits until the person decides", async () => {
@@ -119,7 +179,7 @@ describe("a typed text after a load of the page", () => {
     const store = createTabStorage();
     const { memory, press } = openTab(store, {
       outcomes: ["never"],
-      readyFiles: { "ready.pdf": "version-ready" },
+      progress: readyFile("ready.pdf"),
     });
     await settle();
     memory.setDraft(OFFICE, { text: "One", files: [chosen("ready.pdf")] });
@@ -139,7 +199,7 @@ describe("a typed text after a load of the page", () => {
       {
         text: "One",
         key: keys[0] ?? "",
-        files: ["version-ready"],
+        files: ["ready.pdf"],
         status: NO_ANSWER_REASON,
         mayHaveArrived: true,
       },
@@ -158,36 +218,95 @@ describe("a typed text after a load of the page", () => {
     });
     expect(back.told).toEqual(["not sent: #office"]);
     expect(back.sent).toEqual([]);
+    back.memory.remove(OFFICE, keys[0] ?? "");
+    await settle();
+    expect(back.told).toEqual(["not sent: #office"]);
     back.memory.retry(OFFICE, keys[1] ?? "");
     await settle();
-    expect(back.sent.map(({ idempotencyKey }) => idempotencyKey)).toEqual(
-      keys.slice(0, 2).map(String),
-    );
+    expect(back.sent.map(({ idempotencyKey }) => idempotencyKey)).toEqual([
+      keys[1] ?? "",
+    ]);
   });
 
-  test("[control:text-back-refused] a message to a chat that the person lost comes back as a note with its text", async () => {
+  test("[control:text-back-file-goes-back] Delete takes the file of an unsent message back after a load, but not in a copied tab", async () => {
     const store = createTabStorage();
     const { memory, press } = openTab(store, {
-      outcomes: [
-        {
-          kind: "failed",
-          reason: "No access",
-          mayHaveArrived: false,
-          isRefused: true,
-        },
-      ],
+      outcomes: [{ kind: "failed", reason: "Busy", mayHaveArrived: false }],
+      progress: readyFile("salaries.xlsx"),
     });
     memory.openChat(OFFICE);
     await settle();
-    memory.setDraft(OFFICE, { text: "To a lost chat" });
+    memory.setDraft(OFFICE, { files: [chosen("salaries.xlsx")] });
+    const key = memory.getDraft(OFFICE).messageKey ?? "";
     press();
     await settle();
+    const copy = store.peek();
+    for (const hasFirstTab of [false, true]) {
+      store.put(copy);
+      const back = openTab(store, { hasFirstTab });
+      back.memory.openChat(OFFICE);
+      await settle();
+      expect(unsentOf(back)).toMatchObject([
+        {
+          files: ["salaries.xlsx"],
+          status: hasFirstTab ? COPIED_REASON : "Busy",
+          mayHaveArrived: hasFirstTab,
+        },
+      ]);
+      back.memory.remove(OFFICE, key);
+      await settle();
+      expect(back.told).toEqual(
+        hasFirstTab ? [] : ["takes back stored salaries.xlsx"],
+      );
+    }
+  });
 
+  test("[control:text-back-field-note] a message that is a text in its field again gets a note when a different chat is open", async () => {
+    const store = createTabStorage();
+    const { memory, press } = openTab(store);
+    await settle();
+    memory.setDraft(OFFICE, { text: "With a photo", files: [chosen("a.jpg")] });
+    press();
+    await settle();
     const back = openTab(store);
     await settle();
-    expect(back.told).toEqual(["refused: To a lost chat"]);
-    expect(unsentOf(back)).toEqual([]);
+    expect(back.told).toEqual(["back in the field: #office"]);
+    const later = openTab(store);
+    await settle();
+    expect(later.told).toEqual([]);
+    expect(later.memory.getDraft(OFFICE).text).toBe("With a photo");
   });
+
+  test.each([
+    ["with only a text", []],
+    ["with a file that did not arrive", [chosen("prices.csv")]],
+  ])(
+    "[control:text-back-refused] a message to a chat that the person lost comes back as a note, %s",
+    async (_name, files) => {
+      const store = createTabStorage();
+      const { memory, press } = openTab(store, {
+        outcomes: [
+          {
+            kind: "failed",
+            reason: "No access",
+            mayHaveArrived: false,
+            isRefused: true,
+          },
+        ],
+        isRefusedBeforeFiles: files.length > 0,
+      });
+      memory.openChat(OFFICE);
+      await settle();
+      memory.setDraft(OFFICE, { text: "To a lost chat", files });
+      press();
+      await settle();
+
+      const back = openTab(store);
+      await settle();
+      expect(back.told).toEqual(["refused: To a lost chat"]);
+      expect(unsentOf(back)).toEqual([]);
+    },
+  );
 });
 
 describe("the person of a kept text", () => {
@@ -318,6 +437,42 @@ describe("the end of a session", () => {
   });
 });
 
+describe("a sign-out with no answer", () => {
+  test("[control:text-back-sign-out-unclear] the texts go away when the next call says that the person is out", async () => {
+    const store = createTabStorage();
+    const { memory, keeper } = openTab(store, { mayBeSignedOut: () => true });
+    await settle();
+    memory.setDraft(OFFICE, { text: "Before the sign-out" });
+    await settle();
+    expect(store.peek()).not.toBeNull();
+    keeper.endSession();
+    await settle();
+    expect(store.peek()).toBeNull();
+  });
+
+  test("[control:text-back-signed-out-retry] a Retry that meets the end of the session does not say that the message did not go out", async () => {
+    const store = createTabStorage();
+    const { memory, press, sent } = openTab(store, {
+      outcomes: [
+        { kind: "failed", reason: "No answer", mayHaveArrived: true },
+        { kind: "signed-out" },
+      ],
+    });
+    await settle();
+    memory.setDraft(OFFICE, { text: "Perhaps there" });
+    press();
+    await settle();
+    memory.retry(OFFICE, sent[0]?.idempotencyKey ?? "");
+    await settle();
+    const back = openTab(store);
+    await settle();
+    expect(unsentOf(back)).toMatchObject([
+      { status: SIGNED_OUT_UNCLEAR_REASON, mayHaveArrived: true },
+    ]);
+    expect(back.told).toEqual(["unclear: #office"]);
+  });
+});
+
 describe("a key that the server knows already", () => {
   test("[control:text-key-used] a changed text goes out with a new key one time", async () => {
     const { memory, sent, press } = openTab(createTabStorage(), {
@@ -345,22 +500,40 @@ describe("a key that the server knows already", () => {
     });
   });
 
-  test("[control:text-key-used-unclear] a message that perhaps arrived never goes out with a second key", async () => {
-    const { memory, sent, press } = openTab(createTabStorage(), {
-      outcomes: [
-        { kind: "failed", reason: "No answer", mayHaveArrived: true },
-        { kind: "key-used" },
-      ],
-    });
-    memory.setDraft(OFFICE, { text: "Perhaps there" });
-    press();
-    await settle();
-    memory.retry(OFFICE, sent[0]?.idempotencyKey ?? "");
-    await settle();
-    expect(sent).toHaveLength(2);
-    expect(memory.getOutbox(OFFICE)[0]).toMatchObject({
-      mayHaveArrived: true,
-      status: { kind: "failed", reason: USED_KEY_REASON },
-    });
+  test("[control:text-key-used-unclear] a message that perhaps arrived, or that has a file, goes out with a second key only after Retry", async () => {
+    for (const files of [[], [chosen("prices.csv")]]) {
+      const { memory, sent, press } = openTab(createTabStorage(), {
+        outcomes: [
+          ...(files.length === 0
+            ? [
+                {
+                  kind: "failed" as const,
+                  reason: "No answer",
+                  mayHaveArrived: true,
+                },
+              ]
+            : []),
+          { kind: "key-used" },
+        ],
+        progress: readyFile("prices.csv"),
+      });
+      memory.setDraft(OFFICE, { text: "Perhaps there", files });
+      press();
+      await settle();
+      const firstKey = sent[0]?.idempotencyKey ?? "";
+      if (files.length === 0) memory.retry(OFFICE, firstKey);
+      await settle();
+      const before = sent.length;
+      const [entry] = memory.getOutbox(OFFICE);
+      expect(entry).toMatchObject({
+        mayHaveArrived: false,
+        status: { kind: "failed", reason: USED_KEY_REASON },
+      });
+      expect(new Set(sent.map(({ idempotencyKey: key }) => key)).size).toBe(1);
+      memory.retry(OFFICE, entry?.submission.idempotencyKey ?? "");
+      await settle();
+      expect(sent).toHaveLength(before + 1);
+      expect(sent.at(-1)?.idempotencyKey).not.toBe(firstKey);
+    }
   });
 });

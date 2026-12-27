@@ -1,5 +1,6 @@
-import { expect, type Browser, type Page } from "@playwright/test";
-import { closeContext, test, type Board } from "./support/harness";
+import { expect, type Page } from "@playwright/test";
+import { deleteFirstMessage } from "./support/chats";
+import { closeContext, test } from "./support/harness";
 
 const drawerOf = (page: Page) => page.getByTestId("thread-drawer");
 const replyOf = (page: Page) =>
@@ -185,24 +186,6 @@ test("[control:reply-toast-open] Open of the note shows the thread with the fail
     "I have it",
   );
 });
-
-async function deleteFirstMessage(
-  board: Board,
-  browser: Browser,
-): Promise<void> {
-  const context = await browser.newContext();
-  const pageOfAlice = await context.newPage();
-  await board.alice.login(pageOfAlice);
-  const message = pageOfAlice.getByTestId("message-item");
-  await message.hover();
-  await message.getByRole("button", { name: "Delete" }).click();
-  const deletion = pageOfAlice.waitForResponse(
-    (response) => response.request().method() === "DELETE",
-  );
-  await message.getByRole("button", { name: "Confirm delete" }).click();
-  expect((await deletion).ok()).toBe(true);
-  await closeContext(context);
-}
 
 test("[control:reply-root-deleted] when somebody deletes the first message, the text of the reply stays readable", async ({
   board,

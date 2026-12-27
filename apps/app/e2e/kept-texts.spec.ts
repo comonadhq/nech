@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Dialog, type Page } from "@playwright/test";
+import { deleteFirstMessage } from "./support/chats";
 import {
   assertZeroAxeViolations,
   signOut,
@@ -25,6 +26,24 @@ const olderOf = (page: Page) => page.getByTestId("older-text");
 const unsentOf = (page: Page) => page.getByTestId("unsent-message");
 const send = (page: Page) =>
   page.getByRole("button", { name: "Send message" }).click();
+
+async function chooseFile(page: Page, name: string): Promise<void> {
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Attach files" }).click();
+  await page.getByRole("menuitem", { name: "From this device" }).click();
+  await (
+    await chooser
+  ).setFiles({ name, mimeType: "text/csv", buffer: Buffer.from("Chair,120") });
+}
+
+async function holdScripts(page: Page): Promise<() => void> {
+  const scripts = Promise.withResolvers<void>();
+  await page.route("**/_next/static/**/*.js*", async (route) => {
+    await scripts.promise;
+    await route.continue();
+  });
+  return scripts.resolve;
+}
 
 const countInDatabase = async (board: Board, text: string): Promise<number> =>
   (
@@ -222,16 +241,7 @@ test("[control:kept-unsent] an unsent message comes back with Retry and arrives 
   await page.route("**/api/workspaces/*/artefacts", (route) =>
     route.request().method() === "POST" ? undefined : route.continue(),
   );
-  const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Attach files" }).click();
-  await page.getByRole("menuitem", { name: "From this device" }).click();
-  await (
-    await chooser
-  ).setFiles({
-    name: "prices.csv",
-    mimeType: "text/csv",
-    buffer: Buffer.from("Chair,120"),
-  });
+  await chooseFile(page, "prices.csv");
   await composerOf(page).fill(second);
   await send(page);
   await expect(unsentOf(page)).toHaveAttribute("data-status", "sending");
@@ -349,14 +359,10 @@ test("[control:kept-early] a text that a person types before the page is ready k
   await board.alice.login(page);
   await composerOf(page).fill("The older text");
   await waitForKept(page);
-  const scripts = Promise.withResolvers<void>();
-  await page.route("**/_next/static/**/*.js*", async (route) => {
-    await scripts.promise;
-    await route.continue();
-  });
+  const release = await holdScripts(page);
   await page.reload({ waitUntil: "commit" });
   await composerOf(page).fill("Typed early");
-  scripts.resolve();
+  release();
   await expect(olderOf(page)).toContainText("The older text");
   await expect(composerOf(page)).toHaveValue("Typed early");
   await assertZeroAxeViolations(page, "an older text");
@@ -367,6 +373,112 @@ test("[control:kept-early] a text that a person types before the page is ready k
   await olderOf(page).getByRole("button", { name: "Delete" }).click();
   await expect(olderOf(page)).toHaveCount(0);
   await expect(composerOf(page)).toHaveValue("The older text");
+});
+
+test("[control:kept-lost-answer] a sign-out whose answer gets lost deletes the text too", async ({
+  page,
+  board,
+}) => {
+  await board.alice.login(page);
+  await composerOf(page).fill("Before the sign-out");
+  await waitForKept(page);
+  let calls = 0;
+  await page.route("**/api/auth/logout", async (route) => {
+    calls += 1;
+    if (calls > 1) return route.continue();
+    await route.fetch();
+    await route.abort();
+  });
+  await signOut(page);
+  await page
+    .getByTestId("sign-out-question")
+    .getByRole("button", { name: "Sign out" })
+    .click();
+  await expect(page).toHaveURL(/\/login$/u);
+  expect(await readKept(page)).toBeNull();
+  await expect.poll(() => calls).toBe(2);
+  await expect
+    .poll(async () =>
+      (await page.context().cookies()).some(({ name }) =>
+        name.endsWith("nech_text_key"),
+      ),
+    )
+    .toBe(false);
+});
+
+test("[control:kept-file] a file of an unsent message comes back with it, Delete takes it back, and a copied tab does not", async ({
+  page,
+  board,
+}) => {
+  await board.bob.login(page);
+  await page.route("**/api/workspaces/*/messages", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({
+          status: 429,
+          json: { error: { code: "RATE_LIMITED", message: "Too many calls" } },
+        })
+      : route.continue(),
+  );
+  await chooseFile(page, "salaries.csv");
+  await send(page);
+  await expect(unsentOf(page)).toHaveAttribute("data-status", "failed", {
+    timeout: 30_000,
+  });
+  const revokedAt = async () =>
+    (
+      await board.sql`select revoked_at from public.artefacts where workspace_id = ${board.id}`
+    ).map((row) => row.revoked_at !== null);
+  expect(await revokedAt()).toEqual([false]);
+  const copy = await waitForKept(page);
+  const copiedTab = await page.context().newPage();
+  await copiedTab.goto(`${board.url}channels/general`);
+  await putKept(copiedTab, copy);
+  await loadAgain(copiedTab);
+  await expect(unsentOf(copiedTab)).toContainText(
+    "Not confirmed. This message also stands in a different tab.",
+  );
+  await unsentOf(copiedTab).getByRole("button", { name: "Delete" }).click();
+  await expect(unsentOf(copiedTab)).toHaveCount(0);
+  await expect(
+    copiedTab.getByText("salaries.csv can still be in #general"),
+  ).toBeVisible();
+  expect(await revokedAt()).toEqual([false]);
+
+  await loadAgain(page);
+  await expect(unsentOf(page)).toContainText("Not sent. Too many calls");
+  await expect(unsentOf(page).getByTestId("file-tile")).toHaveText(
+    "salaries.csvReady",
+  );
+  await unsentOf(page).getByRole("button", { name: "Delete" }).click();
+  await expect.poll(revokedAt).toEqual([true]);
+});
+
+test("[control:kept-closed-thread] a thread that takes no reply any more shows each kept text to copy", async ({
+  page,
+  board,
+  browser,
+}) => {
+  const root = await board.alice.message("Who brings the van?");
+  await board.bob.login(page);
+  await page.goto(`${board.url}channels/general?thread=${root}`);
+  await replyOf(page).fill("The older reply");
+  await waitForKept(page);
+  const release = await holdScripts(page);
+  await page.reload({ waitUntil: "commit" });
+  await replyOf(page).fill("The early reply");
+  release();
+  const drawer = page.getByTestId("thread-drawer");
+  await expect(olderOf(page)).toContainText("The older reply");
+  await deleteFirstMessage(board, browser);
+  await expect(drawer).toContainText("The root message was deleted.");
+  for (const text of ["The early reply", "The older reply"]) {
+    await expect(drawer.getByText(text)).toBeVisible();
+    await drawer.getByRole("button", { name: "Delete your reply" }).click();
+    await expect(drawer.getByText(text)).toHaveCount(0);
+  }
+  await expect(
+    drawer.getByRole("button", { name: "Delete your reply" }),
+  ).toHaveCount(0);
 });
 
 test("[control:kept-only-texts] the storage has a locked text, and no password and no secret of a connection", async ({

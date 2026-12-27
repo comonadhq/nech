@@ -1,4 +1,3 @@
-import type { ChosenFile } from "./chosen-files";
 import { APP_UPLOAD_MAX_BYTES } from "./file-words";
 
 const SHOWN_TYPES = /^image\/(jpeg|png|webp|gif|bmp|svg\+xml)$/i;
@@ -8,7 +7,10 @@ const LARGEST_DRAWN_BYTES = 60_000_000;
 const LONGEST_SIDE = 3_000;
 const JPEG_QUALITY = 0.85;
 
-export type NamedFile = Pick<ChosenFile, "file" | "name">;
+export interface NamedFile {
+  readonly file: File;
+  readonly name: string;
+}
 export type JpegReason = "format" | "size";
 
 function isPicture({ file, name }: NamedFile): boolean {

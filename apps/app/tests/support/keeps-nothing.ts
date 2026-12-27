@@ -2,9 +2,10 @@ import type { ChatMemoryEffects } from "../../src/lib/chat-memory";
 
 export const KEEPS_NOTHING: Pick<
   ChatMemoryEffects,
-  "readyVersionOf" | "saveCopy" | "endSession"
+  "progressOf" | "restoreFiles" | "saveCopy" | "endSession"
 > = {
-  readyVersionOf: () => null,
+  progressOf: () => ({ kind: "waiting" }),
+  restoreFiles: () => undefined,
   saveCopy: async () => undefined,
   endSession: () => undefined,
 };

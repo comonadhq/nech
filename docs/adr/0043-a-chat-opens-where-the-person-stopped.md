@@ -61,7 +61,7 @@ On a touch screen `Enter` adds a line, because the screen keyboard has no `Shift
 
 They live in the memory of the page. The key is the Workspace, the Participant, the Conversation and the Thread. A reply therefore stays when the panel of the Thread closes or changes its form. A sign-out, an ended session or a different person on the same browser clears this memory.
 A load of the page brings them back from a locked copy (D12).
-A text field shows only what this person typed in this load of the page. Each field of the UI kit tells the browser to keep no copy, with `autocomplete="off"`. On Back, some browsers bring a text back all the same, and they send no event for it. So each page notes the input events before all other scripts, and a field gives up a text with no such event. It does this from the moment when the HTML of the field arrives, so a typed letter never joins an older text.
+A text field shows only what this person typed, in this load of the page or before it from the locked copy (D12). Each field of the UI kit tells the browser to keep no copy, with `autocomplete="off"`. On Back, some browsers bring a text back all the same, and they send no event for it. So each page notes the input events before all other scripts, and a field gives up a text with no such event. It does this from the moment when the HTML of the field arrives, so a typed letter never joins an older text.
 Only a name, an email and a password ask the browser for help, and a test knows each of these fields.
 A person can press "Send" before the scripts of the page are ready. No code takes this press, so the page holds it, and nothing goes out. A form keeps the text only when its field has the rule for an early text. The page does not repeat the press later, because the person can change the text or the page before that.
 When a script gets lost, or when the page does not start in 10 seconds after a held press, one line says so. It has a button for a new load. The page does not load by itself, because this removes a typed text.
@@ -80,7 +80,7 @@ An open Thread stands in the address as `thread`, and an open picture as `pictur
 
 - One press on back closes one layer. A picture above a Thread closes first.
 - A button that closes a layer goes back to the chat without this layer, also over more than one step. A link can open a Thread above an open Thread, and then both steps go away. When no such step stands below, the button changes the address of the present step.
-- The button never goes back to a step from before a new load of the page. The browser then loads the page again, and a text that is not sent is lost. Such a step stands below when a person puts the link of a Thread into the address bar. Back then shows the same chat one time more.
+- The button never goes back to a step from before a new load of the page. The browser then loads the page again. A text of a chat then comes back (D12), and a text of each other form is lost. Such a step stands below when a person puts the link of a Thread into the address bar. Back then shows the same chat one time more.
 - "Back to Chats" on a phone is no layer. It goes to the newest step of Chats below, over steps of chats only, and never to a step from before a new load. When no such step stands below, Chats takes the place of the chat in the present step. So the gesture leads to the page before, and nobody goes round in a circle between a chat and Chats.
 - A browser with no list of its steps knows only the step of a chat that the person opened from Chats. The app writes a mark into this step. In each other case, Chats takes the place of the chat.
 - After a button closed a layer, the address has no such layer. The next press on a Thread or a picture opens it.
@@ -115,7 +115,7 @@ A phone ends the page of a tab in the background, and a person loads a page agai
 
 **The copy.** The page locks the drafts and the unsent Messages with AES-GCM and puts them into the session storage of the tab. It does this 0.3 seconds after a change, and when the tab goes into the background. The storage of the tab ends with the tab.
 
-**The key.** No page can read the parts of the key. The server derives it from its own secret, the ID of the person and a random value. The random value stands in the cookie `nech_text_key`, which only the server reads. The server gives the finished key to the page of the signed-in person, in a page that no cache keeps.
+**The key.** No page can read the parts of the key. The server derives it from its own secret, the ID of the person and a random value. This value is different for each session and day, and two loads at the same time get the same one. It stands in the cookie `nech_text_key`, which only the server reads. The server gives the finished key to the page of the signed-in person, in a page that no cache keeps.
 
 - The key uses `NECH_OAUTH_COOKIE_SECRET` with a label of its own. A new setting brings one more thing that somebody can forget. With no secret the app keeps no copy, and `/api/ready` says so.
 - The ID of the person is also in the locked data. So a key of a different person never opens it, and the page then deletes it.
@@ -126,14 +126,17 @@ A phone ends the page of a tab in the background, and a person loads a page agai
 - The same session opens the copy up to 30 days after its last look at the app.
 - A new session of the same person opens it only when the last look is 3 days old or less.
 - A sign-out ends it at once, in each tab. The server writes the time of the sign-out into a second cookie. So a late answer cannot bring an older key back.
+- When the answer to a sign-out gets lost, the next refused call counts as the sign-out. The page then deletes its copy and repeats the call.
 
 **What comes back.**
 
 - A draft stands in its field again. When the person typed before the page was ready, this text keeps the field. The older one waits above it with "Bring back" and "Delete".
 - An unsent Message has Retry and its first key. It says "Not confirmed" when the page had sent it already, and "Not sent" in the other case. Nothing goes out by itself.
+- A file that the server has comes back with its Message, so Delete and a sign-out can still take it back. A file that Nech refused comes back with the reason.
 - The content of a new file does not come back. A Message with a file that the server does not have comes back as a draft, and the page names the file to choose again.
+- A copied tab has the same drafts and unsent Messages. It learns from a lock of the browser that the first tab still lives. Each of its unsent Messages then says "Not confirmed", and Delete takes no file back, because the first tab can send it.
 
-**One text arrives one time.** A draft gets the key of its Message with the first letter, and a Message leaves only after a copy that has it. An old copy therefore sends the same key again. When the server knows the key with a different text, the app sends the text one time with a new key. It does not do this for a Message that perhaps arrived.
+**One text arrives one time.** A draft gets the key of its Message with the first letter, and a Message leaves only after a copy that has it. An old copy therefore sends the same key again. When the server knows the key with a different text, the app sends the text one time with a new key. A Message with a file, or one that perhaps arrived, waits for the person, because the chat can have it already.
 
 **The fields.** A type gives each field of a draft and of an unsent Message a decision. A new field with no decision stops the type check. A test has the list of all files that use the storage of the browser.
 

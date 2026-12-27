@@ -18,7 +18,9 @@ export interface TextKeeperEffects {
   ) => Promise<TextLock | null>;
   readonly askForKey: () => Promise<string | null>;
   readonly takeCopy: () => string | null;
-  readonly restore: (copy: string) => void;
+  readonly isCopied: (copy: string) => Promise<boolean>;
+  readonly restore: (copy: string, isCopied: boolean) => void;
+  readonly mayBeSignedOut: () => boolean;
   readonly pauseMs?: number;
 }
 
@@ -36,7 +38,9 @@ export function createTextKeeper({
   createLock,
   askForKey,
   takeCopy,
+  isCopied,
   restore,
+  mayBeSignedOut,
   pauseMs = PAUSE_MS,
 }: TextKeeperEffects): TextKeeper {
   let person: string | null = null;
@@ -67,9 +71,10 @@ export function createTextKeeper({
   async function readWith(opener: TextLock): Promise<void> {
     const locked = store.read();
     const copy = locked === null ? null : await opener.open(locked);
+    const hasFirstTab = copy !== null && (await isCopied(copy));
     if (hasEnded) return;
     hasRead = true;
-    if (copy !== null) restore(copy);
+    if (copy !== null) restore(copy, hasFirstTab);
   }
 
   async function takeKey(personId: string, next: string): Promise<void> {
@@ -133,6 +138,10 @@ export function createTextKeeper({
     look,
     endSession: () => {
       if (hasEnded) return;
+      if (mayBeSignedOut()) {
+        forget();
+        return;
+      }
       const last = takeCopy();
       hasEnded = true;
       clearTimeout(timer);

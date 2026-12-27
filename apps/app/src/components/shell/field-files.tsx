@@ -83,7 +83,7 @@ export function FieldFiles({
           key={words}
           className="flex items-center justify-between gap-2 pr-1.5 pl-3 text-xs/4 text-danger"
         >
-          <p>{words}</p>
+          <p className="min-w-0 [overflow-wrap:anywhere]">{words}</p>
           <CompactButton
             type="button"
             size="bar-icon"

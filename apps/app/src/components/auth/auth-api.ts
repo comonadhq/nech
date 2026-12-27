@@ -126,6 +126,14 @@ export async function submitSignOut(): Promise<SignOutOutcome> {
   }
 }
 
+export async function repeatSignOut(): Promise<void> {
+  try {
+    await fetch("/api/auth/logout", { method: "POST", keepalive: true });
+  } catch {
+    return;
+  }
+}
+
 export type CreateWorkspaceOutcome =
   | { readonly kind: "created"; readonly slug: string }
   | { readonly kind: "unauthenticated" }

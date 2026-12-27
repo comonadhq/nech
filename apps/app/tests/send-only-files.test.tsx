@@ -183,6 +183,8 @@ async function withFetch<T>(
   }
 }
 
+const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+
 describe("a message with only files goes out", () => {
   test("[control:message-files-compose] a new file or a file of the chat is enough, and nothing at all is not", () => {
     const compose = (options: Parameters<typeof composeShellMessage>[3]) =>
@@ -318,7 +320,6 @@ describe("the API of the last release", () => {
 
 describe("a file of the chat that is gone", () => {
   const NEW_VERSION = id(10);
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 
   test("[control:message-files-gone] the message and its new file stay, and the message can go without the files of the chat", async () => {
     const calls: unknown[] = [];
@@ -502,6 +503,23 @@ describe("a message in a chat that the person lost", () => {
             title,
             "You cannot write there any more. Your text: Look",
             "Copy the text",
+          ]);
+          const close = memory.openChat(OFFICE);
+          await withFetch(
+            () => new Response(null, { status: 502 }),
+            async () => {
+              memory.write(OFFICE, pendingWith({ text: "Perhaps" }), "1");
+              await settle();
+            },
+          );
+          note.mockClear();
+          for (const { submission } of memory.getOutbox(OFFICE))
+            memory.retry(OFFICE, submission.idempotencyKey);
+          await settle();
+          close();
+          await settle();
+          expect(note.mock.calls.map(([words]) => words)).toEqual([
+            "Nech does not know if your message to #shop arrived",
           ]);
         },
       );

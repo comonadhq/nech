@@ -16,10 +16,12 @@ function describe({ text, missingFiles, files, artefactVersionIds }: Draft) {
 
 export function OlderText({
   scope,
-  onChosen,
+  onBroughtBack,
+  onDeleted,
 }: {
   readonly scope: ChatScope;
-  readonly onChosen: () => void;
+  readonly onBroughtBack: () => void;
+  readonly onDeleted: () => void;
 }): React.JSX.Element | null {
   const memory = useChatMemory();
   const [first, ...others] = useOlderDrafts(scope);
@@ -42,8 +44,8 @@ export function OlderText({
           type="button"
           onClick={() => {
             memory.bringBack(scope);
-            announce("Your text is in the field.");
-            onChosen();
+            announce("Your message is in the field.");
+            onBroughtBack();
           }}
         >
           Bring back
@@ -53,8 +55,8 @@ export function OlderText({
           variant="secondary"
           onClick={() => {
             memory.deleteOlder(scope);
-            announce("You deleted the text.");
-            onChosen();
+            announce("You deleted the message.");
+            if (others.length === 0) onDeleted();
           }}
         >
           Delete

@@ -102,6 +102,11 @@ export function ChatField({
     else focusField();
   }
 
+  function focusAfterOlder(focusEnabled: () => void): void {
+    if (isDisabled) formRef.current?.focus();
+    else focusEnabled();
+  }
+
   function setError(words: string | null): void {
     if (words !== null && words === error) announce(words);
     setHint(words === null ? null : { words, files: draft.files });
@@ -171,14 +176,19 @@ export function ChatField({
       method="post"
       ref={formRef}
       onSubmit={handleSubmit}
-      className="flex min-h-0 max-w-4xl flex-col"
+      tabIndex={-1}
+      className="flex min-h-0 max-w-4xl flex-col outline-none"
     >
       {error !== null ? (
         <Alert id={errorId} tone="warning" className="mb-2 shrink-0">
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
-      <OlderText scope={scope} onChosen={focusField} />
+      <OlderText
+        scope={scope}
+        onBroughtBack={() => focusAfterOlder(focusField)}
+        onDeleted={() => focusAfterOlder(focusAfterFiles)}
+      />
       <Label htmlFor={inputId} className="sr-only">
         {label}
       </Label>

@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { expect, type Locator, type Page } from "@playwright/test";
-import { field, webOrigin, type Board } from "./harness";
+import {
+  expect,
+  type Browser,
+  type Locator,
+  type Page,
+} from "@playwright/test";
+import { closeContext, field, webOrigin, type Board } from "./harness";
 
 export const chatRows = (page: Page): Locator =>
   page.locator("main").getByTestId("chat-row");
@@ -59,4 +64,22 @@ export async function sumOfBadges(page: Page): Promise<number> {
     .getByTestId("chat-for-you")
     .allTextContents();
   return texts.reduce((sum, text) => sum + Number(text.replace("@", "")), 0);
+}
+
+export async function deleteFirstMessage(
+  board: Board,
+  browser: Browser,
+): Promise<void> {
+  const context = await browser.newContext();
+  const pageOfAlice = await context.newPage();
+  await board.alice.login(pageOfAlice);
+  const message = pageOfAlice.getByTestId("message-item");
+  await message.hover();
+  await message.getByRole("button", { name: "Delete" }).click();
+  const deletion = pageOfAlice.waitForResponse(
+    (response) => response.request().method() === "DELETE",
+  );
+  await message.getByRole("button", { name: "Confirm delete" }).click();
+  expect((await deletion).ok()).toBe(true);
+  await closeContext(context);
 }

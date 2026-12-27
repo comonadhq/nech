@@ -17,21 +17,21 @@ export type FileTileState =
 
 const MAY_SHOW = /^image\/(?!svg)/;
 
-function wordsOf(state: FileTileState, size: string): string {
+function wordsOf(state: FileTileState, size: string | null): string {
   switch (state.kind) {
     case "chosen":
-      return size;
+      return size ?? "";
     case "refused":
     case "failed":
       return state.reason;
     case "waiting":
-      return `${size}, waits`;
+      return size === null ? "Waits" : `${size}, waits`;
     case "uploading":
-      return `${size}, goes to Nech`;
+      return size === null ? "Goes to Nech" : `${size}, goes to Nech`;
     case "checking":
       return "Nech checks it for viruses";
     case "ready":
-      return `${size}, ready`;
+      return size === null ? "Ready" : `${size}, ready`;
     default: {
       const unhandled: never = state;
       return unhandled;
@@ -91,15 +91,16 @@ export function FileTile({
   readonly onRemove?: (() => void) | undefined;
   readonly onCannotShow?: (() => void) | undefined;
 }): React.JSX.Element {
-  const [canShow, setCanShow] = React.useState(MAY_SHOW.test(file.type));
+  const [canShow, setCanShow] = React.useState(MAY_SHOW.test(file?.type ?? ""));
   const isBad = state.kind === "refused" || state.kind === "failed";
   const isMoving = state.kind === "uploading" || state.kind === "checking";
-  const sizeWords = `${fileSizeWords(file.size)}${
-    canShow ? jpegWords({ file, name }) : ""
-  }`;
+  const sizeWords =
+    file === null
+      ? null
+      : `${fileSizeWords(file.size)}${canShow ? jpegWords({ file, name }) : ""}`;
   const Sign =
     ICON_OF_SIGN[
-      fileKindOf({ filename: name, detectedMimeType: file.type }).sign
+      fileKindOf({ filename: name, detectedMimeType: file?.type ?? "" }).sign
     ];
   return (
     <li
@@ -110,7 +111,7 @@ export function FileTile({
         isBad ? "bg-danger-subtle" : "bg-surface-subtle",
       )}
     >
-      {canShow && state.kind !== "refused" ? (
+      {file !== null && canShow && state.kind !== "refused" ? (
         <SmallPicture
           file={file}
           onFailure={() => {

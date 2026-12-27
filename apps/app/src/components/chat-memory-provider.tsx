@@ -4,7 +4,11 @@ import { toast } from "@nech/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import * as React from "react";
-import { createChatMemory, type ChatMemory } from "../lib/chat-memory";
+import {
+  createChatMemory,
+  type ChatMemory,
+  type FailedState,
+} from "../lib/chat-memory";
 import type { ChatScope } from "../lib/chat-scope";
 import type { ChosenFile } from "../lib/chosen-files";
 import type { Draft } from "../lib/drafts";
@@ -14,9 +18,11 @@ import {
   type FileSending,
 } from "../lib/file-sending";
 import { browserFileEffects, sendWithFiles } from "../lib/file-upload";
-import { readKeptTexts, writeTexts } from "../lib/kept-texts";
+import { writeTexts } from "../lib/kept-texts";
+import { holdPage, isPageOpen } from "../lib/open-pages";
 import type { Outbox } from "../lib/outbox";
 import type { PendingSubmission } from "../lib/pending-send";
+import { readKeptTexts } from "../lib/read-kept-texts";
 import { sendChatMessage } from "../lib/send-message";
 import {
   askForTextKey,
@@ -25,6 +31,7 @@ import {
   type TextKeeper,
 } from "../lib/text-keeper";
 import { createTextLock } from "../lib/text-lock";
+import { tabPerson } from "../lib/tab-person";
 import type { AttachableArtefactOption } from "../lib/m4-client-model";
 import type { WorkspaceShellView } from "../lib/workspace-shell-model";
 import { useAskBeforeLoss } from "./use-ask-before-loss";
@@ -34,6 +41,7 @@ interface ChatStores {
   readonly memory: ChatMemory;
   readonly files: FileSending;
   readonly keeper: TextKeeper;
+  readonly pageId: string;
 }
 
 function describeRefused({ text, files = [] }: PendingSubmission): string {
@@ -47,6 +55,26 @@ function describeRefused({ text, files = [] }: PendingSubmission): string {
   ].join(" ");
 }
 
+const FAILED_ELSEWHERE: Readonly<
+  Record<
+    FailedState,
+    (label: string) => { readonly title: string; readonly description: string }
+  >
+> = {
+  "not sent": (label) => ({
+    title: `A message to ${label} was not sent`,
+    description: "It waits there with Retry and Delete.",
+  }),
+  unclear: (label) => ({
+    title: `Nech does not know if your message to ${label} arrived`,
+    description: "It waits there with Retry and Delete.",
+  }),
+  "back in the field": (label) => ({
+    title: `A message to ${label} was not sent`,
+    description: "Its text is in the field there. Choose its files again.",
+  }),
+};
+
 const ChatMemoryContext = React.createContext<ChatStores | null>(null);
 
 export function ChatMemoryProvider({
@@ -59,6 +87,7 @@ export function ChatMemoryProvider({
   const routerRef = React.useRef(router);
   routerRef.current = router;
   const [stores] = React.useState((): ChatStores => {
+    const pageId = crypto.randomUUID();
     const currentHref = (scope: ChatScope): string => {
       const sidebar = queryClient.getQueryData<WorkspaceShellView>([
         "workspace-shell",
@@ -96,9 +125,12 @@ export function ChatMemoryProvider({
           queryKey: ["workspace-shell", workspaceId],
         });
       },
-      tellRefused: ({ label }, submission) => {
+      tellRefused: ({ label }, submission, mayHaveArrived) => {
         const { text } = submission;
-        toast.error(`Nech did not send your message to ${label}`, {
+        const title = mayHaveArrived
+          ? `Nech does not know if your message to ${label} arrived`
+          : `Nech did not send your message to ${label}`;
+        toast.error(title, {
           description: describeRefused(submission),
           duration: Infinity,
           ...(text === ""
@@ -111,11 +143,12 @@ export function ChatMemoryProvider({
               }),
         });
       },
-      tellFailedElsewhere: (scope) => {
+      tellFailedElsewhere: (scope, state) => {
         const { label, href } = scope;
-        toast.error(`A Message to ${label} was not sent`, {
+        const { title, description } = FAILED_ELSEWHERE[state](label);
+        toast.error(title, {
           id: `unsent:${href}`,
-          description: "It waits there with Retry and Delete.",
+          description,
           duration: Infinity,
           action: {
             label: "Open",
@@ -126,10 +159,8 @@ export function ChatMemoryProvider({
       forgetFailedElsewhere: ({ href }) => {
         toast.dismiss(`unsent:${href}`);
       },
-      readyVersionOf: ({ id }) => {
-        const progress = files.getProgress(id);
-        return progress.kind === "ready" ? progress.stored.versionId : null;
-      },
+      progressOf: ({ id }) => files.getProgress(id),
+      restoreFiles: files.restore,
       saveCopy: () => keeper.save(),
       endSession: () => keeper.endSession(),
       leave: () => {
@@ -141,14 +172,20 @@ export function ChatMemoryProvider({
       store: browserKeptStore,
       createLock: createTextLock,
       askForKey: askForTextKey,
-      takeCopy: () => writeTexts(memory.listTexts()),
-      restore: (copy) => {
+      takeCopy: () => writeTexts({ ...memory.listTexts(), pageId }),
+      isCopied: async (copy) => {
         const kept = readKeptTexts(copy);
-        if (kept !== null) memory.restore(kept);
+        return kept !== null && (await isPageOpen(kept.pageId));
       },
+      restore: (copy, isCopied) => {
+        const kept = readKeptTexts(copy);
+        if (kept !== null) memory.restore(kept, isCopied);
+      },
+      mayBeSignedOut: tabPerson.mayBeSignedOut,
     });
-    return { memory, files, keeper };
+    return { memory, files, keeper, pageId };
   });
+  React.useEffect(() => holdPage(stores.pageId), [stores]);
   useKeepTexts(stores);
   useAskBeforeLoss(stores.memory.hasUnsentWork);
   return (

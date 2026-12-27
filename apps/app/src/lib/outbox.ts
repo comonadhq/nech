@@ -65,8 +65,10 @@ export const EMPTY_OUTBOX: Outbox = [];
 export const STOPPED_REASON = "You stopped it.";
 export const SIGNED_OUT_REASON =
   "You were signed out, so Nech did not send it.";
+export const SIGNED_OUT_UNCLEAR_REASON =
+  "You were signed out before you had an answer. Retry is safe, because one message arrives only once.";
 export const USED_KEY_REASON =
-  "Nech already has an earlier form of this message. Look in the chat before you write it again.";
+  "Nech already has an earlier form of this message. Look in the chat before you send it again.";
 export const STOPPED_BEHIND_REASON =
   "It waits, because the Message before it was not sent.";
 
@@ -184,7 +186,11 @@ export function reduceOutbox(outbox: Outbox, event: OutboxEvent): Outbox {
         keyOf(entry) === event.key
           ? {
               ...entry,
-              status: { kind: "waiting" },
+              status:
+                entry.status.kind === "sending"
+                  ? { kind: "waiting" }
+                  : entry.status,
+              mayHaveArrived: false,
               submission: { ...entry.submission, idempotencyKey: event.newKey },
             }
           : entry,

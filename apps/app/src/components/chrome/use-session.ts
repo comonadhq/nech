@@ -4,7 +4,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import type { RealtimeStreamLoopHandle } from "../../lib/realtime-client";
 import { tabPerson } from "../../lib/tab-person";
-import { submitSignOut, type SignOutOutcome } from "../auth/auth-api";
+import {
+  repeatSignOut,
+  submitSignOut,
+  type SignOutOutcome,
+} from "../auth/auth-api";
 import { useClearUnsent, type SessionEnd } from "../providers";
 
 export type Session = "open" | "ending" | "ended";
@@ -25,6 +29,7 @@ export function useSession(
   const [streamTurn, setStreamTurn] = React.useState(0);
   const end = React.useCallback(
     (how: SessionEnd) => {
+      if (how === "ended" && tabPerson.mayBeSignedOut()) void repeatSignOut();
       tabPerson.signOut();
       setSession("ended");
       clearRef.current(how);

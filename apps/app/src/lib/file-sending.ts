@@ -18,6 +18,11 @@ export type FileProgress =
       readonly stored: StoredFile | null;
     };
 
+export type LastingProgress = Extract<
+  FileProgress,
+  { readonly kind: "checking" | "ready" | "failed" }
+>;
+
 export type UploadOutcome =
   | { readonly kind: "stored"; readonly stored: StoredFile }
   | { readonly kind: "refused"; readonly reason: string }
@@ -59,6 +64,12 @@ export interface FileSendingEffects {
 export interface FileSending {
   readonly subscribe: (listener: () => void) => () => void;
   readonly getProgress: (id: string) => FileProgress;
+  readonly restore: (
+    files: readonly {
+      readonly id: string;
+      readonly progress: LastingProgress;
+    }[],
+  ) => void;
   readonly prepare: (
     scope: ChatScope,
     files: readonly ChosenFile[],
@@ -95,6 +106,25 @@ const NO_LOOK_REASON =
 const LOOKS_WITH_NO_ANSWER = 5;
 const STILL_CHECKED_REASON =
   "The virus check needs more time. Try again in a minute.";
+
+export function lastingOf(progress: FileProgress): LastingProgress | null {
+  switch (progress.kind) {
+    case "waiting":
+    case "uploading":
+      return null;
+    case "checking":
+    case "ready":
+      return progress;
+    case "failed":
+      return progress.stored === null && progress.reason === NO_ANSWER_REASON
+        ? null
+        : progress;
+    default: {
+      const unhandled: never = progress;
+      return unhandled;
+    }
+  }
+}
 
 function failedFilesReason(count: number): string {
   return count === 1
@@ -362,6 +392,13 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
       return () => listeners.delete(listener);
     },
     getProgress,
+    restore: (files) => {
+      progress = new Map([
+        ...progress,
+        ...files.map(({ id, progress: last }) => [id, last] as const),
+      ]);
+      announce();
+    },
     prepare: async (scope, files, signal) => {
       const stopped = await waitForFilesGoingBack(files, signal);
       if (stopped !== null) return stopped;

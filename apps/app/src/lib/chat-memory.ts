@@ -1,12 +1,14 @@
 import { placeOf, type ChatScope } from "./chat-scope";
 import { filesToSend, type ChosenFile } from "./chosen-files";
-import { createDrafts, type Draft } from "./drafts";
-import type { TextsBack, TextsNow } from "./kept-texts";
+import { createDrafts, hasContent, type Draft } from "./drafts";
+import type { FileProgress, FileSending } from "./file-sending";
+import { COPIED_REASON, type TextsBack, type TextsNow } from "./kept-texts";
 import {
   EMPTY_OUTBOX,
   nextToSend,
   reduceOutbox,
   SIGNED_OUT_REASON,
+  SIGNED_OUT_UNCLEAR_REASON,
   USED_KEY_REASON,
   type Outbox,
   type OutboxEntry,
@@ -31,6 +33,8 @@ export type SendOutcome =
   | { readonly kind: "stopped" }
   | { readonly kind: "signed-out" };
 
+export type FailedState = "not sent" | "unclear" | "back in the field";
+
 export interface ChatMemoryEffects {
   readonly send: (
     scope: ChatScope,
@@ -47,12 +51,14 @@ export interface ChatMemoryEffects {
   readonly tellRefused: (
     scope: ChatScope,
     submission: PendingSubmission,
+    mayHaveArrived: boolean,
   ) => void;
   readonly forgetFiles: () => void;
   readonly refreshFeed: (scope: ChatScope) => void;
-  readonly tellFailedElsewhere: (scope: ChatScope) => void;
+  readonly tellFailedElsewhere: (scope: ChatScope, state: FailedState) => void;
   readonly forgetFailedElsewhere: (scope: ChatScope) => void;
-  readonly readyVersionOf: (file: ChosenFile) => string | null;
+  readonly progressOf: (file: ChosenFile) => FileProgress;
+  readonly restoreFiles: FileSending["restore"];
   readonly saveCopy: () => Promise<void>;
   readonly endSession: () => void;
   readonly leave: () => void;
@@ -72,8 +78,8 @@ export interface ChatMemory {
   readonly getOlderDrafts: (scope: ChatScope) => readonly Draft[];
   readonly bringBack: (scope: ChatScope) => void;
   readonly deleteOlder: (scope: ChatScope) => void;
-  readonly listTexts: () => TextsNow;
-  readonly restore: (kept: TextsBack) => void;
+  readonly listTexts: () => Omit<TextsNow, "pageId">;
+  readonly restore: (kept: TextsBack, isCopied: boolean) => void;
   readonly getOutbox: (scope: ChatScope) => Outbox;
   readonly write: (
     scope: ChatScope,
@@ -197,10 +203,20 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     announce();
   }
 
+  function stateOfFailed(scope: ChatScope): FailedState {
+    const failed = getOutbox(scope).filter(
+      ({ status }) => status.kind === "failed",
+    );
+    if (failed.length === 0) return "back in the field";
+    return failed.every(({ mayHaveArrived }) => mayHaveArrived)
+      ? "unclear"
+      : "not sent";
+  }
+
   function tellUnlessOpen(scope: ChatScope): void {
     if (openChats.has(placeOf(scope))) return;
     told.set(placeOf(scope), scope);
-    effects.tellFailedElsewhere(scope);
+    effects.tellFailedElsewhere(scope, stateOfFailed(scope));
   }
 
   function stopForSignOut(scope: ChatScope, key: string): void {
@@ -220,24 +236,29 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
       if (entry.status.kind !== "failed" || !refused.delete(key)) continue;
       apply(scope, { kind: "delete", key });
       void letFilesGo(scope, entry);
-      effects.tellRefused(scope, entry.submission);
+      effects.tellRefused(scope, entry.submission, entry.mayHaveArrived);
     }
   }
 
   function sendWithNewKey(scope: ChatScope, key: string): void {
-    if (entryOf(scope, key)?.mayHaveArrived === true || newKeys.has(key)) {
+    const entry = entryOf(scope, key);
+    if (entry === undefined) return;
+    const { files = [], artefactVersionIds = [] } = entry.submission;
+    const isChangedText =
+      !entry.mayHaveArrived &&
+      !newKeys.has(key) &&
+      files.length + artefactVersionIds.length === 0;
+    const newKey = crypto.randomUUID();
+    newKeys.add(newKey);
+    if (!isChangedText)
       apply(scope, {
         kind: "fail",
         key,
         reason: USED_KEY_REASON,
         mayHaveArrived: false,
       });
-      tellUnlessOpen(scope);
-      return;
-    }
-    const newKey = crypto.randomUUID();
-    newKeys.add(newKey);
     apply(scope, { kind: "new-key", key, newKey });
+    if (!isChangedText) tellUnlessOpen(scope);
   }
 
   async function sendWaiting(scope: ChatScope): Promise<void> {
@@ -303,7 +324,9 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
           apply(scope, {
             kind: "fail",
             key,
-            reason: SIGNED_OUT_REASON,
+            reason: next.mayHaveArrived
+              ? SIGNED_OUT_UNCLEAR_REASON
+              : SIGNED_OUT_REASON,
             mayHaveArrived: false,
           });
           effects.endSession();
@@ -337,16 +360,30 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
   const hasChosenFiles = (): boolean =>
     listDrafts().some(({ files }) => filesToSend(files).length > 0);
 
-  function restoreUnsent({ scope, unsent }: TextsBack["chats"][number]): void {
+  function restoreUnsent(
+    { scope, unsent, backInField }: TextsBack["chats"][number],
+    isCopied: boolean,
+  ): void {
     scopes.set(placeOf(scope), scope);
-    for (const { entry, isRefused } of unsent)
+    for (const { entry, isRefused, files } of unsent) {
+      effects.restoreFiles(files);
       if (isRefused) refused.add(entry.submission.idempotencyKey);
+    }
     outboxes = new Map(outboxes).set(placeOf(scope), [
-      ...unsent.map(({ entry }) => entry),
+      ...unsent.map(({ entry }): OutboxEntry =>
+        isCopied
+          ? {
+              ...entry,
+              mayHaveArrived: true,
+              status: { kind: "failed", reason: COPIED_REASON },
+            }
+          : entry,
+      ),
       ...getOutbox(scope),
     ]);
+    drafts.restore(placeOf(scope), backInField);
     moveRefusedIntoToast(scope);
-    if (getOutbox(scope).length > 0) tellUnlessOpen(scope);
+    if (getOutbox(scope).length + backInField.length > 0) tellUnlessOpen(scope);
   }
 
   return {
@@ -385,11 +422,11 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
           };
         }),
       })),
-      readyVersionOf: effects.readyVersionOf,
+      progressOf: effects.progressOf,
     }),
-    restore: ({ places, chats }) => {
+    restore: ({ places, chats }, isCopied) => {
       for (const { place, drafts: kept } of places) drafts.restore(place, kept);
-      for (const chat of chats) restoreUnsent(chat);
+      for (const chat of chats) restoreUnsent(chat, isCopied);
       announce();
     },
     getOutbox,
@@ -425,10 +462,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
       void letFilesGo(scope, entry);
     },
     hasUnsentDraft: () =>
-      listDrafts().some(
-        ({ text, artefactVersionIds }) =>
-          text.trim() !== "" || artefactVersionIds.length > 0,
-      ),
+      listDrafts().some((draft) => hasContent({ ...draft, files: [] })),
     hasUnsentWork: () =>
       hasChosenFiles() ||
       [...outboxes.values()].some((outbox) =>

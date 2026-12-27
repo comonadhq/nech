@@ -1,4 +1,4 @@
-import type { ChosenFile } from "./chosen-files";
+import { filesToSend, type ChosenFile } from "./chosen-files";
 
 export interface Draft {
   readonly text: string;
@@ -46,14 +46,29 @@ export function isEmptyDraft(draft: Draft): boolean {
   );
 }
 
-function settle(draft: Draft, newKey: () => string): Draft {
-  const missingFiles = draft.missingFiles.filter(
-    (missing) => !draft.files.some(({ name }) => name === missing),
+export function hasContent(draft: Draft): boolean {
+  return (
+    draft.text.trim() !== "" ||
+    draft.artefactVersionIds.length > 0 ||
+    draft.missingFiles.length > 0 ||
+    filesToSend(draft.files).length > 0
   );
-  const next = { ...draft, missingFiles };
+}
+
+function withoutNewFiles(before: Draft, draft: Draft): readonly string[] {
+  const missing = [...draft.missingFiles];
+  for (const { id, name } of draft.files) {
+    if (before.files.some((file) => file.id === id)) continue;
+    const place = missing.indexOf(name);
+    if (place >= 0) missing.splice(place, 1);
+  }
+  return missing;
+}
+
+function withKey(draft: Draft, newKey: () => string): Draft {
   return {
-    ...next,
-    messageKey: isEmptyDraft(next) ? null : (draft.messageKey ?? newKey()),
+    ...draft,
+    messageKey: isEmptyDraft(draft) ? null : (draft.messageKey ?? newKey()),
   };
 }
 
@@ -69,13 +84,20 @@ export function createDrafts(newKey: () => string): Drafts {
     list: () => [...places],
     change: (place, change) => {
       const { field, older } = get(place);
-      put(place, { field: settle({ ...field, ...change }, newKey), older });
+      const next = { ...field, ...change };
+      put(place, {
+        field: withKey(
+          { ...next, missingFiles: withoutNewFiles(field, next) },
+          newKey,
+        ),
+        older,
+      });
     },
     writeEarly: (place, text) => {
       const { field, older } = get(place);
       put(place, {
-        field: settle({ ...EMPTY_DRAFT, text }, newKey),
-        older: isEmptyDraft(field) ? older : [field, ...older],
+        field: withKey({ ...EMPTY_DRAFT, text }, newKey),
+        older: hasContent(field) ? [field, ...older] : older,
       });
     },
     bringBack: (place) => {
@@ -86,7 +108,7 @@ export function createDrafts(newKey: () => string): Drafts {
       if (first === undefined) return;
       put(place, {
         field: first,
-        older: isEmptyDraft(field) ? rest : [...rest, field],
+        older: hasContent(field) ? [...rest, field] : rest,
       });
     },
     deleteOlder: (place) => {
@@ -95,13 +117,16 @@ export function createDrafts(newKey: () => string): Drafts {
     },
     restore: (place, kept) => {
       const { field, older } = get(place);
-      const [first, ...rest] = [...kept, ...older];
+      const [first, ...rest] = [
+        ...kept.map((draft) => withKey(draft, newKey)),
+        ...older,
+      ];
       if (first === undefined) return;
       put(
         place,
-        isEmptyDraft(field)
-          ? { field: first, older: rest }
-          : { field, older: [first, ...rest] },
+        hasContent(field)
+          ? { field, older: [first, ...rest] }
+          : { field: first, older: rest },
       );
     },
     clear: () => {
