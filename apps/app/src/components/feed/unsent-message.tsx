@@ -5,6 +5,7 @@ import { RotateCcw, Trash2 } from "lucide-react";
 import type * as React from "react";
 import type { ChosenFile } from "../../lib/chosen-files";
 import type { OutboxEntry } from "../../lib/outbox";
+import { pressOnce } from "../list-page/late-clicks";
 import {
   KeepAppOpen,
   SendWithoutFiles,
@@ -83,13 +84,20 @@ export function UnsentMessage({
         )}
         {isFailed ? (
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <CompactButton type="button" onClick={onRetry}>
+            <CompactButton
+              type="button"
+              onClick={(press) => pressOnce(press, onRetry)}
+            >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>
                 {retriedCount > 1 ? `Retry ${retriedCount} in order` : "Retry"}
               </span>
             </CompactButton>
-            <CompactButton type="button" variant="secondary" onClick={onDelete}>
+            <CompactButton
+              type="button"
+              variant="secondary"
+              onClick={(press) => pressOnce(press, onDelete)}
+            >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Delete</span>
             </CompactButton>

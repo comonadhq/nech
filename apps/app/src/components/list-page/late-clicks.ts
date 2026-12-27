@@ -40,10 +40,28 @@ export function endWithNextKey(stop: () => void): void {
   window.addEventListener("keydown", stop, { capture: true, once: true });
 }
 
-export function closeWithOnePress(
-  press: PressPlace & { readonly detail: number },
-  close: () => void,
-): void {
+function ignoreLateEnter(): void {
+  const ignore = (event: KeyboardEvent) => {
+    if (event.key !== "Enter") return stop();
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const stop = () => {
+    clearTimeout(timer);
+    window.removeEventListener("keydown", ignore, true);
+  };
+  const timer = setTimeout(stop, READY_AFTER_MS);
+  window.addEventListener("keydown", ignore, true);
+}
+
+type Press = PressPlace & { readonly detail: number };
+
+export function pressOnce(press: Press, act: () => void): void {
+  if (press.detail === 0) ignoreLateEnter();
+  closeWithOnePress(press, act);
+}
+
+export function closeWithOnePress(press: Press, close: () => void): void {
   if (press.detail > 0) endWithNextKey(ignoreLateClicks(press));
   close();
 }

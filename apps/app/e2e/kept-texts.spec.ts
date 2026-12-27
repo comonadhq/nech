@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { expect, type Dialog, type Page } from "@playwright/test";
+import { expect, type Dialog, type Locator, type Page } from "@playwright/test";
 import { READY_AFTER_MS } from "../src/lib/decision-guard";
 import {
   assertZeroAxeViolations,
+  holdLateClickGuard,
   signOut,
   test,
   waitUntilReady,
@@ -478,6 +479,57 @@ test("[control:kept-double-press] a double press moves or deletes one waiting te
   await press("Bring back").dblclick();
   await expect(composerOf(page)).toHaveValue("The second");
   await expect(olderOf(page)).toContainText("In the field");
+});
+
+test("[control:kept-double-enter] a quick second Enter after a button of a waiting text or of a failed message sends nothing", async ({
+  page,
+  board,
+}) => {
+  const tried: string[] = [];
+  await board.alice.login(page);
+  await page.route("**/api/workspaces/*/messages", (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    tried.push(route.request().postData() ?? "");
+    return route.fulfill({ status: 400, json: {} });
+  });
+  const pressEnterTwice = async (button: Locator) => {
+    await page.keyboard.press("Tab");
+    await button.press("Enter");
+    await expect(composerOf(page)).toBeFocused();
+    await page.keyboard.press("Enter");
+  };
+  await composerOf(page).fill("First");
+  await send(page);
+  await expect(unsentOf(page)).toHaveAttribute("data-status", "failed");
+  await composerOf(page).fill("Second");
+  await unsentOf(page).getByRole("button", { name: "Delete" }).press("Enter");
+  await expect(composerOf(page)).toBeFocused();
+  await page.waitForTimeout(READY_AFTER_MS + 100);
+  await page.keyboard.press("Enter");
+  await expect(unsentOf(page)).toContainText("Second");
+  await expect(unsentOf(page)).toHaveAttribute("data-status", "failed");
+
+  await holdLateClickGuard(page);
+  await composerOf(page).fill("Third");
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  await loadAgain(page);
+  await expect(olderOf(page)).toContainText("Second");
+  await pressEnterTwice(olderOf(page).getByRole("button", { name: "Bring" }));
+  await expect(composerOf(page)).toHaveValue("Second");
+  await pressEnterTwice(olderOf(page).getByRole("button", { name: "Delete" }));
+  await expect(olderOf(page)).toHaveCount(0);
+  await expect(composerOf(page)).toHaveValue("Second");
+  expect(tried).toHaveLength(2);
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await expect(unsentOf(page)).toHaveAttribute("data-status", "failed");
+  await composerOf(page).fill("Fourth");
+  await pressEnterTwice(unsentOf(page).getByRole("button", { name: "Retry" }));
+  await expect(composerOf(page)).toHaveValue("Fourth");
+  await expect(unsentOf(page)).toHaveAttribute("data-status", "failed");
+  await pressEnterTwice(unsentOf(page).getByRole("button", { name: "Delete" }));
+  await expect(composerOf(page)).toHaveValue("Fourth");
+  expect(tried).toHaveLength(4);
 });
 
 test("[control:kept-only-texts] the storage has a locked text, and no password and no secret of a connection", async ({
