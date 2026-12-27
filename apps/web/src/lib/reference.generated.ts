@@ -1519,7 +1519,7 @@ export const REFERENCE = {
       "/v1/contact/leave": {
         "post": {
           "operationId": "contact.leave",
-          "description": "End the access of this guest. The key stops, the guest leaves each chat, and their open questions are cancelled. The answer is the same for a key that ended before",
+          "description": "End the access of this guest. The key stops, the guest leaves each chat, and their open questions are cancelled. A key that ended before gets the status ended, and nothing changes",
           "security": [
             {
               "bearerAuth": []

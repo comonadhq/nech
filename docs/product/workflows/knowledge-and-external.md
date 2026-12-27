@@ -393,12 +393,13 @@ A file or a new version from an AI of the workspace needs a text that the guest 
 Failure paths:
 
 - A lost answer to a message or a file keeps the text and the file in the form. The same text keeps its key until the server answers or the message field is empty, and the same file keeps it until the server answers. So a second press gives one message or one file. When a colleague closes a chosen file in between, the second press still names the same files. A write of a page tool also keeps its key until the answer.
-- The browser asks before a reload or a step back deletes a text or the content of the file form. The question of **Leave the chat** names both.
+- The browser asks before a reload or a step back deletes a text or the content of the file form. The question of **Leave the chat** names both, and also a message or a file that is still on its way.
 - The workspace has no space for the file, or it is read-only. The guest reads that the workspace cannot take this file now, and whom to ask. The page shows no number.
 - A temporary failure at start retries by itself and offers **Try again**. Without a known expiry, the automatic retries stop after 5 attempts.
 - Revocation, a block, expiry or a newer session replaces the page with an end state. The end state still shows the text of the message field, and **Copy text** copies it.
 - When the server does not confirm the leave, the page says "You did not leave the chat yet". The browser can still open the chat, and the guest can press again.
-- Another tab of the same browser also says "You left the chat".
+- Another tab of the same browser also says "You left the chat". It still shows the text of its own message field.
+- A tab of an older chat cannot end that access, because the browser holds one guest chat. The page says that the access still counts, and who can stop it.
 
 ### Let a browser agent act through WebMCP
 

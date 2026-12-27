@@ -31,7 +31,8 @@ The route has a limit for each guest, with the signed address of `ADR 0017 D3`. 
 
 ### D2. One function ends the access, for the guest and for a manager
 
-`private.end_access_of_contact` ends the contact, its keys, its webhook and each membership, also in a second Channel. `private.revoke_contact_in_tx` uses it too.
+`private.end_access_of_contact` ends the contact, its keys, each membership, also in a second Channel, and each open question. `private.leave_as_contact_in_tx` and `private.revoke_contact_in_tx` use it.
+Both end the webhook first, with `private.revoke_contact_webhooks_in_tx`. A third caller must do this too.
 The place in the limit is free at once, and the link of the guest stays used.
 
 A leave has the guest in `revoked_by_participant_id`, `voluntary_leave` on the membership and `contact.left` in the audit. It needs no new column and no new state.
@@ -69,7 +70,9 @@ A step of a Request, a Handoff or an Approval cannot wait. Its refusal tells the
 The page of the guest also clears the cookie by itself, for example when the clock of the browser says that the time is over. This never ends the access on the server.
 
 - The browser forgets the chat after the server confirmed the end. When nobody confirms it, the page says that the browser can still open the chat.
-- The other tabs of this browser then say "You left the chat" too.
+- The other tabs of this browser then say "You left the chat" too. Only the tab that asked the question hides its unsent text.
+- After an answer that did not arrive, the page asks the server one time if the access still counts.
+- A tab of an older chat has no key any more, so it cannot end that access. The page then says that the access still counts.
 - A press of a manager that comes too late says that the guest left. The page shows no code of the server.
 
 ## Domain and effects
@@ -81,7 +84,7 @@ None. `docs/plans/app-redesign/B23.md` holds the executable domain block.
 ## Consequences
 
 - The lock order of `ADR 0017 D2` stays. The leave and the stop lock all chats of the guest in the order of their IDs, before the memberships.
-- A guest whose time is over counts in the limit until a manager stops them. Their key does not work any more, so the server cannot know them.
+- A guest whose time is over counts in the limit until a manager stops them. Only a key that works can end an access, so a late leave gets `ended`.
 - The overview for the owner of an AI shows the time of the newest reply until the first end time of the question. After an early end, a later Message can move this time. It shows no text.
 - An API of the last release gives a refusal for the new reason of a step, with the older text "Send a new message".
 - An AI can write the same sense with other words. Nech compares words and not sense (`ADR 0071 D6`).

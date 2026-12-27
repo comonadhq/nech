@@ -12,10 +12,10 @@ const DAYS: readonly ChangeDay[] = [
         pullRequest: 249,
       },
       {
-        id: "a-card-goes-with-its-guest",
+        id: "an-answer-ends-with-its-guest",
         label: "Better",
-        title: "A card goes away when its guest is gone",
-        text: "When a guest leaves or you stop their access, their open questions end. No answer of your AI waits for your yes any more, and the same words still need a yes before a different guest can read them.",
+        title: "An answer does not wait any more when its guest is gone",
+        text: "When a guest leaves or you stop their access, their open questions end, and no answer to them waits for your yes. For 7 days, the same words still need a yes before a different person can read them.",
         pullRequest: 249,
       },
       {
