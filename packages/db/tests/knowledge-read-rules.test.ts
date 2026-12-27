@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import postgres, { type Sql, type TransactionSql } from "postgres";
 import {
   becomeCaller,
@@ -67,7 +68,8 @@ const OPEN = "general, open";
 const CANCELLED = "general, cancelled";
 const WITH_NO_ANSWER = [OPEN, CANCELLED];
 const OTHER_OUTCOMES = ["partial", "unknown", "restricted", "declined"];
-const FACTS = ["general", DISPUTED, OVER, PROPOSED, SUPERSEDED, PUT_AWAY];
+const SAID = "general, said in an answer";
+const FACTS = ["general", DISPUTED, OVER, PROPOSED, SUPERSEDED, PUT_AWAY, SAID];
 const IN_WINDOW = [NEW, OF_GUEST, OVER, ...WITH_NO_ANSWER, ...OTHER_OUTCOMES];
 const QUESTIONS = [EARLY, ...IN_WINDOW];
 const CHATS_OF_ALICE = ["lobby", "vault", "archived", "direct", "group"];
@@ -105,13 +107,13 @@ async function addKnowledge(admin: Sql, workspace: Workspace, mute: string) {
         | { readonly owner: string }
         | { readonly workspace: true },
       extra: object = {},
+      changes: readonly (readonly [by: string, body: string])[] = [],
     ) {
       const id = randomUUID();
       labels.set(id, label);
       const conversation = "conversation" in place ? place.conversation : null;
       const owner = "owner" in place ? place.owner : null;
-      await tx`insert into public.memory_records ${tx({
-        id,
+      const text = {
         workspace_id: ws,
         scope:
           conversation !== null
@@ -119,14 +121,59 @@ async function addKnowledge(admin: Sql, workspace: Workspace, mute: string) {
             : owner !== null
               ? "personal"
               : "workspace",
-        conversation_id: conversation,
-        owner_participant_id: owner,
         anchor_id: conversation ?? owner ?? ws,
         kind: "fact",
-        status: "active",
         title: label,
         body: "Body",
+      };
+      await tx`insert into public.memory_records ${tx({
+        ...text,
+        id,
+        conversation_id: conversation,
+        owner_participant_id: owner,
+        status: "active",
         ...extra,
+      })}`;
+      const author = owner ?? alice.id;
+      const version = {
+        ...text,
+        memory_id: id,
+        version: 1,
+        from_status: null as string | null,
+        action: "create",
+        status: "active",
+        author_participant_id: author,
+        author_kind: "human",
+      };
+      await tx`insert into public.memory_versions ${tx([
+        version,
+        ...changes.map(([by, body], index) => ({
+          ...version,
+          version: index + 2,
+          from_status: "active",
+          action: "update",
+          author_participant_id: by,
+          body,
+        })),
+      ])}`;
+      return id;
+    }
+
+    async function disagree(
+      [fact, other]: readonly [string, string],
+      reason: string,
+    ) {
+      await tx`insert into public.memory_conflicts ${tx({
+        workspace_id: ws,
+        memory_id: fact,
+        scope: "workspace",
+        anchor_id: ws,
+        kind: "fact",
+        conflicting_memory_id: other,
+        reason,
+        claim: `Claim of: ${reason}`,
+        opened_version: 1,
+        raised_by_participant_id: alice.id,
       })}`;
     }
 
@@ -192,8 +239,10 @@ async function addKnowledge(admin: Sql, workspace: Workspace, mute: string) {
       })}`;
     }
 
-    await remember("general", { conversation: general });
-    await remember(
+    const fact = await remember("general", { conversation: general }, {}, [
+      [bob.id, "Body"],
+    ]);
+    const disputed = await remember(
       DISPUTED,
       { conversation: general },
       { status: "disputed", current_version: 2, kind: "preference" },
@@ -213,7 +262,7 @@ async function addKnowledge(admin: Sql, workspace: Workspace, mute: string) {
         terminal_at: new Date(),
       },
     );
-    await remember(
+    const putAway = await remember(
       PUT_AWAY,
       { conversation: general },
       { status: "archived", kind: "instruction", terminal_at: new Date() },
@@ -227,6 +276,15 @@ async function addKnowledge(admin: Sql, workspace: Workspace, mute: string) {
         stands_on_message_ids: [randomUUID()],
         answer_message_id: randomUUID(),
       },
+      [
+        [bob.id, "Body with a new number"],
+        [ai.id, "Body with a new number"],
+      ],
+    );
+    const said = await remember(
+      SAID,
+      { conversation: general },
+      { answer_key: HASH, answer_message_id: randomUUID() },
     );
     for (const [handle, id] of [
       ["alice", alice.id],
@@ -236,7 +294,9 @@ async function addKnowledge(admin: Sql, workspace: Workspace, mute: string) {
       ["window", windowGuest.id],
     ] as const)
       await remember(own(handle), { owner: id });
-    await remember(ALL, { workspace: true });
+    const forAll = await remember(ALL, { workspace: true });
+    await disagree([disputed, fact], "both in one chat");
+    await disagree([putAway, said], "from an archived fact");
 
     await askAndAnswer(EARLY, general, alice.id, bob.id, {
       root: workspace.earlyRoot,
@@ -250,6 +310,7 @@ async function addKnowledge(admin: Sql, workspace: Workspace, mute: string) {
     });
     for (const outcome of OTHER_OUTCOMES)
       await askAndAnswer(outcome, general, alice.id, ai.id, { outcome });
+    let vault = "";
     for (const [label, conversationId, from, to] of [
       ["lobby", workspace.lobby, alice.id, carol.id],
       ["vault", workspace.vault, alice.id, ai.id],
@@ -258,7 +319,10 @@ async function addKnowledge(admin: Sql, workspace: Workspace, mute: string) {
       ["direct", workspace.direct, bob.id, alice.id],
       ["group", workspace.group, bob.id, service.id],
     ] as const) {
-      await remember(label, { conversation: conversationId });
+      const id = await remember(label, { conversation: conversationId });
+      if (label === "lobby") await disagree([forAll, id], "in the lobby");
+      if (label === "vault") vault = id;
+      if (label === "secret") await disagree([vault, id], "in the secret chat");
       await askAndAnswer(label, conversationId, from, to);
     }
   });
@@ -352,6 +416,54 @@ const sorted = (all: Reads<readonly string[]>) =>
   eachTable(all, (labels) => labels.toSorted());
 
 class Undo extends Error {}
+
+const countQuestions = async (tx: TransactionSql) =>
+  new Map(
+    (
+      await tx<{ name: string; calls: number }[]>`
+        select funcname as name, calls::int from pg_stat_xact_user_functions
+        where funcname in ('is_conversation_member', 'member_conversation_ids', 'has_scope')`
+    ).map(({ name, calls }) => [name, calls]),
+  );
+
+const FACT_FUNCTIONS = [
+  "open_disagreement",
+  "author_of_text",
+  "describe_facts",
+];
+const keptAnswers = readFileSync(
+  new URL(
+    "../../supabase/supabase/schemas/99zg_kept_answers.sql",
+    import.meta.url,
+  ),
+  "utf8",
+);
+const FACT_FUNCTIONS_BEFORE = FACT_FUNCTIONS.map((name) => {
+  const start = keptAnswers.indexOf(
+    `create or replace function private.${name}(`,
+  );
+  return keptAnswers.slice(start, keptAnswers.indexOf("$$;", start) + 3);
+})
+  .join("\n")
+  .replace(
+    new RegExp(`private\\.(${FACT_FUNCTIONS.join("|")})\\(`, "g"),
+    "private.$1_before(",
+  );
+
+const COPY_FACT = `
+  with copies as (
+    insert into public.memory_records
+    select (jsonb_populate_record(r, jsonb_build_object('id', n.id, 'answer_message_id', n.id, 'answer_key', encode(sha256(n.id::text::bytea), 'hex')))).*
+      from public.memory_records r cross join (select gen_random_uuid() as id from generate_series(1, $2::int)) n
+     where r.id = $1
+    returning id
+  ), versions as (
+    insert into public.memory_versions
+    select (jsonb_populate_record(v, jsonb_build_object('memory_id', c.id))).*
+      from public.memory_versions v cross join copies c
+     where v.memory_id = $1
+  )
+  select id from copies`;
 
 const COPY_FIFTY: Reads<string> = {
   memory_records: `insert into public.memory_records
@@ -699,14 +811,6 @@ describe("the rules that decide which Memory Records, questions and answers a ca
   });
 
   test("[control:knowledge-read-once] the number of questions about the caller does not grow with the rows", async () => {
-    const countQuestions = async (tx: TransactionSql) =>
-      new Map(
-        (
-          await tx<{ name: string; calls: number }[]>`
-            select funcname as name, calls::int from pg_stat_xact_user_functions
-            where funcname in ('is_conversation_member', 'member_conversation_ids', 'has_scope')`
-        ).map(({ name, calls }) => [name, calls]),
-      );
     const readers = {
       memory_records: home.ai,
       knowledge_requests: home.questionReader,
@@ -761,6 +865,142 @@ describe("the rules that decide which Memory Records, questions and answers a ca
           if (!(error instanceof Undo)) throw error;
         });
   });
+
+  test("[control:facts-same] each kind of caller gets the same author and the same other fact as before", async () => {
+    const facts = [...labels.keys()];
+    const describeAs = async (tx: TransactionSql, suffix: "" | "_before") =>
+      (
+        await tx.unsafe<{ found: string }[]>(
+          `
+          select jsonb_build_object('fact', to_jsonb(d))::text as found from private.describe_facts${suffix}($1::uuid[]) d
+          union all
+          select jsonb_build_object('author', to_jsonb(t), 'of', r.id)::text from unnest($1::uuid[]) r(id) cross join lateral private.author_of_text${suffix}(r.id) t
+          union all
+          select jsonb_build_object('other', to_jsonb(o), 'of', r.id)::text from unnest($1::uuid[]) r(id) cross join lateral private.open_disagreement${suffix}(r.id) o`,
+          [facts],
+        )
+      )
+        .map(({ found }) => found)
+        .toSorted();
+    const states = async (tx: TransactionSql) =>
+      Object.fromEntries(
+        (
+          await tx.unsafe<
+            {
+              id: string;
+              author: string;
+              answer: boolean;
+              other: string | null;
+              text: string | null;
+              reason: string | null;
+            }[]
+          >(
+            `select memory_id as id, said_by_participant_id as author, answer_message_id is not null as answer,
+                other_memory_id as other, other_text as text, reason
+               from private.describe_facts($1::uuid[])`,
+            [facts],
+          )
+        ).map(({ id, author, answer, other, text, reason }) => [
+          labels.get(id),
+          [
+            author === home.bob.id ? "bob" : "alice",
+            answer,
+            other === null ? null : labels.get(other),
+            text,
+            reason,
+          ],
+        ]),
+      );
+    await admin
+      .begin("isolation level repeatable read", async (tx) => {
+        await tx.unsafe(FACT_FUNCTIONS_BEFORE);
+        for (const name of FACT_FUNCTIONS)
+          await tx.unsafe(
+            `grant execute on function private.${name}_before to nech_tenant`,
+          );
+        for (const [name, caller] of callers()) {
+          await becomeCaller(tx, caller);
+          await tx`set local role nech_tenant`;
+          const now = await describeAs(tx, "");
+          const before = await describeAs(tx, "_before");
+          await tx`reset role`;
+          expect({ name, now }).toEqual({ name, now: before });
+        }
+        await becomeCaller(tx, home.alice.caller);
+        await tx`set local role nech_tenant`;
+        expect(await states(tx)).toMatchObject({
+          general: ["alice", false, DISPUTED, "Body", "both in one chat"],
+          [DISPUTED]: ["alice", false, "general", "Body", "both in one chat"],
+          [SAID]: ["alice", true, null, null, null],
+          [OVER]: ["bob", false, null, null, null],
+          [PUT_AWAY]: ["alice", false, SAID, "Body", "from an archived fact"],
+          [ALL]: ["alice", false, "lobby", "Body", "in the lobby"],
+          vault: [
+            "alice",
+            false,
+            null,
+            "Claim of: in the secret chat",
+            "in the secret chat",
+          ],
+        });
+        await tx`reset role`;
+        await becomeCaller(tx, home.bob.caller);
+        await tx`set local role nech_tenant`;
+        expect(await states(tx)).toMatchObject({
+          [ALL]: [
+            "alice",
+            false,
+            null,
+            "Claim of: in the lobby",
+            "in the lobby",
+          ],
+          secret: ["alice", false, null, null, null],
+        });
+        throw new Undo();
+      })
+      .catch((error: unknown) => {
+        if (!(error instanceof Undo)) throw error;
+      });
+  }, 60_000);
+
+  test("[control:facts-once] a page of facts finds the Conversations of the caller as often with 10 facts as with 50", async () => {
+    const [said] =
+      [...home.knowledge].find(([, label]) => label === SAID) ?? [];
+    const reads = {
+      page: "select memory_id from private.describe_facts($1::uuid[])",
+      cited: `select d.memory_id from public.memory_records r cross join lateral private.describe_facts(array[r.id]) d
+        where r.answer_message_id = any($1::uuid[])`,
+    };
+    const count = async (read: keyof typeof reads, facts: number) => {
+      let conversations = 0;
+      await admin
+        .begin(async (tx) => {
+          await tx`set local session_replication_role = replica`;
+          const ids = sortedIds(
+            await tx.unsafe<{ id: string }[]>(COPY_FACT, [said ?? "", facts]),
+          );
+          await tx`set local session_replication_role = origin`;
+          await becomeCaller(tx, home.ai.caller);
+          await tx`set local track_functions = 'all'`;
+          const times = async () =>
+            (await countQuestions(tx)).get("member_conversation_ids") ?? 0;
+          const before = await times();
+          await tx`set local role nech_tenant`;
+          expect(await tx.unsafe(reads[read], [ids])).toHaveLength(facts);
+          await tx`reset role`;
+          conversations = (await times()) - before;
+          throw new Undo();
+        })
+        .catch((error: unknown) => {
+          if (!(error instanceof Undo)) throw error;
+        });
+      return conversations;
+    };
+    expect({
+      page: [await count("page", 10), await count("page", 50)],
+      cited: [await count("cited", 10), await count("cited", 50)],
+    }).toEqual({ page: [3, 3], cited: [4, 4] });
+  }, 60_000);
 
   test("[control:knowledge-read-end] an access that ends stops the read in the next statement of an open transaction", async () => {
     const ending = await build(admin);
@@ -872,7 +1112,9 @@ describe("the rules that decide which Memory Records, questions and answers a ca
 
 test("[control:knowledge-read-no-deadlock] the migrations change only the rule of the tenant role, and never wait for a page that reads the tables in any order", async () => {
   await withMigrationDatabase(async (db, name, files, apply) => {
-    const rules = files.filter((file) => /^20270131\d{6}_/.test(file));
+    const rules = files.filter((file) =>
+      /^20270131\d{6}_\w+_read_rule\.sql$/.test(file),
+    );
     for (const file of files.filter((each) => each < (rules[0] ?? "")))
       await apply(file);
     const page = postgres(databaseUrl(ADMIN_URL, name), { max: 1 });

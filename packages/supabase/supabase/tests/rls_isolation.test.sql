@@ -8119,9 +8119,6 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.keep_answer_in_tx(uuid, uuid, text, jsonb, timestamptz)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
     ('private.confirm_fact_in_tx(uuid, integer, text)'::regprocedure, 'nech_memory_writer', true, '{nech_memory_writer,nech_tenant}'::text[]),
     ('private.find_similar_facts(uuid[], text[], integer)'::regprocedure, 'nech_memory_writer', true, '{nech_memory_writer,nech_tenant}'::text[]),
-    ('private.open_disagreement(uuid)'::regprocedure, 'postgres', false, '{postgres,nech_tenant}'::text[]),
-    ('private.describe_facts(uuid[])'::regprocedure, 'postgres', false, '{postgres,nech_tenant}'::text[]),
-    ('private.author_of_text(uuid)'::regprocedure, 'postgres', false, '{postgres,nech_tenant,nech_memory_writer}'::text[]),
     ('private.lost_its_sources(uuid, uuid[])'::regprocedure, 'postgres', false, '{postgres,nech_memory_writer,nech_compliance_writer}'::text[]),
     ('private.sources_that_count(jsonb, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_memory_writer}'::text[]),
     ('private.lock_sources_in_tx(uuid, jsonb)'::regprocedure, 'nech_memory_writer', true, '{nech_memory_writer,nech_tenant}'::text[]),
@@ -8136,6 +8133,15 @@ select ok(not p.prosecdef and p.proconfig is null and p.provolatile = 's'
     and p.proacl::text = '{postgres=X/postgres,nech_tenant=X/postgres,nech_oversight_reader=X/postgres,nech_knowledge_writer=X/postgres}',
     'find_reply_to_question reads with the rights of the caller, and PostgreSQL can put it into a query')
   from pg_proc p where p.oid = 'private.find_reply_to_question(uuid, uuid, uuid, uuid, timestamptz)'::regprocedure;
+
+select ok(not p.prosecdef and p.proconfig is null and p.provolatile = 's' and pg_get_userbyid(p.proowner) = 'postgres'
+    and p.proacl::text = expected.rights,
+    p.proname || ' reads with the rights of the caller, and PostgreSQL can put it into a query')
+  from (values
+    ('private.describe_facts(uuid[])'::regprocedure, '{postgres=X/postgres,nech_tenant=X/postgres}'),
+    ('private.open_disagreement(uuid)'::regprocedure, '{postgres=X/postgres,nech_tenant=X/postgres}'),
+    ('private.author_of_text(uuid)'::regprocedure, '{postgres=X/postgres,nech_tenant=X/postgres,nech_memory_writer=X/postgres}')
+  ) expected(signature,rights) join pg_proc p on p.oid = expected.signature;
 
 select ok(c.relrowsecurity and c.relforcerowsecurity and exists (select 1 from pg_policy p where p.polrelid = c.oid),
   'forced row security on ' || c.oid::regclass::text)
