@@ -29,8 +29,8 @@ export function FieldNotes({
           <div className="min-w-0 flex-1 basis-48">
             <p className="text-xs text-ink-muted">
               {others.length === 0
-                ? "An older text waits here"
-                : `${others.length + 1} older texts wait here`}
+                ? "Another text waits here"
+                : `${others.length + 1} other texts wait here`}
             </p>
             <p className="truncate text-ink">
               {older.text.trim() ||
@@ -44,7 +44,7 @@ export function FieldNotes({
               variant="secondary"
               onClick={() => {
                 memory.bringBack(scope);
-                announce("The older text is in the field.");
+                announce("The other text is in the field.");
                 focusAfter();
               }}
             >
@@ -55,7 +55,7 @@ export function FieldNotes({
               variant="ghost"
               onClick={() => {
                 memory.deleteOlder(scope);
-                announce("You deleted the older text.");
+                announce("You deleted the other text.");
                 focusAfter();
               }}
             >
