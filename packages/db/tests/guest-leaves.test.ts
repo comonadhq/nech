@@ -31,6 +31,7 @@ import {
   ask,
   decide,
   fateOf,
+  forget,
   idOf,
   key,
   office,
@@ -44,9 +45,12 @@ import {
   permit,
   read,
   runWorker,
+  structured,
   sweep,
   untilBlocked,
+  waitingAnswersOf,
 } from "./reply-answers-fixture";
+import { fateOfStep, requestTo, stepOf } from "./request-steps-fixture";
 
 async function joined(
   f: Fixture,
@@ -272,7 +276,7 @@ for (const end of ["leave", "stop"] as const)
         "cancelled",
         "cancelled",
         "responded",
-        "open",
+        "expired",
         "open",
       ]);
       const answers = await f.admin`
@@ -293,7 +297,6 @@ for (const end of ["leave", "stop"] as const)
         ),
       ).toHaveLength(2);
       expect(await lastSequenceOf(f, room)).toBe(last);
-      await runWorker(f, late.id);
       await f.admin`update public.knowledge_requests set status = 'cancelled', terminal_at = now() where id = ${other.id}`;
     }));
 
@@ -325,8 +328,10 @@ for (const end of ["leave", "stop"] as const) {
       ]);
       await endAccess(f, dana, end);
       expect(await reads()).toEqual(before);
-      for (const { id } of [from, to]) await sweep(f, id);
-      expect(await reads()).toEqual(before);
+      expect(await questionsOf(f, [from.id, to.id])).toEqual([
+        "expired",
+        "expired",
+      ]);
     }));
 
   test(`[control:guest-words-wait] after ${end}, words that waited for a yes do not go out to a second guest without one`, () =>
@@ -351,6 +356,205 @@ for (const end of ["leave", "stop"] as const) {
       expect(await fateOf(say(f, codex, room))).toBe("sent");
     }));
 }
+
+for (const end of ["leave", "stop"] as const)
+  test(`[control:guest-second-answer] after ${end}, an answer that waits beside a reply ends, and its words still need a yes`, () =>
+    fixture(async (f) => {
+      const { alice, ai, person, chat } = await office(f);
+      const claude = await ai(alice);
+      const room = await chat(alice, await person(), claude);
+      const dana = await joined(f, room);
+      const endPermission = await permit(f, alice, claude, room, dana);
+      const { id, originMessageId } = await ask(f, dana, claude, room);
+      if (originMessageId === null) throw new Error("expected a message");
+      await idOf(
+        say(f, claude, room, {
+          text: "I look into it.",
+          thread: originMessageId,
+        }),
+      );
+      await endPermission();
+      await answer(f, claude, id, SECRET);
+      expect(await waitingAnswersOf(f, alice)).toHaveLength(1);
+
+      await endAccess(f, dana, end);
+
+      expect(await waitingAnswersOf(f, alice)).toEqual([]);
+      expect((await read(f, claude, id)).answer).toBe("I look into it.");
+      const again = await structured(f, claude, id, SECRET);
+      expect(again.ok && again.value._tag).toBe("Expired");
+      expect(await fateOf(say(f, claude, room))).toBe("waits");
+      expect(await textsIn(f, room)).toBe(0);
+    }));
+
+test("[control:guest-words-wait-removed] after somebody removed the asker from the chat, the same words as an answer still need a yes", () =>
+  fixture(async (f) => {
+    const { alice, ai, person, chat, leave } = await office(f);
+    const claude = await ai(alice);
+    const room = await chat(alice, await person(), claude);
+    const dana = await joined(f, room);
+    const { id } = await ask(f, dana, claude, room);
+    await answer(f, claude, id, SECRET);
+    await leave(dana);
+    const again = await structured(f, claude, id, SECRET);
+    expect(again).toMatchObject({
+      ok: false,
+      error: {
+        reason:
+          "your first answer already waits for your person, so continue with other work",
+      },
+    });
+    expect(await textsIn(f, room)).toBe(0);
+    await f.admin`update public.knowledge_requests set status = 'cancelled', terminal_at = now() where id = ${id}`;
+  }));
+
+test("[control:guest-words-wait-sweep] words wait also between the end of a question and the next look of the worker", () =>
+  fixture(async (f) => {
+    const { alice, ai, person, chat, leave } = await office(f);
+    const claude = await ai(alice);
+    const room = await chat(alice, await person(), claude);
+    const dana = await joined(f, room);
+    const { id } = await ask(f, dana, claude, room);
+    await answer(f, claude, id, SECRET);
+    await f.admin.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      await tx`update public.knowledge_requests set expires_at = now() where id = ${id}`;
+    });
+    await leave(dana);
+    expect(await questionsOf(f, [id])).toEqual(["open"]);
+    expect(await fateOf(say(f, claude, room))).toBe("waits");
+    expect(await textsIn(f, room)).toBe(0);
+    await runWorker(f, id);
+  }));
+
+test("[control:guest-words-wait-yes] each yes to the same words ends the wait", () =>
+  fixture(async (f) => {
+    const { alice, ai, person, chat } = await office(f);
+    const [claude, codex] = [await ai(alice), await ai(alice)];
+    const waitsIn = async () => {
+      const room = await chat(alice, await person(), claude, codex);
+      const [dana, erik] = [await joined(f, room), await joined(f, room)];
+      const { id } = await ask(f, dana, claude, room);
+      await answer(f, claude, id, SECRET);
+      return { room, dana, erik };
+    };
+
+    const changed = await waitsIn();
+    await changed.dana.leave();
+    const other = { text: "In May.", mentions: [changed.erik.id] };
+    expect(await fateOf(say(f, claude, changed.room, other))).toBe("waits");
+    expect(await decide(f, alice, await onlyWaiting(f, alice))).toBe("sent");
+    expect(await fateOf(say(f, codex, changed.room))).toBe("waits");
+    await forget(f, "message");
+    expect(
+      await fateOf(
+        say(f, claude, changed.room, {
+          text: "In spring.",
+          mentions: [changed.erik.id],
+        }),
+      ),
+    ).toBe("waits");
+    expect(
+      await decide(f, alice, await onlyWaiting(f, alice), { answer: SECRET }),
+    ).toBe("changed");
+    await changed.erik.leave();
+    expect(await fateOf(say(f, claude, changed.room))).toBe("sent");
+
+    const before = await waitsIn();
+    const { id } = await ask(f, before.erik, claude, before.room);
+    await answer(f, claude, id, SECRET);
+    const card = (await waitingAnswersOf(f, alice)).find(
+      ({ askerParticipantId }) => askerParticipantId === before.erik.id,
+    );
+    if (card === undefined) throw new Error("expected the card for Erik");
+    expect(await decide(f, alice, card)).toBe("sent");
+    await before.dana.leave();
+    await before.erik.leave();
+    expect(await fateOf(say(f, claude, before.room))).toBe("sent");
+  }));
+
+test("[control:guest-words-wait-card] a step with words that lost their asker says how the person can decide", () =>
+  fixture(async (f) => {
+    const { alice, ai, person, chat } = await office(f);
+    const [claude, codex] = [await ai(alice), await ai(alice)];
+    const bob = await person();
+    const room = await chat(alice, bob, claude, codex);
+    const dana = await joined(f, room);
+    const { id } = await ask(f, dana, claude, room);
+    await answer(f, claude, id, "Done.");
+    const request = await requestTo(f, bob, codex, room);
+    must(await stepOf(f, codex, request.id, "accept", null));
+    const step = () =>
+      fateOfStep(stepOf(f, codex, request.id, "respond", "Done."));
+    expect(await step()).toContain("The same words wait");
+    await dana.leave();
+    expect(await step()).toBe(
+      "These words waited for the yes of your person, and then their asker left. So nothing happened here. Send the words as a message first, so that your person can decide. Then try this again.",
+    );
+    expect(await fateOf(say(f, claude, room, { text: "Done." }))).toBe("waits");
+    expect(await step()).toContain("The same words wait");
+    expect(await decide(f, alice, await onlyWaiting(f, alice))).toBe("sent");
+    expect(await step()).toBe("sent");
+  }));
+
+test("[control:guest-words-free] words go out at once when only the side of the person reads the chat, and when the AI took them back", () =>
+  fixture(async (f) => {
+    const { alice, ai, person, chat } = await office(f);
+    const [claude, codex] = [await ai(alice), await ai(alice)];
+    const alone = await chat(alice, claude, codex);
+    const dana = await joined(f, alone);
+    await answer(f, claude, (await ask(f, dana, claude, alone)).id, SECRET);
+    await dana.leave();
+    expect(await fateOf(say(f, claude, alone))).toBe("sent");
+
+    const room = await chat(alice, await person(), claude);
+    const erik = await joined(f, room);
+    const { originMessageId } = await ask(f, erik, claude, room);
+    if (originMessageId === null) throw new Error("expected a message");
+    const reply = (text: string) =>
+      fateOf(say(f, claude, room, { text, thread: originMessageId }));
+    expect(await reply(SECRET)).toBe("waits");
+    expect(await reply("In June.")).toBe("waits");
+    await erik.leave();
+    expect(await fateOf(say(f, claude, room))).toBe("sent");
+    expect(await fateOf(say(f, claude, room, { text: "In June." }))).toBe(
+      "waits",
+    );
+    await forget(f);
+
+    const answered = await chat(alice, await person(), claude);
+    const zoe = await joined(f, answered);
+    const { id } = await ask(f, zoe, claude, answered);
+    await answer(f, claude, id, SECRET);
+    await permit(f, alice, claude, answered, zoe);
+    must(await structured(f, claude, id, "In July."));
+    await zoe.leave();
+    expect(await questionsOf(f, [id])).toEqual(["responded"]);
+    expect(await fateOf(say(f, claude, answered))).toBe("sent");
+  }));
+
+test("[control:guest-leaves-each-chat] a leave waits for a write in each chat of the guest, and not only in the first one", () =>
+  fixture(async (f) => {
+    const { alice, ai, chat } = await office(f);
+    const claude = await ai(alice);
+    const [first, second] = [
+      await chat(alice, claude),
+      await chat(alice, claude),
+    ];
+    const dana = await joined(f, first);
+    await f.admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role, history_mode, history_floor_sequence)
+      values (${f.ws}, ${second}, ${dana.id}, 'guest', 'authorised', 0)`;
+    let leaving: Promise<ContactLeave> = Promise.resolve("unknown");
+    await f.admin.begin(async (tx) => {
+      await tx`select id from public.conversations where id = ${second} for no key update`;
+      leaving = dana.leave();
+      await untilBlocked(f);
+      const [row] =
+        await f.admin`select count(*)::int as count from public.conversation_members where participant_id = ${dana.id} and revoked_at is null`;
+      expect(row).toEqual({ count: 2 });
+    });
+    expect(await leaving).toBe("left");
+  }));
 
 test("[control:guest-words-wait-limits] only the same words of the same side wait, for 7 days, and only when the asker is gone", () =>
   fixture(async (f) => {
