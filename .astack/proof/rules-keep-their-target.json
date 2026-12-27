@@ -32,6 +32,10 @@
       "obligation": "RULES-05"
     },
     {
+      "path": "apps/app/src/components/chrome/page-refresh.tsx",
+      "obligation": "RULES-06"
+    },
+    {
       "path": "apps/app/src/components/governance/effective-policy-card.tsx",
       "obligation": "RULES-07"
     },
@@ -74,6 +78,10 @@
     {
       "path": "apps/app/tests/b21-governance-web.test.ts",
       "obligation": "RULES-02"
+    },
+    {
+      "path": "apps/app/tests/page-refresh.test.tsx",
+      "obligation": "RULES-06"
     },
     {
       "path": "apps/app/tests/rules-merge.test.ts",

@@ -97,6 +97,7 @@ export function useGovernanceData(props: GovernanceClientProps) {
     saved: row ?? NO_POLICY,
   });
   const [notice, setNotice] = useState("");
+  const [checkingAccess, setCheckingAccess] = useState(false);
   const [refusedRead, refuse] = useReducer(
     (): typeof props.channels | null => props.channels,
     null,
@@ -105,6 +106,7 @@ export function useGovernanceData(props: GovernanceClientProps) {
   const isEditing = state.kind !== "viewing";
   const canEdit =
     target !== null &&
+    !checkingAccess &&
     refusedRead !== props.channels &&
     props.gone === null &&
     props.problem === null &&
@@ -195,7 +197,9 @@ export function useGovernanceData(props: GovernanceClientProps) {
         return;
       case "forbidden":
         refuse();
-        refreshPage();
+        setCheckingAccess(true);
+        await refreshPage();
+        setCheckingAccess(false);
         return;
       case "conflict-unreadable":
         setNotice("");

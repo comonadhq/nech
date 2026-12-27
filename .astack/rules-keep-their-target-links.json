@@ -6,6 +6,7 @@
     "apps/app/e2e/rules-keep-target.spec.ts",
     "apps/app/tests/b06-admin-auth-web.test.ts",
     "apps/app/tests/b21-governance-web.test.ts",
+    "apps/app/tests/page-refresh.test.tsx",
     "apps/app/tests/rules-merge.test.ts",
     "apps/app/tests/rules-page.test.tsx"
   ],
@@ -51,7 +52,10 @@
         "rules-right-back",
         "rules-right-restored",
         "rules-late-denial",
-        "rules-refusal-latest"
+        "rules-refusal-latest",
+        "rules-refused-again",
+        "page-refresh-one",
+        "page-refresh-callers"
       ]
     },
     {

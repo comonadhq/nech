@@ -454,22 +454,46 @@ test("[control:rules-right-restored] after a refused save the draft waits for a 
   board,
 }) => {
   const restore = await revokeOnSave(page, board);
-  const read = Promise.withResolvers<void>();
-  await page.route(/_rsc=/u, async (route) => {
-    await read.promise;
-    await route.continue();
-  });
+  const older = Promise.withResolvers<void>();
+  const deliverOlder = Promise.withResolvers<void>();
+  const fresh = Promise.withResolvers<void>();
+  const startFresh = Promise.withResolvers<void>();
+  let first = true;
+  await page.route(
+    (url) =>
+      url.searchParams.has("_rsc") &&
+      url.searchParams.get("conversationId") === board.general,
+    async (route) => {
+      if (first) {
+        first = false;
+        const response = await route.fetch();
+        older.resolve();
+        await deliverOlder.promise;
+        await route.fulfill({ response });
+        return;
+      }
+      fresh.resolve();
+      await startFresh.promise;
+      await route.continue();
+    },
+  );
   const why = page.getByText(
     "Only a person who manages this Channel can change this Policy.",
   );
   try {
+    await writeRules(board, WORKSPACE, 0, { maxHopDepth: 3 });
+    await older.promise;
     await save(page, 403);
     await expect(why).toBeVisible();
     await restore();
-    await writeRules(board, WORKSPACE, 0, { maxHopDepth: 1 });
+    await writeRules(board, WORKSPACE, 1, { maxHopDepth: 1 });
+    deliverOlder.resolve();
+    await fresh.promise;
     await expect(button(page, "Save")).toBeDisabled();
+    await expect(chain(page)).toHaveValue("2");
   } finally {
-    read.resolve();
+    deliverOlder.resolve();
+    startFresh.resolve();
   }
   await expect(result(page)).toHaveText("1");
   await expect(why).toHaveCount(0);

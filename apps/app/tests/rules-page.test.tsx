@@ -361,3 +361,47 @@ test("[control:rules-refusal-latest] a read that arrived before a refused write 
   await app.show(page({ stored: { maxHopDepth: 1 } }));
   expect(typed(app)).toEqual({ value: "2", isOff: false });
 });
+
+test("[control:rules-refused-again] each refusal waits for its own read and a failed retry keeps the draft", async () => {
+  let writes = 0;
+  globalThis.fetch = Object.assign(
+    async () => {
+      writes++;
+      return Response.json({}, { status: 403 });
+    },
+    { preconnect: () => {} },
+  );
+  const reads: PromiseWithResolvers<void>[] = [];
+  const refresh = spyOn(ROUTER, "refresh").mockImplementation(() => {
+    const read = Promise.withResolvers<void>();
+    reads.push(read);
+    return read.promise;
+  });
+  const app = await openDraft();
+  const finish = async (index: number, read: Read) => {
+    await app.show(page(read));
+    expect(reads).toHaveLength(index + 1);
+    await act(() => reads[index]?.resolve());
+    await app.settle();
+  };
+  try {
+    for (const index of [0, 1]) {
+      await app.press("Save");
+      await app.show(page({}));
+      expect(typed(app)).toEqual({ value: "2", isOff: true });
+      expect(app.text()).toContain(NO_RIGHT);
+      await finish(index, index === 0 ? {} : { problem: NOT_NOW });
+      expect(typed(app)).toEqual({ value: "2", isOff: index === 1 });
+    }
+    await app.press("Try again");
+    await finish(2, { problem: NOT_NOW });
+    expect(typed(app)).toEqual({ value: "2", isOff: true });
+    expect(app.isOff("Discard")).toBe(false);
+    await app.press("Try again");
+    await finish(3, {});
+    expect(typed(app)).toEqual({ value: "2", isOff: false });
+    expect(writes).toBe(2);
+  } finally {
+    refresh.mockRestore();
+  }
+});
