@@ -382,7 +382,9 @@ export function relayApiResult<T>(
       result.status,
       result.code,
       result.message,
-      extraHeaders,
+      result.retryAfter === undefined
+        ? extraHeaders
+        : { ...extraHeaders, "Retry-After": result.retryAfter },
       result.details,
     );
   }

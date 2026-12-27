@@ -3210,7 +3210,7 @@ export function createAppRouter() {
             status: 200,
           },
           description:
-            "End an upload of the signed-in person by its key. storedArtefactId names the file when it was already stored",
+            "End an upload of the signed-in person by its key. storedArtefactId names the file when it was already stored. With isMember false you are not in this chat, and Nech does not say if a file is there",
           contract: {
             inputJsonSchema: closeUploadContract.inputJsonSchema,
             outputJsonSchema: closeUploadContract.outputJsonSchema,

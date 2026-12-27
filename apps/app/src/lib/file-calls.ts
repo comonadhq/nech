@@ -45,6 +45,7 @@ export function headersOf({ workspaceId }: ChatScope): Record<string, string> {
 export interface FullAnswer {
   readonly status: number;
   readonly ok: boolean;
+  readonly retryAfter: string | null;
   readonly payload: unknown;
 }
 
@@ -66,7 +67,12 @@ export async function fetchInTime(
       signal: control.signal,
     });
     const payload = await readJsonSafe(response);
-    return { status: response.status, ok: response.ok, payload };
+    return {
+      status: response.status,
+      ok: response.ok,
+      retryAfter: response.headers.get("Retry-After"),
+      payload,
+    };
   };
   const timer = setTimeout(stop, timeoutMs);
   signal.addEventListener("abort", stop, { once: true });

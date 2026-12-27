@@ -3,25 +3,24 @@ import {
   findPolicyAcrossPages,
   governanceResponses,
   workspaceRequest,
+  type SavedPolicy,
 } from "../../lib/governance-model";
 
 export type PolicySaveOutcome =
-  | { readonly kind: "saved"; readonly version: number }
-  | { readonly kind: "conflict"; readonly serverVersion: number }
+  | { readonly kind: "saved"; readonly saved: SavedPolicy }
+  | { readonly kind: "conflict"; readonly newest: SavedPolicy }
   | { readonly kind: "conflict-unreadable" }
+  | { readonly kind: "forbidden" }
   | { readonly kind: "error" };
 
 export async function submitWorkspacePolicySave(
   workspaceSlug: string,
   target: PolicyTargetDto,
-  input: SetPolicyInputDto,
+  input: SetPolicyInputDto | null,
 ): Promise<PolicySaveOutcome> {
-  const { status, data } = await workspaceRequest(
-    workspaceSlug,
-    "policies",
-    input,
-  );
-  if (status === 409) {
+  const response =
+    input && (await workspaceRequest(workspaceSlug, "policies", input));
+  if (!response || response.status === 409) {
     const latest = await findPolicyAcrossPages(target, async (cursor) => {
       const res = await workspaceRequest(
         workspaceSlug,
@@ -40,12 +39,17 @@ export async function submitWorkspacePolicySave(
         : { ok: false, error: res.status };
     });
     if (latest.ok && latest.policy) {
-      return { kind: "conflict", serverVersion: latest.policy.version };
+      return { kind: "conflict", newest: latest.policy };
     }
     return { kind: "conflict-unreadable" };
   }
+  const { status, data } = response;
+  if (status === 403) return { kind: "forbidden" };
   if (status === 200 && governanceResponses.setPolicy(data)) {
-    return { kind: "saved", version: data.version };
+    return {
+      kind: "saved",
+      saved: { version: data.version, rules: data.rules },
+    };
   }
   return { kind: "error" };
 }

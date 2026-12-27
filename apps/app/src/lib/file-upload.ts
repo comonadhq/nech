@@ -20,8 +20,8 @@ import {
   wait,
 } from "./file-calls";
 import { APP_UPLOAD_MAX_BYTES, type FileScan } from "./file-words";
-import { createLargeUploads, type FoundFile } from "./large-upload";
-import { browserLargeUploadEffects } from "./large-upload-client";
+import { createLargeUploads } from "./large-upload";
+import { browserLargeUploadEffects, lookForFile } from "./large-upload-client";
 import {
   parseGetArtefactResponse,
   parsePublishArtefactResponse,
@@ -102,7 +102,10 @@ async function upload(
     if (response.status === 401) return { kind: "signed-out" };
     if (NO_ACCESS.has(response.status)) return { kind: "no-access" };
     if (response.status === 429) return { kind: "busy" };
-    if (response.status === 503) return { kind: "busy", why: "can-be-there" };
+    if (response.status === 503 && response.retryAfter !== null)
+      return { kind: "busy" };
+    if (response.status === 503 || response.status === 504)
+      return { kind: "busy", why: "can-be-there" };
     if (response.status >= 500) return { kind: "no-answer" };
     if (!response.ok)
       return { kind: "refused", reason: refusalWords(response.payload) };
@@ -119,15 +122,6 @@ async function upload(
   } catch {
     return { kind: "no-answer" };
   }
-}
-
-function findFile(
-  scope: ChatScope,
-  { file, name }: ChosenFile,
-  key: string,
-  person: AbortSignal,
-): Promise<FoundFile> {
-  return largeUploads.find({ scope, file, name, key }, person);
 }
 
 type ScanAnswer =
@@ -194,7 +188,7 @@ async function readScans(
 
 async function takeBack(
   scope: ChatScope,
-  { artefactId }: StoredFile,
+  { artefactId }: Pick<StoredFile, "artefactId">,
 ): Promise<boolean> {
   try {
     const response = await postInTime(
@@ -211,7 +205,7 @@ async function takeBack(
 
 export const browserFileEffects = {
   upload,
-  findFile,
+  lookForFile,
   readScans,
   takeBack,
   wait,

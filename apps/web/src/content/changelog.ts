@@ -136,6 +136,18 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 138,
   },
   {
+    id: "a-lost-file-has-a-note",
+    date: "2026-12-27",
+    label: "Fixed",
+    title: "When a file might still be in a chat",
+    text: "If you lose access to a chat during an upload, Nech tells you which file might still be there. You can copy the text of an unsent message from the notice.",
+    points: [
+      "If you select Delete, Nech looks for the file and tells you if it could not take it back.",
+      "Over REST, an upload answers 504 when nobody knows if the file was saved. Send the same request again with the same key.",
+    ],
+    pullRequest: 272,
+  },
+  {
     id: "a-page-is-drawn-once",
     date: "2026-12-25",
     label: "Better",
@@ -895,6 +907,18 @@ export const CHANGES: readonly DatedChange[] = [
     title: "A long thread keeps the replies that you opened",
     text: "Sometimes the replies after the first 100 went away when new activity came.",
     pullRequest: 54,
+  },
+  {
+    id: "rules-stay-with-the-ai-you-chose",
+    date: "2026-12-27",
+    label: "Fixed",
+    title: "Choose which AI rules to keep",
+    text: "Your draft stays with the person, AI, channel or request you chose. If you and someone else choose different values for the same rule, Nech shows both before you save.",
+    points: [
+      "Select “Keep” for the saved value or “Use” for yours.",
+      "Select “Apply choices” to review the draft, then “Save” when you are ready.",
+    ],
+    pullRequest: 274,
   },
   {
     id: "safer-workspace-names",

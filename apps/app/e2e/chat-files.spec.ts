@@ -1050,6 +1050,72 @@ test("[control:chat-files-e2e-photo] a photo above the limit goes out smaller an
   }
 });
 
+async function loseTheAnswer(page: Page): Promise<() => Promise<void>> {
+  const sent = Promise.withResolvers<void>();
+  await page.route("**/artefacts", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await route.fetch();
+    await route.fulfill({
+      status: 503,
+      json: { error: { code: "STORAGE_UNAVAILABLE", message: "No line" } },
+    });
+    sent.resolve();
+  });
+  await give(page, "drop", [
+    { name: "offer.csv", type: "text/csv", text: "Window,900" },
+  ]);
+  await composerOf(page).fill("The offer");
+  await sendOf(page).click();
+  return async () => {
+    await sent.promise;
+    await page.getByRole("button", { name: "Stop" }).click();
+  };
+}
+
+test("[control:lost-file-e2e-small] Delete takes back a small file that Nech has, when its answer got lost", async ({
+  board,
+  page,
+}) => {
+  await board.bob.login(page);
+  const stop = await loseTheAnswer(page);
+  await stop();
+  await page.getByRole("button", { name: "Delete" }).click();
+  await expect(unsentOf(page)).toHaveCount(0);
+  await expect
+    .poll(
+      () => board.sql<{ isBack: boolean }[]>`
+        select revoked_at is not null as "isBack" from public.artefacts where workspace_id = ${board.id}`,
+    )
+    .toEqual([{ isBack: true }]);
+  await expect(page.getByText("can still be in")).toHaveCount(0);
+});
+
+test("[control:lost-file-e2e-gone] a stopped message moves into a note when its chat goes away, and its file has a word", async ({
+  board,
+  page,
+}) => {
+  await board.bob.login(page);
+  const stop = await loseTheAnswer(page);
+  await stop();
+  await expect(unsentOf(page)).toBeVisible();
+  await board.sql`update public.conversation_members set revoked_at = clock_timestamp()
+    where conversation_id = ${board.general} and participant_id = ${board.bob.id}`;
+  for (const name of [
+    "offer.csv can still be in #general",
+    "Nech did not send your message to #general",
+  ])
+    await expect(page.getByRole("listitem", { name })).toHaveCount(1, {
+      timeout: 30_000,
+    });
+  const notice = page.getByRole("listitem", {
+    name: "Nech did not send your message to #general",
+  });
+  await expect(notice).toContainText("Your text: The offer");
+  await expect(
+    notice.getByRole("button", { name: "Copy the text" }),
+  ).toBeVisible();
+});
+
 test("[control:chat-files-e2e-sign-out-upload] a file that Nech has, and whose answer is still on its way, goes back at a sign-out", async ({
   board,
   page,

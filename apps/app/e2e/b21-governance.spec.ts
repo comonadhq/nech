@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import {
   assertZeroAxeViolations as scan,
+  choose,
   closeContext,
   field,
   test,
@@ -36,6 +37,9 @@ test.describe("[control:b21-e2e-governance] Governance", () => {
       const tab = page.getByRole("tab", { name, exact: true });
       await tab.click();
       await expect(tab).toHaveAttribute("aria-selected", "true");
+      if (name === "channel") await choose(page, "Conversation", "General");
+      if (name === "participant")
+        await choose(page, "Participant", "@alpha-bot · Alpha Bot");
       if (name === "request") {
         await page.getByLabel("Request ID").fill(field(request.request));
         await scan(page, "request lookup");
@@ -135,9 +139,12 @@ test.describe("[control:b21-e2e-governance] Governance", () => {
       await expect(effective).toHaveText("2");
       await scan(page, "live update");
       await save(page, 409);
-      await expect(page.getByText(/Conflict. Server version 1/)).toBeVisible();
+      await expect(page.getByText(/Somebody saved version 1/)).toBeVisible();
       await expect(page.getByLabel("maxHopDepth")).toHaveValue("1");
-      await button(page, "Reload").click();
+      await expect(button(page, "Keep 2")).toBeVisible();
+      await button(page, "Use 1").click();
+      await button(page, "Apply choices").click();
+      await expect(page.getByLabel("maxHopDepth")).toHaveValue("1");
       await scan(page, "rebased");
       expect(await save(page)).toMatchObject({
         expectedVersion: 1,
