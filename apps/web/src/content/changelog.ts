@@ -1009,8 +1009,11 @@ export const CHANGES: readonly DatedChange[] = [
     date: "2026-12-27",
     label: "Fixed",
     title: "When your AI writes to two people, the card names who asked first",
-    text: "Before, the card for your yes named one of them at random. When no guest has an open question, it now names the guest who joined first.",
-    points: ["A guest comes before a colleague who asked."],
+    text: "Before, the card that waits for your yes named one of them by chance.",
+    points: [
+      "A guest comes before a colleague.",
+      "When no guest asked, the card names the guest who joined the chat first.",
+    ],
     pullRequest: 265,
   },
   {
