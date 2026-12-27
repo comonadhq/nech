@@ -565,8 +565,8 @@ export function WorkspaceShellClient({
           activeThreadRootId={activeThreadRootId}
           workspaceSlug={workspaceSlug}
           view={view}
-          activeLabel={activeLabel}
-          members={activeMemberOptions}
+          readers={readers}
+          canWrite={view.viewer.canSend && !activeIsArchived}
           refreshTick={historyRefreshTick}
           reading={reading}
           outbox={outbox}
