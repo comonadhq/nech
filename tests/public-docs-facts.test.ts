@@ -748,16 +748,23 @@ describe("who can read a document", () => {
   });
 
   test("an agent that leaves a conversation keeps the workspace records, and the Memory page says so", async () => {
-    const schema = await Bun.file(
-      new URL(
-        "../packages/supabase/supabase/schemas/94_memory.sql",
-        import.meta.url,
-      ),
-    ).text();
+    const folder = new URL(
+      "../packages/supabase/supabase/schemas/",
+      import.meta.url,
+    );
+    const files = [...new Bun.Glob("*.sql").scanSync(fileURLToPath(folder))];
+    const schemas = await Promise.all(
+      files.toSorted().map((file) => Bun.file(new URL(file, folder)).text()),
+    );
     const [, policy = ""] =
-      /create policy memory_records_select_reader(.*?);/s.exec(schema) ?? [];
+      [
+        ...schemas
+          .join("\n")
+          .matchAll(/create policy memory_records_select_reader(.*?);/gs),
+      ].at(-1) ?? [];
+    expect(policy).toMatch(/and \(scope = 'workspace'\s+or \(/);
     expect(policy).toMatch(
-      /scope = 'conversation' and private\.is_conversation_member\([^)]*\)\)\s+or scope = 'workspace'\s/,
+      /or \(scope = 'conversation'\s+and conversation_id in \(select private\.member_conversation_ids_without_window\('memory:read'\)/,
     );
     expect(textOf(MEMORY)).toContain(
       "remove it from that conversation. It can still read `workspace` records.",

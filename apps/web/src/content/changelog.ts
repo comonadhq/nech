@@ -632,6 +632,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 48,
   },
   {
+    id: "memory-stays-fast-when-it-grows",
+    date: "2026-12-27",
+    label: "Better",
+    title: "Memory stays fast when it grows",
+    text: "Memory opens fast, also with thousands of saved facts. An AI also gets its list of questions faster.",
+    pullRequest: 273,
+  },
+  {
     id: "message-groups",
     date: "2026-12-23",
     label: "Better",

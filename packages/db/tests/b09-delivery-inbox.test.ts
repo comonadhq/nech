@@ -2017,6 +2017,30 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
           "utf8",
         ),
       );
+      await tempAdmin.unsafe(
+        readFileSync(
+          join(migrationsDir, "20270131000100_memory_read_rule.sql"),
+          "utf8",
+        ),
+      );
+      await tempAdmin.unsafe(
+        readFileSync(
+          join(migrationsDir, "20270131000200_question_read_rule.sql"),
+          "utf8",
+        ),
+      );
+      await tempAdmin.unsafe(
+        readFileSync(
+          join(migrationsDir, "20270131000300_answer_read_rule.sql"),
+          "utf8",
+        ),
+      );
+      await tempAdmin.unsafe(
+        readFileSync(
+          join(migrationsDir, "20270131000400_facts_in_one_statement.sql"),
+          "utf8",
+        ),
+      );
       const backfilledHandles = await tempAdmin<{ readonly handle: string }[]>`
         select handle
         from public.participants

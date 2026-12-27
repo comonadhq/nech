@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "lost-file-has-a-word",
-  "base": "22f2d704ab23c43a3a74daa941b8150c22ecc822",
+  "base": "ee74d412a48c9d28b7183c6d52b246e357a57ade",
   "scope": [
     {
-      "path": ".astack/archive/one-row-of-buttons.json",
+      "path": ".astack/archive/knowledge-read-rules.json",
       "obligation": "LOST-FILE-NOTE-01"
     },
     {
@@ -12,11 +12,11 @@
       "obligation": "LOST-FILE-NOTE-01"
     },
     {
-      "path": ".astack/proof/lost-file-has-a-word.json",
+      "path": ".astack/proof/knowledge-read-rules.json",
       "obligation": "LOST-FILE-NOTE-01"
     },
     {
-      "path": ".astack/proof/one-row-of-buttons.json",
+      "path": ".astack/proof/lost-file-has-a-word.json",
       "obligation": "LOST-FILE-NOTE-01"
     },
     {

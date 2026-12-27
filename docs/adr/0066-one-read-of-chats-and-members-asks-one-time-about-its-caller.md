@@ -59,6 +59,27 @@ Without it, the list of the caller passes all memberships of the Workspace. A re
 The migration makes the index after the rule, because the rule already holds the only lock that it needs. In the other order, a writer could wait for the index and the migration for the writer.
 The place of the last read is not in the index. To mark a chat as read takes 7 milliseconds with the index and without it.
 
+### D6. Memory Records, questions and their answers ask one time too
+
+Decided on 27 December 2026. Nech keeps an answer with a source as a Memory Record (`ADR 0067`), so this table grows by itself.
+Its rule asked `private.has_scope` and `private.is_conversation_member` again for each row. With 4,000 records, the list took 3.8 seconds, and the limit of a statement is 5.
+
+- **Questions and answers.** `knowledge_requests_select_member` and `knowledge_responses_select_member` get the form of `ADR 0055 D1`. An External Contact still gets the complete check of each row.
+- **Memory.** `memory_records_select_reader` shows a row of the Workspace, of the caller or of a Conversation of the caller. PostgreSQL finds the Workspace, the caller and the list of Conversations one time each. Each of these three steps also asks if the caller may read Memory. So no step can take the right of one caller and the name of a different one.
+- An External Contact reads no Memory Record, as before.
+
+### D7. The facts of a page stand in one statement
+
+Decided on 27 December 2026. `private.describe_facts`, `private.author_of_text` and `private.open_disagreement` have no `set search_path`. PostgreSQL can so put them into the query that calls them.
+With this setting, each of them was a statement of its own for each fact, and each statement found the Conversations of the reader again.
+
+A function can have this form under two conditions:
+
+- It runs with the rights of the reader, and never with the rights of its owner.
+- Each table and each function in it has its schema. PostgreSQL finds its own operators before all others, and no role of the application can make an object (`ADR 0058`).
+
+A test finds each function with no search path and holds both conditions. `private.find_reply_to_question` has the same form (`ADR 0071`).
+
 ## Domain and effects
 
 Terms. Workspace, Participant, Conversation, Channel, Connection, External Contact
@@ -74,10 +95,14 @@ None. `docs/plans/conversation-read-rules.md` holds the executable domain block,
 - In a new Workspace with no statistics, the read of Home asks 3 times and not 3,810 times for 60 chats. It takes 9 milliseconds with 80 chats, 0.2 seconds with 300 and 0.7 with 1,000. PostgreSQL still compares each chat with each other one, and each comparison is cheap now. A test counts the questions.
 - The list of Work with 1,000 open items in 200 chats goes from 1.5 to 0.12 seconds.
 - With 200,000 memberships, a read of one chat goes from 1 to 3 milliseconds. A read of all chats of a person goes from 287 to 5.
+- With 10 records, the list of Memory goes from 280 to 50 milliseconds. With 4,000 it goes from 3.8 to 0.2 seconds. The time still grows a little with the records, but the number of questions about the caller stays the same (D6). All questions to one AI go from 4.0 to 0.3 seconds with 3,000 of them. A read of one row now loads the list of the caller too.
+- 30 kinds of caller read the same Memory Records, questions and answers with both rules, and a test names each row (D6). One of them is a guest who may read Messages and no questions.
+- In a test with 50 facts and no disagreements, the page found the Conversations of the reader 3 times, down from 101 (D7). For a reader in 1,000 Conversations, this part went from 316 to 45 milliseconds. The facts behind 50 answers went from 472 to 26 milliseconds with 100 Conversations.
+- The count depends on which rows PostgreSQL checks for disagreements. With one disagreement on each test page, the list needs 5 lookups and the facts behind answers need 6, both with 10 facts and with 50.
 - Each row of a member outside the list still asks one time about a manager, for each kind of caller. The list of open work has one such statement. The number is never higher than before.
 - When the live number shows that the managers cost too much, one more step is possible. A manager outside the list is always an owner or an admin of the Workspace, and the Channel is public. The rule can then ask `private.is_workspace_admin()` one time for each statement, with no new function. This change does not do it, because the frame has no such row.
 - The check of each live event also loads the list. Without the index, it went from 0.9 to 2.4 milliseconds with 40,000 memberships, and to 6.3 for a person in 2,000 chats.
-- The three migrations replace three policies and remove one. They add one index and no table, role or function, and they change no row.
+- The three migrations of D1 and D2 replace three policies and remove one. They add one index. The three migrations of D6 replace one policy each and add no index. None of the six adds a table, a role or a function, and none changes a row. The migration of D7 changes only the setting of three functions.
 - A rollback of the API or the web app needs no change of the database.
 
 ## Alternatives considered
