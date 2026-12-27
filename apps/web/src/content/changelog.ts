@@ -210,6 +210,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 243,
   },
   {
+    id: "a-typed-message-comes-back",
+    date: "2026-12-27",
+    label: "Better",
+    title: "A typed message comes back when you load the page again",
+    text: "The text of a chat and of a thread stands in its field again, and a message that did not go out has Retry. Only you can open them, and “Sign out” deletes them.",
+    pullRequest: 253,
+  },
+  {
     id: "a-typed-text-stays-when-the-members-change",
     date: "2026-12-26",
     label: "Better",
