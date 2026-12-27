@@ -845,6 +845,18 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 243,
   },
   {
+    id: "redact-empties-saved-facts",
+    date: "2026-12-27",
+    label: "Better",
+    title: "“Redact” also removes what Nech kept from the text",
+    text: "A fact that Nech kept from an answer loses its text when you redact its last source. The name of a ZIP file loses the title when you redact its handoff.",
+    points: [
+      "A fact keeps its text as long as a different source stays.",
+      "Words that a person added to the fact go away too.",
+    ],
+    pullRequest: 260,
+  },
+  {
     id: "rename-your-workspace",
     date: "2026-12-22",
     label: "New",
