@@ -7,19 +7,19 @@ import type {
 } from "@nech/contracts";
 import { useMutation } from "@tanstack/react-query";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
-import { useState } from "react";
+import { useReducer, useState, type MouseEvent } from "react";
 import { usePageRefresh } from "../chrome/page-refresh";
+import { closeWithOnePress } from "../list-page/late-clicks";
 import { managedChannelIds } from "../../lib/contacts-model";
 import {
   canEditPolicy,
   describePolicyEditors,
   discardPolicyDraft,
-  minutesToClock,
+  NO_POLICY,
+  onPolicyConflict,
   onPolicyRefresh,
-  onPolicySaveResult,
   openPolicyDraft,
   policyMatchesTarget,
-  rebasePolicyDraft,
   resolvePolicyTarget,
   toSetPolicyInput,
   type PolicyDraftState,
@@ -30,6 +30,7 @@ import { useOptionalQueryClient } from "../providers";
 import { useWorkspaceEvent } from "../workspace-chrome";
 import { submitWorkspacePolicySave } from "./governance-api";
 import {
+  CHOOSE_FIRST,
   evaluateGovernanceEditGuard,
   GOVERNANCE_SCOPES,
   isGovernanceScope,
@@ -46,6 +47,9 @@ export interface GovernanceClientProps {
   readonly policies: ListPoliciesResponseDto["items"];
   readonly conversationId: string | null;
   readonly effective: PolicyRulesDto | null;
+  readonly effectiveProblem: string | null;
+  readonly gone: string | null;
+  readonly problem: string | null;
 }
 
 export function useGovernanceData(props: GovernanceClientProps) {
@@ -66,9 +70,8 @@ export function useGovernanceData(props: GovernanceClientProps) {
   const scope: GovernanceScope = isGovernanceScope(rawScope)
     ? rawScope
     : "workspace";
-  const participantId =
-    params.get("participantId") ?? props.participants[0]?.participantId;
-  const requestId = params.get("requestId");
+  const participantId = params.get("participantId") ?? undefined;
+  const requestId = scope === "request" ? params.get("requestId") : null;
   const [request, setRequest] = useState(requestId ?? "");
 
   const viewer: PolicyViewer = {
@@ -81,9 +84,9 @@ export function useGovernanceData(props: GovernanceClientProps) {
   };
 
   const target = resolvePolicyTarget(scope, {
-    conversationId: props.conversationId,
+    conversationId: params.get("conversationId"),
     participantId: participantId ?? null,
-    requestId,
+    requestId: request === requestId ? requestId : null,
   });
   const row = target
     ? props.policies.find((item) => policyMatchesTarget(item, target))
@@ -91,10 +94,27 @@ export function useGovernanceData(props: GovernanceClientProps) {
 
   const [draft, setDraft] = useState<PolicyDraftState>({
     kind: "viewing",
-    serverVersion: row?.version ?? 0,
+    saved: row ?? NO_POLICY,
   });
   const [notice, setNotice] = useState("");
-  const state = onPolicyRefresh(draft, row?.version ?? 0);
+  const [checkingAccess, setCheckingAccess] = useState(false);
+  const [refusedRead, refuse] = useReducer(
+    (): typeof props.channels | null => props.channels,
+    null,
+  );
+  const state = onPolicyRefresh(draft, row ?? NO_POLICY);
+  const isEditing = state.kind !== "viewing";
+  const canEdit =
+    target !== null &&
+    !checkingAccess &&
+    refusedRead !== props.channels &&
+    props.gone === null &&
+    props.problem === null &&
+    canEditPolicy(viewer, target, props.conversationId);
+  if (!canEdit && notice !== "") setNotice("");
+  const editors = target
+    ? describePolicyEditors(viewer, target, props.conversationId)
+    : CHOOSE_FIRST[scope];
 
   useWorkspaceEvent(["governance", "effective-policy"], refreshPage);
 
@@ -106,9 +126,12 @@ export function useGovernanceData(props: GovernanceClientProps) {
     queryClient,
   );
 
+  const retryConflict =
+    saveMutation.data?.kind === "conflict-unreadable" && isEditing;
   const guard = evaluateGovernanceEditGuard({
     state,
     busy: saveMutation.isPending,
+    canEdit: canEdit && !retryConflict,
   });
 
   function navigate(
@@ -130,22 +153,7 @@ export function useGovernanceData(props: GovernanceClientProps) {
 
   function edit() {
     if (!target) return;
-    const opened = openPolicyDraft(state, viewer, target, props.conversationId);
-    const rules = row?.rules ?? {};
-    const window = rules.quietWindow ?? rules.quietWindows?.[0];
-    if (opened.kind === "editing") {
-      setDraft({
-        ...opened,
-        rules,
-        quiet: window
-          ? {
-              kind: "window",
-              start: minutesToClock(window.startMinute),
-              end: minutesToClock(window.endMinute),
-            }
-          : { kind: "none" },
-      });
-    }
+    setDraft(openPolicyDraft(state, viewer, target, props.conversationId));
     setNotice("");
   }
 
@@ -155,30 +163,46 @@ export function useGovernanceData(props: GovernanceClientProps) {
     }
   }
 
-  async function save() {
-    if (!target || saveMutation.isPending) return;
+  async function save(press: MouseEvent) {
+    if (!target || !guard.canSave) return;
     const input = toSetPolicyInput(state, target);
     if (!input.ok) {
       setNotice(input.error.quietStart ?? "Check the policy rules.");
       return;
     }
+    await submit(input.value, press);
+  }
+
+  async function submit(
+    input: Parameters<typeof submitWorkspacePolicySave>[2],
+    press: MouseEvent,
+  ) {
+    if (!target || saveMutation.isPending) return;
     const outcome = await saveMutation.mutateAsync([
       props.workspaceSlug,
       target,
-      input.value,
+      input,
     ]);
     switch (outcome.kind) {
       case "saved":
-        setDraft(onPolicySaveResult(state, 200, outcome.version));
+        setDraft({ kind: "viewing", saved: outcome.saved });
         setNotice("Policy saved.");
         refreshPage();
         return;
       case "conflict":
-        setDraft(onPolicySaveResult(state, 409, outcome.serverVersion));
+        closeWithOnePress(press, () =>
+          setDraft(onPolicyConflict(state, outcome.newest)),
+        );
         setNotice("");
         return;
+      case "forbidden":
+        refuse();
+        setCheckingAccess(true);
+        await refreshPage();
+        setCheckingAccess(false);
+        return;
       case "conflict-unreadable":
-        setNotice("Unable to read the current version. Try again.");
+        setNotice("");
         return;
       case "error":
         setNotice("Unable to save. Check the policy fields.");
@@ -190,11 +214,8 @@ export function useGovernanceData(props: GovernanceClientProps) {
     }
   }
 
-  function reloadConflict() {
-    setDraft(rebasePolicyDraft(state));
-  }
-
   function discard() {
+    saveMutation.reset();
     setDraft(discardPolicyDraft(state));
     setNotice("");
     refreshPage();
@@ -205,13 +226,24 @@ export function useGovernanceData(props: GovernanceClientProps) {
     participantId,
     request,
     setRequest,
-    row,
-    canEdit: Boolean(
-      target && canEditPolicy(viewer, target, props.conversationId),
-    ),
-    editors: target
-      ? describePolicyEditors(viewer, target, props.conversationId)
+    target,
+    isOpen: canEdit || isEditing,
+    whyClosed: !target
+      ? editors
+      : canEdit || props.problem
+        ? null
+        : (props.gone ?? editors),
+    problem: target
+      ? (props.problem ??
+        (retryConflict && canEdit
+          ? "Nech could not load the saved rules."
+          : null))
       : null,
+    retry:
+      retryConflict && canEdit
+        ? (press: MouseEvent) => submit(null, press)
+        : refreshPage,
+    refreshPage,
     state,
     setDraft,
     notice,
@@ -221,7 +253,6 @@ export function useGovernanceData(props: GovernanceClientProps) {
     edit,
     updateRules,
     save,
-    reloadConflict,
     discard,
   };
 }
