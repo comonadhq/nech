@@ -433,7 +433,11 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
         ...[...older].flatMap(([place, waiting]) =>
           waiting.map((draft) => ({ place, draft })),
         ),
-      ].map((text) => ({ ...text, sentFrom: null, isRefused: false }));
+      ].map((text) => ({
+        ...text,
+        sentFrom: told.get(text.place) ?? null,
+        isRefused: false,
+      }));
       const unsent = [...scopes.values()].flatMap((scope) =>
         getOutbox(scope).flatMap(({ submission, status, mayHaveArrived }) => {
           const key = submission.idempotencyKey;

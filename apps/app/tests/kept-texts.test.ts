@@ -179,6 +179,9 @@ describe("one text arrives one time", () => {
     expect(new Set(back.told)).toEqual(new Set(["waits in #office"]));
     expect(back.sent).toEqual([]);
     await settle();
+    const second = openTab(store);
+    await settle();
+    expect(new Set(second.told)).toEqual(new Set(["waits in #office"]));
     expect(openTab(store, { openChats: [OFFICE] }).told).toEqual([]);
   });
 
