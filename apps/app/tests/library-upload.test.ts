@@ -107,8 +107,9 @@ describe("the upload of one file into the Library", () => {
     expect(library.countRunning()).toBe(1);
     expect(library.getState("w1").draft.conversationId).toBe("office");
     calls[0]?.[4].tell({ kind: "uploading", percent: 43, isAgain: false });
-    expect(library.getState("w1").upload).toEqual({
+    expect(library.getState("w1").upload).toMatchObject({
       kind: "running",
+      sending: { scope: office },
       progress: { kind: "uploading", percent: 43, isAgain: false },
       isStopping: false,
     });
@@ -212,7 +213,9 @@ describe("the upload of one file into the Library", () => {
         conversationId: "office",
         title: "Offer",
       });
-      const second = library.begin(sales);
+      await library.begin(sales);
+      expect(sent()).toHaveLength(1);
+      const second = library.tryAgain("w1");
       answer(stored("offer"));
       await second;
       expect(sent()).toEqual([
@@ -265,6 +268,7 @@ describe("the upload of one file into the Library", () => {
   test("[control:library-file-refused-choice] a refused file and an empty form never go out", async () => {
     const { library, calls } = createHarness();
     await library.begin(office);
+    await library.tryAgain("w1");
     await press(library, office, fileOf("empty.txt", 0));
     expect(kindOf(library)).toBe("none");
     expect(calls).toEqual([]);

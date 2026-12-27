@@ -183,8 +183,13 @@ export function UploadFileCard({
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    if (isRunning || closed !== null || chat === null) return;
+    if (isRunning || closed !== null) return;
     if (!isLarge) announce(`${chosen?.name ?? ""} is on its way.`);
+    if (upload.kind === "unknown") {
+      void uploads.tryAgain(workspaceId);
+      return;
+    }
+    if (chat === null) return;
     void uploads.begin({
       workspaceId,
       workspaceSlug,
@@ -224,7 +229,11 @@ export function UploadFileCard({
                 Chat
               </SelectLabel>
               <SelectTrigger disabled={isLocked}>
-                <SelectValue placeholder="Select a chat" />
+                <SelectValue
+                  placeholder={
+                    isLocked ? upload.sending.scope.label : "Select a chat"
+                  }
+                />
               </SelectTrigger>
               <SelectContent>
                 <SelectList>

@@ -215,6 +215,38 @@ test("[control:library-e2e-unknown] after a lost answer the form is closed, and 
   expect(await filesOf(board)).toMatchObject([{ title: "offer-lisbon.txt" }]);
 });
 
+test("[control:library-e2e-gone-chat] Try again also answers when the chat left the list after a lost answer", async ({
+  board,
+  page,
+}) => {
+  await board.bob.login(page);
+  await openLibrary(page, board);
+  await page.route("**/api/workspaces/*/artefacts", (route) =>
+    route.request().method() === "POST"
+      ? route.abort("connectionreset")
+      : route.fallback(),
+  );
+  await fileInputOf(page).setInputFiles(OFFER);
+  await uploadOf(page).click();
+  const again = page.getByRole("button", { name: "Try again" });
+  await expect(again).toBeEnabled();
+  await page.unroute("**/api/workspaces/*/artefacts");
+  await board.sql`update public.conversations set archived_at = now() where id = ${board.general}`;
+  await openWorkspacePage(page, "Library", "Memory");
+  await openWorkspacePage(page, "Library", "Artefacts");
+  const chat = page.getByRole("combobox", { name: "Chat", exact: true });
+  await expect(chat).toHaveText("#general");
+  await again.click();
+  await expect(tileOf(page)).toHaveText(
+    "offer-lisbon.txtThis channel is archived, so nobody can send a file there",
+  );
+  await expect(chat).toHaveText("Select a chat");
+  await expect(uploadOf(page)).toHaveAccessibleDescription(
+    "Choose a chat first.",
+  );
+  expect(await filesOf(board)).toEqual([]);
+});
+
 test("[control:library-e2e-return] a film that arrived while the person looked at a different page is named and in the list, and unsent texts are still there", async ({
   board,
   page,

@@ -22,6 +22,7 @@ export type LibraryUpload =
   | { readonly kind: "none" }
   | {
       readonly kind: "running";
+      readonly sending: Sending;
       readonly progress: FileProgress;
       readonly isStopping: boolean;
     }
@@ -57,6 +58,7 @@ export interface LibraryUploads {
   readonly getState: (workspaceId: string) => LibraryState;
   readonly write: (workspaceId: string, change: Partial<LibraryDraft>) => void;
   readonly begin: (scope: ChatScope) => Promise<void>;
+  readonly tryAgain: (workspaceId: string) => Promise<void>;
   readonly stop: (workspaceId: string) => void;
   readonly stopAll: () => Promise<void>;
   readonly countRunning: () => number;
@@ -139,20 +141,25 @@ export function createLibraryUploads({
   }
 
   async function begin(scope: ChatScope): Promise<void> {
-    const { workspaceId } = scope;
-    const { draft, upload } = getState(workspaceId);
+    const { draft, upload } = getState(scope.workspaceId);
     const { chosen, title, description } = draft;
     if (chosen === null || chosen.refusal !== null) return;
-    if (upload.kind === "running") return;
-    const sending: Sending =
-      upload.kind === "unknown"
-        ? upload.sending
-        : {
-            scope,
-            file: { ...chosen, library: { title, description } },
-            key: newKey(),
-          };
-    const { file, key } = sending;
+    if (upload.kind === "running" || upload.kind === "unknown") return;
+    await sendOut({
+      scope,
+      file: { ...chosen, library: { title, description } },
+      key: newKey(),
+    });
+  }
+
+  async function tryAgain(workspaceId: string): Promise<void> {
+    const { upload } = getState(workspaceId);
+    if (upload.kind === "unknown") await sendOut(upload.sending);
+  }
+
+  async function sendOut(sending: Sending): Promise<void> {
+    const { scope, file, key } = sending;
+    const { workspaceId } = scope;
     const run: Run = {
       stop: new AbortController(),
       person: new AbortController(),
@@ -163,16 +170,19 @@ export function createLibraryUploads({
     const tell = (progress: FileProgress): void => {
       if (runs.get(workspaceId) !== run || stop.aborted) return;
       put(workspaceId, {
-        upload: { kind: "running", progress, isStopping: false },
+        upload: { kind: "running", sending, progress, isStopping: false },
       });
     };
     runs.set(workspaceId, run);
     put(workspaceId, {
-      draft: { ...draft, conversationId: sending.scope.conversationId },
+      draft: {
+        ...getState(workspaceId).draft,
+        conversationId: scope.conversationId,
+      },
       arrived: null,
     });
     tell({ kind: "uploading", percent: null, isAgain: false });
-    const outcome = await send(sending.scope, file, key, run.person.signal, {
+    const outcome = await send(scope, file, key, run.person.signal, {
       stop,
       tell,
     }).catch(() => ({ kind: "no-answer" }) as const);
@@ -187,7 +197,7 @@ export function createLibraryUploads({
           arrived: {
             artefactId: outcome.stored.artefactId,
             name: file.name,
-            label: sending.scope.label,
+            label: scope.label,
             wasStopped: stop.aborted,
           },
         });
@@ -236,6 +246,7 @@ export function createLibraryUploads({
       });
     },
     begin,
+    tryAgain,
     stop: (workspaceId) => {
       const { upload } = getState(workspaceId);
       const run = runs.get(workspaceId);
