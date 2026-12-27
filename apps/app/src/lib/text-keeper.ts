@@ -41,7 +41,6 @@ export function createTextKeeper({
     const copy = takeCopy();
     if (lock === null || hasEnded || copy === lastCopy) return;
     const locked = copy === null ? null : await lock.lock(copy);
-    if (hasEnded) return;
     if (locked === null) store.remove();
     else store.write(locked);
     lastCopy = copy;

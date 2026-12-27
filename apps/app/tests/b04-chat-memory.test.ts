@@ -104,6 +104,8 @@ describe("Chat memory", () => {
       files: [],
       leftOutCount: 0,
       isAlsoForChannel: false,
+      messageKey: expect.any(String),
+      mayHaveArrived: false,
     });
     memory.clear();
     expect(memory.getDraft(general)).toBe(EMPTY_DRAFT);
