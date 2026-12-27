@@ -13,11 +13,7 @@ import type * as React from "react";
 import { useWorkspaceChrome } from "../workspace-chrome";
 import { EffectivePolicyCard } from "./effective-policy-card";
 import { GovernanceScopeControls } from "./governance-scope-controls";
-import {
-  CHOOSE_FIRST,
-  GOVERNANCE_SCOPES,
-  nameTarget,
-} from "./governance-view-model";
+import { GOVERNANCE_SCOPES, nameTarget } from "./governance-view-model";
 import { GuestLimitsCard } from "./guest-limits-card";
 import { PolicyEditorCard } from "./policy-editor-card";
 import {
@@ -87,17 +83,13 @@ export function GovernanceClient(
               <AlertDescription>{gov.notice}</AlertDescription>
             </Alert>
           ) : null}
-          {props.problem !== null || gov.target === null ? (
-            <p className="text-sm text-ink-secondary">
-              {props.problem ?? CHOOSE_FIRST[gov.scope]}
-            </p>
-          ) : gov.canEdit || gov.state.kind !== "viewing" ? (
+          {gov.target !== null && gov.isOpen ? (
             <PolicyEditorCard
               targetName={nameTarget(gov.target, props)}
               state={gov.state}
               setDraft={gov.setDraft}
               onTakeOwn={gov.takeOwn}
-              whyClosed={gov.canEdit ? null : gov.editors}
+              whyClosed={gov.canEdit ? null : gov.whyClosed}
               busy={gov.busy}
               guard={gov.guard}
               onEdit={gov.edit}
@@ -106,9 +98,9 @@ export function GovernanceClient(
               onReloadConflict={gov.reloadConflict}
               onDiscard={gov.discard}
             />
-          ) : gov.editors !== null ? (
-            <p className="text-sm text-ink-muted">{gov.editors}</p>
-          ) : null}
+          ) : (
+            <p className="text-sm text-ink-secondary">{gov.whyClosed}</p>
+          )}
         </TabsPanel>
       </Tabs>
       <EffectivePolicyCard

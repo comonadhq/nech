@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
-import { assertZeroAxeViolations, test, type Board } from "./support/harness";
+import {
+  assertZeroAxeViolations,
+  field,
+  test,
+  type Board,
+} from "./support/harness";
 import { seedPerson } from "./support/people";
 
 const button = (page: Page, name: string) =>
@@ -190,6 +195,43 @@ test("[control:rules-right-ends] when the right ends during an edit, the text st
   await assertZeroAxeViolations(page, "a right that ended");
   await button(page, "Discard").click();
   await expect(tab(page, "workspace")).toBeEnabled();
+  await tab(page, "workspace").click();
+  await expect(tab(page, "workspace")).toHaveAttribute("aria-selected", "true");
+});
+
+test("[control:rules-chat-ends] when the person loses the chat of a request during an edit, the text stays, and Discard leads out", async ({
+  page,
+  board,
+}) => {
+  await board.sql`
+    update public.conversation_members set role = 'owner'
+    where conversation_id = ${board.general} and participant_id = ${board.bob.id}`;
+  const sent = await board.alice.write("requests", {
+    conversationId: board.general,
+    assigneeParticipantId: board.bot,
+    title: "Review",
+    body: "Check draft",
+  });
+  const requestId = field(sent.request);
+  await board.bob.login(
+    page,
+    `governance?scope=request&requestId=${requestId}`,
+  );
+  await button(page, "Edit policy").click();
+  await chain(page).fill("2");
+  await board.sql`
+    update public.conversation_members set revoked_at = clock_timestamp()
+    where conversation_id = ${board.general} and participant_id = ${board.bob.id}`;
+  await writeRules(board, WORKSPACE, 0, { maxHopDepth: 4 });
+  await expect(chain(page)).toBeDisabled();
+  await expect(chain(page)).toHaveValue("2");
+  const why = page.getByText(
+    "Nech cannot find this request, or you cannot read it.",
+  );
+  await expect(why).toBeVisible();
+  await button(page, "Discard").click();
+  await expect(button(page, "Edit policy")).toHaveCount(0);
+  await expect(why).toBeVisible();
   await tab(page, "workspace").click();
   await expect(tab(page, "workspace")).toHaveAttribute("aria-selected", "true");
 });

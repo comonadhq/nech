@@ -31,6 +31,7 @@ import { useOptionalQueryClient } from "../providers";
 import { useWorkspaceEvent } from "../workspace-chrome";
 import { submitWorkspacePolicySave } from "./governance-api";
 import {
+  CHOOSE_FIRST,
   evaluateGovernanceEditGuard,
   GOVERNANCE_SCOPES,
   isGovernanceScope,
@@ -99,8 +100,11 @@ export function useGovernanceData(props: GovernanceClientProps) {
   const state = onPolicyRefresh(draft, row ?? NO_POLICY);
   const canEdit =
     target !== null && canEditPolicy(viewer, target, props.conversationId);
-  const editors =
-    target && describePolicyEditors(viewer, target, props.conversationId);
+  const isOpen =
+    state.kind !== "viewing" || (canEdit && props.problem === null);
+  const editors = target
+    ? describePolicyEditors(viewer, target, props.conversationId)
+    : CHOOSE_FIRST[scope];
 
   useWorkspaceEvent(["governance", "effective-policy"], refreshPage);
 
@@ -170,7 +174,7 @@ export function useGovernanceData(props: GovernanceClientProps) {
         setNotice("");
         return;
       case "forbidden":
-        setNotice(editors ?? "");
+        setNotice(editors);
         refreshPage();
         return;
       case "conflict-unreadable":
@@ -202,8 +206,9 @@ export function useGovernanceData(props: GovernanceClientProps) {
     request,
     setRequest,
     target,
+    isOpen,
+    whyClosed: props.problem ?? editors,
     canEdit,
-    editors,
     state,
     setDraft,
     takeOwn: (field: PolicyField) => setDraft(takeOwnValue(state, field)),
