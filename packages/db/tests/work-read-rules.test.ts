@@ -255,6 +255,9 @@ async function buildWithWork(admin: Sql) {
       values (${ws}, ${general}, ${id}, 'member', 'authorised', 0)`;
   return {
     ...workspace,
+    talkGuest: await workspace.guest("talk", { mode: "authorised" }, "active", [
+      "messages:read",
+    ]),
     mute,
     requestReader,
     handoffReader,
@@ -397,6 +400,11 @@ describe("the rules that decide which Requests and Handoffs a caller reads", () 
         "a guest with the authorised history",
         home.trustedGuest.caller,
         everyTable(GENERAL),
+      ],
+      [
+        "a guest with the authorised history who reads only Messages",
+        home.talkGuest.caller,
+        NOTHING,
       ],
       ["a blocked guest", home.blockedGuest.caller, NOTHING],
       ["a revoked guest", home.revokedGuest.caller, NOTHING],

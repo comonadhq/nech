@@ -5358,6 +5358,7 @@ export interface CloseUploadInputDto {
 }
 
 export interface CloseUploadResponseDto {
+  readonly isMember: boolean;
   readonly storedArtefactId: string | null;
 }
 

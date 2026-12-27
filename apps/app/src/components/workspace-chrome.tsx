@@ -40,6 +40,7 @@ import { fetchOversightSidebarData } from "./chrome/workspace-data-hooks";
 import { NeedsYouProvider } from "./home/needs-you";
 import { PageRefreshProvider, usePageRefresh } from "./chrome/page-refresh";
 import { useSignOutQuestion } from "./chrome/sign-out-question";
+import { useListedChats } from "./chrome/use-listed-chats";
 import { useSession } from "./chrome/use-session";
 import { WorkspaceIdentityProvider } from "./providers";
 
@@ -207,6 +208,7 @@ function LiveWorkspace({
     },
   });
 
+  useListedChats(workspaceId, view);
   const viewerParticipantId = view.viewer.participantId;
   const oversightSidebarQuery = useQuery<InitialOversightSidebarData>({
     queryKey: ["oversight", workspaceId, "sidebar"],

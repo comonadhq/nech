@@ -188,6 +188,11 @@ async function fixture(f: ConnectFixture, settings: Settings) {
     });
     return id;
   }
+  /** The clock of the test stands still, so the end of the token must come from this clock. */
+  function tokenForOneMinute(user: string) {
+    const ahead = Math.ceil((f.clock.ms - Date.now()) / 1000);
+    return signHumanTestJwt(user, 60 + ahead);
+  }
   async function subscribe(
     id: string,
     uris: readonly string[],
@@ -265,6 +270,7 @@ async function fixture(f: ConnectFixture, settings: Settings) {
     post,
     get,
     open,
+    tokenForOneMinute,
     subscribe,
     feed,
     thread,
@@ -1149,10 +1155,10 @@ test("an expired human session remains quiet until a later JWT arrives", () =>
     const [owner] =
       await f.admin`select user_id from public.participants where id=${f.owner}`;
     const user = field(owner, "user_id");
-    const id = await f.open(signHumanTestJwt(user, 60));
-    await f.subscribe(id, [inbox], signHumanTestJwt(user, 60));
+    const id = await f.open(f.tokenForOneMinute(user));
+    await f.subscribe(id, [inbox], f.tokenForOneMinute(user));
     const reader = stream(
-      await f.get(id, undefined, signHumanTestJwt(user, 60)),
+      await f.get(id, undefined, f.tokenForOneMinute(user)),
     );
     f.clock.ms += 61000;
     f.notify();
@@ -1167,7 +1173,7 @@ test("refresh between two live sends rechecks the remaining URI without repeatin
   withMcp(async (f) => {
     const [owner] =
       await f.admin`select user_id from public.participants where id=${f.owner}`;
-    const token = signHumanTestJwt(field(owner, "user_id"), 60);
+    const token = f.tokenForOneMinute(field(owner, "user_id"));
     const id = await f.open(token);
     await f.subscribe(id, [inbox, f.feed], token);
     const reader = stream(await f.get(id, undefined, token));
@@ -1236,7 +1242,7 @@ test("a paused human or machine session delivers changes made during the pause o
     const [owner] =
       await f.admin`select user_id from public.participants where id=${f.owner}`;
     const user = field(owner, "user_id");
-    const shortJwt = signHumanTestJwt(user, 60);
+    const shortJwt = f.tokenForOneMinute(user);
     const id = await f.open(shortJwt);
     await f.subscribe(id, [f.feed, inbox], shortJwt);
     const reader = stream(await f.get(id, undefined, shortJwt));
@@ -1258,7 +1264,7 @@ test("a paused human or machine session delivers changes made during the pause o
     await pointer(replayed, 4, inbox);
     await replayed.cancel();
 
-    const secondJwt = signHumanTestJwt(user, 120);
+    const secondJwt = f.tokenForOneMinute(user);
     const gid = await f.open(secondJwt);
     await f.subscribe(gid, [f.feed], secondJwt);
     const gFirst = stream(await f.get(gid, undefined, secondJwt));
@@ -1310,7 +1316,7 @@ test("a paused human or machine session drops hidden conversation and removed ch
       { t: "message.created", c: hiddenConv, m: randomUUID(), r: null },
     ];
 
-    const hJwt = signHumanTestJwt(user, 60);
+    const hJwt = f.tokenForOneMinute(user);
     const hid = await f.open(hJwt);
     await f.subscribe(hid, [inbox], hJwt);
     const hReader = stream(await f.get(hid, undefined, hJwt));
@@ -1353,7 +1359,7 @@ test("a paused human or machine session drops hidden conversation and removed ch
     await pointer(mReplay, 1, inbox);
     await mReplay.cancel();
 
-    const midFlushJwt = signHumanTestJwt(user, 120);
+    const midFlushJwt = f.tokenForOneMinute(user);
     const fid = await f.open(midFlushJwt);
     await f.subscribe(fid, [inbox], midFlushJwt);
     const fReader = stream(await f.get(fid, undefined, midFlushJwt));
@@ -1385,7 +1391,7 @@ test("a paused human or machine session drops hidden conversation and removed ch
     await pointer(fReplay, 1, inbox);
     await fReplay.cancel();
 
-    const mixedJwt = signHumanTestJwt(user, 180);
+    const mixedJwt = f.tokenForOneMinute(user);
     const xid = await f.open(mixedJwt);
     await f.subscribe(xid, [inbox], mixedJwt);
     const xReader = stream(await f.get(xid, undefined, mixedJwt));
@@ -1397,7 +1403,7 @@ test("a paused human or machine session drops hidden conversation and removed ch
     await pointer(xReader, 1, inbox);
     await xReader.cancel();
 
-    const remJwt = signHumanTestJwt(user, 240);
+    const remJwt = f.tokenForOneMinute(user);
     const rid = await f.open(remJwt);
     await f.subscribe(rid, [f.feed, inbox], remJwt);
     const rReader = stream(await f.get(rid, undefined, remJwt));

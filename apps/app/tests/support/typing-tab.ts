@@ -86,7 +86,7 @@ export function openTab(
       new Promise((_resolve, reject) => {
         person.addEventListener("abort", () => reject(new Error("ended")));
       }),
-    findFile: async () => ({ kind: "none" }),
+    lookForFile: async () => ({ kind: "none" }),
     readScans: async () => ({ kind: "no-answer" }),
     takeBack: async () => true,
     tellNotTakenBack: () => undefined,

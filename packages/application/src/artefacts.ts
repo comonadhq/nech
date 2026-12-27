@@ -62,6 +62,7 @@ import {
   type PictureShape,
   type PictureSize,
   type CloseUploadCommand,
+  type ClosedUploadSnapshot,
   type CreatedUploadAddressSnapshot,
   type CreateUploadAddressCommand,
   type StartedUploadSnapshot,
@@ -278,7 +279,7 @@ export interface ArtefactRepository {
   ) => Effect.Effect<StartedUploadSnapshot, ArtefactMutationTxFailure>;
   readonly closeUpload: (
     command: CloseUploadCommand,
-  ) => Effect.Effect<ArtefactId | null, ArtefactMutationTxFailure>;
+  ) => Effect.Effect<ClosedUploadSnapshot, ArtefactMutationTxFailure>;
   readonly resolveDownload: (input: {
     readonly artefactId: ArtefactId;
     readonly versionNumber: number | null;
@@ -362,7 +363,7 @@ export interface ArtefactServiceShape {
   readonly closeUpload: (
     command: CloseUploadCommand,
   ) => Effect.Effect<
-    ArtefactId | null,
+    ClosedUploadSnapshot,
     Unauthenticated | ArtefactMutationTxFailure,
     ParticipantInvocation
   >;

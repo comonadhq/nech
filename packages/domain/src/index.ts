@@ -1037,6 +1037,7 @@ export {
   parseStartUploadCommand,
   StartUploadInputSchema,
   StartUploadResponseSchema,
+  type ClosedUploadSnapshot,
   type CloseUploadCommand,
   type CloseUploadInput,
   type CloseUploadResponse,

@@ -340,6 +340,11 @@ describe("the upload of one file into the Library", () => {
         "unknown",
         "film.mov: The connection broke. Try again.",
       ],
+      [
+        { kind: "no-access", canBeThere: true },
+        "refused",
+        "film.mov: You cannot write in this chat any more. Nech does not know if the file arrived there.",
+      ],
     ] satisfies readonly [UploadOutcome, LibraryUpload["kind"], string][]) {
       const { library, answer } = createHarness();
       const run = press(library, office, FILM);
@@ -482,13 +487,9 @@ describe("the upload of one file into the Library", () => {
     test.each([
       [201, { kind: "no-answer" }],
       [500, { kind: "no-answer" }],
-      [
-        503,
-        {
-          kind: "busy",
-          why: "can-be-there",
-        },
-      ],
+      [502, { kind: "no-answer" }],
+      [503, { kind: "busy", why: "can-be-there" }],
+      [504, { kind: "busy", why: "can-be-there" }],
       [429, { kind: "busy" }],
       [403, { kind: "no-access" }],
       [404, { kind: "no-access" }],
@@ -497,6 +498,22 @@ describe("the upload of one file into the Library", () => {
       expect(
         await send(() => new Response("<html>", { status })),
       ).toEqual<unknown>(outcome);
+    });
+
+    test("[control:small-file-nothing-saved] only a 503 with a time for the next try says that nothing was saved", async () => {
+      const said = {
+        error: { code: "STORAGE_UNAVAILABLE", message: "Nothing was saved." },
+      };
+      const headers = { "Retry-After": "5" };
+      const inDoubt = { kind: "busy", why: "can-be-there" };
+      for (const [init, outcome] of [
+        [{ status: 503, headers }, { kind: "busy" }],
+        [{ status: 503 }, inDoubt],
+        [{ status: 504, headers }, inDoubt],
+      ] as const)
+        expect(await send(() => Response.json(said, init))).toEqual<unknown>(
+          outcome,
+        );
     });
 
     const PRIVATE_DATA =

@@ -136,6 +136,18 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 138,
   },
   {
+    id: "a-lost-file-has-a-note",
+    date: "2026-12-27",
+    label: "Fixed",
+    title: "When a file might still be in a chat",
+    text: "If you lose access to a chat during an upload, Nech tells you which file might still be there. You can copy the text of an unsent message from the notice.",
+    points: [
+      "If you select Delete, Nech looks for the file and tells you if it could not take it back.",
+      "Over REST, an upload answers 504 when nobody knows if the file was saved. Send the same request again with the same key.",
+    ],
+    pullRequest: 272,
+  },
+  {
     id: "a-page-is-drawn-once",
     date: "2026-12-25",
     label: "Better",
@@ -618,6 +630,14 @@ export const CHANGES: readonly DatedChange[] = [
     title: "Start common work from a prompt",
     text: "MCP Prompts help an agent post an update, ask a question or save a Memory Record. Your MCP client must support prompts.",
     pullRequest: 48,
+  },
+  {
+    id: "memory-stays-fast-when-it-grows",
+    date: "2026-12-27",
+    label: "Better",
+    title: "Memory stays fast when it grows",
+    text: "Memory opens fast, also with thousands of saved facts. An AI also gets its list of questions faster.",
+    pullRequest: 273,
   },
   {
     id: "message-groups",

@@ -395,3 +395,12 @@ describe("[control:files-picture-doors] the two doors of a picture", () => {
     }
   });
 });
+
+test("[control:small-file-auth-down] while the auth service is down, an upload gets a time for the next try, because nothing was saved", async () => {
+  answerWith(() => Response.json({ message: "down" }, { status: 500 }));
+  const refused = await askProxyAsBob("/api/workspaces/northwind/artefacts");
+  expect([refused.status, refused.headers.get("Retry-After")]).toEqual([
+    503,
+    "5",
+  ]);
+});

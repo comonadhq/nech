@@ -4,12 +4,14 @@ import {
   MAX_ARTEFACT_UPLOAD_BYTES,
   type UploadArtefactMetadataInput,
 } from "@nech/domain";
-import type { Hono } from "hono";
+import type { Context, Hono } from "hono";
 import { authenticateHttpRequest, type RequestAuthDeps } from "./auth";
 import {
   describeLostRead,
   mapAuthFailureToApiError,
   mapDomainFailureToApiError,
+  toApiErrorDto,
+  type ApiErrorSpec,
 } from "./errors";
 import {
   fileCallerOf,
@@ -21,6 +23,7 @@ import {
 import type { ApiAppDeps } from "./main";
 import { jsonApiError } from "./router";
 
+const NOTHING_SAVED_RETRY_SECONDS = 5;
 const MAX_MULTIPART_OVERHEAD_BYTES = 262_144;
 const MAX_MULTIPART_BODY_BYTES =
   MAX_ARTEFACT_UPLOAD_BYTES + MAX_MULTIPART_OVERHEAD_BYTES;
@@ -188,6 +191,17 @@ export function endOfFile(
     : AbortSignal.any([request.signal, place.ended]);
 }
 
+function refuseUpload(c: Context, refusal: ApiErrorSpec): Response {
+  if (refusal.isOutcomeUnknown === true)
+    return c.json({ error: toApiErrorDto(refusal) }, 504);
+  return jsonApiError(
+    c,
+    refusal.httpStatus === 503 && refusal.retryAfterSeconds === undefined
+      ? { ...refusal, retryAfterSeconds: NOTHING_SAVED_RETRY_SECONDS }
+      : refusal,
+  );
+}
+
 export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
   app.post("/v1/artefacts/upload", async (c) => {
     c.header("Cache-Control", "no-store");
@@ -197,7 +211,7 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
       buildAuthDeps(deps),
     );
     if (!auth.ok) {
-      return jsonApiError(c, mapAuthFailureToApiError(auth.error));
+      return refuseUpload(c, mapAuthFailureToApiError(auth.error));
     }
     if (!auth.value.scopes.includes("artefacts:write")) {
       return c.json(
@@ -442,7 +456,7 @@ export function mountArtefactRoutes(app: Hono, deps: ApiAppDeps): void {
         { signal: endOfFile(c.req.raw, bodyRead.place) },
       );
       if (!uploaded.ok) {
-        return jsonApiError(c, mapDomainFailureToApiError(uploaded.error));
+        return refuseUpload(c, mapDomainFailureToApiError(uploaded.error));
       }
       return c.json(uploaded.value, uploaded.value.replayed ? 200 : 201);
     } finally {

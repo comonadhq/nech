@@ -251,7 +251,10 @@ export function createLibraryUploads({
       case "no-access":
         show({
           kind: "refused",
-          reason: canBeThere ? NO_ACCESS_IN_DOUBT_WORDS : NO_ACCESS_WORDS,
+          reason:
+            canBeThere || outcome.canBeThere === true
+              ? NO_ACCESS_IN_DOUBT_WORDS
+              : NO_ACCESS_WORDS,
         });
         break;
       case "busy":

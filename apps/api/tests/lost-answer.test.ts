@@ -371,7 +371,8 @@ test("[control:lost-upload-ended] an upload that ends while Nech saves the file 
       );
     try {
       const ended = await upload(end.signal);
-      expect(ended.status).toBe(503);
+      expect(ended.status).toBe(504);
+      expect(ended.headers.get("Retry-After")).toBeNull();
       expect(await ended.json()).toEqual({
         error: { code: "STORAGE_UNAVAILABLE", message: UNKNOWN },
       });
@@ -393,6 +394,46 @@ test("[control:lost-upload-ended] an upload that ends while Nech saves the file 
     } finally {
       await runtime.dispose();
       await db.close();
+    }
+  }));
+
+test("[control:lost-upload-refused] an upload that Nech could not begin names a time for the next try, because nothing was saved", () =>
+  withConnect(async (f) => {
+    const db = createRlsDb({ connectionString: RUNTIME_URL, max: 2 });
+    const runtime = createProcessRuntime(
+      createRlsProcessLayer(db, {
+        artefactObjectStore: createMemoryArtefactObjectStore(),
+      }),
+    );
+    const app = createApiApp({
+      runtime,
+      lookupStore: createPgCredentialLookupStore(db),
+      jwtVerifier: createTestHumanJwtVerifier(),
+    });
+    const form = new FormData();
+    form.set("conversationId", f.channel);
+    form.set("idempotencyKey", randomUUID());
+    form.set("title", "Report");
+    form.set("file", new File(["hello"], "report.txt", { type: "text/plain" }));
+    try {
+      await db.close();
+      const refused = await app.request("/v1/artefacts/upload", {
+        method: "POST",
+        headers: {
+          authorization: "Bearer " + f.human,
+          "x-nech-workspace-id": f.ws,
+        },
+        body: form,
+      });
+      expect([refused.status, refused.headers.get("Retry-After")]).toEqual([
+        503,
+        "5",
+      ]);
+      const saved =
+        await f.admin`select id from public.artefact_versions where workspace_id = ${f.ws}`;
+      expect(saved).toHaveLength(0);
+    } finally {
+      await runtime.dispose();
     }
   }));
 
