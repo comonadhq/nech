@@ -596,8 +596,16 @@ test("[control:redact-older] the migration also empties what an admin removed be
     });
 
     const step = await readPartOfMigration("olderRows");
-    for (const _ of [1, 2]) await f.admin.unsafe(step);
+    const rowOf = async () => {
+      const [row] = await f.admin`
+        select to_jsonb(r) as row from public.memory_records r where r.id = ${fact.id}`;
+      return row;
+    };
+    await f.admin.unsafe(step);
+    const row = await rowOf();
+    await f.admin.unsafe(step);
 
+    expect(await rowOf()).toEqual(row);
     expect(await storedOf(f, fact)).toMatchObject({
       body: "[redacted]",
       versions: ["[redacted]"],
@@ -677,6 +685,30 @@ test("[control:redact-note-of-replacement] the note of a yes to the removed fact
     const [dispute] = await f.admin`
       select reason, resolution_note as note from public.memory_conflicts where memory_id = ${other.id}`;
     expect(dispute).toEqual({ reason: "The plan names a driver", note: null });
+  }));
+
+test("[control:redact-empty-once] a second redaction leaves the note that a person wrote after the first one", () =>
+  fixture(async (f) => {
+    const office = await officeWithRoom(f);
+    const { alice, bob, claude, room, mail } = office;
+    const first = await sourceIn(f, office, room);
+    const second = await askAndAnswer(f, claude, bob, room, {
+      question: "Where are the keys?",
+      text: "In the office.",
+      source: await mail(),
+    });
+    if (second.messageId === null) throw new Error("expected an answer");
+    const { fact } = await factOn(f, office, room, [first, second.messageId]);
+    expect(await redactAnswer(f, alice, first)).toBe("redacted");
+    expect(await storedOf(f, fact)).toMatchObject(EMPTY);
+    expect(
+      await change(f, bob, fact, "archive", { note: "Nobody needs it" }),
+    ).toBe("archived");
+    expect(await redactAnswer(f, alice, second.messageId)).toBe("redacted");
+    expect((await versionsOf(f, fact)).map(({ note }) => note)).toEqual([
+      null,
+      "Nobody needs it",
+    ]);
   }));
 
 test("[control:redact-third-fact] a yes loses its note only when it settled a dispute with the removed fact", () =>

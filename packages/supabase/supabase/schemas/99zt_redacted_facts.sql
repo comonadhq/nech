@@ -335,6 +335,14 @@ declare
        and private.lost_its_sources(r.workspace_id, r.stands_on_message_ids)
        and exists (
          select 1
+           from public.memory_versions v
+          where v.workspace_id = r.workspace_id
+            and v.memory_id = r.id
+            and v.version = 1
+            and v.sources <> '[]'::jsonb
+       )
+       and exists (
+         select 1
            from (
              select v.sources
                from public.memory_versions v
