@@ -100,6 +100,7 @@ The person cannot remove a Mention. They can select `Do not send` and write the 
 
 The person sends, changes or refuses the text. A refusal sends nothing to the guest.
 `Send, and do not ask me again here` sends the text and permits the AI for the guests who read this chat now.
+On Home on a phone, this button and `Change it` stand in a menu, so the page shows more of the text. The menu has the same conditions as the row and says why a choice is off.
 The live event `pending_message.updated` goes only to the person who can decide. The guest does not learn that a text waits.
 
 ### D5. The person who shares a chat decides one time
