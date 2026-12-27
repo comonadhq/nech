@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import * as guestPictureRoute from "../src/app/api/guest/artefacts/[artefactId]/picture/route";
 import * as pictureRoute from "../src/app/api/workspaces/[workspaceSlug]/artefacts/[artefactId]/picture/route";
@@ -13,6 +12,7 @@ import {
 import { parsePictureQuery, pictureResponse } from "../src/lib/picture-route";
 import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
 import { config, proxy } from "../src/proxy";
+import { doesMiddlewareMatch } from "./support/middleware-match";
 
 const ORIGIN = "http://localhost:3700";
 const BOB = "22222222-2222-4222-8222-222222222222";
@@ -94,9 +94,7 @@ const PATHS = readdirSync(APP_ROOT, { recursive: true, encoding: "utf8" })
       .replace("[workspaceSlug]", "acme")
       .replace(/\[[^\]]+\]/g, FILE_ID),
   }))
-  .filter(({ pathname }) =>
-    unstable_doesMiddlewareMatch({ config, url: pathname }),
-  );
+  .filter(({ pathname }) => doesMiddlewareMatch({ config, url: pathname }));
 
 describe("[control:files-picture-cache] only a picture may stay in the browser", () => {
   test("each other page and route of the app keeps no-store", async () => {

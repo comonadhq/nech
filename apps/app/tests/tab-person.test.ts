@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { NextRequest } from "next/server";
 import { redeemWorkspaceInvite } from "../src/components/auth/auth-api";
 import { startRealtimeStreamLoop } from "../src/lib/realtime-client";
@@ -13,6 +12,7 @@ import {
 } from "../src/lib/tab-person";
 import { fetchWorkspaceApi } from "../src/lib/workspace-fetch";
 import { config, proxy } from "../src/proxy";
+import { doesMiddlewareMatch } from "./support/middleware-match";
 
 const ORIGIN = "http://localhost:3700";
 const ALICE = "11111111-1111-4111-8111-111111111111";
@@ -159,7 +159,7 @@ describe("the person of a tab", () => {
     for (const write of CHECKED_WRITES) {
       expect([
         write.name,
-        unstable_doesMiddlewareMatch({ config, url: write.pathname }),
+        doesMiddlewareMatch({ config, url: write.pathname }),
       ]).toEqual([write.name, true]);
       expect([write.name, await callAsBob(write, ALICE)]).toEqual([
         write.name,
