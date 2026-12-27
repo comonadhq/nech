@@ -29,7 +29,7 @@ import {
 } from "@nech/ui";
 import { Upload } from "lucide-react";
 import * as React from "react";
-import { appUploadRefusal } from "../../lib/file-words";
+import { libraryFileRefusal } from "../../lib/chosen-files";
 import type { M4ConversationOption } from "../../lib/m4-page-context";
 import { useWrittenBefore } from "../use-written-before";
 import type { UploadArtefactSubmission } from "./artefacts-model";
@@ -143,7 +143,7 @@ export function UploadArtefactCard({
               value={selectedFile ? [selectedFile] : []}
               onValueChange={(files) => {
                 const file = files[0] ?? null;
-                const refusal = file === null ? null : appUploadRefusal(file);
+                const refusal = file === null ? null : libraryFileRefusal(file);
                 onSetUploadError(refusal);
                 setSelectedFile(refusal === null ? file : null);
               }}

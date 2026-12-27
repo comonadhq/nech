@@ -7,7 +7,7 @@ tracker: none
 delegate: on
 checkpoints: report
 owner-gates: [production merge, hosted migration, money, legal, accounts, secrets, client messages, destructive resets]
-execute: [S2]
+execute: [S3]
 reviewed: 2026-12-26
 terms: [Workspace, Participant, Conversation, Message, Artefact, External Contact]
 ---
@@ -43,16 +43,17 @@ Done when. Ten people on slow lines send 25 MiB each at the same moment, and eac
 | D4 | tech | The app server asks for the address, and the browser sends the bytes | Parts, or a closed room in the storage, which both keep a raw photo | two-way | delegated | ADR 0078 D4 |
 | D5 | rule | One person sends 300 MiB in one day | No limit for the new way | two-way | delegated | ADR 0078 D5 |
 | D6 | rule | Files up to 4 MB, photos and guests stay on the present way | All files on the new way | two-way | delegated | ADR 0078 D6 |
+| D7 | rule | The app starts again two times, and an absence of the person does not count | A new start for ever, which takes the data of a phone | two-way | delegated | ADR 0078 D7 |
 
 ## Domain and effects
 
 ```domain
 context Platform
-agg  AppUpload @ packages/db/src/app-uploads.ts: StartedAppUpload
-inv  APU1 AppUpload: one key of a choice has one file and one open address at most
-inv  APU2 AppUpload: a closed upload stores nothing
-law  L1 APU1 a new start with the same key names the stored file or ends the old address   check: prop app-upload-again
-law  L2 APU2 the bytes of a closed upload leave no file   check: prop app-upload-close
+agg  LargeFileOnPage @ apps/app/src/lib/large-upload.ts: LargeUploads
+inv  LFP1 LargeFileOnPage: the words at the end are true, and a file that is there goes out one time
+inv  LFP2 LargeFileOnPage: an absence of the person costs no try, and the sends have an end
+law  L1 LFP1 after a lost answer the app asks for the file before it sends a byte   check: prop large-page-lost-answer
+law  L2 LFP2 a line that broke while the page was hidden starts again and does not count   check: prop large-page-away
 rung R4
 ```
 
@@ -64,36 +65,35 @@ State. done
 
 ### S2 The API starts and closes an upload of the app
 
+State. done
+
+### S3 A person sends 25 MB from the message field
+
 State. now
-Depends on. S1.
+Depends on. S2.
 Exit.
-- `[criterion:LARGE-START-01]` Given no space, no right or a wrong size, when a person starts an upload, then the refusal comes before the first byte.
-- `[criterion:LARGE-AI-01]` Given an AI, when it asks for an address of the app, then the API refuses it.
-- `[criterion:LARGE-AGAIN-01]` Given a lost answer, when the app starts again with this key, then no byte goes out again and one file is there.
-- `[criterion:LARGE-CLOSE-01]` Given an upload, when the person closes it, then its bytes store nothing.
-- `[criterion:LARGE-APART-01]` Given links at their limit of slots, bytes or files, when a person sends a file from the app, then it goes on.
-- `[criterion:LARGE-OLD-01]` Given an API of the last release, when it gets the secret of the app, then it finds no address.
+- `[criterion:LARGE-PAGE-PERCENT-01]` Given a file of up to 25 MiB, when a person sends it, then the tile shows the percent and the file arrives.
+- `[criterion:LARGE-PAGE-STOP-01]` Given an upload, when the person stops, deletes or signs out, then the bytes stop and no file stays.
+- `[criterion:LARGE-PAGE-AGAIN-01]` Given a broken line, when the app starts again, then it first asks for the file. Two new starts are the end.
+- `[criterion:LARGE-PAGE-AWAY-01]` Given a person who left the page, when they come back, then the upload starts again and this costs no try.
+- `[criterion:LARGE-PAGE-WORDS-01]` Given each refusal of the API, when the tile shows it, then its words name the next step and no link.
+- `[criterion:LARGE-PAGE-PLACE-01]` Given a picture above 4 MB, when the API cannot remove its place, then it stays in the field with the reason.
+- `[criterion:LARGE-PAGE-SECRET-01]` Given an upload, when it runs, then its secret stands only in the memory of the page, and it ends with its person.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
-Baseline. A person can send 4 MB from the app.
+Baseline. A person can send 4 MB from the message field.
 
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Keep the kind, the key and the size of an address | W1 | d | packages/supabase/supabase/, packages/db/src/app-uploads.ts, packages/db/tests/ | D4, D5 | `[control:app-upload-again]` and `[control:app-upload-close]` pass | `bun test ./packages/db/tests/app-uploads.test.ts` | report |
-| 2 | Open the two doors and take the bytes with their exact size | W2 | d | apps/api/src/, packages/domain/src/, packages/application/src/, packages/runtime/src/ | D4, D5 | `[control:app-upload-door]` and `[control:app-upload-size]` pass | `bun test ./apps/api/tests/app-uploads.test.ts` | report |
-| 3 | Record the model and the proof | W3 | integrator | docs/, formal/, .astack/ | D4, D5 | All gates pass | `bun run check:all` | report |
+| 1 | Write the rules of a large file as pure functions | W1 | d | apps/app/src/lib/, apps/app/tests/ | D4, D7 | `[control:large-page-lost-answer]` and `[control:large-page-away]` pass | `bun test ./apps/app/tests/large-upload.test.ts` | report |
+| 2 | Show the percent and the words, and add the two routes | W2 | d | apps/app/src/components/, apps/app/src/app/api/, apps/app/e2e/ | D4, D7 | `[control:large-page-e2e-send]` passes | `bun run test:e2e:ui` | report |
+| 3 | Record the model and the proof | W3 | integrator | docs/, formal/, .astack/ | D4, D7 | All gates pass | `bun run check:all` | report |
 
-### S3 A person sends 25 MB from the app
+### S4 The Library takes 25 MB too
 
 State. later
-Depends on. S2.
+Depends on. S3.
 Exit.
-- Given a file of 25 MiB, when a person sends it, then the tile shows the percent and the file arrives.
-- Given an upload, when the person stops, deletes or signs out, then the bytes stop and no file stays.
-- Given a broken line, when the app starts again, then it first asks if the file is there. After the last byte it waits some seconds before.
-- Given an answer `404` with no file, or an answer `409`, then the tile says `This upload ended before the file was there. Send the file again.` or `Nech has a different file from this upload. Choose the file again.`
-- Given an answer `503` with no free slot, place or disk, then the tile says `Nech takes no more files at this moment. Send the file again in one minute.`
-- Given each answer to the bytes, when the tile shows it, then the words do not name a link. A test reads each refusal of the door for this.
-- Given an old tab or an older API, when a person sends a small file, then it arrives as before.
+- Given a file of 25 MiB, when a person adds it in the Library, then the page shows the percent and a stop button.
 
 ## Proof
 
@@ -110,8 +110,8 @@ Exit.
 
 - A phone with a dark screen can stop its upload. Ticket 213 has the test with a real iPhone.
 - One member can still fill the space of all with small files.
-- A browser shows an early refusal only after its last byte. S3 asks before the first byte. The page of a link keeps this limit.
-- S1 starts after the address for one file is on `main`. S3 starts after the times of S1 from the live API.
+- A browser shows an early refusal only after its last byte. The app asks before the first byte. The page of a link keeps this limit.
+- Nobody measured several files at the same moment in the live API. A container took 16 of them with 399 MiB of memory.
 
 ## Gates
 

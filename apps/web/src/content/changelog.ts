@@ -86,6 +86,18 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 195,
   },
   {
+    id: "a-large-file-from-the-message-field",
+    date: "2026-12-27",
+    label: "New",
+    title: "Send a file of up to 25 MB in a chat",
+    text: "A film of a workshop or a long PDF can now go out with your message. You see how much of it is on its way, and after a broken connection the app starts again by itself.",
+    points: [
+      "A photo above 4 MB still goes out as a smaller picture, when your browser can open it.",
+      "On a phone, keep the app open until the message is out.",
+    ],
+    pullRequest: 252,
+  },
+  {
     id: "a-link-takes-a-file-over-a-slow-line",
     date: "2026-12-26",
     label: "Better",

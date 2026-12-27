@@ -4,6 +4,7 @@ import type {
   ArtefactListItemDto,
   ArtefactSummaryDto,
   ArtefactVersionDto,
+  CloseUploadResponseDto,
   CreateHandoffResponseDto,
   CreateRequestResponseDto,
   ExportHandoffResponseDto,
@@ -26,6 +27,7 @@ import type {
   RequestSummaryDto,
   RequestTransitionDto,
   RevokeArtefactResponseDto,
+  StartUploadResponseDto,
   TransitionHandoffResponseDto,
   TransitionRequestResponseDto,
 } from "@nech/contracts";
@@ -657,6 +659,47 @@ export function parsePublishArtefactResponse(
     version,
     replayed: raw.replayed,
   };
+}
+
+export function parseStartUploadResponse(
+  raw: unknown,
+): StartUploadResponseDto | undefined {
+  if (!isRecord(raw)) return undefined;
+  if (
+    raw.state === "open" &&
+    typeof raw.secret === "string" &&
+    typeof raw.uploadUrl === "string" &&
+    typeof raw.expiresAt === "string"
+  )
+    return {
+      state: "open",
+      secret: raw.secret,
+      uploadUrl: raw.uploadUrl,
+      expiresAt: raw.expiresAt,
+    };
+  return raw.state === "stored" &&
+    typeof raw.artefactId === "string" &&
+    typeof raw.versionId === "string" &&
+    typeof raw.filename === "string" &&
+    typeof raw.sizeBytes === "number" &&
+    isArtefactScanStatus(raw.scanStatus)
+    ? {
+        state: "stored",
+        artefactId: raw.artefactId,
+        versionId: raw.versionId,
+        filename: raw.filename,
+        sizeBytes: raw.sizeBytes,
+        scanStatus: raw.scanStatus,
+      }
+    : undefined;
+}
+
+export function parseCloseUploadResponse(
+  raw: unknown,
+): CloseUploadResponseDto | undefined {
+  return isRecord(raw) && isNullableString(raw.storedArtefactId)
+    ? { storedArtefactId: raw.storedArtefactId }
+    : undefined;
 }
 
 export function parseListArtefactsResponse(

@@ -1,6 +1,10 @@
 import { removeHiddenCharacters } from "@nech/contracts";
-import { APP_UPLOAD_MAX_BYTES, limitWords } from "./file-words";
-import { jpegReasonOf, type NamedFile } from "./shown-picture";
+import {
+  APP_UPLOAD_MAX_BYTES,
+  CHAT_FILE_MAX_WORDS,
+  formRefusal,
+} from "./file-words";
+import { jpegReasonOf, refusalAsItIs, type NamedFile } from "./shown-picture";
 
 export const MESSAGE_FILES_MAX = 10;
 const NAME_MAX_CHARACTERS = 255;
@@ -54,11 +58,23 @@ function nameOf(file: File, isPasted: boolean, now: Date): string {
 }
 
 function refusalOf(chosen: NamedFile): string | null {
-  const { size } = chosen.file;
-  if (size === 0) return "This file is empty";
-  return size > APP_UPLOAD_MAX_BYTES && jpegReasonOf(chosen) === null
-    ? limitWords(size)
-    : null;
+  if (chosen.file.size === 0) return "This file is empty";
+  return jpegReasonOf(chosen) === null ? refusalAsItIs(chosen) : null;
+}
+
+export function libraryFileRefusal(file: File): string | null {
+  const goesInAChat = refusalOf({ file, name: file.name }) === null;
+  return formRefusal(
+    file,
+    "The Library",
+    goesInAChat
+      ? `Send it in a chat, which takes up to ${CHAT_FILE_MAX_WORDS}.`
+      : "Choose a smaller file.",
+  );
+}
+
+export function needsOpenApp(files: readonly ChosenFile[]): boolean {
+  return files.some(({ file }) => file.size > APP_UPLOAD_MAX_BYTES);
 }
 
 export function refuseUnreadable(
@@ -66,9 +82,7 @@ export function refuseUnreadable(
   id: string,
 ): readonly ChosenFile[] {
   return files.map((item) =>
-    item.id === id && item.file.size > APP_UPLOAD_MAX_BYTES
-      ? { ...item, refusal: limitWords(item.file.size) }
-      : item,
+    item.id === id ? { ...item, refusal: refusalAsItIs(item) } : item,
   );
 }
 

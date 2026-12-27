@@ -2,6 +2,11 @@ import type { ArtefactRefBlockDto } from "@nech/contracts";
 import type { ArtefactScanStatus } from "./m4-client-model";
 
 export const APP_UPLOAD_MAX_BYTES = 4_000_000;
+export const CHAT_FILE_MAX_BYTES = 26_214_400;
+export const CHAT_FILE_MAX_WORDS = "25 MB";
+export const NO_SPACE_WORDS = "This workspace has no space left for files";
+export const NOT_TAKEN_WORDS = "Nech did not take this file";
+export const ADD_AGAIN_WORDS = `${NOT_TAKEN_WORDS}. Add it again`;
 
 function megabytes(bytes: number): string {
   return `${Math.ceil(bytes / 100_000) / 10} MB`;
@@ -20,16 +25,35 @@ export function fileSizeWords(bytes: number): string {
 }
 
 export function limitWords(bytes: number): string {
-  return `${fileSizeWords(bytes)}. The limit is ${fileSizeWords(APP_UPLOAD_MAX_BYTES)}`;
+  return `${fileSizeWords(bytes)}. The limit is ${CHAT_FILE_MAX_WORDS}`;
 }
 
-export function appUploadRefusal(file: {
+export function drawingWords(bytes: number): string {
+  return `${fileSizeWords(bytes)}. The limit for an SVG is ${fileSizeWords(APP_UPLOAD_MAX_BYTES)}`;
+}
+
+export function keptPlaceWords(bytes: number): string {
+  return `${fileSizeWords(bytes)}. This type of picture can have up to ${fileSizeWords(APP_UPLOAD_MAX_BYTES)}, because Nech cannot remove the place where it was made`;
+}
+
+interface NamedSize {
   readonly name: string;
   readonly size: number;
-}): string | null {
-  if (file.size === 0) return `${file.name} is empty. Choose a different file.`;
-  if (file.size <= APP_UPLOAD_MAX_BYTES) return null;
-  return `${file.name} has ${megabytes(file.size)}. The app takes files of up to ${megabytes(APP_UPLOAD_MAX_BYTES)}. Choose a smaller file.`;
+}
+
+export function formRefusal(
+  { name, size }: NamedSize,
+  form: "The Library" | "This page",
+  nextStep: string,
+): string | null {
+  if (size === 0) return `${name} is empty. Choose a different file.`;
+  return size <= APP_UPLOAD_MAX_BYTES
+    ? null
+    : `${name} has ${megabytes(size)}. ${form} takes files of up to ${megabytes(APP_UPLOAD_MAX_BYTES)}. ${nextStep}`;
+}
+
+export function guestFileRefusal(file: NamedSize): string | null {
+  return formRefusal(file, "This page", "Choose a smaller file.");
 }
 
 export type SharedFileState = NonNullable<ArtefactRefBlockDto["state"]>;

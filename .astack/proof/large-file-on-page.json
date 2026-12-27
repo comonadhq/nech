@@ -1,0 +1,390 @@
+{
+  "version": 1,
+  "change": "large-file-on-page",
+  "base": "2e3adc1c35db30036f4d555839950e16c3f1ea6c",
+  "scope": [
+    {
+      "path": ".astack/archive/merges-without-conflicts.json",
+      "obligation": "LARGE-PAGE-PERCENT-01"
+    },
+    {
+      "path": ".astack/large-file-on-page-links.json",
+      "obligation": "LARGE-PAGE-PERCENT-01"
+    },
+    {
+      "path": ".astack/proof/large-file-on-page.json",
+      "obligation": "LARGE-PAGE-PERCENT-01"
+    },
+    {
+      "path": ".astack/proof/merges-without-conflicts.json",
+      "obligation": "LARGE-PAGE-PERCENT-01"
+    },
+    {
+      "path": "apps/api/src/upload-address.ts",
+      "obligation": "LARGE-PAGE-WORDS-01"
+    },
+    {
+      "path": "apps/api/tests/app-uploads.test.ts",
+      "obligation": "LARGE-PAGE-PLACE-01"
+    },
+    {
+      "path": "apps/app/e2e/chat-files.spec.ts",
+      "obligation": "LARGE-PAGE-PERCENT-01"
+    },
+    {
+      "path": "apps/app/e2e/large-files.spec.ts",
+      "obligation": "LARGE-PAGE-PERCENT-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/artefacts/uploads/close/route.ts",
+      "obligation": "LARGE-PAGE-SECRET-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/artefacts/uploads/route.ts",
+      "obligation": "LARGE-PAGE-SECRET-01"
+    },
+    {
+      "path": "apps/app/src/components/artefacts/upload-artefact-card.tsx",
+      "obligation": "LARGE-PAGE-WORDS-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/unsent-files.tsx",
+      "obligation": "LARGE-PAGE-PERCENT-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/unsent-message.tsx",
+      "obligation": "LARGE-PAGE-PERCENT-01"
+    },
+    {
+      "path": "apps/app/src/components/files/file-tile.tsx",
+      "obligation": "LARGE-PAGE-PERCENT-01"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-artefacts-panel.tsx",
+      "obligation": "LARGE-PAGE-WORDS-01"
+    },
+    {
+      "path": "apps/app/src/lib/api-client.ts",
+      "obligation": "LARGE-PAGE-WORDS-01"
+    },
+    {
+      "path": "apps/app/src/lib/chosen-files.ts",
+      "obligation": "LARGE-PAGE-PLACE-01"
+    },
+    {
+      "path": "apps/app/src/lib/file-calls.ts",
+      "obligation": "LARGE-PAGE-STOP-01"
+    },
+    {
+      "path": "apps/app/src/lib/file-sending.ts",
+      "obligation": "LARGE-PAGE-STOP-01"
+    },
+    {
+      "path": "apps/app/src/lib/file-upload.ts",
+      "obligation": "LARGE-PAGE-PERCENT-01"
+    },
+    {
+      "path": "apps/app/src/lib/file-words.ts",
+      "obligation": "LARGE-PAGE-PERCENT-01"
+    },
+    {
+      "path": "apps/app/src/lib/large-upload-client.ts",
+      "obligation": "LARGE-PAGE-WORDS-01"
+    },
+    {
+      "path": "apps/app/src/lib/large-upload.ts",
+      "obligation": "LARGE-PAGE-AWAY-01"
+    },
+    {
+      "path": "apps/app/src/lib/m4-client-model.ts",
+      "obligation": "LARGE-PAGE-WORDS-01"
+    },
+    {
+      "path": "apps/app/src/lib/said-steps.ts",
+      "obligation": "LARGE-PAGE-PERCENT-01"
+    },
+    {
+      "path": "apps/app/src/lib/shown-picture.ts",
+      "obligation": "LARGE-PAGE-PLACE-01"
+    },
+    {
+      "path": "apps/app/src/lib/upload-address-client.ts",
+      "obligation": "LARGE-PAGE-WORDS-01"
+    },
+    {
+      "path": "apps/app/tests/chosen-files.test.ts",
+      "obligation": "LARGE-PAGE-PLACE-01"
+    },
+    {
+      "path": "apps/app/tests/file-sending.test.ts",
+      "obligation": "LARGE-PAGE-STOP-01"
+    },
+    {
+      "path": "apps/app/tests/file-words.test.tsx",
+      "obligation": "LARGE-PAGE-PERCENT-01"
+    },
+    {
+      "path": "apps/app/tests/large-upload-calls.test.ts",
+      "obligation": "LARGE-PAGE-PERCENT-01"
+    },
+    {
+      "path": "apps/app/tests/large-upload-client.test.ts",
+      "obligation": "LARGE-PAGE-WORDS-01"
+    },
+    {
+      "path": "apps/app/tests/large-upload.test.ts",
+      "obligation": "LARGE-PAGE-AWAY-01"
+    },
+    {
+      "path": "apps/app/tests/send-only-files.test.tsx",
+      "obligation": "LARGE-PAGE-PERCENT-01"
+    },
+    {
+      "path": "apps/web/src/content/artefacts.ts",
+      "obligation": "LARGE-PAGE-WORDS-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "LARGE-PAGE-WORDS-01"
+    },
+    {
+      "path": "apps/web/src/content/features.ts",
+      "obligation": "LARGE-PAGE-WORDS-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "LARGE-PAGE-WORDS-01"
+    },
+    {
+      "path": "docs/adr/0061-files-that-people-and-ais-share.md",
+      "obligation": "LARGE-PAGE-PERCENT-01"
+    },
+    {
+      "path": "docs/adr/0078-a-large-file-goes-directly-to-the-api.md",
+      "obligation": "LARGE-PAGE-PERCENT-01"
+    },
+    {
+      "path": "docs/plans/large-files.md",
+      "obligation": "LARGE-PAGE-PERCENT-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "LARGE-PAGE-WORDS-01"
+    },
+    {
+      "path": "formal/LargeFileOnPage.cfg",
+      "obligation": "LARGE-PAGE-AWAY-01"
+    },
+    {
+      "path": "formal/LargeFileOnPage.tla",
+      "obligation": "LARGE-PAGE-AWAY-01"
+    },
+    {
+      "path": "packages/domain/tests/private-file-data.test.ts",
+      "obligation": "LARGE-PAGE-PLACE-01"
+    },
+    {
+      "path": "packages/domain/tests/support/phone-photo.ts",
+      "obligation": "LARGE-PAGE-PLACE-01"
+    },
+    {
+      "path": "tests/large-upload-times.test.ts",
+      "obligation": "LARGE-PAGE-AGAIN-01"
+    },
+    {
+      "path": "tests/large-upload-words.test.ts",
+      "obligation": "LARGE-PAGE-WORDS-01"
+    },
+    {
+      "path": "tests/public-docs-facts.test.ts",
+      "obligation": "LARGE-PAGE-PERCENT-01"
+    }
+  ],
+  "domain": {
+    "context": "Platform",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/large-files.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/large-upload.ts",
+      "symbol": "LargeUploads"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Conversation",
+      "Message",
+      "Artefact"
+    ],
+    "invariants": [
+      {
+        "name": "The words at the end are true",
+        "modelRef": "TheWordsAreTrue"
+      },
+      {
+        "name": "A file that is there goes out one time",
+        "modelRef": "AStoredFileGoesOutOnce"
+      },
+      {
+        "name": "An absence of the person costs no try",
+        "modelRef": "AnAbsenceCostsNoTry"
+      },
+      {
+        "name": "The sends of one file have an end",
+        "modelRef": "TheSendsHaveAnEnd"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/large-file-on-page-links.json",
+      "criteria": [
+        "LARGE-PAGE-PERCENT-01",
+        "LARGE-PAGE-STOP-01",
+        "LARGE-PAGE-AGAIN-01",
+        "LARGE-PAGE-AWAY-01",
+        "LARGE-PAGE-WORDS-01",
+        "LARGE-PAGE-PLACE-01",
+        "LARGE-PAGE-SECRET-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0078-a-large-file-goes-directly-to-the-api.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0078-a-large-file-goes-directly-to-the-api.md",
+        "decision": "D6"
+      },
+      {
+        "file": "docs/adr/0078-a-large-file-goes-directly-to-the-api.md",
+        "decision": "D7"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "When a new start may come, how long a silent call may last, and when the app asks if the file is there.",
+    "callersKnow": [
+      "A caller gives a file with its key and two signals for the end. It gets the steps for the tile and one outcome."
+    ],
+    "deletionTest": "Without this module, the message, the tile and the call to the API each decide on their own when a broken line starts again.",
+    "alternatives": [
+      {
+        "name": "The rules inside the sending of all files",
+        "rejectedBecause": "A small file has no steps and no new start, so each rule there needs a second case."
+      },
+      {
+        "name": "A new start for ever",
+        "rejectedBecause": "Two new starts of 25 MB use 75 MB of a phone already."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/large-upload.ts",
+          "symbol": "createLargeUploads"
+        },
+        "modelAction": "Ask"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/large-upload-client.ts",
+          "symbol": "answerOfBytes"
+        },
+        "modelAction": "Answer"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/file-sending.ts",
+          "symbol": "createFileSending"
+        },
+        "modelAction": "LookAgain"
+      }
+    ],
+    "omitted": [
+      "The seconds of each wait. Tests with a clock of their own have them, and one test compares them with the API.",
+      "The row of files. A test starts three files and stops one of them.",
+      "The kinds of refusals. One test sends each refusal of the API through the page."
+    ]
+  },
+  "model": {
+    "module": "formal/LargeFileOnPage.tla",
+    "config": "formal/LargeFileOnPage.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One file with six sends at most, two lost starts in a row, and a person who leaves and comes back at each moment."
+    ],
+    "fairness": [
+      "The app asks again when the page is there, a silent call ends, and the person comes back."
+    ],
+    "invariants": [
+      "TypeOK",
+      "TheWordsAreTrue",
+      "AStoredFileGoesOutOnce",
+      "AnAbsenceCostsNoTry",
+      "TheSendsHaveAnEnd"
+    ],
+    "properties": ["EachUploadEndsWhenThePersonStays"]
+  },
+  "negative": [
+    {
+      "file": "formal/LargeFileOnPage.tla",
+      "action": "Ask",
+      "original": "  /\\ IF file\n     THEN",
+      "replacement": "  /\\ IF FALSE\n     THEN",
+      "defect": "N01: A new start does not ask for the file",
+      "expect": {
+        "kind": "invariant",
+        "name": "AStoredFileGoesOutOnce"
+      }
+    },
+    {
+      "file": "formal/LargeFileOnPage.tla",
+      "action": "Leave",
+      "original": "  /\\ wasAway' = (wasAway \\/ app = \"sends\")",
+      "replacement": "  /\\ wasAway' = wasAway",
+      "defect": "N02: The app does not see that the person left",
+      "expect": {
+        "kind": "invariant",
+        "name": "AnAbsenceCostsNoTry"
+      }
+    },
+    {
+      "file": "formal/LargeFileOnPage.tla",
+      "action": "Leave",
+      "original": "  /\\ lost' = 0\n  /\\ leftSince' = TRUE",
+      "replacement": "  /\\ lost' = lost\n  /\\ leftSince' = TRUE",
+      "defect": "N03: The app does not hear an absence while it asks",
+      "expect": {
+        "kind": "invariant",
+        "name": "AnAbsenceCostsNoTry"
+      }
+    },
+    {
+      "file": "formal/LargeFileOnPage.tla",
+      "action": "AskWithNoAnswer",
+      "original": "THEN End(\"ended\", IF canBeThere THEN \"unknown\" ELSE \"not there\")",
+      "replacement": "THEN End(\"ended\", \"not there\")",
+      "defect": "N04: The end claims that no file is there although nobody knows it",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheWordsAreTrue"
+      }
+    },
+    {
+      "file": "formal/LargeFileOnPage.tla",
+      "action": "Stop",
+      "original": "ELSE End(\"stopped\", \"not there\")\n  /\\ isOpen' = FALSE",
+      "replacement": "ELSE End(\"stopped\", \"not there\")\n  /\\ isOpen' = isOpen",
+      "defect": "N05: Stop does not close the address",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheWordsAreTrue"
+      }
+    }
+  ],
+  "limits": [
+    "A person who leaves and comes back again and again, with an API that never answers, has no end. Each return begins the two minutes again, and Stop is there.",
+    "The last 2 MiB count as sent, because a browser tells its progress each 50 ms. On a line faster than 340 Mbit each second, more can leave in this time. When such a line breaks in this moment, a file can stay in the Library with no word.",
+    "The model has no browser. How long Safari sends on in the background is not known, and ticket 213 has this test.",
+    "A page that the phone removes ends the model. The address then ends by itself after 15 minutes."
+  ]
+}

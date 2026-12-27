@@ -200,7 +200,7 @@ The next similar question in the same channel gets up to three similar facts, wi
 
 ## Photos and files
 
-Drop, paste, choose or photograph files in the message field. Up to 10 files per message. One file can have up to 4 MB for now. A link from your AI takes one file of up to 25 MB. Nobody sees a file before Send. This works in threads. A HEIC photo goes out as JPEG when the browser can open it. See [Artefacts](/docs/artefacts).
+Drop, paste, choose or photograph files in the message field. Up to 10 files per message. One file can have up to 25 MB. For a film or a document above 4 MB, you see how much of it is on its way. A link from your AI takes one file of up to 25 MB too. Nobody sees a file before Send. This works in threads. A HEIC photo goes out as JPEG when the browser can open it. See [Artefacts](/docs/artefacts).
 
 ## Who can read a fact
 

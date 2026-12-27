@@ -1,6 +1,7 @@
 import type { ChatScope } from "./chat-memory";
 import type { ChosenFile } from "./chosen-files";
 import { refusedFileSentence, stateOfScan, type FileScan } from "./file-words";
+import type { FoundFile, LargeStep } from "./large-upload";
 
 export interface StoredFile {
   readonly artefactId: string;
@@ -8,8 +9,12 @@ export interface StoredFile {
 }
 
 export type FileProgress =
-  | { readonly kind: "waiting" }
-  | { readonly kind: "uploading" }
+  | LargeStep
+  | {
+      readonly kind: "uploading";
+      readonly percent: null;
+      readonly isAgain: false;
+    }
   | { readonly kind: "checking"; readonly stored: StoredFile }
   | { readonly kind: "ready"; readonly stored: StoredFile }
   | {
@@ -23,8 +28,14 @@ export type UploadOutcome =
   | { readonly kind: "refused"; readonly reason: string }
   | { readonly kind: "no-access" }
   | { readonly kind: "busy" }
+  | { readonly kind: "stopped"; readonly hasNoFile?: true }
   | { readonly kind: "no-answer" }
   | { readonly kind: "signed-out" };
+
+export interface UploadInParts {
+  readonly stop: AbortSignal;
+  readonly tell: (step: LargeStep) => void;
+}
 
 export type ScansOutcome =
   | { readonly kind: "read"; readonly scans: ReadonlyMap<string, FileScan> }
@@ -44,8 +55,15 @@ export interface FileSendingEffects {
     scope: ChatScope,
     file: ChosenFile,
     idempotencyKey: string,
-    signal: AbortSignal,
+    person: AbortSignal,
+    inParts: UploadInParts,
   ) => Promise<UploadOutcome>;
+  readonly findFile: (
+    scope: ChatScope,
+    file: ChosenFile,
+    idempotencyKey: string,
+    person: AbortSignal,
+  ) => Promise<FoundFile>;
   readonly readScans: (
     scope: ChatScope,
     waiting: readonly StoredFile[],
@@ -76,7 +94,8 @@ export interface FileSending {
 }
 
 const WAITING: FileProgress = { kind: "waiting" };
-const NO_ANSWER_REASON = "Nech did not get this file";
+const NOT_GOT_REASON = "Nech did not get this file";
+const UNKNOWN_REASON = "Nech does not know if this file arrived. Retry is safe";
 const BUSY_WAITS_MS: readonly number[] = [2_000, 4_000, 8_000, 16_000];
 const CHECK_WAITS_MS: readonly number[] = [
   1_000,
@@ -98,8 +117,12 @@ const STILL_CHECKED_REASON =
 
 function failedFilesReason(count: number): string {
   return count === 1
-    ? "Nech cannot send one of the files."
-    : `Nech cannot send ${count} of the files.`;
+    ? "One of the files did not go out. The reason stands at the file."
+    : `${count} of the files did not go out. The reason stands at each file.`;
+}
+
+function isOnItsWay({ kind }: FileProgress): boolean {
+  return kind === "uploading" || kind === "saving" || kind === "no-connection";
 }
 
 function whenStopped(
@@ -122,6 +145,8 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
   const goneVersionIds = new Set<string>();
   const released = new Set<string>();
   const unanswered = new Set<string>();
+  const sentInParts = new Set<string>();
+  const keptCounts = new Map<string, number>();
   let person = new AbortController();
 
   function announce(): void {
@@ -142,8 +167,20 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
     return "stored" in item ? item.stored : null;
   }
 
+  function keyOf(id: string): string {
+    return `${id}:${refusedCounts.get(id) ?? 0}`;
+  }
+
   function useNewKey(id: string): void {
     refusedCounts.set(id, (refusedCounts.get(id) ?? 0) + 1);
+  }
+
+  function markGone(id: string, stored: StoredFile): void {
+    if (getStored(id) !== stored) return;
+    goneVersionIds.add(stored.versionId);
+    useNewKey(id);
+    const item = getProgress(id);
+    set(id, item.kind === "failed" ? { ...item, stored: null } : WAITING);
   }
 
   async function takeBackOne(
@@ -156,11 +193,7 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
       .takeBack(scope, stored)
       .then(async (isBack) => (await before) === true || isBack);
     goingBack.set(id, answer);
-    if (!(await answer) || getStored(id) !== stored) return;
-    goneVersionIds.add(stored.versionId);
-    useNewKey(id);
-    const item = getProgress(id);
-    set(id, item.kind === "failed" ? { ...item, stored: null } : WAITING);
+    if (await answer) markGone(id, stored);
   }
 
   async function waitForFilesGoingBack(
@@ -194,8 +227,38 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
       if (isUnwanted) await takeBackOne(scope, id, stored);
     } else if (outcome.kind === "no-answer") {
       unanswered.add(id);
-      set(id, { kind: "failed", reason: NO_ANSWER_REASON, stored: null });
+      set(id, { kind: "failed", reason: UNKNOWN_REASON, stored: null });
+    } else if (outcome.kind === "stopped" && outcome.hasNoFile === true) {
+      unanswered.delete(id);
     }
+  }
+
+  async function lookForUnanswered(
+    scope: ChatScope,
+    file: ChosenFile,
+    isStillUnwanted: () => boolean,
+  ): Promise<void> {
+    const { id } = file;
+    const { signal } = person;
+    const before = goingBack.get(id);
+    const end = Promise.withResolvers<boolean>();
+    goingBack.set(id, end.promise);
+    const found = await effects.findFile(scope, file, keyOf(id), signal);
+    if (!signal.aborted && isStillUnwanted()) {
+      if (found.kind === "stored") {
+        const { stored } = found;
+        unanswered.delete(id);
+        set(id, { kind: "checking", stored });
+        const isBack = await effects.takeBack(scope, stored);
+        if (isBack) markGone(id, stored);
+        end.resolve(isBack);
+        return;
+      }
+      const isKnown =
+        found.kind === "gone" || (found.kind === "none" && sentInParts.has(id));
+      if (isKnown) unanswered.delete(id);
+    }
+    end.resolve((await before) === true);
   }
 
   async function uploadUntilStored(
@@ -204,14 +267,30 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
     signal: AbortSignal,
   ): Promise<UploadOutcome> {
     const { signal: personSignal } = person;
-    const key = `${file.id}:${refusedCounts.get(file.id) ?? 0}`;
+    const key = keyOf(file.id);
+    sentInParts.delete(file.id);
+    const inParts: UploadInParts = {
+      stop: signal,
+      tell: (step) => {
+        if (signal.aborted || personSignal.aborted) return;
+        sentInParts.add(file.id);
+        if (step.kind === "uploading") unanswered.delete(file.id);
+        set(file.id, step);
+      },
+    };
     for (const waitMs of BUSY_WAITS_MS) {
-      const outcome = await effects.upload(scope, file, key, personSignal);
+      const outcome = await effects.upload(
+        scope,
+        file,
+        key,
+        personSignal,
+        inParts,
+      );
       if (outcome.kind !== "busy") return outcome;
       await effects.wait(waitMs, signal);
       if (signal.aborted) return outcome;
     }
-    return effects.upload(scope, file, key, personSignal);
+    return effects.upload(scope, file, key, personSignal, inParts);
   }
 
   async function uploadOnce(
@@ -220,16 +299,21 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
     signal: AbortSignal,
   ): Promise<UploadOutcome> {
     const started = await running.get(file.id);
-    if (started !== undefined && started.kind !== "busy") return started;
+    const isNewTry =
+      started === undefined ||
+      started.kind === "busy" ||
+      started.kind === "stopped";
+    if (!isNewTry) return started;
+    if (signal.aborted) return { kind: "stopped" };
     const { signal: personSignal } = person;
-    const upload = uploadUntilStored(scope, file, signal).then(
-      async (outcome) => {
+    const upload = uploadUntilStored(scope, file, signal)
+      .catch((): UploadOutcome => ({ kind: "no-answer" }))
+      .then(async (outcome) => {
         if (personSignal.aborted) return outcome;
         running.delete(file.id);
         await settleUpload(scope, file.id, outcome);
         return outcome;
-      },
-    );
+      });
     running.set(file.id, upload);
     return upload;
   }
@@ -245,13 +329,13 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
     }
     for (const file of files) {
       if (getProgress(file.id).kind !== "waiting") continue;
-      set(file.id, { kind: "uploading" });
+      set(file.id, { kind: "uploading", percent: null, isAgain: false });
       const outcome = await Promise.race([
         uploadOnce(scope, file, signal),
         stop,
       ]);
       if (signal.aborted) {
-        if (getProgress(file.id).kind === "uploading") set(file.id, WAITING);
+        if (isOnItsWay(getProgress(file.id))) set(file.id, WAITING);
         return { kind: "stopped" };
       }
       switch (outcome.kind) {
@@ -265,14 +349,20 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
             stored: null,
           });
           break;
-        case "busy":
-        case "no-answer":
+        case "busy": {
+          const isUnknown = unanswered.has(file.id);
           set(file.id, {
             kind: "failed",
-            reason: NO_ANSWER_REASON,
+            reason: isUnknown ? UNKNOWN_REASON : NOT_GOT_REASON,
             stored: null,
           });
-          return { kind: "failed", reason: LOST_CONNECTION_REASON };
+          return {
+            kind: "failed",
+            reason: isUnknown ? NO_LOOK_REASON : LOST_CONNECTION_REASON,
+          };
+        }
+        case "no-answer":
+          return { kind: "failed", reason: NO_LOOK_REASON };
         case "no-access":
         case "signed-out":
           set(file.id, WAITING);
@@ -386,18 +476,28 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
     },
     takeBack: async (scope, files) => {
       await Promise.all(
-        files.map(async ({ id }) => {
+        files.map(async (file) => {
+          const { id } = file;
+          const keptBefore = keptCounts.get(id);
+          const isStillUnwanted = () => keptCounts.get(id) === keptBefore;
           const stored = getStored(id);
           const upload = running.get(id);
           if (upload !== undefined) {
             unwanted.add(id);
             await upload;
-          } else if (stored !== null) await takeBackOne(scope, id, stored);
+          } else if (stored !== null) {
+            await takeBackOne(scope, id, stored);
+          }
+          if (unanswered.has(id) && isStillUnwanted())
+            await lookForUnanswered(scope, file, isStillUnwanted);
         }),
       );
     },
     keepAfterAll: (files) => {
-      for (const { id } of files) unwanted.delete(id);
+      for (const { id } of files) {
+        unwanted.delete(id);
+        keptCounts.set(id, (keptCounts.get(id) ?? 0) + 1);
+      }
     },
     name: (scope, files) => {
       for (const { id, name } of files) {
@@ -424,6 +524,8 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
       unwanted.clear();
       released.clear();
       unanswered.clear();
+      sentInParts.clear();
+      keptCounts.clear();
       refusedCounts.clear();
       goingBack.clear();
       goneVersionIds.clear();

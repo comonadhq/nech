@@ -7,8 +7,14 @@ import {
   MAX_ARTEFACT_UPLOAD_BYTES,
   UPLOAD_ADDRESS_TRIES,
   UPLOAD_LIMITS,
+  isDeclaredMimeCompatible,
 } from "@nech/domain";
+import { answerOfStart } from "../../app/src/lib/large-upload-client";
 import type { Fixture } from "../../../packages/db/tests/b17-schema-counts.test";
+import {
+  phonePhoto,
+  PLACE as PLACE_OF_PHONE,
+} from "../../../packages/domain/tests/support/phone-photo";
 import {
   createFileReceiver,
   RECEIVER_LIMITS,
@@ -209,6 +215,63 @@ test("[control:app-upload-size-photo] a photo arrives with its own size, and Nec
       set scan_status = 'quarantined', scan_verdict = 'infected', scanned_at = now()
       where id = ${field(stored.body, "versionId")}`;
     expect((await api.send(START, file)).body.scanStatus).toBe("quarantined");
+  }));
+
+test("[control:large-page-archived] the page has its own words for an archived channel, from the real answer of the API", () =>
+  withApi(async (api, f) => {
+    await f.admin`update public.conversations set archived_at = now() where id = ${f.conv}`;
+    const { status, body } = await api.send(START, fileOf(f));
+    expect(answerOfStart(status, body)).toEqual({
+      kind: "refused",
+      reason: "This channel is archived, so nobody can send a file there",
+    });
+  }));
+
+test("[control:large-page-took-back] the page knows a file that somebody took back, from the real answer of the API", () =>
+  withApi(async (api, f) => {
+    const file = fileOf(f);
+    const stored = await answer(await api.put(await start(api, file), TEXT));
+    await f.tenant(
+      (tx) =>
+        tx`select outcome from private.revoke_artefact_in_tx(${field(stored.body, "artefactId")}, null, 'wrong file')`,
+    );
+    const { status, body } = await api.send(START, file);
+    expect(answerOfStart(status, body)).toEqual({ kind: "gone" });
+  }));
+
+test("[control:large-page-places] a large photo that a browser cannot open arrives without its place and with each pixel", () =>
+  withApi(async (api, f) => {
+    const pixels = Buffer.alloc(5_000_000, "pixels of the trip ");
+    for (const [filename, mimeType, brands] of [
+      ["trip.heic", "image/heic", "heic\0\0\0\0mif1heic"],
+      ["trip.heif", "image/heif", "mif1\0\0\0\0mif1heic"],
+      ["trip-2.heic", undefined, "heix\0\0\0\0mif1heix"],
+      ["trip.avif", "image/avif", "avif\0\0\0\0avifmif1"],
+    ] as const) {
+      const { bytes } = phonePhoto({ brands, pixels });
+      expect(bytes.includes(PLACE_OF_PHONE)).toBe(true);
+      const secret = await start(
+        api,
+        fileOf(f, { filename, mimeType, sizeBytes: bytes.length }),
+      );
+      const before = new Set(api.objects());
+      const stored = await answer(await api.put(secret, new Uint8Array(bytes)));
+      expect([filename, stored.status]).toEqual([filename, 201]);
+      const key = api.objects().find((known) => !before.has(known)) ?? "";
+      const kept = Buffer.from(await api.objectBytes(key));
+      expect(kept.length).toBe(bytes.length);
+      expect(kept.includes(PLACE_OF_PHONE)).toBe(false);
+      expect(kept.subarray(-pixels.length).equals(pixels)).toBe(true);
+      const [row] = await f.admin`
+        select declared_mime_type as declared, detected_mime_type as detected
+        from public.artefact_versions where id = ${field(stored.body, "versionId")}`;
+      expect(
+        isDeclaredMimeCompatible(
+          field(row, "declared"),
+          field(row, "detected"),
+        ),
+      ).toBe(true);
+    }
   }));
 
 test("[control:app-upload-no-page] the page of a link shows nothing for the secret of the app", () =>

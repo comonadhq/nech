@@ -81,7 +81,7 @@ test("[control:chat-files-e2e-send] dropped, pasted and chosen files go out with
   ).toBeVisible();
   await give(page, "drop", [
     { name: "window.png", type: "image/png" },
-    { name: "workshop.mov", type: "video/quicktime", bytes: 5_000_000 },
+    { name: "workshop.mov", type: "video/quicktime", bytes: 26_214_401 },
   ]);
   await expect(page.getByText("Drop your files into #general")).toBeHidden();
   await give(page, "paste", [{ name: "image.png", type: "image/png" }]);
@@ -97,7 +97,7 @@ test("[control:chat-files-e2e-send] dropped, pasted and chosen files go out with
   });
   await expect(tilesOf(page)).toHaveCount(4);
   await expect(tilesOf(page).nth(1)).toHaveText(
-    "workshop.mov5 MB. The limit is 4 MB",
+    "workshop.mov26.3 MB. The limit is 25 MB",
   );
   await expect(tilesOf(page).nth(2)).toContainText("Pasted picture 20");
   await expect(page.getByTestId("composer-area")).toContainText(
@@ -108,7 +108,7 @@ test("[control:chat-files-e2e-send] dropped, pasted and chosen files go out with
   await sendOf(page).click();
   await expect(composerOf(page)).toHaveValue("");
   const stays = page.getByTestId("composer-area").getByTestId("file-tile");
-  await expect(stays).toHaveText("workshop.mov5 MB. The limit is 4 MB");
+  await expect(stays).toHaveText("workshop.mov26.3 MB. The limit is 25 MB");
   await expect(composerOf(page)).toBeFocused();
 
   const message = page
@@ -868,10 +868,12 @@ test("[control:chat-files-e2e-said] a screen reader hears the refused file, and 
   const heard = page.locator('[aria-live="polite"]');
   await give(page, "drop", [
     { name: "one.csv", type: "text/csv", text: "1" },
-    { name: "big.mov", type: "video/quicktime", bytes: 5_000_000 },
+    { name: "big.mov", type: "video/quicktime", bytes: 26_214_401 },
   ]);
   await expect(
-    heard.filter({ hasText: "big.mov is not added. 5 MB. The limit is 4 MB." }),
+    heard.filter({
+      hasText: "big.mov is not added. 26.3 MB. The limit is 25 MB.",
+    }),
   ).toHaveCount(1);
   await expect(heard.filter({ hasText: "accepted" })).toHaveCount(0);
   await expect(composerOf(page)).toHaveAccessibleDescription(
