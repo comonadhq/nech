@@ -7,7 +7,8 @@ export type OutboxStatus =
   | {
       readonly kind: "failed";
       readonly reason: string;
-      readonly isStopped?: true | undefined;
+      readonly isStopped?: true;
+      readonly nextKey?: string | undefined;
       readonly isFileGone?: true | undefined;
     }
   | {
@@ -46,7 +47,7 @@ export type OutboxEvent =
       readonly reason: string;
       readonly mayHaveArrived: boolean;
       readonly isFileGone?: true | undefined;
-      readonly newKey?: string | undefined;
+      readonly nextKey?: string | undefined;
     }
   | { readonly kind: "stop"; readonly key: string }
   | { readonly kind: "retry"; readonly key: string }
@@ -64,8 +65,15 @@ export const STOPPED_REASON = "You stopped it.";
 export const STOPPED_BEHIND_REASON =
   "It waits, because the Message before it was not sent.";
 
-export function wasStopped({ status }: OutboxEntry): boolean {
-  return status.kind === "failed" && status.isStopped === true;
+export function hasUsedKey({ status }: OutboxEntry): boolean {
+  return status.kind === "failed" && status.nextKey !== undefined;
+}
+
+export function needsOwnRetry(entry: OutboxEntry): boolean {
+  const { status } = entry;
+  return (
+    hasUsedKey(entry) || (status.kind === "failed" && status.isStopped === true)
+  );
 }
 
 function isRetriedWith(
@@ -75,12 +83,22 @@ function isRetriedWith(
 ): boolean {
   return (
     entry.status.kind === "failed" &&
-    (index === selected || (index < selected && !wasStopped(entry)))
+    (index === selected || (index < selected && !needsOwnRetry(entry)))
   );
 }
 
 function keyOf(entry: OutboxEntry): string {
   return entry.submission.idempotencyKey;
+}
+
+function tryAgain(entry: OutboxEntry): OutboxEntry {
+  const { status, submission } = entry;
+  const nextKey = status.kind === "failed" ? status.nextKey : undefined;
+  return {
+    ...entry,
+    status: { kind: "waiting" },
+    submission: { ...submission, idempotencyKey: nextKey ?? keyOf(entry) },
+  };
 }
 
 function withStatus(
@@ -144,22 +162,14 @@ export function reduceOutbox(outbox: Outbox, event: OutboxEvent): Outbox {
               kind: "failed",
               reason: event.reason,
               isFileGone: event.isFileGone,
-              isStopped: event.newKey === undefined ? undefined : true,
+              nextKey: event.nextKey,
             },
-            ...(event.newKey === undefined
-              ? {
-                  mayHaveArrived: entry.mayHaveArrived || event.mayHaveArrived,
-                  mayFilesHaveArrived:
-                    entry.mayFilesHaveArrived || event.mayHaveArrived,
-                }
-              : {
-                  mayHaveArrived: false,
-                  mayFilesHaveArrived: false,
-                  submission: {
-                    ...entry.submission,
-                    idempotencyKey: event.newKey,
-                  },
-                }),
+            mayHaveArrived:
+              event.nextKey === undefined &&
+              (entry.mayHaveArrived || event.mayHaveArrived),
+            mayFilesHaveArrived:
+              event.nextKey === undefined &&
+              (entry.mayFilesHaveArrived || event.mayHaveArrived),
           };
         return index > failed && entry.status.kind === "waiting"
           ? {
@@ -183,9 +193,7 @@ export function reduceOutbox(outbox: Outbox, event: OutboxEvent): Outbox {
     case "retry": {
       const selected = outbox.findIndex((entry) => keyOf(entry) === event.key);
       return outbox.map((entry, index) =>
-        isRetriedWith(entry, index, selected)
-          ? { ...entry, status: { kind: "waiting" } }
-          : entry,
+        isRetriedWith(entry, index, selected) ? tryAgain(entry) : entry,
       );
     }
     case "send-without":
