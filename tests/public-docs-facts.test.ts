@@ -103,7 +103,10 @@ import { plainText, readDocument } from "../apps/web/src/lib/public-page/read";
 import { REFERENCE } from "../apps/web/src/lib/reference.generated";
 import cliPackage from "../packages/sdk/cli/package.json";
 import { runCli } from "../packages/sdk/cli/src/cli";
-import { APP_UPLOAD_MAX_BYTES } from "../apps/app/src/lib/file-words";
+import {
+  APP_UPLOAD_MAX_BYTES,
+  CHAT_FILE_MAX_WORDS,
+} from "../apps/app/src/lib/file-words";
 
 const HANDOFFS = "/docs/handoffs";
 const ARTEFACTS = "/docs/artefacts";
@@ -284,7 +287,8 @@ describe("the tables of the documents pages equal the product", () => {
       ARTEFACTS,
       ["Where", "Largest file"],
       () => [
-        ["App", APP_LIMIT],
+        ["Message field of the app", CHAT_FILE_MAX_WORDS],
+        ["Library of the app", APP_LIMIT],
         ["Guest page", APP_LIMIT],
         [
           "REST",
@@ -449,7 +453,8 @@ describe("the limits that a reader meets first", () => {
     );
     expect([hasDownloadTool, hasFileCommand]).toEqual([false, false]);
     expect(rowsOf(ARTEFACTS, ["Where", "Download"])).toEqual([
-      ["App", "Yes"],
+      ["Message field of the app", "Yes"],
+      ["Library of the app", "Yes"],
       ["Guest page", "Yes"],
       ["REST", "Yes, with a personal access token"],
       ["MCP", "No, but an AI sees pictures and reads text files"],
