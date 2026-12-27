@@ -68,6 +68,10 @@
       "obligation": "BEFORE-02"
     },
     {
+      "path": "apps/app/tests/b04-workflow-feed-web.test.ts",
+      "obligation": "BEFORE-02"
+    },
+    {
       "path": "apps/app/tests/chosen-files.test.ts",
       "obligation": "BEFORE-02"
     },

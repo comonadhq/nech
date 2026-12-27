@@ -355,8 +355,13 @@ describe("B04 Requests, Handoffs, Artefacts, and Message Feed refactor", () => {
       { artefactId: ARTEFACT_ID },
     );
     expect(html).toContain('id="artefact-file-input"');
-    expect(html).toContain(">Choose file</label>");
-    expect(html).toContain(">Choose file</button>");
+    expect(html.match(/>Choose file</g)).toHaveLength(1);
+    const picker = html.match(/<button\b[^>]*>Choose file<\/button>/)?.[0];
+    const limitId = html.match(
+      /<p\b[^>]* id="([^"]+)"[^>]*>Up to 25 MB<\/p>/,
+    )?.[1];
+    expect(limitId).toBeDefined();
+    expect(picker).toContain(`aria-describedby="${limitId}"`);
     expect(html).toContain('data-testid="artefacts-list"');
     expect(html).toContain("Release report");
   });
