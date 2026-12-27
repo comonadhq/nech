@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "knowledge-read-rules",
-  "base": "6cde039d725d1b5ad7a4f0f4ee9b49c3879c79d9",
+  "base": "22f2d704ab23c43a3a74daa941b8150c22ecc822",
   "scope": [
     {
-      "path": ".astack/archive/card-of-two-questions.json",
+      "path": ".astack/archive/one-row-of-buttons.json",
       "obligation": "KNOWS-ONCE-01"
     },
     {
@@ -12,11 +12,11 @@
       "obligation": "KNOWS-ONCE-01"
     },
     {
-      "path": ".astack/proof/card-of-two-questions.json",
+      "path": ".astack/proof/knowledge-read-rules.json",
       "obligation": "KNOWS-ONCE-01"
     },
     {
-      "path": ".astack/proof/knowledge-read-rules.json",
+      "path": ".astack/proof/one-row-of-buttons.json",
       "obligation": "KNOWS-ONCE-01"
     },
     {
