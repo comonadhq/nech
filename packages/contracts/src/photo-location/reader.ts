@@ -19,7 +19,8 @@ export function numberAt(
   return value;
 }
 
-const PAGE = 65536;
+// Reading ahead once for each of 1,000 TIFF directories must fit in the extra 4 MiB.
+const PAGE = 4096;
 export class PhotoReader {
   private page?: { from: number; end: number; bytes: Uint8Array };
   private remainingBytes: number;

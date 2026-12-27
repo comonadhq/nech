@@ -22,6 +22,27 @@ test("[control:photo-location-directories] both byte orders keep camera coordina
   }
 });
 
+test("a 100-page scan fits the read budget and the last page still gets checked", async () => {
+  const directory = tiff(false).subarray(8, -1);
+  const stride = 64 * 1024;
+  const pages = 100;
+  for (const hasLocation of [false, true]) {
+    const bytes = Buffer.alloc(pages * stride);
+    // Leave the last directory at its original offset so its GPS pointers stay valid.
+    bytes.set(tiff(hasLocation));
+    bytes.writeUInt32LE(stride, 4);
+    for (let page = 1; page < pages; page++) {
+      const start = page * stride;
+      bytes.set(directory, start);
+      const next = page === pages - 1 ? 8 : start + stride;
+      bytes.writeUInt32LE(next, start + directory.length - 4);
+    }
+    const expected = hasLocation ? "found" : "none";
+    expect(photoLocation(bytes)).toBe(expected);
+    expect(await photoLocationInFile(new Blob([bytes]))).toBe(expected);
+  }
+});
+
 const ascii = (value: string) => Buffer.from(value, "latin1");
 function box(name: string, ...parts: Uint8Array[]) {
   const data = Buffer.concat([Buffer.alloc(4), ascii(name), ...parts]);
@@ -247,21 +268,35 @@ test("[control:photo-location-limits] both adapters stop on loops, unreasonable 
   }
 });
 
+function scatteredPages(count: number) {
+  const scattered = Buffer.alloc(200_000);
+  scattered.set(ascii("II*\0\x08\0\0\0"));
+  // Each page points to the same distant pair of child directories.
+  const children = 100_000;
+  scattered.writeUInt32LE(children + 8, children);
+  scattered.writeUInt32LE(children + 14, children + 4);
+  for (let i = 0; i < count; i++) {
+    const at = 8 + i * 18;
+    scattered.writeUInt16LE(1, at);
+    scattered.writeUInt16LE(330, at + 2);
+    scattered.writeUInt16LE(4, at + 4);
+    scattered.writeUInt32LE(2, at + 6);
+    scattered.writeUInt32LE(children, at + 10);
+    if (i + 1 < count) scattered.writeUInt32LE(at + 18, at + 14);
+  }
+  return scattered;
+}
+
 test("a long directory chain and scattered reads stop at the same limits in both adapters", async () => {
   const chain = Buffer.alloc(8 + 6 * 1001);
   chain.set(ascii("II*\0\x08\0\0\0"));
   for (let i = 0; i < 999; i++) chain.writeUInt32LE(14 + i * 6, 10 + i * 6);
   expect(photoLocation(chain)).toBe("none");
   chain.writeUInt32LE(8 + 6 * 1000, 10 + 6 * 999);
-  const scattered = Buffer.alloc(200_000);
-  scattered.set(ascii("II*\0\x08\0\0\0"));
-  for (let i = 0; i < 50; i++) {
-    const near = 8 + i * 6;
-    const far = 100_000 + i * 6;
-    scattered.writeUInt32LE(far, near + 2);
-    scattered.writeUInt32LE(near + 6, far + 2);
-  }
-  for (const bytes of [chain, scattered]) {
+  const shorter = scatteredPages(450);
+  expect(photoLocation(shorter)).toBe("none");
+  expect(await photoLocationInFile(new Blob([shorter]))).toBe("none");
+  for (const bytes of [chain, scatteredPages(600)]) {
     let total = 0;
     const file = new Blob([bytes]);
     const source = {

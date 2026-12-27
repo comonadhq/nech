@@ -95,6 +95,8 @@ Of the 30 files the reader could not check, 28 were malformed fixtures. The othe
 
 Pillow opened 338 files and reported coordinates in 10. Nech found all 10. This comparison cannot establish that the other files are free of location data.
 
+In a separate check, Pillow wrote and reopened nine scans with 1 to 100 pages. Both readers refused the four scans with 64 or more pages because they read 64 KiB ahead for each directory. With 4 KiB of read-ahead, all nine pass within the same limit. A test with coordinates on the last of 100 pages still finds them. The results for the 506 files above stayed the same.
+
 ## Risks
 
 Compressed metadata in JPEG XL can make an otherwise valid file unreadable. This check cannot prove that a file has no location information. The sender needs to know which data can stay.
