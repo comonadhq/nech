@@ -92,6 +92,10 @@
       "obligation": "PICTURE-01"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "PICTURE-02"
+    },
+    {
       "path": "apps/web/src/content/page-dates.generated.ts",
       "obligation": "PICTURE-01"
     },
