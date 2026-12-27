@@ -1,7 +1,7 @@
 {
   "version": 1,
   "change": "a-used-key-asks-again",
-  "base": "5233442c207292c54aaa5c412c319c21fa5558b8",
+  "base": "1ff3c5e346b9ce4fcc707bd07db93f4df5cd2ed7",
   "scope": [
     {
       "path": ".astack/a-used-key-asks-again-links.json",
