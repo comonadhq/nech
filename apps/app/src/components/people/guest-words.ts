@@ -91,7 +91,7 @@ export function listGuestActions(
   );
 }
 
-const NEW_LINK = "To let it in, make a new link.";
+const NEW_LINK = "To let them in again, make a new link.";
 
 export const describeLatePress = ({
   displayName,
@@ -104,7 +104,12 @@ export const describeLatePress = ({
   }. ${NEW_LINK}`;
 
 export function describeReading(
-  { state, mayLetIn, leftAt }: Pick<GuestRow, "state" | "mayLetIn" | "leftAt">,
+  {
+    name,
+    state,
+    mayLetIn,
+    leftAt,
+  }: Pick<GuestRow, "name" | "state" | "mayLetIn" | "leftAt">,
   { historyMode, status }: Pick<ContactRow, "historyMode" | "status">,
 ): string {
   switch (state) {
@@ -120,7 +125,7 @@ export function describeReading(
       return "It reads and writes nothing while it is blocked.";
     case "ended":
       if (leftAt !== null)
-        return `It left the chat, so it has no access. ${NEW_LINK}`;
+        return `${name} left the chat and has no access. ${NEW_LINK}`;
       if (status === "revoked") return "It has no access any more.";
       return status === "blocked"
         ? "Its time is over, so it has no access any more. It is also blocked."

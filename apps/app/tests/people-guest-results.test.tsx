@@ -496,8 +496,9 @@ describe("a result about the access of a guest", () => {
     await app.press("Let it in");
     const pane = app.textOf("guest-pane");
     expect(pane).toContain(
-      "Harbour orders left the chat. To let it in, make a new link.",
+      "Harbour orders left the chat. To let them in again, make a new link.",
     );
+    expect(pane).not.toContain("(Let Harbour orders in)");
     expect(pane).not.toContain("not_pending");
     expect(pane).toContain("26 Dec 2026, 21:05 UTC");
   });

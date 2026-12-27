@@ -80,7 +80,7 @@ test("[control:guest-leaves-e2e] after a guest leaves, each tab says so, the key
     await peopleRowLink(page, GUEST).click();
     await expect(pane(page)).toContainText("Left the chat");
     await expect(pane(page)).toContainText(
-      "It left the chat, so it has no access. To let it in, make a new link.",
+      `${GUEST} left the chat and has no access. To let them in again, make a new link.`,
     );
     await expect(
       pane(page).getByRole("button", { name: "Stop its access" }),
@@ -127,7 +127,7 @@ test("[control:guest-leaves-e2e-waiting] a guest who waits can leave, and a late
 
     await letIn.click();
     await expect(pane(page)).toContainText(
-      `${GUEST} left the chat. To let it in, make a new link.`,
+      `${GUEST} left the chat. To let them in again, make a new link.`,
     );
     await expect(letIn).toHaveCount(0);
     await checkEachView(page, "manager-late");

@@ -296,7 +296,9 @@ export function useGuests(
     failureOf: (participantId: string) => {
       const { itemId } = nameAccessItem(view.workspace, participantId);
       const failure = failures.find(itemId);
-      return failure === undefined ? null : describeAccessFailure(failure);
+      return failure === undefined
+        ? null
+        : (failure.refusal ?? describeAccessFailure(failure));
     },
     linkFailures: failures.all.filter(isLinkItem),
     forgetFailure: failures.forget,

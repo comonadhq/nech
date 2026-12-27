@@ -248,7 +248,7 @@ describe("the pane of a guest", () => {
     expect(leftPane).toContain("Left the chat");
     expect(leftPane).toContain("26 Dec 2026, 21:05 UTC");
     expect(leftPane).toContain(
-      "It left the chat, so it has no access. To let it in, make a new link.",
+      "Harbour orders left the chat and has no access. To let them in again, make a new link.",
     );
     expect(leftPane).not.toContain("any more");
     expect(describeGuestNote(left)).toBe("left the chat");
@@ -289,7 +289,7 @@ describe("the pane of a guest", () => {
   test("[control:people-guest-words] each history mode has its exact sentence, and rights are one sentence", () => {
     const read = (historyMode: ContactRow["historyMode"]) =>
       describeReading(
-        { state: "in", mayLetIn: false, leftAt: null },
+        { name: "Harbour orders", state: "in", mayLetIn: false, leftAt: null },
         { historyMode, status: "active" },
       );
     expect(read("none")).toBe(
