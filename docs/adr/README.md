@@ -76,3 +76,4 @@
 | [0076](./0076-a-guest-reads-a-version-with-its-message.md)                             | A guest reads a version of an AI with the message that has it                                                 | Accepted |
 | [0077](./0077-a-guest-who-leaves-has-no-access-any-more.md)                            | A guest who leaves has no access any more                                                                     | Accepted |
 | [0078](./0078-a-large-file-goes-directly-to-the-api.md)                                | A large file goes directly to the API, and a slow line holds no place                                         | Accepted |
+| [0079](./0079-a-redaction-also-empties-a-saved-copy.md)                                | A redaction also empties a saved copy of the removed text                                                     | Accepted |

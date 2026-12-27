@@ -104,7 +104,7 @@ These answers do not become a fact:
 
 An answer that waits for the person of an AI becomes a fact only after **Send answer**. When only a guest is the source, the fact is `proposed`, and a person must confirm it first.
 
-A guest never reads a fact. A person who leaves the Channel does not see its facts any more. When somebody deletes or redacts the last message that is a source, the fact ends at once. A redaction of the answer also removes the text of the fact, its sources and its disputes. After both, nobody can confirm the fact.
+A guest never reads a fact. A person who leaves the Channel does not see its facts any more. When somebody deletes or redacts the last message that is a source, the fact ends at once. A redaction of the answer, or of its last source, also removes the text of the fact, its sources and its disputes. After both, nobody can confirm the fact.
 
 Failure paths:
 
