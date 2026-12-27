@@ -59,6 +59,15 @@ Without it, the list of the caller passes all memberships of the Workspace. A re
 The migration makes the index after the rule, because the rule already holds the only lock that it needs. In the other order, a writer could wait for the index and the migration for the writer.
 The place of the last read is not in the index. To mark a chat as read takes 7 milliseconds with the index and without it.
 
+### D6. Memory Records, questions and their answers ask one time too
+
+Decided on 27 December 2026. Nech keeps an answer with a source as a Memory Record (`ADR 0067`), so this table grows by itself.
+Its rule asked `private.has_scope` and `private.is_conversation_member` again for each row. With 4,000 records, the list took 3.8 seconds, and the limit of a statement is 5.
+
+- **Questions and answers.** `knowledge_requests_select_member` and `knowledge_responses_select_member` get the form of `ADR 0055 D1`. An External Contact still gets the complete check of each row.
+- **Memory.** `memory_records_select_reader` shows a row of the Workspace, of the caller or of a Conversation of the caller. PostgreSQL finds the Workspace, the caller and the list of Conversations one time each. Each of these three steps also asks if the caller may read Memory. So no step can take the right of one caller and the name of a different one.
+- An External Contact reads no Memory Record, as before.
+
 ## Domain and effects
 
 Terms. Workspace, Participant, Conversation, Channel, Connection, External Contact
@@ -74,6 +83,8 @@ None. `docs/plans/conversation-read-rules.md` holds the executable domain block,
 - In a new Workspace with no statistics, the read of Home asks 3 times and not 3,810 times for 60 chats. It takes 9 milliseconds with 80 chats, 0.2 seconds with 300 and 0.7 with 1,000. PostgreSQL still compares each chat with each other one, and each comparison is cheap now. A test counts the questions.
 - The list of Work with 1,000 open items in 200 chats goes from 1.5 to 0.12 seconds.
 - With 200,000 memberships, a read of one chat goes from 1 to 3 milliseconds. A read of all chats of a person goes from 287 to 5.
+- With 10 records, the list of Memory goes from 280 to 50 milliseconds. With 4,000 it goes from 3.8 to 0.2 seconds, and it does not grow with the records any more (D6). All questions to one AI go from 4.0 to 0.3 seconds with 3,000 of them. With one row nothing changes.
+- 29 kinds of caller read the same Memory Records, questions and answers with both rules, and a test names each row (D6).
 - Each row of a member outside the list still asks one time about a manager, for each kind of caller. The list of open work has one such statement. The number is never higher than before.
 - When the live number shows that the managers cost too much, one more step is possible. A manager outside the list is always an owner or an admin of the Workspace, and the Channel is public. The rule can then ask `private.is_workspace_admin()` one time for each statement, with no new function. This change does not do it, because the frame has no such row.
 - The check of each live event also loads the list. Without the index, it went from 0.9 to 2.4 milliseconds with 40,000 memberships, and to 6.3 for a person in 2,000 chats.
