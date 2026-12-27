@@ -12,6 +12,10 @@
       "obligation": "KEPT-TEXT-01"
     },
     {
+      "path": ".astack/app-redesign-b04-links.json",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
       "path": ".astack/archive/guest-leaves.json",
       "obligation": "KEPT-TEXT-01"
     },
@@ -108,8 +112,16 @@
       "obligation": "KEPT-TEXT-01"
     },
     {
+      "path": "apps/app/tests/b04-outbox.test.ts",
+      "obligation": "KEPT-TEXT-04"
+    },
+    {
       "path": "apps/app/tests/b24-app-health.test.ts",
       "obligation": "KEPT-TEXT-05"
+    },
+    {
+      "path": "apps/app/tests/file-sending.test.ts",
+      "obligation": "KEPT-TEXT-01"
     },
     {
       "path": "apps/app/tests/kept-texts.test.ts",
@@ -121,6 +133,10 @@
     },
     {
       "path": "apps/app/tests/picture-route.test.ts",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/tests/send-only-files.test.tsx",
       "obligation": "KEPT-TEXT-01"
     },
     {
