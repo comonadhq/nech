@@ -214,7 +214,6 @@ describe("PR CI workflow security and pin invariants", () => {
       "--name-only",
       MAIN,
       ".astack/archive/",
-      ".astack/archive/card-of-two-questions.json",
     );
     expect(listed.success, listed.reason).toBe(true);
     const closed = listed.output.trim().split("\n");

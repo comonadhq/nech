@@ -6,8 +6,7 @@
     "apps/app/e2e/held-foot.spec.ts",
     "apps/app/e2e/kept-texts.spec.ts",
     "apps/app/e2e/library-files.spec.ts",
-    "apps/app/e2e/people-changes.spec.ts",
-    "tests/gates.test.ts"
+    "apps/app/e2e/people-changes.spec.ts"
   ],
   "links": [
     {
@@ -331,36 +330,6 @@
       "control": "people-e2e-no-field",
       "kind": "regression",
       "reason": "Preserves existing regression control in shared test file apps/app/e2e/people-changes.spec.ts."
-    },
-    {
-      "control": "gates-run-all-legs",
-      "kind": "regression",
-      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
-    },
-    {
-      "control": "ci-workflow-least-privilege",
-      "kind": "regression",
-      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
-    },
-    {
-      "control": "web-ci-gate",
-      "kind": "regression",
-      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
-    },
-    {
-      "control": "web-e2e-lifecycle",
-      "kind": "regression",
-      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
-    },
-    {
-      "control": "records-stay-closed",
-      "kind": "regression",
-      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
-    },
-    {
-      "control": "spec-trace-valid",
-      "kind": "regression",
-      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
     }
   ]
 }

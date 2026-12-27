@@ -94,10 +94,6 @@
     {
       "path": "formal/AnswerMenu.tla",
       "obligation": "ONE-ROW-03"
-    },
-    {
-      "path": "tests/gates.test.ts",
-      "obligation": "ONE-ROW-01"
     }
   ],
   "domain": {
