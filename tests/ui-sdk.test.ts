@@ -162,10 +162,11 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
       "utf8",
     );
     expect(uploadArtefactCard).not.toContain('type="file"');
-    expect(uploadArtefactCard).toContain("FileInput");
-    expect(uploadArtefactCard).toContain(
-      "<FieldLabel>Choose file</FieldLabel>",
+    expect(uploadArtefactCard).toContain("<FileInput");
+    expect(uploadArtefactCard).toMatch(
+      /<FileInputTrigger\b[^>]*>\s*Choose file\s*<\/FileInputTrigger>/,
     );
+    expect(uploadArtefactCard).toContain("<FieldDescription>");
 
     const agentsMd = readFileSync(join(REPO_ROOT, "AGENTS.md"), "utf8");
     expect(agentsMd).toContain("0.1.0-beta.26");

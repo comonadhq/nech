@@ -10,6 +10,7 @@ import {
   CardTitle,
   CompactButton,
   Field,
+  FieldDescription,
   FieldLabel,
   FileInput,
   FileInputDropzone,
@@ -32,6 +33,7 @@ import {
   needsOpenApp,
   type ChosenFile,
 } from "../../lib/chosen-files";
+import { CHAT_FILE_MAX_WORDS } from "../../lib/file-words";
 import {
   arrivedWords,
   endWords,
@@ -271,7 +273,7 @@ export function UploadFileCard({
           </div>
 
           <Field>
-            <FieldLabel>Choose file</FieldLabel>
+            <FieldDescription>Up to {CHAT_FILE_MAX_WORDS}</FieldDescription>
             <FileInput
               id="artefact-file-input"
               disabled={isLocked}

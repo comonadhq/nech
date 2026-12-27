@@ -6,7 +6,7 @@ import {
   AlertTitle,
   Button,
   Field,
-  FieldLabel,
+  FieldDescription,
   FileInput,
   FileInputDropzone,
   FileInputItem,
@@ -19,7 +19,7 @@ import {
   ProgressTrack,
 } from "@nech/ui";
 import * as React from "react";
-import { fileSizeWords } from "../../lib/file-words";
+import { CHAT_FILE_MAX_WORDS, fileSizeWords } from "../../lib/file-words";
 import {
   nameWords,
   uploadProblem,
@@ -113,7 +113,6 @@ function ChooseFile({
         }}
       >
         <Field className="grid-cols-1">
-          <FieldLabel>Choose a file of up to 25 MB</FieldLabel>
           <FileInput
             id="upload-address-file"
             value={file === null ? [] : [file]}
@@ -121,6 +120,7 @@ function ChooseFile({
           >
             <FileInputDropzone>
               <FileInputTrigger>Choose a file</FileInputTrigger>
+              <FieldDescription>Up to {CHAT_FILE_MAX_WORDS}</FieldDescription>
             </FileInputDropzone>
             {file !== null ? (
               <FileInputList>

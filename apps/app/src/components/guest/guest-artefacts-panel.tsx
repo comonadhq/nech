@@ -12,6 +12,7 @@ import {
   CardHeader,
   CardTitle,
   Field,
+  FieldDescription,
   FieldLabel,
   FileInput,
   FileInputDropzone,
@@ -24,7 +25,12 @@ import {
 } from "@nech/ui";
 import { Download, FileText, Upload } from "lucide-react";
 import * as React from "react";
-import { fileStateWords, guestFileRefusal } from "../../lib/file-words";
+import {
+  APP_UPLOAD_MAX_BYTES,
+  fileSizeWords,
+  fileStateWords,
+  guestFileRefusal,
+} from "../../lib/file-words";
 import type { FormSendResult } from "../../lib/form-send";
 import { describeUnsentFile } from "../../lib/guest-notices";
 import type { GuestSessionPublicView } from "../../lib/guest-session-model";
@@ -158,7 +164,9 @@ export function GuestArtefactsPanel({
             data-testid="guest-artefact-upload-form"
           >
             <Field>
-              <FieldLabel>Choose file</FieldLabel>
+              <FieldDescription>
+                Up to {fileSizeWords(APP_UPLOAD_MAX_BYTES)}
+              </FieldDescription>
               <FileInput
                 key={fileInputKey}
                 id="guest-artefact-file-input"

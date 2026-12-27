@@ -126,6 +126,10 @@
     {
       "path": "formal/PhotoBeforeUpload.tla",
       "obligation": "BEFORE-03"
+    },
+    {
+      "path": "tests/ui-sdk.test.ts",
+      "obligation": "BEFORE-01"
     }
   ],
   "domain": {

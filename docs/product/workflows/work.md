@@ -167,7 +167,7 @@ The app always creates a new Artefact. Only the API can add a version to an Arte
 1. A person asks an AI to put a file into a conversation. The AI calls `create_upload_address`, and Nech answers with a link and a command.
 2. An AI with a shell runs the command. An AI in a chat app gives the link to the person.
 3. The person opens the link. No session is necessary. The page `Send a file to a chat` names the sender, the channel, the workspace and the end of the link. For a direct message or a group chat, it says that it cannot show who is there.
-4. The person selects **Choose a file**, chooses a file or takes a photo, and selects **Send the file**.
+4. The picker says **Up to 25 MB**. The person selects **Choose a file**, chooses a file or takes a photo, and selects **Send the file**.
 5. The page shows `Nech has your file`, and `Your file is ready` after the check.
 
 Result: a clean Artefact in the conversation. The AI sends it with `messages_send`. Until somebody uses the file, the list of files says `not used in your chats`. The page of the file says `This file came through an upload link of` and the name.
@@ -300,7 +300,7 @@ The server gives Approvals in the order of their ID. The page reads all pages, 1
 | Function               | What it does                                                            | Who         | Route or endpoint                                                                                                               |
 | ---------------------- | ----------------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | Chat                   | Selects one active chat. Nothing is selected in advance.                | All members | None                                                                                                                            |
-| Choose file            | Opens the file picker, or accepts a dropped file.                       | All members | None                                                                                                                            |
+| Choose file            | Opens the file picker or accepts a drop. It says **Up to 25 MB**.       | All members | None                                                                                                                            |
 | Remove                 | Clears the selected file. It is not there while the file is on its way. | All members | None                                                                                                                            |
 | Title (optional)       | Maximum 200 characters. With no title, the file has its own name.       | All members | None                                                                                                                            |
 | Description (optional) | The API maximum is 2,000 characters.                                    | All members | None                                                                                                                            |

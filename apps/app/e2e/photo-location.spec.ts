@@ -43,6 +43,12 @@ function uploads(page: Page) {
   });
   return calls;
 }
+async function checkPicker(form: Locator, label: string, limit: string) {
+  const control = form.getByRole("button", { name: new RegExp(label) });
+  await expect(control).toHaveAccessibleName(label);
+  await expect(control).toHaveAccessibleDescription(limit);
+}
+
 async function add(page: Page, area: Page | Locator, file: typeof PRIVATE) {
   const chooser = page.waitForEvent("filechooser");
   await area.getByRole("button", { name: "Attach files" }).click();
@@ -108,6 +114,11 @@ test("[control:photo-before-library] the Library keeps the title, allows a repla
   });
   await input.setInputFiles(PRIVATE);
   await expect(page.getByTestId("file-tile")).toContainText(FOUND);
+  await checkPicker(
+    page.getByRole("form", { name: "Upload a file" }),
+    "Choose file",
+    "Up to 25 MB",
+  );
   await expect(button).toBeDisabled();
   await title.press("Enter");
   await expect(title).toHaveValue("December delivery");
@@ -148,6 +159,7 @@ test("[control:photo-before-guest] the guest sees why the photo stays on the dev
     const form = tab.getByTestId("guest-artefacts-panel");
     await input.setInputFiles(PRIVATE);
     await expect(form).toContainText(FOUND);
+    await checkPicker(form, "Choose file", "Up to 4 MB");
     await expect(
       tab.getByTestId("guest-upload-artefact-button"),
     ).toBeDisabled();
@@ -181,6 +193,11 @@ test("[control:photo-before-link] a refusal leaves the one-time link available f
   await input.setInputFiles(PACKED);
   await expect(page.getByText(UNREADABLE, { exact: true })).toBeVisible();
   await expect(send).toBeDisabled();
+  await checkPicker(
+    page.getByTestId("upload-address-form"),
+    "Choose a file",
+    "Up to 25 MB",
+  );
   await assertZeroAxeViolations(page, "unreadable photo at a one-time link");
   expect(calls).toEqual([]);
   await page.getByRole("button", { name: "Remove proof.jxl" }).click();
