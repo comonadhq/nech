@@ -24,9 +24,8 @@ const STORED: UploadOutcome = {
 };
 const SIZE = 5_000_000;
 const part = (percent: number) => (SIZE / 100) * percent;
-const BROKEN_WORDS = "The connection broke. Send the file again";
-const ENDED_WORDS =
-  "This upload ended before the file was there. Send the file again";
+const BROKEN_WORDS = "The connection broke. Try again";
+const ENDED_WORDS = "This upload ended before the file was there. Try again";
 
 const open: StartAnswer = {
   kind: "open",
@@ -326,7 +325,7 @@ describe("A file above 4 MB", () => {
     expect(film.outcome()).toEqual({
       kind: "refused",
       reason:
-        "Nech takes no more files at this moment. Send the file again in one minute",
+        "Nech takes no more files at this moment. Try again in one minute",
     });
   });
 
@@ -353,7 +352,7 @@ describe("A file above 4 MB", () => {
     const phone = createPhone({ starts: [{ kind: "no-answer" }] });
     const film = phone.begin();
     await settle();
-    expect(film.outcome()).toEqual({ kind: "busy" });
+    expect(film.outcome()).toEqual({ kind: "busy", why: "no-line" });
     expect(phone.calls).toEqual(["start film.mp4 at 0"]);
   });
 });

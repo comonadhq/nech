@@ -157,7 +157,7 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
         "src",
         "components",
         "artefacts",
-        "upload-artefact-card.tsx",
+        "upload-file-card.tsx",
       ),
       "utf8",
     );

@@ -120,7 +120,10 @@ export async function change(
   fact: MemoryDbRecord,
   action: MemoryActionDb,
   options: {
-    readonly text?: string;
+    readonly text?: string | null;
+    readonly title?: string;
+    readonly summary?: string;
+    readonly resolution?: "kept" | "updated";
     readonly related?: MemoryDbRecord;
     readonly reason?: string;
     readonly claim?: string;
@@ -131,15 +134,15 @@ export async function change(
     readonly questions?: readonly KnowledgeRequestId[];
   } = {},
 ) {
-  const isUpdate = action === "update";
+  const isUpdate = action === "update" || options.resolution === "updated";
   const result = await withRlsTransaction(f.db, by.principal, (tx) =>
     transitionMemoryInTx(tx, by.principal, {
       memoryId: fact.id,
       action,
       expectedVersion: fact.currentVersion,
-      title: isUpdate ? fact.content.title : null,
-      summary: null,
-      body: isUpdate ? (options.text ?? ANSWER) : null,
+      title: isUpdate ? (options.title ?? fact.content.title) : null,
+      summary: options.summary ?? null,
+      body: isUpdate && options.text !== null ? (options.text ?? ANSWER) : null,
       tags: isUpdate ? (options.tags ?? []) : null,
       knowledgeDomains: isUpdate ? [] : null,
       sources:
@@ -153,7 +156,7 @@ export async function change(
               })),
             ],
       relatedMemoryId: options.related?.id ?? null,
-      resolution: action === "resolve" ? "kept" : null,
+      resolution: action === "resolve" ? (options.resolution ?? "kept") : null,
       reason:
         action === "dispute"
           ? (options.reason ?? "The mail says 9 February")

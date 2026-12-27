@@ -254,6 +254,40 @@ test("[control:guest-message-once] [control:guest-ai-once] [control:guest-text-w
   });
 });
 
+test("[control:guest-steady-send] Send message keeps its place while an empty chat loads again by itself", async ({
+  board,
+  browser,
+}) => {
+  await withGuest(board, browser, async (tab) => {
+    const isEmpty = tab.getByTestId("guest-empty-feed");
+    await expect(isEmpty).toBeVisible();
+    await expect(tab.getByTestId("guest-stream-status")).toHaveText("Live");
+    const asked = Promise.withResolvers<void>();
+    const mayAnswer = Promise.withResolvers<void>();
+    await tab.route("**/api/guest/messages*", async (route) => {
+      if (route.request().method() === "GET") {
+        asked.resolve();
+        await mayAnswer.promise;
+      }
+      await route.fallback().catch(() => undefined);
+    });
+    await messageField(tab).fill("The price is in the file");
+    const before = await sendButton(tab).boundingBox();
+    await board.alice.api("artefacts", {
+      conversationId: board.general,
+      idempotencyKey: "steady-send",
+      title: "Offer",
+      filename: "offer.txt",
+      content: "Twelve tables",
+      encoding: "utf8",
+    });
+    await asked.promise;
+    await expect(isEmpty).toBeVisible();
+    expect(await sendButton(tab).boundingBox()).toEqual(before);
+    mayAnswer.resolve();
+  });
+});
+
 test("[control:guest-file-once] [control:guest-asks-before-reload] [control:guest-leave-question] a file with a lost answer is there one time, and each way out of the page asks before a text or a file goes away", async ({
   board,
   browser,

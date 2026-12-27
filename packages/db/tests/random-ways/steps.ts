@@ -889,6 +889,55 @@ async function removeAskerOfHeldText(scene: Scene) {
   return `the time of ${numberOf(scene, held.question.origin)} ends`;
 }
 
+async function loseHeldMessage(scene: Scene) {
+  const { place, random, rows } = scene;
+  const { alice, claude, codex, dana, room, workspaceId } = place;
+  const isHere = rows.members.some(
+    ({ chat, id }) => chat === room && id === dana.id,
+  );
+  if (!isHere || rows.removed.includes(codex.id)) return null;
+  const text = textFrom(scene);
+  const write = (
+    now: Scene,
+    call: Pick<Call, "by" | "text"> & Partial<Pick<Call, "root">>,
+  ) =>
+    writeCall(now, {
+      chat: room,
+      root: null,
+      isBroadcast: false,
+      cause: null,
+      mentions: [],
+      file: null,
+      ...call,
+    });
+  scene.plan.push(
+    (now) => write(now, { by: dana, text: "Is she there?" }),
+    (now) =>
+      write(now, {
+        by: codex,
+        text,
+        root:
+          now.rows.messages.findLast(
+            (said) => said.by === dana.id && said.root === null,
+          )?.id ?? null,
+      }),
+    guestLeaves,
+    random.chance(0.5)
+      ? wait(8)
+      : async (now) => {
+          const result = await as(
+            now,
+            alice,
+            (sp) => sp<Outcome[]>`
+              select outcome from private.revoke_agent_participant_in_tx(${workspaceId}::uuid, ${alice.id}::uuid, ${codex.id}::uuid)`,
+          );
+          return `Alice removes ${nameOf(now, codex.id)}: ${outcomeOf(result)}`;
+        },
+    (now) => write(now, { by: claude, text }),
+  );
+  return await endEachPermission(scene);
+}
+
 async function endTimeOfQuestion(scene: Scene) {
   const question = scene.random.pick(
     scene.rows.questions.filter(({ endedAgo }) => endedAgo === null),
@@ -1391,6 +1440,7 @@ export const GUEST_STEPS: readonly Step[] = [
   { weight: 1, take: guestLeaves },
   { weight: 8, take: writeHeldWords },
   { weight: 4, take: removeAskerOfHeldText },
+  { weight: 0.5, take: loseHeldMessage },
   { weight: 2, take: writeAsAi },
   { weight: 3, take: decide },
   { weight: 1, take: endPermission },

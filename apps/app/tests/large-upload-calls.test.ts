@@ -119,6 +119,7 @@ test("[control:large-page-first-bytes] a file with the first bytes of a TIFF, a 
     kind: "refused",
     reason:
       "5.2 MB. This type of picture can have up to 4 MB, because Nech cannot remove the place where it was made",
+    isFromDevice: true,
   } as const;
   for (const [start, at] of [
     ["II*\0", 0],
@@ -190,6 +191,7 @@ test("[control:large-page-second-look] a file that nobody can read any more is r
   ).toEqual({
     kind: "refused",
     reason: "This file changed after you chose it. Add it again",
+    isFromDevice: true,
   });
   expect(reads).toBe(2);
 });

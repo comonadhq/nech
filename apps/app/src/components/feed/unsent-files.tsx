@@ -1,14 +1,14 @@
 "use client";
 
-import { announce, CompactButton } from "@nech/ui";
-import * as React from "react";
-import { needsOpenApp, type ChosenFile } from "../../lib/chosen-files";
+import { CompactButton } from "@nech/ui";
+import type * as React from "react";
+import type { ChosenFile } from "../../lib/chosen-files";
 import { hasContentWithout, withoutStoredFiles } from "../../lib/outbox";
 import type { PendingSubmission } from "../../lib/pending-send";
-import { saidStep } from "../../lib/said-steps";
 import { useFilesProgress } from "../chat-memory-provider";
 import { FileTile } from "../files/file-tile";
-import { useIsTouchScreen } from "./use-touch-screen";
+import { useSaidSteps } from "../files/large-file-steps";
+import { useFocusAfterRemoval } from "../use-focus-after-removal";
 
 export function UnsentFiles({
   files,
@@ -16,20 +16,7 @@ export function UnsentFiles({
   readonly files: readonly ChosenFile[];
 }): React.JSX.Element {
   const progress = useFilesProgress(files);
-  const isTouch = useIsTouchScreen();
-  const heard = React.useRef(progress);
-  React.useEffect(() => {
-    const before = heard.current;
-    heard.current = progress;
-    for (const [index, now] of progress.entries()) {
-      const name = files[index]?.name;
-      const words =
-        name === undefined
-          ? null
-          : saidStep(name, before[index] ?? now, now, isTouch);
-      if (words !== null) announce(words);
-    }
-  }, [files, isTouch, progress]);
+  useSaidSteps(files, progress, "the message is out");
   return (
     <ul
       aria-label="Files of this message"
@@ -44,19 +31,6 @@ export function UnsentFiles({
       ))}
     </ul>
   );
-}
-
-export function KeepAppOpen({
-  files,
-}: {
-  readonly files: readonly ChosenFile[];
-}): React.JSX.Element | null {
-  const isTouch = useIsTouchScreen();
-  return isTouch && needsOpenApp(files) ? (
-    <p className="mt-1 text-xs text-ink-muted">
-      Keep the app open until the message is out.
-    </p>
-  ) : null;
 }
 
 export function StopSend({
@@ -82,14 +56,7 @@ function StopButton({
   readonly onStop: () => void;
   readonly onLeave: () => void;
 }): React.JSX.Element {
-  const buttonRef = React.useRef<HTMLButtonElement>(null);
-  const leave = React.useEffectEvent(onLeave);
-  React.useLayoutEffect(() => {
-    const button = buttonRef.current;
-    return () => {
-      if (button !== null && button === document.activeElement) leave();
-    };
-  }, []);
+  const buttonRef = useFocusAfterRemoval(onLeave);
   return (
     <CompactButton
       ref={buttonRef}

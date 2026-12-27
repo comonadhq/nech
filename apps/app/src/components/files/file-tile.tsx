@@ -88,7 +88,7 @@ function SmallPicture({
 }
 
 export function FileTile({
-  file: { file, name },
+  file: { file, name, library },
   state,
   onRemove,
   onCannotShow,
@@ -106,7 +106,7 @@ export function FileTile({
     state.kind === "checking" ||
     (state.kind === "uploading" && percent === null);
   const sizeWords = `${fileSizeWords(file.size)}${
-    canShow ? jpegWords({ file, name }) : ""
+    canShow && library === undefined ? jpegWords({ file, name }) : ""
   }`;
   const Sign =
     ICON_OF_SIGN[

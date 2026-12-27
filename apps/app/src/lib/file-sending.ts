@@ -1,6 +1,11 @@
 import type { ChatScope } from "./chat-memory";
 import type { ChosenFile } from "./chosen-files";
-import { refusedFileSentence, stateOfScan, type FileScan } from "./file-words";
+import {
+  refusedFileSentence,
+  stateOfScan,
+  UNKNOWN_WORDS,
+  type FileScan,
+} from "./file-words";
 import type { FoundFile, LargeStep } from "./large-upload";
 
 export interface StoredFile {
@@ -25,9 +30,13 @@ export type FileProgress =
 
 export type UploadOutcome =
   | { readonly kind: "stored"; readonly stored: StoredFile }
-  | { readonly kind: "refused"; readonly reason: string }
+  | {
+      readonly kind: "refused";
+      readonly reason: string;
+      readonly isFromDevice?: true;
+    }
   | { readonly kind: "no-access" }
-  | { readonly kind: "busy" }
+  | { readonly kind: "busy"; readonly why?: "no-line" | "can-be-there" }
   | { readonly kind: "stopped"; readonly hasNoFile?: true }
   | { readonly kind: "no-answer" }
   | { readonly kind: "signed-out" };
@@ -95,7 +104,6 @@ export interface FileSending {
 
 const WAITING: FileProgress = { kind: "waiting" };
 const NOT_GOT_REASON = "Nech did not get this file";
-const UNKNOWN_REASON = "Nech does not know if this file arrived. Retry is safe";
 const BUSY_WAITS_MS: readonly number[] = [2_000, 4_000, 8_000, 16_000];
 const CHECK_WAITS_MS: readonly number[] = [
   1_000,
@@ -227,7 +235,7 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
       if (isUnwanted) await takeBackOne(scope, id, stored);
     } else if (outcome.kind === "no-answer") {
       unanswered.add(id);
-      set(id, { kind: "failed", reason: UNKNOWN_REASON, stored: null });
+      set(id, { kind: "failed", reason: UNKNOWN_WORDS, stored: null });
     } else if (outcome.kind === "stopped" && outcome.hasNoFile === true) {
       unanswered.delete(id);
     }
@@ -353,7 +361,7 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
           const isUnknown = unanswered.has(file.id);
           set(file.id, {
             kind: "failed",
-            reason: isUnknown ? UNKNOWN_REASON : NOT_GOT_REASON,
+            reason: isUnknown ? UNKNOWN_WORDS : NOT_GOT_REASON,
             stored: null,
           });
           return {

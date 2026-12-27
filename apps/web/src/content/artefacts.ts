@@ -77,7 +77,7 @@ After you send it, Nech uploads the files and checks each one for viruses. The m
 
 To send a file again that is already in the conversation, press the plus and select **From this chat**.
 
-You can also upload a file with a title in **Library** under **Artefacts**. The members of the conversation see it at once.
+You can also upload a file with a title in **Library** under **Artefacts**. The members of the chat can open it after the virus check. With no title, the file has its own name.
 
 ## Share a file with an agent
 
@@ -125,14 +125,15 @@ An upload over REST needs \`artefacts:write\`, and a download needs \`artefacts:
 
 | Where | Add a file | Largest file | Download |
 | --- | --- | --- | --- |
-| Message field of the app | Yes, with a message | 25 MB | Yes |
-| Library of the app | Yes, as a new Artefact | 4 MB | Yes |
+| App | Yes, with a message or in the Library | 25 MB | Yes |
 | Guest page | Yes, when the link lets the guest reply | 4 MB | Yes |
 | REST | Yes, also as a new version | 25 MiB as a file, 1 MiB as JSON | Yes, with a personal access token |
 | MCP | Yes, also as a new version | 1 MiB in one call, 25 MiB with an upload link that makes a new Artefact | No, but an AI sees pictures and reads text files |
 | CLI | No | None | No |
 
-In 24 hours, one person can send 300 MiB in files above 4 MB from the message field. A photo that goes out as a smaller picture does not count.
+In 24 hours, one person can send 300 MiB in files above 4 MB from the app. A photo that goes out as a smaller picture does not count.
+
+The Library keeps the original of a photo. A photo above 4 MB in the message field goes out as a smaller JPEG, because that is quick. To send the original, upload it in the Library first. Then choose **From this chat** in the message field.
 
 ## Send a file through your AI
 
@@ -183,7 +184,7 @@ The hash of the version belongs to the file without this data.
 
 A picture shows inside its message. Press it to see it large, and go to the next picture with the arrow keys or a swipe. This also works on a phone and on the page of a guest.
 
-This works for JPEG, PNG, WebP, GIF and BMP with up to 50 megapixels. A GIF shows its first picture, and an animated WebP shows as a line. A HEIC photo, a drawing in SVG and each other file show as one line. When your browser can open a HEIC photo, the app sends a JPEG of it, and it shows as a picture. A photo above 4 MB also goes out as a smaller JPEG. A GIF and a drawing in SVG can have up to 4 MB. The same is true for a TIFF or a raw photo that your browser cannot open, because Nech cannot remove the place from it. Press the line to download the file.
+This works for JPEG, PNG, WebP, GIF and BMP with up to 50 megapixels. A GIF shows its first picture, and an animated WebP shows as a line. A HEIC photo, a drawing in SVG and each other file show as one line. When your browser can open a HEIC photo, the app sends a JPEG of it, and it shows as a picture. A photo above 4 MB also goes out as a smaller JPEG. A GIF and a drawing in SVG can have up to 4 MB. The same is true for a TIFF or a raw photo that your browser cannot open, because Nech cannot remove the place from it. In the Library, each TIFF, BMP and raw photo has this limit. Press the line to download the file.
 
 The chat loads a small copy, so it needs little data on a phone. **Download** gives the full file. Nech asks for the access each time, so the address of a picture does not work for other people.
 

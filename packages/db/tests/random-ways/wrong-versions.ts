@@ -139,7 +139,7 @@ export const WRONG_VERSIONS = [
   {
     name: "an answer beside a reply stays when its guest leaves",
     ways: "guests",
-    foundFrom: 66,
+    foundFrom: 216,
     in: "end_questions_of_guest",
     right: "and asked.status = 'open'",
     wrong:
@@ -165,7 +165,7 @@ export const WRONG_VERSIONS = [
   {
     name: "an answer frees its own words",
     ways: "guests",
-    foundFrom: 79,
+    foundFrom: 129,
     in: "lost_its_asker",
     right: "and r.created_at < pg_catalog.transaction_timestamp()",
     wrong: "",
@@ -177,6 +177,22 @@ export const WRONG_VERSIONS = [
     in: "lost_its_asker",
     right: "and later.status in ('sent', 'changed')",
     wrong: "and false",
+  },
+  {
+    name: "a message whose guest is gone does not wait",
+    ways: "guests",
+    foundFrom: 31,
+    in: "lost_its_asker",
+    right: "coalesce(kr.requester_participant_id, pa.reply_to_participant_id)",
+    wrong: "kr.requester_participant_id",
+  },
+  {
+    name: "a message whose time is over does not wait",
+    ways: "guests",
+    foundFrom: 31,
+    in: "lost_its_asker",
+    right: "coalesce(kr.expires_at, pa.expires_at)",
+    wrong: "kr.expires_at",
   },
   {
     name: "words that the AI took back still wait",
