@@ -148,6 +148,10 @@
       "obligation": "KEPT-TEXT-05"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
       "path": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
       "obligation": "KEPT-TEXT-01"
     },
