@@ -64,6 +64,10 @@
       "obligation": "ONE-ROW-04"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "ONE-ROW-01"
+    },
+    {
       "path": "docs/adr/0065-a-message-that-answers-a-guest-waits-for-the-person-of-the-ai.md",
       "obligation": "ONE-ROW-02"
     },
