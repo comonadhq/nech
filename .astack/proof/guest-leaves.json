@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "guest-leaves",
-  "base": "2e3adc1c35db30036f4d555839950e16c3f1ea6c",
+  "base": "c0512d3b9308fa2f0e4a876e958b9fefd0fcbf1e",
   "scope": [
     {
-      "path": ".astack/archive/merges-without-conflicts.json",
+      "path": ".astack/archive/large-file-on-page.json",
       "obligation": "GUEST-LEAVE-01"
     },
     {
@@ -16,7 +16,7 @@
       "obligation": "GUEST-LEAVE-01"
     },
     {
-      "path": ".astack/proof/merges-without-conflicts.json",
+      "path": ".astack/proof/large-file-on-page.json",
       "obligation": "GUEST-LEAVE-01"
     },
     {
