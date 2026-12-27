@@ -12,8 +12,10 @@ const KEPT_TYPES = /^image\/(gif|svg\+xml)$/i;
 const ENDING_OF_IPHONE = /\.hei[cf]$/i;
 const SVG = "image/svg+xml";
 const TYPES_THAT_LOSE_THE_PLACE = /^image\/(jpe?g|png|webp|hei[cf]|avif)$/i;
+const TYPES_THAT_KEEP_THE_PLACE =
+  /^image\/(gif|tiff|jxl|(x-)?(ms-)?bmp|(x-)?(adobe-dng|dcraw|raw)|x-(canon|nikon|sony|fuji|olympus|panasonic|pentax|samsung|sigma|minolta|kodak|hasselblad|epson)-\w+)$/i;
 const ENDINGS_THAT_KEEP_THE_PLACE =
-  /\.(gif|tiff?|bmp|jxl|dng|cr[23]|crw|nef|nrw|arw|srf|sr2|raf|orf|rw2|rwl|pef|srw|x3f|3fr|iiq|erf|kdc|dcr|mrw|raw|gpr|fff|mef|mos)$/i;
+  /\.(gif|tiff?|bmp|jxl|dng|cr[23]|crw|nef|nrw|arw|srf|sr2|raf|orf|ori|rw2|rwl|pef|srw|x3f|3fr|iiq|erf|kdc|dcr|mrw|raw|gpr|fff|mef|mos)$/i;
 const LARGEST_DRAWN_BYTES = 60_000_000;
 const LONGEST_SIDE = 3_000;
 const JPEG_QUALITY = 0.85;
@@ -39,22 +41,40 @@ function isDrawing({ file, name }: NamedFile): boolean {
 }
 
 function keepsThePlace({ file, name }: NamedFile): boolean {
-  return file.type.startsWith("image/")
-    ? !TYPES_THAT_LOSE_THE_PLACE.test(file.type)
-    : ENDINGS_THAT_KEEP_THE_PLACE.test(name);
+  if (TYPES_THAT_LOSE_THE_PLACE.test(file.type)) return false;
+  return (
+    TYPES_THAT_KEEP_THE_PLACE.test(file.type) ||
+    ENDINGS_THAT_KEEP_THE_PLACE.test(name)
+  );
 }
 
-const STARTS_OF_A_TIFF: ReadonlySet<string> = new Set([
-  "II*\0",
-  "MM\0*",
-  "II+\0",
-  "MM\0+",
-]);
+const STARTS_THAT_KEEP_THE_PLACE: readonly (readonly [string, number])[] = [
+  ["II*\0", 0],
+  ["MM\0*", 0],
+  ["II+\0", 0],
+  ["MM\0+", 0],
+  ["IIRO", 0],
+  ["IIRS", 0],
+  ["MMOR", 0],
+  ["IIU\0", 0],
+  ["II\x1a\0\0\0HEAPCCDR", 0],
+  ["ftypcrx ", 4],
+  ["FUJIFILMCCD-RAW", 0],
+  ["\0MRM", 0],
+  ["FOVb", 0],
+  ["\xff\x0a", 0],
+  ["JXL \r\n\x87\n", 4],
+  ["GIF8", 0],
+];
+const LONGEST_START_BYTES = 16;
 
 export async function refusalOfContent(file: File): Promise<string | null> {
   if (file.size <= APP_UPLOAD_MAX_BYTES) return null;
-  const start = new Uint8Array(await file.slice(0, 4).arrayBuffer());
-  return STARTS_OF_A_TIFF.has(String.fromCharCode(...start))
+  const bytes = await file.slice(0, LONGEST_START_BYTES).arrayBuffer();
+  const start = String.fromCharCode(...new Uint8Array(bytes));
+  return STARTS_THAT_KEEP_THE_PLACE.some(([sign, at]) =>
+    start.startsWith(sign, at),
+  )
     ? keptPlaceWords(file.size)
     : null;
 }

@@ -24,7 +24,7 @@ import {
   NOT_TAKEN_WORDS,
   type FileScan,
 } from "./file-words";
-import { createLargeUploads } from "./large-upload";
+import { createLargeUploads, type FoundFile } from "./large-upload";
 import { browserLargeUploadEffects } from "./large-upload-client";
 import {
   parseGetArtefactResponse,
@@ -36,6 +36,7 @@ import {
   refusalAsItIs,
   refusalOfContent,
   toShownPicture,
+  type NamedFile,
 } from "./shown-picture";
 
 const UPLOAD_TIMEOUT_MS = 120_000;
@@ -46,7 +47,11 @@ function refusalWords(payload: unknown): string {
     : NOT_TAKEN_WORDS;
 }
 
-const sendLarge = createLargeUploads(browserLargeUploadEffects);
+const largeUploads = createLargeUploads(browserLargeUploadEffects);
+const CHANGED_FILE: UploadOutcome = {
+  kind: "refused",
+  reason: "This file changed after you chose it. Add it again",
+};
 
 async function isReadable(file: File): Promise<boolean> {
   try {
@@ -57,6 +62,21 @@ async function isReadable(file: File): Promise<boolean> {
   }
 }
 
+async function prepare(
+  chosen: ChosenFile,
+): Promise<UploadOutcome | { readonly kind: "goes-out"; shown: NamedFile }> {
+  if (!(await isReadable(chosen.file))) return CHANGED_FILE;
+  try {
+    const shown = await toShownPicture(chosen);
+    const reason = refusalAsItIs(shown) ?? (await refusalOfContent(shown.file));
+    return reason === null
+      ? { kind: "goes-out", shown }
+      : { kind: "refused", reason };
+  } catch {
+    return CHANGED_FILE;
+  }
+}
+
 async function upload(
   scope: ChatScope,
   chosen: ChosenFile,
@@ -64,17 +84,11 @@ async function upload(
   person: AbortSignal,
   { stop, tell }: UploadInParts,
 ): Promise<UploadOutcome> {
-  if (!(await isReadable(chosen.file)))
-    return {
-      kind: "refused",
-      reason: "This file changed after you chose it. Add it again",
-    };
-  const shown = await toShownPicture(chosen);
-  const { file, name } = shown;
-  const reason = refusalAsItIs(shown) ?? (await refusalOfContent(file));
-  if (reason !== null) return { kind: "refused", reason };
+  const prepared = await prepare(chosen);
+  if (prepared.kind !== "goes-out") return prepared;
+  const { file, name } = prepared.shown;
   if (file.size > APP_UPLOAD_MAX_BYTES)
-    return sendLarge(
+    return largeUploads.send(
       { scope, file, name, key: idempotencyKey },
       { stop, person },
       tell,
@@ -111,6 +125,15 @@ async function upload(
   } catch {
     return { kind: "no-answer" };
   }
+}
+
+function findFile(
+  scope: ChatScope,
+  { file, name }: ChosenFile,
+  key: string,
+  person: AbortSignal,
+): Promise<FoundFile> {
+  return largeUploads.find({ scope, file, name, key }, person);
 }
 
 type ScanAnswer =
@@ -194,6 +217,7 @@ async function takeBack(
 
 export const browserFileEffects = {
   upload,
+  findFile,
   readScans,
   takeBack,
   wait,

@@ -1,7 +1,7 @@
 import type { ChatScope } from "./chat-memory";
 import type { ChosenFile } from "./chosen-files";
 import { refusedFileSentence, stateOfScan, type FileScan } from "./file-words";
-import type { LargeStep } from "./large-upload";
+import type { FoundFile, LargeStep } from "./large-upload";
 
 export interface StoredFile {
   readonly artefactId: string;
@@ -28,7 +28,7 @@ export type UploadOutcome =
   | { readonly kind: "refused"; readonly reason: string }
   | { readonly kind: "no-access" }
   | { readonly kind: "busy" }
-  | { readonly kind: "stopped" }
+  | { readonly kind: "stopped"; readonly hasNoFile?: true }
   | { readonly kind: "no-answer" }
   | { readonly kind: "signed-out" };
 
@@ -58,6 +58,12 @@ export interface FileSendingEffects {
     person: AbortSignal,
     inParts: UploadInParts,
   ) => Promise<UploadOutcome>;
+  readonly findFile: (
+    scope: ChatScope,
+    file: ChosenFile,
+    idempotencyKey: string,
+    person: AbortSignal,
+  ) => Promise<FoundFile>;
   readonly readScans: (
     scope: ChatScope,
     waiting: readonly StoredFile[],
@@ -88,7 +94,8 @@ export interface FileSending {
 }
 
 const WAITING: FileProgress = { kind: "waiting" };
-const NO_ANSWER_REASON = "Nech did not get this file";
+const NOT_GOT_REASON = "Nech did not get this file";
+const UNKNOWN_REASON = "Nech does not know if this file arrived. Retry is safe";
 const BUSY_WAITS_MS: readonly number[] = [2_000, 4_000, 8_000, 16_000];
 const CHECK_WAITS_MS: readonly number[] = [
   1_000,
@@ -138,6 +145,7 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
   const goneVersionIds = new Set<string>();
   const released = new Set<string>();
   const unanswered = new Set<string>();
+  const sentInParts = new Set<string>();
   let person = new AbortController();
 
   function announce(): void {
@@ -156,6 +164,10 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
   function getStored(id: string): StoredFile | null {
     const item = getProgress(id);
     return "stored" in item ? item.stored : null;
+  }
+
+  function keyOf(id: string): string {
+    return `${id}:${refusedCounts.get(id) ?? 0}`;
   }
 
   function useNewKey(id: string): void {
@@ -210,7 +222,27 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
       if (isUnwanted) await takeBackOne(scope, id, stored);
     } else if (outcome.kind === "no-answer") {
       unanswered.add(id);
-      set(id, { kind: "failed", reason: NO_ANSWER_REASON, stored: null });
+      set(id, { kind: "failed", reason: UNKNOWN_REASON, stored: null });
+    } else if (outcome.kind === "stopped" && outcome.hasNoFile === true) {
+      unanswered.delete(id);
+    }
+  }
+
+  async function lookForUnanswered(
+    scope: ChatScope,
+    file: ChosenFile,
+  ): Promise<void> {
+    const { id } = file;
+    const { signal } = person;
+    const found = await effects.findFile(scope, file, keyOf(id), signal);
+    if (signal.aborted) return;
+    if (found.kind === "stored") {
+      const { stored } = found;
+      unanswered.delete(id);
+      set(id, { kind: "checking", stored });
+      await takeBackOne(scope, id, stored);
+    } else if (found.kind === "none" && sentInParts.has(id)) {
+      unanswered.delete(id);
     }
   }
 
@@ -220,11 +252,12 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
     signal: AbortSignal,
   ): Promise<UploadOutcome> {
     const { signal: personSignal } = person;
-    const key = `${file.id}:${refusedCounts.get(file.id) ?? 0}`;
+    const key = keyOf(file.id);
     const inParts: UploadInParts = {
       stop: signal,
       tell: (step) => {
         if (signal.aborted || personSignal.aborted) return;
+        sentInParts.add(file.id);
         if (step.kind === "uploading") unanswered.delete(file.id);
         set(file.id, step);
       },
@@ -257,14 +290,14 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
     if (!isNewTry) return started;
     if (signal.aborted) return { kind: "stopped" };
     const { signal: personSignal } = person;
-    const upload = uploadUntilStored(scope, file, signal).then(
-      async (outcome) => {
+    const upload = uploadUntilStored(scope, file, signal)
+      .catch((): UploadOutcome => ({ kind: "no-answer" }))
+      .then(async (outcome) => {
         if (personSignal.aborted) return outcome;
         running.delete(file.id);
         await settleUpload(scope, file.id, outcome);
         return outcome;
-      },
-    );
+      });
     running.set(file.id, upload);
     return upload;
   }
@@ -301,13 +334,14 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
           });
           break;
         case "busy":
-        case "no-answer":
           set(file.id, {
             kind: "failed",
-            reason: NO_ANSWER_REASON,
+            reason: NOT_GOT_REASON,
             stored: null,
           });
           return { kind: "failed", reason: LOST_CONNECTION_REASON };
+        case "no-answer":
+          return { kind: "failed", reason: NO_LOOK_REASON };
         case "no-access":
         case "signed-out":
           set(file.id, WAITING);
@@ -421,13 +455,17 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
     },
     takeBack: async (scope, files) => {
       await Promise.all(
-        files.map(async ({ id }) => {
+        files.map(async (file) => {
+          const { id } = file;
           const stored = getStored(id);
           const upload = running.get(id);
           if (upload !== undefined) {
             unwanted.add(id);
             await upload;
-          } else if (stored !== null) await takeBackOne(scope, id, stored);
+          } else if (stored !== null) {
+            await takeBackOne(scope, id, stored);
+          }
+          if (unanswered.has(id)) await lookForUnanswered(scope, file);
         }),
       );
     },
@@ -459,6 +497,7 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
       unwanted.clear();
       released.clear();
       unanswered.clear();
+      sentInParts.clear();
       refusedCounts.clear();
       goingBack.clear();
       goneVersionIds.clear();

@@ -6,6 +6,8 @@ import {
 } from "../src/components/files/file-tile";
 import { needsOpenApp } from "../src/lib/chosen-files";
 import { answerOfBytes, answerOfStart } from "../src/lib/large-upload-client";
+import type { FileProgress } from "../src/lib/file-sending";
+import { saidStep } from "../src/lib/said-steps";
 import type { UploadAnswer } from "../src/lib/upload-address";
 import { createElement } from "react";
 
@@ -83,7 +85,7 @@ describe("The answers to a large file", () => {
         409,
         "CONFLICT",
         "cannot publish artefact to archived conversation",
-        "Nech did not take this file. Add it again",
+        "This channel is archived, so nobody can send a file there",
       ],
       [
         402,
@@ -167,6 +169,9 @@ test("[control:large-page-words] the tile says each step, and it says ready only
     return {
       words: html.replace(/<[^>]+>/g, "").replace("workshop.mov", ""),
       width: /width:(\d+%)/.exec(html)?.[1] ?? null,
+      bar: /role="progressbar" aria-label="([^"]+)" aria-valuemin="0" aria-valuemax="100" aria-valuenow="(\d+)"/
+        .exec(html)
+        ?.slice(1),
     };
   };
   const stored = { artefactId: "a", versionId: "v" };
@@ -193,7 +198,12 @@ test("[control:large-page-words] the tile says each step, and it says ready only
     [{ kind: "checking", stored }, "Nech checks it for viruses", null],
     [{ kind: "ready", stored }, "18.2 MB, ready", null],
   ] as const)
-    expect(wordsOf(state)).toEqual({ words, width });
+    expect(wordsOf(state)).toEqual({
+      words,
+      width,
+      bar:
+        width === null ? undefined : ["workshop.mov", width.replace("%", "")],
+    });
 });
 
 test("[control:large-page-open-app] the line about the open app stands for a large file until the message is out, and never for a small one", () => {
@@ -207,4 +217,40 @@ test("[control:large-page-open-app] the line about the open app stands for a lar
   const photo = withSize(4_000_001, "IMG_1.HEIC");
   expect(needsOpenApp([small])).toBe(false);
   expect(needsOpenApp([small, photo])).toBe(true);
+});
+
+test("[control:large-page-said] a screen reader hears each change of a large file one time, never a percent, and nothing for a small file", () => {
+  const stored = { artefactId: "a", versionId: "v" };
+  const steps: readonly FileProgress[] = [
+    { kind: "waiting" },
+    { kind: "uploading", percent: null, isAgain: false },
+    { kind: "waiting" },
+    { kind: "uploading", percent: 0, isAgain: false },
+    { kind: "uploading", percent: 43, isAgain: false },
+    { kind: "no-connection" },
+    { kind: "uploading", percent: 0, isAgain: true },
+    { kind: "uploading", percent: 8, isAgain: true },
+    { kind: "waiting" },
+    { kind: "uploading", percent: 0, isAgain: true },
+    { kind: "saving" },
+    { kind: "checking", stored },
+    { kind: "ready", stored },
+  ];
+  const heardOn = (isTouch: boolean) =>
+    steps.flatMap((now, index) => {
+      const before = steps[index - 1] ?? now;
+      return saidStep("workshop.mov", before, now, isTouch) ?? [];
+    });
+  const after = [
+    "workshop.mov waits for your connection.",
+    "workshop.mov starts again.",
+    "workshop.mov waits.",
+    "workshop.mov starts again.",
+    "Nech saves workshop.mov.",
+  ];
+  expect(heardOn(false)).toEqual(["workshop.mov is on its way.", ...after]);
+  expect(heardOn(true)).toEqual([
+    "workshop.mov is on its way. Keep the app open until the message is out.",
+    ...after,
+  ]);
 });

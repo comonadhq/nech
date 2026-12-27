@@ -22,7 +22,8 @@ const STORED: UploadOutcome = {
   kind: "stored",
   stored: { artefactId: "artefact", versionId: "version" },
 };
-const SIZE = 1_000;
+const SIZE = 5_000_000;
+const part = (percent: number) => (SIZE / 100) * percent;
 const BROKEN_WORDS = "The connection broke. Send the file again";
 const ENDED_WORDS =
   "This upload ended before the file was there. Send the file again";
@@ -54,7 +55,7 @@ function createPhone({
   let isVisible = true;
   let isOnline = true;
   let awake = 0;
-  const upload = createLargeUploads({
+  const uploads = createLargeUploads({
     start: async ({ name }) => {
       calls.push(`start ${name} at ${now / 1_000}`);
       if (hidesAtStart) isVisible = false;
@@ -95,6 +96,7 @@ function createPhone({
         waits.add(wait);
         signal.addEventListener("abort", wait.end, { once: true });
       }),
+    now: () => now,
     page: {
       isVisible: () => isVisible,
       isOnline: () => isOnline,
@@ -123,6 +125,7 @@ function createPhone({
   return {
     calls,
     steps,
+    lookFor: uploads.find,
     countAwake: () => awake,
     countListeners: () => listeners.size,
     hide: () => say(() => (isVisible = false)),
@@ -156,16 +159,18 @@ function createPhone({
       const own: LargeStep[] = [];
       steps[name] = own;
       let outcome: UploadOutcome | null = null;
-      const ended = upload(
-        {
-          scope: office,
-          file: new File([new Uint8Array(SIZE)], name),
-          name,
-          key: `${name}:0`,
-        },
-        { stop: stop.signal, person: person.signal },
-        (step) => own.push(step),
-      ).then((value) => (outcome = value));
+      const ended = uploads
+        .send(
+          {
+            scope: office,
+            file: new File([new Uint8Array(SIZE)], name),
+            name,
+            key: `${name}:0`,
+          },
+          { stop: stop.signal, person: person.signal },
+          (step) => own.push(step),
+        )
+        .then((value) => (outcome = value));
       return {
         ended,
         outcome: () => outcome,
@@ -188,7 +193,8 @@ describe("A file above 4 MB", () => {
     const film = phone.begin();
     await settle();
     expect(phone.countAwake()).toBe(1);
-    for (const bytes of [4, 431, 432, 999, SIZE]) await phone.sent(bytes);
+    for (const percent of [0.4, 43.1, 43.2, 99.9, 100])
+      await phone.sent(part(percent));
     expect(film.outcome()).toBeNull();
     expect(phone.steps["film.mp4"]).toEqual([
       { kind: "waiting" },
@@ -208,7 +214,7 @@ describe("A file above 4 MB", () => {
     phone.begin();
     await settle();
     await phone.pass(59);
-    await phone.sent(10);
+    await phone.sent(part(1));
     await phone.pass(59);
     expect(phone.calls).not.toContain("the bytes stop");
     await phone.pass(1);
@@ -251,7 +257,7 @@ describe("A file above 4 MB", () => {
     const film = phone.begin();
     await settle();
     for (const _ of [1, 2, 3]) {
-      await phone.sent(80);
+      await phone.sent(part(8));
       await phone.answer({ kind: "broken" });
     }
     expect(phone.calls.filter((call) => call.startsWith("send"))).toHaveLength(
@@ -273,7 +279,7 @@ describe("A file above 4 MB", () => {
     const phone = createPhone({ savesData: true });
     const film = phone.begin();
     await settle();
-    await phone.sent(80);
+    await phone.sent(part(8));
     await phone.answer({ kind: "broken" });
     expect(phone.calls).toEqual([
       "start film.mp4 at 0",
@@ -374,7 +380,7 @@ describe("A person who leaves the page during a large file", () => {
       const phone = createPhone();
       const film = phone.begin();
       await settle();
-      await phone.sent(80);
+      await phone.sent(part(8));
       await phone.hide();
       await phone.show();
       if (isLate) await phone.sent(SIZE);
@@ -457,11 +463,14 @@ describe("A person who leaves the page during a large file", () => {
     const phone = createPhone();
     phone.begin();
     await settle();
+    expect(phone.countAwake()).toBe(1);
     await phone.lose();
     await phone.answer({ kind: "broken" });
     expect(phone.steps["film.mp4"]?.at(-1)).toEqual({ kind: "no-connection" });
     expect(phone.calls).toHaveLength(2);
+    expect(phone.countAwake()).toBe(0);
     await phone.find();
+    expect(phone.countAwake()).toBe(1);
     expect(phone.calls).toHaveLength(4);
     expect(phone.steps["film.mp4"]?.at(-1)).toEqual({
       kind: "uploading",
@@ -471,15 +480,128 @@ describe("A person who leaves the page during a large file", () => {
   });
 });
 
+describe("A start with no answer", () => {
+  const LOST: StartAnswer = { kind: "no-answer" };
+  const open: StartAnswer = {
+    kind: "open",
+    address: { uploadUrl: "https://api.example/upload", secret: "film.mp4" },
+  };
+
+  test("[control:large-page-lost-starts] after an absence it costs no try, and the file arrives", async () => {
+    const phone = createPhone({
+      starts: [open, LOST, open, LOST, open, LOST, open, LOST, open],
+    });
+    const film = phone.begin();
+    await settle();
+    for (const _ of [1, 2, 3, 4]) {
+      await phone.sent(part(8));
+      await phone.hide();
+      await phone.answer({ kind: "broken" });
+      await phone.show();
+      expect(phone.steps["film.mp4"]?.at(-1)).toEqual({ kind: "waiting" });
+      await phone.pass(5);
+      expect(phone.calls.at(-1)).toBe("send film.mp4");
+    }
+    await phone.answer(STORED);
+    expect(film.outcome()).toEqual(STORED);
+  });
+
+  test("[control:large-page-lost-starts-end] two minutes with no answer are the end, and the words say only what the app knows", async () => {
+    for (const [percent, outcome] of [
+      [8, { kind: "refused", reason: BROKEN_WORDS }],
+      [99, { kind: "no-answer" }],
+      [100, { kind: "no-answer" }],
+    ] as const) {
+      const phone = createPhone({
+        starts: [open, ...Array.from({ length: 60 }, () => LOST)],
+      });
+      const film = phone.begin();
+      await settle();
+      await phone.sent(part(percent));
+      await phone.answer({ kind: "broken" });
+      await phone.pass(119);
+      expect(film.outcome()).toBeNull();
+      await phone.pass(11);
+      expect(film.outcome()).toEqual(outcome);
+      expect(phone.countAwake()).toBe(0);
+    }
+  });
+
+  test("[control:large-page-lost-starts-return] the two minutes begin again when the person comes back", async () => {
+    const phone = createPhone({
+      starts: [open, ...Array.from({ length: 60 }, () => LOST)],
+    });
+    const film = phone.begin();
+    await settle();
+    await phone.answer({ kind: "broken" });
+    await phone.pass(100);
+    await phone.hide();
+    await phone.pass(100);
+    await phone.show();
+    await phone.pass(100);
+    expect(film.outcome()).toBeNull();
+    await phone.pass(30);
+    expect(film.outcome()).toEqual({ kind: "refused", reason: BROKEN_WORDS });
+  });
+
+  test("[control:large-page-offline-later] a connection that goes while the page waits replaces the old percent", async () => {
+    const phone = createPhone();
+    phone.begin();
+    await settle();
+    await phone.sent(part(43));
+    await phone.hide();
+    await phone.answer({ kind: "broken" });
+    await phone.lose();
+    await phone.show();
+    expect(phone.steps["film.mp4"]?.at(-1)).toEqual({ kind: "no-connection" });
+  });
+});
+
 describe("Stop during a large file", () => {
+  test("[control:large-page-stop-known] with no answer to the close, a file whose last bytes never left is not there", async () => {
+    for (const [percent, outcome] of [
+      [40, { kind: "stopped" }],
+      [97, { kind: "no-answer" }],
+      [100, { kind: "no-answer" }],
+    ] as const) {
+      const phone = createPhone({ closes: ["no-answer"] });
+      const film = phone.begin();
+      await settle();
+      await phone.sent(part(percent));
+      await phone.lose();
+      await phone.answer({ kind: "broken" });
+      await film.stop();
+      expect(film.outcome()).toEqual(outcome);
+    }
+  });
+
+  test("[control:large-page-find] the app asks again for a file with an unknown end", async () => {
+    const large = {
+      scope: office,
+      file: new File([new Uint8Array(SIZE)], "film.mp4"),
+      name: "film.mp4",
+      key: "film.mp4:0",
+    };
+    const { signal } = new AbortController();
+    for (const [closes, starts, found] of [
+      [["no-file"], [], { kind: "none" }],
+      [["no-answer"], [], { kind: "unknown" }],
+      [["file-is-there"], [STORED], STORED],
+      [["file-is-there"], [{ kind: "no-answer" }], { kind: "unknown" }],
+    ] as const)
+      expect(
+        await createPhone({ closes, starts }).lookFor(large, signal),
+      ).toEqual(found);
+  });
+
   test("[control:large-page-stop] the bytes stop and the upload closes", async () => {
     const phone = createPhone();
     const film = phone.begin();
     await settle();
-    await phone.sent(80);
+    await phone.sent(part(8));
     await film.stop();
     expect(phone.calls.slice(2)).toEqual(["the bytes stop", "close film.mp4"]);
-    expect(film.outcome()).toEqual({ kind: "stopped" });
+    expect(film.outcome()).toEqual({ kind: "stopped", hasNoFile: true });
     expect([phone.countAwake(), phone.countListeners()]).toEqual([0, 0]);
   });
 
@@ -501,6 +623,7 @@ describe("Stop during a large file", () => {
     const lost = createPhone({ closes: ["no-answer"] });
     const photo = lost.begin();
     await settle();
+    await lost.sent(SIZE);
     await photo.stop();
     expect(photo.outcome()).toEqual({ kind: "no-answer" });
   });

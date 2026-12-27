@@ -5,6 +5,8 @@ export const LARGE_UPLOAD_LIMITS = {
   silentMs: 60_000,
   silentAfterLastByteMs: 190_000,
   waitAfterLastByteMs: 5_000,
+  longestLostStartsMs: 120_000,
+  lastBytes: 2_097_152,
   newStarts: 2,
   longestSends: 6,
 } as const;
@@ -72,6 +74,7 @@ export interface LargeUploadEffects {
   ) => Promise<BytesAnswer>;
   readonly close: (large: LargeFile) => Promise<CloseAnswer>;
   readonly wait: (ms: number, signal: AbortSignal) => Promise<void>;
+  readonly now: () => number;
   readonly page: PageOfUpload;
 }
 
@@ -80,11 +83,17 @@ export interface EndsOfUpload {
   readonly person: AbortSignal;
 }
 
-export type LargeUpload = (
-  large: LargeFile,
-  ends: EndsOfUpload,
-  tell: (step: LargeStep) => void,
-) => Promise<UploadOutcome>;
+export type FoundFile =
+  Final<"stored"> | { readonly kind: "none" } | { readonly kind: "unknown" };
+
+export interface LargeUploads {
+  readonly send: (
+    large: LargeFile,
+    ends: EndsOfUpload,
+    tell: (step: LargeStep) => void,
+  ) => Promise<UploadOutcome>;
+  readonly find: (large: LargeFile, person: AbortSignal) => Promise<FoundFile>;
+}
 
 const ENDED_WORDS =
   "This upload ended before the file was there. Send the file again";
@@ -93,7 +102,9 @@ const BUSY_WORDS =
 const BROKEN_WORDS = "The connection broke. Send the file again";
 
 function wordsAfter(
-  answer: Exclude<BytesAnswer, Final<"stored" | "refused">>,
+  answer:
+    | Exclude<BytesAnswer, Final<"stored" | "refused">>
+    | Final<"busy" | "no-answer">,
 ): string {
   switch (answer.kind) {
     case "too-slow":
@@ -103,6 +114,7 @@ function wordsAfter(
     case "busy":
       return BUSY_WORDS;
     case "broken":
+    case "no-answer":
       return BROKEN_WORDS;
   }
 }
@@ -122,20 +134,24 @@ export function createLargeUploads({
   sendBytes,
   close,
   wait,
+  now,
   page,
-}: LargeUploadEffects): LargeUpload {
+}: LargeUploadEffects): LargeUploads {
   let filesBefore: Promise<unknown> = Promise.resolve();
 
   function untilPage(
     isReady: () => boolean,
     signal: AbortSignal,
+    tellNoConnection: () => void,
   ): Promise<void> {
     return new Promise((resolve) => {
-      if (signal.aborted || isReady()) {
+      if (signal.aborted) {
         resolve();
         return;
       }
+      if (!page.isOnline()) tellNoConnection();
       const look = () => {
+        if (!signal.aborted && !page.isOnline()) tellNoConnection();
         if (!signal.aborted && !isReady()) return;
         leave();
         signal.removeEventListener("abort", look);
@@ -157,6 +173,7 @@ export function createLargeUploads({
     const endCall = () => call.abort();
     let silence = new AbortController();
     let areBytesOut = false;
+    let canBeThere = false;
     let wasAway = !page.isVisible() || !page.isOnline();
     let percent = 0;
     const listenAgain = () => {
@@ -185,6 +202,7 @@ export function createLargeUploads({
       (sentBytes) => {
         if (call.signal.aborted || areBytesOut) return;
         areBytesOut = sentBytes >= file.size;
+        canBeThere = sentBytes + LARGE_UPLOAD_LIMITS.lastBytes >= file.size;
         listenAgain();
         const next = Math.floor((sentBytes / file.size) * 100);
         if (areBytesOut) {
@@ -199,23 +217,34 @@ export function createLargeUploads({
     silence.abort();
     leavePage();
     signal.removeEventListener("abort", endCall);
-    return { answer, areBytesOut, wasAway };
+    return { answer, areBytesOut, canBeThere, wasAway };
+  }
+
+  async function find(
+    large: LargeFile,
+    person: AbortSignal,
+  ): Promise<FoundFile> {
+    const closed = await close(large);
+    if (closed === "no-file") return { kind: "none" };
+    if (closed === "no-answer") return { kind: "unknown" };
+    const answer = await start(large, person);
+    return answer.kind === "stored" ? answer : { kind: "unknown" };
   }
 
   async function endAfterStop(
     large: LargeFile,
     person: AbortSignal,
+    canBeThere: boolean,
   ): Promise<UploadOutcome> {
     if (person.aborted) return { kind: "stopped" };
-    switch (await close(large)) {
-      case "no-file":
-        return { kind: "stopped" };
-      case "file-is-there": {
-        const answer = await start(large, person);
-        return answer.kind === "stored" ? answer : { kind: "no-answer" };
-      }
-      case "no-answer":
-        return { kind: "no-answer" };
+    const found = await find(large, person);
+    switch (found.kind) {
+      case "stored":
+        return found;
+      case "none":
+        return { kind: "stopped", hasNoFile: true };
+      case "unknown":
+        return { kind: canBeThere ? "no-answer" : "stopped" };
     }
   }
 
@@ -224,41 +253,53 @@ export function createLargeUploads({
     person: AbortSignal,
     signal: AbortSignal,
     tell: (step: LargeStep) => void,
+    screen: { readonly stayOn: () => void; readonly mayGoDark: () => void },
   ): Promise<UploadOutcome> {
     let sends = 0;
     let breaks = 0;
+    let canBeThere = false;
+    let asksSince: number | null = null;
     let lastWords: string | null = null;
+    const isReady = () => page.isOnline() && (sends === 0 || page.isVisible());
     while (true) {
-      if (!page.isOnline()) tell({ kind: "no-connection" });
-      await untilPage(
-        () => page.isOnline() && (sends === 0 || page.isVisible()),
-        signal,
-      );
+      if (!isReady()) {
+        screen.mayGoDark();
+        asksSince = null;
+        await untilPage(isReady, signal, () => tell({ kind: "no-connection" }));
+      }
       if (signal.aborted && sends === 0) return { kind: "stopped" };
+      screen.stayOn();
+      asksSince ??= now();
       const begun = signal.aborted ? null : await start(large, signal);
-      if (begun === null || signal.aborted) return endAfterStop(large, person);
+      if (begun === null || signal.aborted)
+        return endAfterStop(large, person, canBeThere);
       if (begun.kind === "busy" || begun.kind === "no-answer") {
         if (sends === 0) return { kind: "busy" };
-        breaks += 1;
-        if (breaks > LARGE_UPLOAD_LIMITS.newStarts)
-          return { kind: "no-answer" };
+        if (now() - asksSince >= LARGE_UPLOAD_LIMITS.longestLostStartsMs)
+          return canBeThere
+            ? { kind: "no-answer" }
+            : { kind: "refused", reason: lastWords ?? wordsAfter(begun) };
+        tell({ kind: "waiting" });
         await wait(LARGE_UPLOAD_LIMITS.waitAfterLastByteMs, signal);
         continue;
       }
+      asksSince = null;
       if (begun.kind !== "open") return begun;
       if (lastWords !== null) {
         await close(large);
         return { kind: "refused", reason: lastWords };
       }
-      const { answer, areBytesOut, wasAway } = await sendOnce(
+      const sent = await sendOnce(
         begun.address,
         large.file,
         sends > 0,
         signal,
         tell,
       );
+      const { answer, areBytesOut, wasAway } = sent;
+      canBeThere = sent.canBeThere;
       if (answer.kind === "stored") return answer;
-      if (signal.aborted) return endAfterStop(large, person);
+      if (signal.aborted) return endAfterStop(large, person, canBeThere);
       if (answer.kind === "refused") {
         await close(large);
         return answer;
@@ -282,7 +323,7 @@ export function createLargeUploads({
     }
   }
 
-  return async (large, ends, tell) => {
+  const send: LargeUploads["send"] = async (large, ends, tell) => {
     const signal = firstOf(ends);
     const before = filesBefore;
     const turn = Promise.withResolvers<void>();
@@ -296,12 +337,23 @@ export function createLargeUploads({
       turn.resolve();
       return { kind: "stopped" };
     }
-    const sleepAgain = page.keepAwake();
+    let goDark: (() => void) | null = null;
+    const screen = {
+      stayOn: () => {
+        goDark ??= page.keepAwake();
+      },
+      mayGoDark: () => {
+        goDark?.();
+        goDark = null;
+      },
+    };
     try {
-      return await sendUntilStored(large, ends.person, signal, tell);
+      return await sendUntilStored(large, ends.person, signal, tell, screen);
     } finally {
-      sleepAgain();
+      screen.mayGoDark();
       turn.resolve();
     }
   };
+
+  return { send, find };
 }

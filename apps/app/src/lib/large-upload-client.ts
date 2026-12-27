@@ -22,6 +22,8 @@ const TYPE_OF_THE_API =
   /^[a-z0-9][a-z0-9.+-]{0,63}\/[a-z0-9][a-z0-9.+-]{0,63}$/i;
 const OTHER_FILE_WORDS =
   "Nech has a different file from this upload. Choose the file again";
+const ARCHIVED_WORDS =
+  "This channel is archived, so nobody can send a file there";
 const SHORTEST_BUSY_WAIT_MS = 1_000;
 const USUAL_BUSY_WAIT_MS = 5_000;
 const LONGEST_BUSY_WAIT_MS = 60_000;
@@ -33,7 +35,10 @@ function wordsOfBytes(payload: unknown): string {
 
 function wordsOfStart(payload: unknown): string {
   const error = readApiErrorDto(payload);
-  if (error?.code === "CONFLICT") return `${NOT_TAKEN_WORDS}. Add it again`;
+  if (error?.code === "CONFLICT")
+    return error.message.endsWith("archived conversation")
+      ? ARCHIVED_WORDS
+      : `${NOT_TAKEN_WORDS}. Add it again`;
   if (error?.code !== "QUOTA_EXCEEDED") return NOT_TAKEN_WORDS;
   if (error.message.startsWith("workspace storage")) return NO_SPACE_WORDS;
   return error.message.startsWith("workspace ")
@@ -196,5 +201,6 @@ export const browserLargeUploadEffects: LargeUploadEffects = {
   sendBytes,
   close,
   wait,
+  now: () => performance.now(),
   page: browserPage,
 };

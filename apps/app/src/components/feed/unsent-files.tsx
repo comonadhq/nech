@@ -1,10 +1,11 @@
 "use client";
 
-import { CompactButton } from "@nech/ui";
+import { announce, CompactButton } from "@nech/ui";
 import * as React from "react";
 import { needsOpenApp, type ChosenFile } from "../../lib/chosen-files";
 import { hasContentWithout, withoutStoredFiles } from "../../lib/outbox";
 import type { PendingSubmission } from "../../lib/pending-send";
+import { saidStep } from "../../lib/said-steps";
 import { useFilesProgress } from "../chat-memory-provider";
 import { FileTile } from "../files/file-tile";
 import { useIsTouchScreen } from "./use-touch-screen";
@@ -15,6 +16,20 @@ export function UnsentFiles({
   readonly files: readonly ChosenFile[];
 }): React.JSX.Element {
   const progress = useFilesProgress(files);
+  const isTouch = useIsTouchScreen();
+  const heard = React.useRef(progress);
+  React.useEffect(() => {
+    const before = heard.current;
+    heard.current = progress;
+    for (const [index, now] of progress.entries()) {
+      const name = files[index]?.name;
+      const words =
+        name === undefined
+          ? null
+          : saidStep(name, before[index] ?? now, now, isTouch);
+      if (words !== null) announce(words);
+    }
+  }, [files, isTouch, progress]);
   return (
     <ul
       aria-label="Files of this message"

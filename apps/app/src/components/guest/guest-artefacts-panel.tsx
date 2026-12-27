@@ -24,7 +24,7 @@ import {
 } from "@nech/ui";
 import { Download, FileText, Upload } from "lucide-react";
 import * as React from "react";
-import { appUploadRefusal, fileStateWords } from "../../lib/file-words";
+import { fileStateWords, guestFileRefusal } from "../../lib/file-words";
 import type { FormSendResult } from "../../lib/form-send";
 import { describeUnsentFile } from "../../lib/guest-notices";
 import type { GuestSessionPublicView } from "../../lib/guest-session-model";
@@ -163,7 +163,7 @@ export function GuestArtefactsPanel({
                 value={selectedFile ? [selectedFile] : []}
                 onValueChange={(files) => {
                   const file = files[0] ?? null;
-                  const refusal = file === null ? null : appUploadRefusal(file);
+                  const refusal = file === null ? null : guestFileRefusal(file);
                   setLocalError(refusal);
                   onDraftChange({
                     ...draft,

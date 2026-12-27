@@ -165,7 +165,11 @@ export function FileTile({
       )}
       {percent === null ? null : (
         <span
-          aria-hidden="true"
+          role="progressbar"
+          aria-label={name}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
           data-testid="file-tile-percent"
           className="absolute bottom-0 left-0 h-0.75 rounded-full bg-state-moving"
           style={{ width: `${percent}%` }}

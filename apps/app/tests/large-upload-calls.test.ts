@@ -98,10 +98,10 @@ test("[control:large-page-type-rule] the page names a type only when the API tak
     if (type !== null) expect(normalizeMimeType(type).ok).toBe(true);
 });
 
-test("[control:large-page-first-bytes] a file with the first bytes of a TIFF stays above 4 MB, whatever its name and its type say", async () => {
-  const outcomeOf = (name: string, type: string, start: string) => {
+test("[control:large-page-first-bytes] a file with the first bytes of a TIFF, a raw photo, a JPEG XL or a GIF stays above 4 MB, whatever its name says", async () => {
+  const outcomeOf = (name: string, type: string, start: string, at = 0) => {
     const bytes = Buffer.alloc(5_200_000);
-    bytes.write(start, "latin1");
+    bytes.write(start, at, "latin1");
     return browserFileEffects.upload(
       office,
       {
@@ -115,15 +115,74 @@ test("[control:large-page-first-bytes] a file with the first bytes of a TIFF sta
       { stop: AbortSignal.abort(), tell: () => undefined },
     );
   };
-  for (const start of ["II*\0", "MM\0*", "II+\0", "MM\0+"])
-    expect(await outcomeOf("offer.pdf", "application/pdf", start)).toEqual({
-      kind: "refused",
-      reason:
-        "5.2 MB. This type of picture can have up to 4 MB, because Nech cannot remove the place where it was made",
-    });
-  expect(await outcomeOf("offer.pdf", "application/pdf", "%PDF")).toEqual({
-    kind: "stopped",
+  const refused = {
+    kind: "refused",
+    reason:
+      "5.2 MB. This type of picture can have up to 4 MB, because Nech cannot remove the place where it was made",
+  } as const;
+  for (const [start, at] of [
+    ["II*\0", 0],
+    ["MM\0*", 0],
+    ["II+\0", 0],
+    ["MM\0+", 0],
+    ["IIRO", 0],
+    ["IIU\0", 0],
+    ["II\x1a\0\0\0HEAPCCDR", 0],
+    ["\0\0\0\x18ftypcrx ", 0],
+    ["FUJIFILMCCD-RAW", 0],
+    ["\0MRM", 0],
+    ["FOVb", 0],
+    ["\xff\x0a", 0],
+    ["\0\0\0\x0cJXL \r\n\x87\n", 0],
+    ["GIF89a", 0],
+  ] as const)
+    for (const [name, type] of [
+      ["offer.pdf", "application/pdf"],
+      ["IMG_1", ""],
+      ["IMG_1.CR3_original", ""],
+    ] as const)
+      expect([start, await outcomeOf(name, type, start, at)]).toEqual([
+        start,
+        refused,
+      ]);
+  for (const start of [
+    "%PDF",
+    "\xff\xd8\xff\xe0",
+    "\0\0\0\x18ftypheic",
+    "\0\0\0\x18ftypqt  ",
+    "8BPS",
+    "PK\x03\x04",
+  ])
+    expect([start, await outcomeOf("offer.pdf", "", start)]).toEqual([
+      start,
+      { kind: "stopped" },
+    ]);
+});
+
+test("[control:large-page-second-look] a file that nobody can read any more is refused, and the message does not wait for ever", async () => {
+  let reads = 0;
+  const film = new File([new Uint8Array(5_200_000)], "film.mp4");
+  const slice = film.slice.bind(film);
+  film.slice = (...range) => {
+    reads += 1;
+    const part = slice(...range);
+    if (reads > 1)
+      part.arrayBuffer = () => Promise.reject(new Error("the disk went away"));
+    return part;
+  };
+  expect(
+    await browserFileEffects.upload(
+      office,
+      { id: "a", name: "film.mp4", refusal: null, file: film },
+      "a:0",
+      never,
+      { stop: AbortSignal.abort(), tell: () => undefined },
+    ),
+  ).toEqual({
+    kind: "refused",
+    reason: "This file changed after you chose it. Add it again",
   });
+  expect(reads).toBe(2);
 });
 
 test("[control:large-page-own-limit] a call about a file ends at its own limit and at the end of its person, also when the answer never comes", async () => {
