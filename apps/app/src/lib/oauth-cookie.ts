@@ -22,7 +22,7 @@ export function getPendingOAuthCookieName(
     : PENDING_OAUTH_COOKIE_NAME;
 }
 
-function resolvePendingOAuthSigningSecret(
+export function resolveAppCookieSecret(
   explicitSecret?: string,
   canonicalOrigin: string = getCanonicalWebOrigin(),
 ): Buffer | undefined {
@@ -147,7 +147,7 @@ export function encodePendingOAuthCookie(
     readonly canonicalOrigin?: string;
   },
 ): EncodedPendingOAuthCookie {
-  const signingKey = resolvePendingOAuthSigningSecret(
+  const signingKey = resolveAppCookieSecret(
     options?.secret,
     options?.canonicalOrigin,
   );
@@ -197,7 +197,7 @@ export function decodePendingOAuthCookie(
   ) {
     return { ok: false, reason: "malformed" };
   }
-  const signingKey = resolvePendingOAuthSigningSecret(
+  const signingKey = resolveAppCookieSecret(
     options?.secret,
     options?.canonicalOrigin,
   );

@@ -6,7 +6,12 @@ import { tabPerson } from "../lib/tab-person";
 
 const NOTICE_MS = 20_000;
 
-export function TabPerson({ personId }: { readonly personId: string }): null {
+export function TabPerson({
+  personId,
+}: {
+  readonly personId: string;
+  readonly textKey: string | null;
+}): null {
   React.useLayoutEffect(() => {
     if (tabPerson.enter(personId) !== "loaded-again") return;
     toast.info("This tab was open for a different account", {

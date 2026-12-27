@@ -1,3 +1,5 @@
+import { hasTextSecret } from "../../../lib/text-key";
+
 export const dynamic = "force-dynamic";
 
 export async function GET(): Promise<Response> {
@@ -14,7 +16,7 @@ export async function GET(): Promise<Response> {
     api = false;
   }
   return Response.json(
-    { ok: api, checks: { api } },
+    { ok: api, checks: { api, typedText: hasTextSecret() } },
     { status: api ? 200 : 503, headers: { "Cache-Control": "no-store" } },
   );
 }

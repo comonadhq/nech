@@ -27,6 +27,13 @@ import {
   type CookieToSet,
 } from "./lib/supabase-server";
 import {
+  readSessionId,
+  renewTextKey,
+  textCookieOptions,
+  textKeyCookieName,
+  textSignOutCookieName,
+} from "./lib/text-key";
+import {
   checkTabPerson,
   EXPECTED_PERSON_ID_HEADER,
   SESSION_REPLACED_CODE,
@@ -77,7 +84,8 @@ function isProtectedApiPath(pathname: string): boolean {
     pathname.startsWith("/api/workspaces/") ||
     pathname === "/api/invites/redeem" ||
     pathname === "/api/invites/preview" ||
-    pathname === "/api/oauth/decision"
+    pathname === "/api/oauth/decision" ||
+    pathname === "/api/typed-text"
   );
 }
 
@@ -150,6 +158,14 @@ function refuseOtherPerson(
       return unhandled;
     }
   }
+}
+
+function isPageLoad({ method, headers }: NextRequest): boolean {
+  if (method !== "GET") return false;
+  const wanted = headers.get("sec-fetch-dest");
+  return wanted === null
+    ? (headers.get("accept") ?? "").includes("text/html")
+    : wanted === "document";
 }
 
 function applySecurityHeaders(response: NextResponse, pathname: string): void {
@@ -341,6 +357,27 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
       applyCookiesToResponse(response, pendingCookies);
       return response;
     }
+    if (isPageLoad(request)) {
+      const { data } = await supabase.auth.getSession();
+      const made =
+        data.session === null
+          ? null
+          : renewTextKey({
+              cookie: request.cookies.get(textKeyCookieName())?.value,
+              signedOut: request.cookies.get(textSignOutCookieName())?.value,
+              personId: authenticatedUserId,
+              sessionId: readSessionId(data.session.access_token),
+              nowMs: Date.now(),
+            });
+      if (made !== null) {
+        request.cookies.set(textKeyCookieName(), made.cookie);
+        pendingCookies.push({
+          name: textKeyCookieName(),
+          value: made.cookie,
+          options: textCookieOptions(),
+        });
+      }
+    }
     const response = NextResponse.next({ request });
     applySecurityHeaders(response, pathname);
     applyCookiesToResponse(response, pendingCookies);
@@ -402,5 +439,6 @@ export const config = {
     "/api/invites/:path*",
     "/api/guest/:path*",
     "/api/oauth/:path*",
+    "/api/typed-text",
   ],
 };

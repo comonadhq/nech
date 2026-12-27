@@ -22,6 +22,11 @@ import {
   applyCookiesToResponse,
   createSupabaseRouteClient,
 } from "../../../../lib/supabase-server";
+import {
+  textCookieOptions,
+  textKeyCookieName,
+  textSignOutCookieName,
+} from "../../../../lib/text-key";
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const originCheck = assertSameOriginMutation(request);
@@ -83,6 +88,16 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     getPendingOAuthCookieName(canonicalOrigin),
     "",
     buildClearPendingOAuthCookieOptions(canonicalOrigin),
+  );
+  response.cookies.set(
+    textKeyCookieName(canonicalOrigin),
+    "",
+    textCookieOptions(0, canonicalOrigin),
+  );
+  response.cookies.set(
+    textSignOutCookieName(canonicalOrigin),
+    String(Date.now()),
+    textCookieOptions(undefined, canonicalOrigin),
   );
   return response;
 }
