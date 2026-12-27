@@ -228,6 +228,7 @@ test("[control:kept-used-key] a changed text whose first form arrived goes out o
   await expect.poll(() => readKept(page)).toBeNull();
   await putKept(page, olderCopy);
   await loadAgain(page);
+  await expect(composerOf(page)).toHaveValue(text);
   await composerOf(page).fill(`${text}, not free`);
   await send(page);
   await expect(unsentOf(page)).toContainText(
