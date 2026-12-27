@@ -1,22 +1,22 @@
 {
   "version": 1,
   "change": "a-used-key-asks-again",
-  "base": "ab7095ff204e8ba905bd376db7cb4130b41db9df",
+  "base": "5233442c207292c54aaa5c412c319c21fa5558b8",
   "scope": [
     {
       "path": ".astack/a-used-key-asks-again-links.json",
       "obligation": "USED-KEY-01"
     },
     {
-      "path": ".astack/archive/a-typed-text-comes-back.json",
-      "obligation": "USED-KEY-01"
-    },
-    {
-      "path": ".astack/proof/a-typed-text-comes-back.json",
+      "path": ".astack/archive/library-large-files.json",
       "obligation": "USED-KEY-01"
     },
     {
       "path": ".astack/proof/a-used-key-asks-again.json",
+      "obligation": "USED-KEY-01"
+    },
+    {
+      "path": ".astack/proof/library-large-files.json",
       "obligation": "USED-KEY-01"
     },
     {
