@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "card-of-two-questions",
-  "base": "5233442c207292c54aaa5c412c319c21fa5558b8",
+  "base": "124295b506762f47ff2034f2330071942ebe603d",
   "scope": [
     {
-      "path": ".astack/archive/library-large-files.json",
+      "path": ".astack/archive/a-used-key-asks-again.json",
       "obligation": "CARD-ONE-01"
     },
     {
@@ -12,11 +12,11 @@
       "obligation": "CARD-ONE-01"
     },
     {
-      "path": ".astack/proof/card-of-two-questions.json",
+      "path": ".astack/proof/a-used-key-asks-again.json",
       "obligation": "CARD-ONE-01"
     },
     {
-      "path": ".astack/proof/library-large-files.json",
+      "path": ".astack/proof/card-of-two-questions.json",
       "obligation": "CARD-ONE-01"
     },
     {
