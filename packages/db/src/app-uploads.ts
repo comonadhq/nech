@@ -9,7 +9,7 @@ import {
   type Result,
   type UploadAddressId,
 } from "@nech/auth";
-import type { UploadLimits } from "@nech/domain";
+import type { ClosedUploadSnapshot, UploadLimits } from "@nech/domain";
 import { sql } from "drizzle-orm";
 import type { ArtefactDbFailure } from "./artefacts";
 import { parseOptionalDate, type RlsTx } from "./rls";
@@ -99,19 +99,23 @@ export function startAppUploadInTx(
 export function closeAppUploadInTx(
   tx: RlsTx,
   input: Pick<StartAppUploadRecord, "conversationId" | "requestKey">,
-): Promise<
-  Result<{ readonly storedArtefactId: ArtefactId | null }, ArtefactDbFailure>
-> {
+): Promise<Result<ClosedUploadSnapshot, ArtefactDbFailure>> {
   return callAfterLimits(
     tx,
     "close_app_upload_in_tx",
-    sql`select * from private.close_app_upload_in_tx(
-      ${input.conversationId}::uuid, ${input.requestKey}::text
-    )`,
-    (row) => {
-      if (row.stored_artefact_id === null) return { storedArtefactId: null };
-      const stored = parseArtefactId(String(row.stored_artefact_id));
-      return stored.ok ? { storedArtefactId: stored.value } : undefined;
+    sql`select closed.*, private.is_conversation_member(
+        private.current_workspace_id(), ${input.conversationId}::uuid
+      ) as is_member
+      from private.close_app_upload_in_tx(
+        ${input.conversationId}::uuid, ${input.requestKey}::text
+      ) closed`,
+    ({ stored_artefact_id: storedId, is_member: isMember }) => {
+      if (typeof isMember !== "boolean") return undefined;
+      if (storedId === null) return { storedArtefactId: null, isMember };
+      const stored = parseArtefactId(String(storedId));
+      return stored.ok
+        ? { storedArtefactId: stored.value, isMember }
+        : undefined;
     },
   );
 }

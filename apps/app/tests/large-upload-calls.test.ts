@@ -1,9 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
-import { startUpload } from "../src/lib/api-client";
+import {
+  closeUpload,
+  startUpload,
+  uploadArtefactMultipart,
+} from "../src/lib/api-client";
 import type { ChatScope } from "../src/lib/chat-memory";
 import { fetchInTime } from "../src/lib/file-calls";
 import { browserFileEffects } from "../src/lib/file-upload";
 import { browserLargeUploadEffects } from "../src/lib/large-upload-client";
+import { relayApiResult } from "../src/lib/route-helpers";
 import { normalizeMimeType } from "../../../packages/domain/src";
 
 const savedFetch = globalThis.fetch;
@@ -60,6 +65,82 @@ test("[control:large-page-old-api] an API with no such door is no lost access to
     ),
   );
   expect(await start()).toMatchObject({ ok: false, status: 404 });
+});
+
+const lost = (): Response => {
+  throw new TypeError("fetch failed");
+};
+
+test("[control:small-file-end] the app server names a time for the next try only when the API did, because only then nothing was saved", async () => {
+  const headers = { "Retry-After": "5" };
+  const error = { code: "STORAGE_UNAVAILABLE", message: "Not now." };
+  for (const [respond, status, retryAfter] of [
+    [() => Response.json({ error }, { status: 503, headers }), 503, "5"],
+    [() => Response.json({ error }, { status: 503 }), 503, null],
+    [() => Response.json({ error }, { status: 504 }), 504, null],
+    [() => new Response("<html>", { status: 504 }), 504, null],
+    [() => new Response("<html>", { status: 502 }), 502, null],
+    [() => new Response("half an ans", { status: 201 }), 503, null],
+    [lost, 503, null],
+  ] as const) {
+    answerEachCall(respond);
+    const relayed = relayApiResult(
+      await uploadArtefactMultipart(
+        "token",
+        "w1",
+        "multipart/form-data; boundary=x",
+        new ArrayBuffer(1),
+      ),
+    );
+    expect([relayed.status, relayed.headers.get("Retry-After")]).toEqual([
+      status,
+      retryAfter,
+    ]);
+  }
+});
+
+test("[control:large-page-close-answer] the page takes a file as not there only from an API that still sees the chat for this person", async () => {
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: { location: { origin: "https://app.example" } },
+  });
+  const film = {
+    scope: office,
+    name: "film",
+    key: "a:0",
+    file: new File(["x"], "film"),
+  };
+  const named = { conversationId: "office", idempotencyKey: "a:0" };
+  const unknown = { kind: "unknown" } as const;
+  for (const [ofTheApi, found] of [
+    [
+      () => Response.json({ storedArtefactId: null, isMember: true }),
+      { kind: "none" },
+    ],
+    [
+      () => Response.json({ storedArtefactId: "film" }),
+      { kind: "there", artefactId: "film" },
+    ],
+    [() => Response.json({ storedArtefactId: null, isMember: false }), unknown],
+    [() => Response.json({ storedArtefactId: null }), unknown],
+    [lost, unknown],
+  ] as const) {
+    answerEachCall(ofTheApi);
+    const relayed = relayApiResult(await closeUpload("token", "w1", named));
+    answerEachCall(() => relayed.clone());
+    expect(
+      await browserFileEffects.lookForFile(office, "a:0"),
+    ).toEqual<unknown>(found);
+    expect(await browserLargeUploadEffects.close(film)).toEqual<unknown>(found);
+    expect(bodies).toEqual([named, named]);
+  }
+  const ofTheLastRelease = () => Response.json({ storedArtefactId: null });
+  for (const respond of [lost, ofTheLastRelease]) {
+    answerEachCall(respond);
+    expect(await browserFileEffects.lookForFile(office, "a:0")).toEqual(
+      unknown,
+    );
+  }
 });
 
 test("[control:large-page-type-rule] the page names a type only when the API takes it", async () => {

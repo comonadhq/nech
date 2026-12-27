@@ -6,16 +6,17 @@ LongestSends == 6
 LongestLostStarts == 2
 Ends == {"stored", "ended", "stopped"}
 
-VARIABLES page, app, isOpen, hasArrived, file, sends, breaks, lost, wasAway, canBeThere, claim, sentAgain, leftSince, breaksHere, lostHere
+VARIABLES page, app, isMember, isOpen, hasArrived, file, sends, breaks, lost, wasAway, canBeThere, claim, sentAgain, leftSince, breaksHere, lostHere
 
 code == <<app, sends, breaks, lost, wasAway, canBeThere, claim>>
-server == <<isOpen, hasArrived, file>>
+server == <<isMember, isOpen, hasArrived, file>>
 seen == <<sentAgain, leftSince, breaksHere, lostHere>>
-vars == <<page, app, isOpen, hasArrived, file, sends, breaks, lost, wasAway, canBeThere, claim, sentAgain, leftSince, breaksHere, lostHere>>
+vars == <<page, app, isMember, isOpen, hasArrived, file, sends, breaks, lost, wasAway, canBeThere, claim, sentAgain, leftSince, breaksHere, lostHere>>
 
 Init ==
   /\ page = "here"
   /\ app = "waits"
+  /\ isMember = TRUE
   /\ isOpen = FALSE
   /\ hasArrived = FALSE
   /\ file = FALSE
@@ -37,6 +38,8 @@ End(end, words) ==
   /\ claim' = words
   /\ UNCHANGED <<sends, breaks, lost, wasAway, canBeThere>>
 
+WhatTheAppKnows == IF canBeThere THEN "unknown" ELSE "not there"
+
 SendBytes ==
   /\ app' = "sends"
   /\ isOpen' = TRUE
@@ -48,7 +51,7 @@ SendBytes ==
   /\ sentAgain' = (sentAgain \/ file)
   /\ leftSince' = (page = "away")
   /\ lostHere' = 0
-  /\ UNCHANGED <<page, file, breaks, claim, breaksHere>>
+  /\ UNCHANGED <<page, isMember, file, breaks, claim, breaksHere>>
 
 BeginToAsk ==
   /\ app = "waits"
@@ -58,20 +61,23 @@ BeginToAsk ==
 
 Ask ==
   /\ app = "asks"
-  /\ IF file
+  /\ IF ~isMember
+     THEN /\ End("ended", WhatTheAppKnows)
+          /\ UNCHANGED <<page, server, seen>>
+     ELSE IF file
      THEN /\ End("stored", "there")
           /\ UNCHANGED <<page, server, seen>>
      ELSE IF IsLast
      THEN /\ End("ended", "not there")
           /\ isOpen' = FALSE
-          /\ UNCHANGED <<page, hasArrived, file, seen>>
+          /\ UNCHANGED <<page, isMember, hasArrived, file, seen>>
      ELSE SendBytes
 
 AskWithNoAnswer ==
   /\ app = "asks"
   /\ sends > 0
   /\ IF lost >= LongestLostStarts
-     THEN End("ended", IF canBeThere THEN "unknown" ELSE "not there")
+     THEN End("ended", WhatTheAppKnows)
      ELSE /\ lost' = lost + 1
           /\ app' = "waits"
           /\ UNCHANGED <<sends, breaks, wasAway, canBeThere, claim>>
@@ -88,14 +94,14 @@ Arrive ==
   /\ canBeThere
   /\ isOpen
   /\ hasArrived' = TRUE
-  /\ UNCHANGED <<page, code, isOpen, file, seen>>
+  /\ UNCHANGED <<page, code, isMember, isOpen, file, seen>>
 
 Store ==
   /\ isOpen
   /\ hasArrived
   /\ file' = TRUE
   /\ isOpen' = FALSE
-  /\ UNCHANGED <<page, code, hasArrived, seen>>
+  /\ UNCHANGED <<page, code, isMember, hasArrived, seen>>
 
 Answer ==
   /\ app = "sends"
@@ -127,22 +133,30 @@ Return ==
   /\ lostHere' = 0
   /\ UNCHANGED <<app, sends, breaks, wasAway, canBeThere, claim, server, sentAgain, leftSince, breaksHere>>
 
+LoseChat ==
+  /\ isMember
+  /\ isMember' = FALSE
+  /\ UNCHANGED <<page, code, isOpen, hasArrived, file, seen>>
+
 Stop ==
   /\ app \in {"waits", "asks", "sends"}
-  /\ IF file THEN End("stored", "there") ELSE End("stopped", "not there")
+  /\ IF ~isMember
+     THEN End("stopped", WhatTheAppKnows)
+     ELSE IF file THEN End("stored", "there") ELSE End("stopped", "not there")
   /\ isOpen' = FALSE
-  /\ UNCHANGED <<page, hasArrived, file, seen>>
+  /\ UNCHANGED <<page, isMember, hasArrived, file, seen>>
 
 StopWithNoAnswer ==
   /\ app \in {"waits", "asks", "sends"}
-  /\ End("stopped", IF canBeThere THEN "unknown" ELSE "not there")
+  /\ End("stopped", WhatTheAppKnows)
   /\ UNCHANGED <<page, server, seen>>
 
 LookAgain ==
   /\ claim = "unknown"
+  /\ isMember
   /\ claim' = IF file THEN "there" ELSE "not there"
   /\ isOpen' = FALSE
-  /\ UNCHANGED <<page, app, sends, breaks, lost, wasAway, canBeThere, hasArrived, file, seen>>
+  /\ UNCHANGED <<page, app, isMember, sends, breaks, lost, wasAway, canBeThere, hasArrived, file, seen>>
 
 Rest ==
   /\ app \in Ends
@@ -159,6 +173,7 @@ Next ==
   \/ Break
   \/ Leave
   \/ Return
+  \/ LoseChat
   \/ Stop
   \/ StopWithNoAnswer
   \/ LookAgain
@@ -175,6 +190,7 @@ Spec ==
 TypeOK ==
   /\ page \in {"here", "away"}
   /\ app \in {"waits", "asks", "sends"} \cup Ends
+  /\ isMember \in BOOLEAN
   /\ isOpen \in BOOLEAN
   /\ hasArrived \in BOOLEAN
   /\ file \in BOOLEAN

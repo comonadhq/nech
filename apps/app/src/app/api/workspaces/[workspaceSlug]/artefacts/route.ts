@@ -190,7 +190,16 @@ export async function POST(
 
   const { workspaceSlug } = await context.params;
   const ctx = await resolveWorkspaceRouteContext(workspaceSlug, request.signal);
-  if (!ctx.ok) return ctx.response;
+  if (!ctx.ok) {
+    return ctx.response.status < 500
+      ? ctx.response
+      : jsonError(
+          503,
+          "STORAGE_UNAVAILABLE",
+          "Nothing was saved. Try again in some seconds.",
+          { "Retry-After": "5" },
+        );
+  }
 
   const contentType = request.headers.get("content-type");
   if (isMultipartHeader(contentType) && contentType !== null) {

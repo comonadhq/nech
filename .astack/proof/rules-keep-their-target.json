@@ -1,14 +1,14 @@
 {
   "version": 1,
   "change": "rules-keep-their-target",
-  "base": "22f2d704ab23c43a3a74daa941b8150c22ecc822",
+  "base": "75464bcce01caabe9047d67699ee4a3a3d05890c",
   "scope": [
     {
-      "path": ".astack/archive/one-row-of-buttons.json",
+      "path": ".astack/archive/lost-file-has-a-word.json",
       "obligation": "RULES-01"
     },
     {
-      "path": ".astack/proof/one-row-of-buttons.json",
+      "path": ".astack/proof/lost-file-has-a-word.json",
       "obligation": "RULES-01"
     },
     {
