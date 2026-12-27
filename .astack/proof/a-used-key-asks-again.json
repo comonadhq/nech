@@ -56,6 +56,10 @@
       "obligation": "USED-KEY-01"
     },
     {
+      "path": "apps/web/tests/changes-without-entry.ts",
+      "obligation": "USED-KEY-01"
+    },
+    {
       "path": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
       "obligation": "USED-KEY-01"
     },

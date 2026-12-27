@@ -1,5 +1,6 @@
 /** Merged changes that nobody who uses Nech can notice. The names stand in alphabetical order, so two branches seldom write at the same place. */
 export const CHANGES_WITHOUT_ENTRY: Readonly<Record<string, number>> = {
+  "a-used-key-asks-again": 261,
   "acceptance-clause-of-the-terms": 84,
   "agents-hub-and-setup-guides": 50,
   "calls-of-the-picture-process": 232,
