@@ -137,6 +137,72 @@ function isRefresh(request: Request) {
   return headers.rsc === "1" && !headers["next-router-prefetch"];
 }
 
+async function holdRefresh(page: Page, path: string) {
+  const asked = Promise.withResolvers<Request>();
+  const renamed = Promise.withResolvers<void>();
+  await page.route(path + "?**", async (route) => {
+    if (isRefresh(route.request())) {
+      asked.resolve(route.request());
+      await renamed.promise;
+    }
+    await route.continue();
+  });
+  return { asked: asked.promise, release: renamed.resolve };
+}
+
+test("[control:address-in-flight] a rename during a page refresh keeps the open editor", async ({
+  page,
+  board,
+}) => {
+  const refresh = await holdRefresh(page, board.url + "governance");
+  await board.alice.login(page, "governance");
+  await page.getByRole("button", { name: "Edit policy" }).click();
+  const rule = page.getByLabel("maxHopDepth");
+  await rule.fill("4");
+  const request = await refresh.asked;
+  await renameElsewhere(page, board);
+  refresh.release();
+  await expect(openAddress(page)).toBeVisible();
+  expect(request.headers()[EXPECTED_WORKSPACE_ID_HEADER]).toBe(board.id);
+  await expect(rule).toHaveValue("4");
+});
+
+test("[control:address-in-flight-reuse] an open chat stays with its Workspace when another takes the address during a refresh", async ({
+  page,
+  board,
+}) => {
+  const chat = board.url + "channels/general";
+  await board.alice.login(page);
+  const refresh = await holdRefresh(page, chat);
+  const draft = "The chairs are at the old building";
+  await composer(page).fill(draft);
+  await addMember(board);
+  const request = await refresh.asked;
+  await renameElsewhere(page, board);
+  const other = await page.request.post(webOrigin + "/api/workspaces", {
+    headers: {
+      origin: webOrigin,
+      [EXPECTED_PERSON_ID_HEADER]: board.alice.user,
+    },
+    data: { slug: board.slug, name: "Second Workspace" },
+  });
+  expect(other.ok()).toBe(true);
+  refresh.release();
+  await expect(openAddress(page)).toBeVisible();
+  expect(request.headers()[EXPECTED_WORKSPACE_ID_HEADER]).toBe(board.id);
+  await expect(page).toHaveURL(chat);
+  await expect(composer(page)).toHaveValue(draft);
+  const bookmark = await page.context().newPage();
+  await bookmark.goto(chat);
+  await expect(bookmark.getByTestId("workspace-menu-trigger")).toContainText(
+    "Second Workspace",
+  );
+  await expect(composer(bookmark)).toHaveValue("");
+  await openAddress(page).click();
+  await expect(page).toHaveURL(newChat(board));
+  await expect(composer(page)).toHaveValue(draft);
+});
+
 for (const change of ["membership", "policy"])
   test(`[control:address-rules] a ${change} update keeps an unsaved rule at the old address`, async ({
     page,

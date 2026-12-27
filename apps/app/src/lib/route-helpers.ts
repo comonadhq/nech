@@ -71,7 +71,7 @@ export function checkExpectedWorkspaceId(
   return { ok: true };
 }
 
-async function readExpectedWorkspaceHeader(): Promise<string | null> {
+export async function readExpectedWorkspaceHeader(): Promise<string | null> {
   try {
     const requestHeaders = await headers();
     return requestHeaders.get(EXPECTED_WORKSPACE_ID_HEADER);

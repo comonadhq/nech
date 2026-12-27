@@ -48,6 +48,10 @@
       "obligation": "ADDRESS-03"
     },
     {
+      "path": "apps/app/src/instrumentation-client.ts",
+      "obligation": "ADDRESS-01"
+    },
+    {
       "path": "apps/app/src/lib/active-workspace.ts",
       "obligation": "ADDRESS-01"
     },
@@ -224,7 +228,7 @@
       }
     ],
     "omitted": [
-      "The model holds the person and Conversation fixed. Browser tests cover a delayed list and both signs of a change of account.",
+      "The model holds the person and Conversation fixed. Browser tests cover both signs of a change of account, delayed replies, a live change to rules and reuse while the page loads.",
       "The model represents a stream by whether it can deliver updates. The restoration test checks both missed and new Messages.",
       "The model includes a definitive refusal before a write. It makes no claim about a send with a lost reply."
     ]

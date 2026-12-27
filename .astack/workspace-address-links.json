@@ -13,6 +13,9 @@
       "criterion": "ADDRESS-01",
       "controls": [
         "address-live-membership",
+        "address-refresh-header",
+        "address-refresh-membership",
+        "address-in-flight-reuse",
         "workspace-rename-bff",
         "workspace-e2e-slug-reuse-isolation",
         "address-ticket",
@@ -26,6 +29,7 @@
         "address-stale-page",
         "address-owner",
         "address-refresh",
+        "address-in-flight",
         "workspace-e2e-switching-and-rename",
         "web-realtime-draft",
         "address-rules"

@@ -14,6 +14,39 @@ interface ActiveTabWorkspace {
 
 let activeTabWorkspace: ActiveTabWorkspace | null = null;
 
+export function withPageWorkspace(
+  send: typeof fetch,
+  location: Pick<Location, "href" | "origin" | "pathname">,
+): typeof fetch {
+  return Object.assign((input: RequestInfo | URL, init?: RequestInit) => {
+    const tab = activeTabWorkspace;
+    if (
+      !tab ||
+      !init?.headers ||
+      input instanceof Request ||
+      (init.method ?? "GET") !== "GET"
+    )
+      return send(input, init);
+    const headers = new Headers(init.headers);
+    if (
+      headers.get("rsc") !== "1" ||
+      headers.has("next-router-prefetch") ||
+      !headers.has("next-router-state-tree")
+    )
+      return send(input, init);
+    const url = new URL(input, location.href);
+    if (
+      url.origin !== location.origin ||
+      url.pathname !== location.pathname ||
+      url.pathname.split("/")[2] !== tab.workspaceSlug ||
+      !url.pathname.startsWith("/w/")
+    )
+      return send(input, init);
+    headers.set(EXPECTED_WORKSPACE_ID_HEADER, tab.workspaceId);
+    return send(input, { ...init, headers, mode: "same-origin" });
+  }, send);
+}
+
 export function bindActiveTabWorkspace(
   workspaceId: string,
   workspaceSlug: string,

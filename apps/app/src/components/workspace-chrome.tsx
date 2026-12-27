@@ -189,7 +189,8 @@ function LiveWorkspace({
 
   React.useEffect(() => {
     writeBrowserActiveWorkspaceCookie({ workspaceId });
-  }, [workspaceId, workspaceSlug]);
+    if (initial.sidebar.workspace.slug !== workspaceSlug) setStatus("moved");
+  }, [workspaceId, workspaceSlug, initial.sidebar.workspace.slug]);
 
   const { data: view, refetch: checkAddress } = useQuery({
     queryKey: ["workspace-shell", workspaceId, "sidebar"],

@@ -9,6 +9,10 @@ import {
 } from "./api-client";
 import type { OversightConversationSummary } from "./oversight-model";
 import { CHANNEL_SLUG_PATTERN } from "./return-url";
+import {
+  parseExpectedWorkspaceHeader,
+  readExpectedWorkspaceHeader,
+} from "./route-helpers";
 import type { ServerTiming } from "./server-timing";
 import { getAccessToken } from "./supabase-server";
 import {
@@ -52,6 +56,22 @@ export type WorkspaceChromeOutcome =
 const listWorkspacesOnce = cache((accessToken: string) =>
   listWorkspaces(accessToken),
 );
+const workspaceForPage = cache(
+  async (
+    slug: string,
+    authenticate: typeof getAccessToken,
+    discover: typeof listWorkspaces,
+  ) => {
+    const expected = parseExpectedWorkspaceHeader(
+      await readExpectedWorkspaceHeader(),
+    );
+    if (!expected.ok) return { kind: "not_found" } as const;
+    return lookupWorkspace(slug, authenticate, discover, {
+      kind: "page",
+      id: expected.workspaceId,
+    });
+  },
+);
 export const loadWorkspaceChrome = cache((workspaceSlug: string) =>
   lookupWorkspaceChrome(workspaceSlug, getAccessToken, listWorkspacesOnce),
 );
@@ -72,7 +92,7 @@ async function lookupWorkspace(
   workspaceSlug: string,
   authenticate: typeof getAccessToken,
   discover: typeof listWorkspaces,
-  id?: string | null,
+  expected: { readonly kind: "page" | "api"; readonly id: string | null },
 ): Promise<WorkspaceLookupOutcome> {
   const session = await authenticate();
   if (!session.authenticated) {
@@ -96,10 +116,17 @@ async function lookupWorkspace(
     };
   }
 
-  const movedTo = newSlug(discovered.data.workspaces, id, workspaceSlug);
-  if (movedTo) return { kind: "not_found", movedTo };
-  const membership = discovered.data.workspaces.find(
-    (item) => item.workspaceSlug === workspaceSlug,
+  if (expected.kind === "api") {
+    const movedTo = newSlug(
+      discovered.data.workspaces,
+      expected.id,
+      workspaceSlug,
+    );
+    if (movedTo) return { kind: "not_found", movedTo };
+  }
+  const pageId = expected.kind === "page" ? expected.id : null;
+  const membership = discovered.data.workspaces.find((item) =>
+    pageId ? item.workspaceId === pageId : item.workspaceSlug === workspaceSlug,
   );
   if (membership === undefined) {
     return { kind: "not_found" };
@@ -135,7 +162,7 @@ export async function lookupWorkspaceChrome(
   discover: typeof listWorkspaces,
   load: typeof loadShell = loadShell,
 ): Promise<WorkspaceChromeOutcome> {
-  const found = await lookupWorkspace(workspaceSlug, authenticate, discover);
+  const found = await workspaceForPage(workspaceSlug, authenticate, discover);
   if (found.kind !== "ok") return found;
   const { accessToken, workspaceId, viewerRole, memberships } = found;
 
@@ -177,9 +204,25 @@ export async function loadWorkspaceShell(
   options?: LoadWorkspaceShellOptions,
 ): Promise<WorkspaceShellLoadOutcome> {
   const layoutFrame = loadWorkspaceChrome(workspaceSlug);
-  const pageFrame = refreshWorkspaceShell(workspaceSlug, query, options);
+  const found = await workspaceForPage(
+    workspaceSlug,
+    getAccessToken,
+    listWorkspacesOnce,
+  );
+  if (found.kind !== "ok") return found;
+  const pageFrame = readShellOfWorkspace(found, query, options);
   const chrome = await layoutFrame;
-  return chrome.kind === "ok" ? pageFrame : chrome;
+  if (chrome.kind !== "ok") return chrome;
+  const page = await pageFrame;
+  if (page.kind !== "ok" || page.view.workspace.slug === workspaceSlug)
+    return page;
+  return {
+    kind: "ok",
+    view: {
+      ...page.view,
+      workspace: { ...page.view.workspace, slug: workspaceSlug },
+    },
+  };
 }
 
 export async function refreshWorkspaceShell(
@@ -188,9 +231,17 @@ export async function refreshWorkspaceShell(
   options?: LoadWorkspaceShellOptions,
 ): Promise<WorkspaceShellLoadOutcome> {
   const timing = options?.timing;
-  const id = options?.expectedWorkspaceId;
+  const expected = {
+    kind: "api",
+    id: options?.expectedWorkspaceId ?? null,
+  } as const;
   const found = await (timing === undefined
-    ? lookupWorkspace(workspaceSlug, getAccessToken, listWorkspacesOnce, id)
+    ? lookupWorkspace(
+        workspaceSlug,
+        getAccessToken,
+        listWorkspacesOnce,
+        expected,
+      )
     : lookupWorkspace(
         workspaceSlug,
         () => timing.time("session", () => getAccessToken()),
@@ -198,7 +249,7 @@ export async function refreshWorkspaceShell(
           timing.time("workspaces", (onAnswer) =>
             listWorkspaces(accessToken, { onAnswer }),
           ),
-        id,
+        expected,
       ));
   if (found.kind !== "ok") return found;
   return readShellOfWorkspace(found, query, options);

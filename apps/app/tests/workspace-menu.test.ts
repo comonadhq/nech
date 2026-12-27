@@ -21,6 +21,7 @@ import { shouldStopRealtimeReconnect } from "../src/lib/realtime-client";
 import {
   bindActiveTabWorkspace,
   fetchWorkspaceApi,
+  withPageWorkspace,
 } from "../src/lib/workspace-fetch";
 import { handleRenameWorkspacePatch } from "../src/lib/workspace-rename-route";
 import { handleWorkspaceShellGet } from "../src/lib/workspace-shell-route";
@@ -118,6 +119,46 @@ function renderWithAppContext(element: React.ReactElement): string {
     ),
   );
 }
+
+test("[control:address-refresh-header] only the open page's own refresh names the Workspace", async () => {
+  const here = new URL("https://app.nech.ai/w/team/channels/general");
+  const calls: RequestInit[] = [];
+  const send = withPageWorkspace(
+    Object.assign(
+      async (_input: RequestInfo | URL, init?: RequestInit) => {
+        calls.push(init ?? {});
+        return new Response();
+      },
+      { preconnect: () => {} },
+    ),
+    here,
+  );
+  const headers = { rsc: "1", "next-router-state-tree": "tree" };
+  const url = new URL("?_rsc=refresh", here);
+  const unbind = bindActiveTabWorkspace(WS_A, "team");
+  try {
+    await send(url, { headers });
+    const current = calls.shift();
+    expect(
+      new Headers(current?.headers).get(EXPECTED_WORKSPACE_ID_HEADER),
+    ).toBe(WS_A);
+    expect(current?.mode).toBe("same-origin");
+    await send(new URL(here.pathname, "https://other.example"), { headers });
+    await send(new URL("/w/team/work", here), { headers });
+    await send(url, { headers: { ...headers, "next-router-prefetch": "1" } });
+    await send(url, { method: "POST", headers });
+    await send(url, { headers: { rsc: "1" } });
+    await send(url);
+  } finally {
+    unbind();
+  }
+  await send(url, { headers });
+  expect(calls).toHaveLength(7);
+  for (const call of calls)
+    expect(new Headers(call.headers).has(EXPECTED_WORKSPACE_ID_HEADER)).toBe(
+      false,
+    );
+});
 
 describe("WorkspaceMenu, QuickSwitcher Workspaces, forms, and rename BFF route", () => {
   test("[control:workspace-menu-and-previews] renders app.nech.ai/w/<slug> previews, removes UTF-16 maxLength on name, and lists Workspaces in QuickSwitcher", () => {

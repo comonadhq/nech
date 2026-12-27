@@ -2,7 +2,12 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { NextRequest } from "next/server";
 import { GET } from "../src/app/api/workspaces/[workspaceSlug]/shell/route";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../src/lib/active-workspace";
+import * as routes from "../src/lib/route-helpers";
 import * as auth from "../src/lib/supabase-server";
+import {
+  loadWorkspaceChrome,
+  loadWorkspaceShell,
+} from "../src/lib/workspace-shell";
 
 const TEAM = "11111111-1111-4111-8111-111111111111";
 const LAB = "22222222-2222-4222-8222-222222222222";
@@ -171,6 +176,48 @@ test("[control:address-live-membership] only the same accessible Workspace can t
   expect(await currentAddress()).toEqual([409, null]);
   api = { ...TEAM_OWNER, shell: () => refuse(404) };
   expect(await currentAddress()).toEqual([404, null]);
+});
+
+test("[control:address-refresh-membership] a refresh needs current membership by ID even when the person can open the old address", async () => {
+  const expected = spyOn(
+    routes,
+    "readExpectedWorkspaceHeader",
+  ).mockResolvedValue(TEAM);
+  spies.push(expected);
+  const replacement = membership(LAB, "team", "owner");
+  const original = membership(TEAM, "studio", "member");
+  const loaded: string[] = [];
+  api = {
+    workspaces: [replacement, original],
+    shell: (_, id) => {
+      loaded.push(id);
+      return ok(
+        id === TEAM ? shellOf("studio", "member") : shellOf("lab", "owner"),
+      );
+    },
+  };
+  expect(await loadWorkspaceChrome("team")).toMatchObject({
+    kind: "ok",
+    viewerRole: "member",
+    view: { workspace: { id: TEAM, slug: "studio" } },
+  });
+  expect(await loadWorkspaceShell("team")).toMatchObject({
+    kind: "ok",
+    view: { workspace: { id: TEAM, slug: "team" } },
+  });
+  expect(new Set(loaded)).toEqual(new Set([TEAM]));
+  loaded.length = 0;
+  api = { ...api, workspaces: [replacement] };
+  expect(await loadWorkspaceShell("team")).toEqual({ kind: "not_found" });
+  expected.mockResolvedValue("invalid");
+  expect(await loadWorkspaceChrome("team")).toEqual({ kind: "not_found" });
+  expect(loaded).toEqual([]);
+  expected.mockResolvedValue(null);
+  expect(await loadWorkspaceChrome("team")).toMatchObject({
+    kind: "ok",
+    viewerRole: "owner",
+    view: { workspace: { id: LAB } },
+  });
 });
 
 test("[control:shell-route-fallback] an unknown Channel address costs one more call, for the first Channel", async () => {
