@@ -175,10 +175,12 @@ function LiveWorkspace({
   const refreshPage = usePageRefresh();
   const queryClient = useQueryClient();
   const workspaceId = initial.sidebar.workspace.id;
-  const [moved, setMoved] = React.useState(false);
   const [listeners] = React.useState(() => new Set<RefreshConsumer>());
-  const [realtimeStatus, setStatus] =
-    React.useState<RealtimeConnectionStatus>("connecting");
+  const [connection, setStatus] = React.useState<
+    RealtimeConnectionStatus | "moved"
+  >("connecting");
+  const paused = connection === "moved" || connection === "revoked";
+  const realtimeStatus = connection === "moved" ? "disconnected" : connection;
   const loop = React.useRef<RealtimeStreamLoopHandle | null>(null);
   const { session, streamTurn, end, signOut: endSession } = useSession(loop);
   const signingOut = session !== "open";
@@ -246,6 +248,7 @@ function LiveWorkspace({
   }, [queryClient, workspaceId]);
 
   React.useEffect(() => {
+    if (paused) return bindActiveTabWorkspace(workspaceId, workspaceSlug);
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const rootIntents = new Set<RefreshIntent>();
@@ -256,15 +259,12 @@ function LiveWorkspace({
       rootIntents.clear();
       for (const consumer of listeners) consumer.clear();
     };
+    const queryKey = ["workspace-shell", workspaceId];
     const unbind = bindActiveTabWorkspace(workspaceId, workspaceSlug, () => {
       if (!live) return;
       stop();
-      loop.current?.stop();
-      void queryClient.cancelQueries({
-        queryKey: ["workspace-shell", workspaceId],
-      });
-      setStatus("disconnected");
-      setMoved(true);
+      void queryClient.cancelQueries({ queryKey });
+      setStatus("moved");
     });
     const stream = startRealtimeStreamLoop({
       ticketUrl:
@@ -314,9 +314,7 @@ function LiveWorkspace({
         if (live) {
           stop();
           setStatus("revoked");
-          void queryClient.cancelQueries({
-            queryKey: ["workspace-shell", workspaceId],
-          });
+          void queryClient.cancelQueries({ queryKey });
           void queryClient.cancelQueries({
             queryKey: ["oversight", workspaceId],
           });
@@ -347,6 +345,7 @@ function LiveWorkspace({
     refreshSidebar,
     listeners,
     streamTurn,
+    paused,
     end,
   ]);
 
@@ -376,8 +375,8 @@ function LiveWorkspace({
       >
         <NeedsYouProvider workspaceSlug={workspaceSlug}>
           <WorkspaceChromeShell
-            moved={moved && realtimeStatus !== "revoked"}
-            onAccessLost={() => setStatus("revoked")}
+            moved={connection === "moved"}
+            onAddressChecked={setStatus}
             workspaceSlug={workspaceSlug}
             view={view}
             hasOwnedAgents={hasOwnedAgents}

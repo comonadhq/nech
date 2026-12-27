@@ -136,6 +136,36 @@ test("[control:address-refresh] a membership update cannot reload the old addres
   await expect(composer(page)).toHaveValue("Bring the folding chairs too");
 });
 
+test("[control:address-restored] a chat at its original address resumes live updates without losing a draft", async ({
+  page,
+  board,
+}) => {
+  await board.alice.login(page);
+  const text = "Can we use the side entrance?";
+  await composer(page).fill(text);
+  await waitForKept(page);
+  await renameElsewhere(page, board);
+  const missed = "The front door is locked.";
+  await board.bob.message(missed);
+  await expect(openAddress(page)).toBeVisible();
+  await renameElsewhere(page, board, newSlug(board), board.slug);
+  const check = page.waitForResponse("**/shell");
+  await openAddress(page).click();
+  const reply = await check;
+  expect(reply.status()).toBe(200);
+  const headers = reply.request().headers();
+  expect(headers[EXPECTED_WORKSPACE_ID_HEADER]).toBe(board.id);
+  expect(headers[EXPECTED_PERSON_ID_HEADER]).toBe(board.alice.user);
+  await expect(openAddress(page)).toHaveCount(0);
+  await expect(page.getByTestId("realtime-status")).toHaveText("Live");
+  await expect(page.getByText(missed, { exact: true })).toBeVisible();
+  const answer = "Yes, the side entrance is open.";
+  await board.bob.message(answer);
+  await expect(page.getByText(answer, { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(board.url + "channels/general");
+  await expect(composer(page)).toHaveValue(text);
+});
+
 test("[control:address-owner] a rename waits for a press and opens the same chat with the saved text", async ({
   page,
   board,

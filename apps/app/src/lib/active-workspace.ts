@@ -13,7 +13,6 @@ export function newSlug(
   id: string | null | undefined,
   slug: string,
 ) {
-  if (!id) return;
   const current = memberships.find((m) => m.workspaceId === id)?.workspaceSlug;
   return current !== slug ? current : undefined;
 }

@@ -1,5 +1,5 @@
-import type { WorkspaceShellInputDto } from "@nech/contracts";
 import { cache } from "react";
+import type { WorkspaceShellInputDto } from "@nech/contracts";
 import { newSlug } from "./active-workspace";
 import {
   listOversightConversations,

@@ -182,7 +182,7 @@ Trigger: an owner selects Rename workspace in the Workspace menu.
 3. The owner selects Save changes. The browser sends `PATCH /api/workspaces/<workspaceSlug>`.
 4. If only the name changed, a toast shows the new name and the page refreshes.
 5. If the address changed, the page stays open and says "This workspace has a new address." Other open tabs show the same notice when they next hear from the server about the move.
-6. The person selects Open the new address. Nech checks their membership by Workspace ID and opens the same page at the latest address in that tab. A [chat keeps its draft](./conversations.md#send-a-message).
+6. The person selects Open the new address. Nech checks their membership by Workspace ID and opens the same page at the latest address in that tab. If the owner has already restored the original address, live updates resume on the open page. In either case, a [chat keeps its draft](./conversations.md#send-a-message).
 
 The old address is free at once. A bookmark can now lead to a different Workspace if the person belongs to it. A tab that was already open cannot send a message to that Workspace.
 

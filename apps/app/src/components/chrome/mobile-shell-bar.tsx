@@ -111,8 +111,8 @@ export function MobileShellBar({
 }
 
 export interface WorkspaceChromeShellProps {
-  readonly moved?: boolean;
-  readonly onAccessLost?: () => void;
+  readonly moved: boolean;
+  readonly onAddressChecked: (state: "connecting" | "revoked") => void;
   readonly workspaceSlug: string;
   readonly view: WorkspaceShellView;
   readonly hasOwnedAgents: boolean;
@@ -125,7 +125,7 @@ export interface WorkspaceChromeShellProps {
 
 export function WorkspaceChromeShell({
   moved,
-  onAccessLost,
+  onAddressChecked,
   workspaceSlug,
   view,
   hasOwnedAgents,
@@ -144,11 +144,17 @@ export function WorkspaceChromeShell({
     const url = `/api/workspaces/${workspaceSlug}/shell`;
     const reply = await fetchWorkspaceApi(url).catch(() => null);
     if (here !== window.location.href) return;
+    const queryKey = ["workspace-shell", view.workspace.id];
+    if (reply?.status === 200 && !reply.redirected) {
+      setProblem(false);
+      onAddressChecked("connecting");
+      return client.invalidateQueries({ queryKey });
+    }
     const slug = reply?.headers.get(MOVED_HEADER);
     if (!slug && reply && [403, 404, 409].includes(reply.status))
-      return onAccessLost?.();
+      return onAddressChecked("revoked");
     if (!slug || !WORKSPACE_SLUG_PATTERN.test(slug)) return setProblem(true);
-    client.removeQueries({ queryKey: ["workspace-shell", view.workspace.id] });
+    client.removeQueries({ queryKey });
     router.replace(here.replace(`/w/${workspaceSlug}`, `/w/${slug}`));
   }
   const [navState, dispatchNav] = React.useReducer(
@@ -327,11 +333,9 @@ export function WorkspaceChromeShell({
             tone="warning"
             className="flex shrink-0 flex-wrap items-center gap-2 rounded-none"
           >
-            <AlertDescription>
-              {problem
-                ? "Nech could not open this workspace. Try again."
-                : "This workspace has a new address."}
-            </AlertDescription>
+            {problem
+              ? "Nech could not open this workspace. Try again."
+              : "This workspace has a new address."}
             <Button onClick={openAddress}>Open the new address</Button>
           </Alert>
         ) : realtimeStatus === "revoked" ? (

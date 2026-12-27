@@ -1,17 +1,13 @@
 import type { ApiErrorCode, ApiErrorDetailsDto } from "@nech/contracts";
 import { headers } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
-import {
-  EXPECTED_WORKSPACE_ID_HEADER,
-  newSlug,
-  MOVED_HEADER,
-} from "./active-workspace";
+import * as active from "./active-workspace";
 import { listWorkspaces, type ApiCallResult } from "./api-client";
 import { assertSameOriginMutation, NO_STORE_HEADERS } from "./origin";
 import { UUID_PATTERN } from "./return-url";
 import { getAccessToken } from "./supabase-server";
 
-export { EXPECTED_WORKSPACE_ID_HEADER };
+export const { EXPECTED_WORKSPACE_ID_HEADER } = active;
 
 export type ExpectedWorkspaceCheckResult =
   | { readonly ok: true }
@@ -213,7 +209,7 @@ export async function readOptionalJsonBody(
 export function workspaceMoved(slug: string, extra?: Record<string, string>) {
   return jsonError(409, "CONFLICT", "This workspace has a new address.", {
     ...extra,
-    [MOVED_HEADER]: slug,
+    [active.MOVED_HEADER]: slug,
   });
 }
 
@@ -288,7 +284,7 @@ export async function resolveWorkspaceRouteContext(
   }
 
   const id = parsedExpected.workspaceId;
-  const moved = newSlug(discovered.data.workspaces, id, workspaceSlug);
+  const moved = active.newSlug(discovered.data.workspaces, id, workspaceSlug);
   if (moved)
     return { ok: false, response: workspaceMoved(moved, extraHeaders) };
   const membership = discovered.data.workspaces.find(
