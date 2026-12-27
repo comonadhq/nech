@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "library-large-files",
-  "base": "69f0be950c5ec20d6a49fc57795a6faefa6b21d9",
+  "base": "ab7095ff204e8ba905bd376db7cb4130b41db9df",
   "scope": [
     {
-      "path": ".astack/archive/guest-leaves.json",
+      "path": ".astack/archive/a-typed-text-comes-back.json",
       "obligation": "LIBRARY-FILE-WAY-01"
     },
     {
@@ -12,7 +12,7 @@
       "obligation": "LIBRARY-FILE-WAY-01"
     },
     {
-      "path": ".astack/proof/guest-leaves.json",
+      "path": ".astack/proof/a-typed-text-comes-back.json",
       "obligation": "LIBRARY-FILE-WAY-01"
     },
     {
