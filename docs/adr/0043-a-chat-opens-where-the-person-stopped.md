@@ -124,13 +124,13 @@ A phone ends the page of a tab in the background, and a person loads a page agai
 
 **What comes back.**
 
-- A draft stands in its field again. When the person typed before the page was ready, this text keeps the field. The other one waits above it with "Bring back" and "Delete". The second press of a double click or a double tap does nothing.
+- A draft stands in its field again. When the person typed before the page was ready, this text keeps the field. The other one waits above it with "Bring back" and "Delete". The second press of a double click, a double tap or a double Enter does nothing. This is also true for the buttons of a Message that did not go out.
 - An unsent Message comes back as a text in the field, with its first key. It has no Retry, and nothing goes out by itself. When it perhaps arrived, one line says so. When a different page is open, a note leads to the chat, and it comes with each load until the chat opens.
 - When the server refused a Message, because the person lost the chat, a note shows its text with "Copy the text". A second load does not show this note again.
 - The content of a new file does not come back. Its name shows as a red tile with "Choose it again, because the page was closed". A file that the server has stays in the Library.
 - An entry knows two facts. One says that an earlier try with its key perhaps arrived, for the words. The other says that the entry itself perhaps went out with its files. Only the second one stops the way back of a file at Delete and at a sign-out. A used key ends both, because the server then never got this form.
 
-**One text arrives one time.** A draft gets the key of its Message with the first letter. A Message leaves only after a copy that has it, when the browser can keep one. So an old copy sends the first key again, and the server makes no second Message. When the server knows the key with a different text or other files, the Message waits, and only Retry sends it with a new key.
+**One text arrives one time.** A draft gets the key of its Message with the first letter. A Message leaves only after a copy that has it, when the browser can keep one. So an old copy sends the first key again, and the server makes no second Message. When the server knows the key with a different text or other files, the Message waits, and only Retry sends it with a new key. Until then it keeps its first key, so after a load the person gets the same question again.
 
 **The fields.** A type gives each field of a draft a decision: as it is, only its name, or not kept. A new field with no decision stops the type check. A test has the list of all files that use the storage of the browser.
 

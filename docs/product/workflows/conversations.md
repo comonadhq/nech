@@ -159,8 +159,8 @@ Failure paths:
 - A send that fails after the user opened a different conversation shows a message with the button Open.
 - A sign-out or an ended session removes failed texts. After a load of the page, a failed message comes back as a text in the field, and nothing goes out by itself.
 - When the first try perhaps arrived, a line above the field says so. Send is safe, because one message arrives only once.
-- When more than one text of a chat comes back, one stands in the field. The others wait above it with "Bring back" and "Delete". The second press of a double click or a double tap does nothing.
-- When the server already has an earlier form of the message, the new form waits. The user looks in the chat first, and Retry then sends it. Retry of a later message leaves this text out.
+- When more than one text of a chat comes back, one stands in the field. The others wait above it with "Bring back" and "Delete". The second press of a double click, a double tap or a double Enter does nothing. This is also true for Retry, Delete, Stop and "Send without" of a message that did not go out.
+- When the server already has an earlier form of the message, the new form waits. The user looks in the chat first, and Retry then sends it. Retry of a later message leaves this text out. After a load of the page, Send asks the same question again.
 
 ### Reply in a thread
 
