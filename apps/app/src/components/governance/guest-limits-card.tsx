@@ -114,7 +114,7 @@ export function GuestLimitsCard({
             <LimitField
               name="maxContacts"
               label="Most guests"
-              use={`${limits.contacts} count now. A guest counts until somebody stops its access.`}
+              use={`${limits.contacts} count now. A guest counts until it leaves or somebody stops its access.`}
               value={shown.maxContacts}
               highest={limits.ceilingContacts}
               isSaving={isSaving}
