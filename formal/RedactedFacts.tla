@@ -65,10 +65,12 @@ RedactHandoff ==
   /\ zip' = "plain"
   /\ UNCHANGED <<source, standsOn, named, text, hasOwnWords, note, isLive>>
 
+ReadFact == UNCHANGED vars
+
 Next ==
   \/ \E i \in Sources: DeleteSource(i) \/ RedactSource(i)
   \/ \E chosen \in SUBSET Sources: ChangeSources(chosen)
-  \/ WriteOwnWords \/ WriteNoteInOtherFact \/ RedactHandoff
+  \/ WriteOwnWords \/ WriteNoteInOtherFact \/ RedactHandoff \/ ReadFact
 
 Spec == Init /\ [][Next]_vars
 
