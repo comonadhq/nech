@@ -380,20 +380,20 @@ for (const [name, { reachesServer, pageLearnsIt, next }] of Object.entries(
     await board.alice.login(page);
     await composerOf(page).fill("Before the sign-out");
     await waitForKept(page);
+    const isLost = Promise.withResolvers<void>();
     await page.route(LOGOUT, async (route) => {
-      if (reachesServer) await route.fetch();
       if (reachesServer && !pageLearnsIt)
         await page.route(EACH_CALL, (call) => call.abort());
+      if (reachesServer) await route.fetch();
       await route.abort();
+      isLost.resolve();
     });
     await signOut(page);
     await page
       .getByTestId("sign-out-question")
       .getByRole("button", { name: "Sign out" })
       .click();
-    await expect(
-      page.getByTestId("sign-out-state").or(page.getByLabel("Password")),
-    ).toBeVisible();
+    await isLost.promise;
     await Promise.allSettled([next(page)]);
     if (reachesServer) {
       await page.waitForURL((url) => url.pathname === "/login");
