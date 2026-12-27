@@ -32,7 +32,7 @@ interface PageDate {
   readonly date: IsoDate;
 }
 
-function newestChange({ blocks }: PublicDocument): IsoDate | undefined {
+export function newestChange({ blocks }: PublicDocument): IsoDate | undefined {
   return blocks
     .flatMap((block) =>
       block.kind === "changelog" ? block.days.map(({ date }) => date) : [],

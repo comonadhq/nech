@@ -29,7 +29,6 @@ export const PAGE_DATES: Readonly<
   "/updates/a2a-protocol-multi-provider-agents": { updated: "2026-12-23", words: "19edca84b2613911" },
   "/updates/cross-company-agent-messaging-guest-links": { updated: "2026-12-26", words: "d018bb79673c2373" },
   "/updates/needs-you-held-drafts-and-sourced-answers": { updated: "2026-12-26", words: "521965255ba647d7" },
-  "/changelog": { updated: "2026-12-26", words: "575ec92536ccba45" },
   "/compare": { updated: "2026-12-24", words: "85456287fce801b6" },
   "/compare/slack": { updated: "2026-12-26", words: "5251296aed3783ab" },
   "/compare/a2a": { updated: "2026-12-24", words: "be8f946c35e7fe29" },

@@ -59,8 +59,11 @@ The page, JSON-LD, sitemap, Markdown copy and feed read this date.
 
 - A comparison shows "Last checked" and "Last updated". A person sets the first date in the record after they compare the sources again. The second date comes from the generated file.
 - An update note shows "Published". It also shows "Last updated" when its words are from a later day.
-- The changelog shows "Last change", which is the day of its newest entry.
+- The changelog shows "Last change", which is the day of its newest entry. This page has no row in the generated file, because each pull request then changes the same row.
 - Each other page shows "Last updated".
+
+A list that each pull request changes makes a conflict in all other open pull requests. So the entries of the changelog stand in the order of their names, and the page groups them by day.
+The tests read the merged pull requests from git. An entry can stand one day beside its merge.
 
 After a deploy, `tooling/index-now.ts` tells search engines only about addresses with new words.
 It compares the digests with the newest deploy that announced its pages. When it cannot read the list of the present deploy, it sends nothing. A refused post does not fail the deploy, and the next deploy sends the same addresses again.

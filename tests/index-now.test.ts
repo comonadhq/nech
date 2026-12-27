@@ -80,14 +80,17 @@ function history(...lists: readonly (string | null)[]) {
   };
   git("init", "-q", "-b", "main");
   write(`apps/web/public/${KEY}.txt`, `${KEY}\n`);
-  const commits = lists.map((list, index) => {
-    write("README.md", String(index));
-    if (list !== null) write(DATES_FILE, list);
+  const save = (name: string, text: string) => {
+    write(name, text);
     git("add", ".");
-    git("commit", "-q", "-m", String(index));
+    git("commit", "-q", "-m", name);
     return git("rev-parse", "HEAD");
+  };
+  const commits = lists.map((list, index) => {
+    if (list !== null) write(DATES_FILE, list);
+    return save("README.md", String(index));
   });
-  return { root, commits };
+  return { root, commits, save };
 }
 
 interface Run {
@@ -297,6 +300,18 @@ describe("[control:public-index-last-deploy] the last announced deploy", () => {
           `/repos/owner/repository/actions/runs/${id}/jobs?filter=latest&per_page=100`,
       ),
     ]);
+  });
+
+  test("a new entry of the changelog sends the page of the changelog", async () => {
+    const { root, commits, save } = history(FIRST);
+    const before = save("apps/web/src/content/changelog.ts", "one entry");
+    save("apps/web/src/content/changelog.ts", "two entries");
+    const changelog = { addresses: [`${SITE}/changelog`] };
+    const site = network([{ commit: before, announced: "success" }]);
+    expect(await deploy(root, site)).toMatchObject(changelog);
+    const [first = ""] = commits;
+    const later = network([{ commit: first, announced: "success" }]);
+    expect(await deploy(root, later)).toMatchObject(changelog);
   });
 
   test("an old deploy that ran again later is the last one", async () => {

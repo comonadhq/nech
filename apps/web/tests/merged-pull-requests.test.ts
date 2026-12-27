@@ -1,19 +1,11 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { gitEnvironment } from "../../../tooling/git-environment";
-import {
-  LIST_FILE,
-  mergedPullRequests,
-  writeMergedPullRequests,
-} from "../../../tooling/merged-pull-requests";
+import { mergedPullRequests } from "../../../tooling/merged-pull-requests";
+import { MAIN } from "../../../tooling/page-dates";
 
 const folders: string[] = [];
 afterAll(() => {
@@ -69,7 +61,7 @@ describe("[control:public-merged-list] the list of merged pull requests", () => 
     merge("2026-12-25T12:00:00Z", "chore: a commit with no pull request");
     publish();
     merge("2026-12-25T13:00:00Z", "feat(web): not on main yet (#109)");
-    expect(mergedPullRequests(root)).toEqual([
+    expect(mergedPullRequests(MAIN, root)).toEqual([
       {
         number: 47,
         merged: "2026-12-20",
@@ -88,26 +80,34 @@ describe("[control:public-merged-list] the list of merged pull requests", () => 
     const { root, merge, publish } = repository();
     merge("2026-12-25T12:00:00Z", "Merge pull request #109 from owner/branch");
     publish();
-    expect(mergedPullRequests(root)).toEqual([
+    expect(mergedPullRequests(MAIN, root)).toEqual([
       { number: 109, merged: "2026-12-25", title: "from owner/branch" },
     ]);
   });
 
-  test("an origin/main with fewer pull requests than the list stops the command, and the list stays", () => {
+  test("the queue of merges reads the commits that wait in front of it", () => {
     const { root, merge, publish } = repository();
-    const list = join(root, LIST_FILE);
-    mkdirSync(dirname(list), { recursive: true });
-    writeFileSync(list, "");
+    merge("2026-12-25T12:00:00Z", "feat(app): on main (#109)");
+    publish();
+    merge("2026-12-25T13:00:00Z", "feat(web): in the queue (#110)");
+    expect(
+      mergedPullRequests("HEAD", root).map(({ number }) => number),
+    ).toEqual([109, 110]);
+  });
+
+  test("a clone without all commits stops with the command that repairs it", () => {
+    const { root, merge } = repository();
     merge("2026-12-24T12:00:00Z", "feat(app): share one link (#80)");
     merge("2026-12-25T12:00:00Z", "feat(web): one more (#109)");
-    publish();
-    writeMergedPullRequests(root);
-    const whole = readFileSync(list, "utf8");
-    expect(whole).toContain('"number": 109,');
-    publish("HEAD~1");
-    expect(() => writeMergedPullRequests(root)).toThrow(
-      "origin/main does not have #109. Run git fetch origin main, or git fetch --unshallow origin main in a shallow clone",
+    const shallow = mkdtempSync(join(tmpdir(), "merged-pull-requests-"));
+    folders.push(shallow);
+    const { success, stderr } = Bun.spawnSync(
+      ["git", "clone", "-q", "--depth=1", pathToFileURL(root).href, shallow],
+      { env: gitEnvironment() },
     );
-    expect(readFileSync(list, "utf8")).toBe(whole);
+    expect(success, stderr.toString()).toBe(true);
+    expect(() => mergedPullRequests("HEAD", shallow)).toThrow(
+      "git fetch --unshallow origin main",
+    );
   });
 });
