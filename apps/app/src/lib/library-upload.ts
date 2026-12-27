@@ -1,0 +1,255 @@
+import type { ChatScope } from "./chat-memory";
+import {
+  needsOpenApp,
+  type ChosenFile,
+  type LibraryTexts,
+} from "./chosen-files";
+import type { FileProgress, FileSendingEffects } from "./file-sending";
+import { BUSY_WORDS, UNKNOWN_WORDS } from "./file-words";
+
+export interface LibraryDraft extends LibraryTexts {
+  readonly conversationId: string | null;
+  readonly chosen: ChosenFile | null;
+}
+
+interface Sending {
+  readonly scope: ChatScope;
+  readonly file: ChosenFile;
+  readonly key: string;
+}
+
+export type LibraryUpload =
+  | { readonly kind: "none" }
+  | {
+      readonly kind: "running";
+      readonly progress: FileProgress;
+      readonly isStopping: boolean;
+    }
+  | { readonly kind: "stopped" }
+  | { readonly kind: "refused"; readonly reason: string }
+  | {
+      readonly kind: "unknown";
+      readonly reason: string;
+      readonly sending: Sending;
+    };
+
+export interface ArrivedFile {
+  readonly artefactId: string;
+  readonly name: string;
+  readonly label: string;
+  readonly wasStopped: boolean;
+}
+
+export interface LibraryState {
+  readonly draft: LibraryDraft;
+  readonly upload: LibraryUpload;
+  readonly arrived: ArrivedFile | null;
+}
+
+export interface LibraryUploadEffects {
+  readonly upload: FileSendingEffects["upload"];
+  readonly newKey: () => string;
+  readonly leave: () => void;
+}
+
+export interface LibraryUploads {
+  readonly subscribe: (listener: () => void) => () => void;
+  readonly getState: (workspaceId: string) => LibraryState;
+  readonly write: (workspaceId: string, change: Partial<LibraryDraft>) => void;
+  readonly begin: (scope: ChatScope) => Promise<void>;
+  readonly stop: (workspaceId: string) => void;
+  readonly stopAll: () => Promise<void>;
+  readonly countRunning: () => number;
+  readonly clear: () => void;
+}
+
+interface Run {
+  readonly stop: AbortController;
+  readonly person: AbortController;
+  readonly canStop: boolean;
+  readonly ended: PromiseWithResolvers<void>;
+}
+
+const NOTHING: LibraryUpload = { kind: "none" };
+const EMPTY: LibraryState = {
+  draft: { conversationId: null, title: "", description: "", chosen: null },
+  upload: NOTHING,
+  arrived: null,
+};
+const NO_ACCESS_WORDS = "You cannot write in this chat any more";
+
+export function arrivedWords({ name, label, wasStopped }: ArrivedFile): string {
+  return wasStopped
+    ? `Stop came too late. ${name} arrived in ${label}.`
+    : `${name} arrived in ${label}.`;
+}
+
+export function endWords({
+  draft,
+  upload,
+  arrived,
+}: LibraryState): string | null {
+  const name = draft.chosen?.name ?? "";
+  switch (upload.kind) {
+    case "none":
+      return arrived === null ? null : arrivedWords(arrived);
+    case "running":
+      return null;
+    case "stopped":
+      return `The upload of ${name} stopped.`;
+    case "refused":
+    case "unknown":
+      return `${name}: ${upload.reason}.`;
+  }
+}
+
+export function createLibraryUploads({
+  upload: send,
+  newKey,
+  leave,
+}: LibraryUploadEffects): LibraryUploads {
+  const listeners = new Set<() => void>();
+  const runs = new Map<string, Run>();
+  let states: ReadonlyMap<string, LibraryState> = new Map();
+
+  function announce(): void {
+    for (const listener of listeners) listener();
+  }
+
+  function getState(workspaceId: string): LibraryState {
+    return states.get(workspaceId) ?? EMPTY;
+  }
+
+  function put(workspaceId: string, change: Partial<LibraryState>): void {
+    states = new Map(states).set(workspaceId, {
+      ...getState(workspaceId),
+      ...change,
+    });
+    announce();
+  }
+
+  function clear(): void {
+    for (const { person, ended } of runs.values()) {
+      person.abort();
+      ended.resolve();
+    }
+    runs.clear();
+    states = new Map();
+    announce();
+  }
+
+  async function begin(scope: ChatScope): Promise<void> {
+    const { workspaceId } = scope;
+    const { draft, upload } = getState(workspaceId);
+    const { chosen, title, description } = draft;
+    if (chosen === null || chosen.refusal !== null) return;
+    if (upload.kind === "running") return;
+    const sending: Sending =
+      upload.kind === "unknown"
+        ? upload.sending
+        : {
+            scope,
+            file: { ...chosen, library: { title, description } },
+            key: newKey(),
+          };
+    const { file, key } = sending;
+    const run: Run = {
+      stop: new AbortController(),
+      person: new AbortController(),
+      canStop: needsOpenApp([file]),
+      ended: Promise.withResolvers(),
+    };
+    const { signal: stop } = run.stop;
+    const tell = (progress: FileProgress): void => {
+      if (runs.get(workspaceId) !== run || stop.aborted) return;
+      put(workspaceId, {
+        upload: { kind: "running", progress, isStopping: false },
+      });
+    };
+    runs.set(workspaceId, run);
+    put(workspaceId, {
+      draft: { ...draft, conversationId: sending.scope.conversationId },
+      arrived: null,
+    });
+    tell({ kind: "uploading", percent: null, isAgain: false });
+    const outcome = await send(sending.scope, file, key, run.person.signal, {
+      stop,
+      tell,
+    }).catch(() => ({ kind: "no-answer" }) as const);
+    if (runs.get(workspaceId) !== run) return;
+    runs.delete(workspaceId);
+    const end = (now: LibraryUpload) => put(workspaceId, { upload: now });
+    switch (outcome.kind) {
+      case "stored":
+        put(workspaceId, {
+          draft: EMPTY.draft,
+          upload: NOTHING,
+          arrived: {
+            artefactId: outcome.stored.artefactId,
+            name: file.name,
+            label: sending.scope.label,
+            wasStopped: stop.aborted,
+          },
+        });
+        break;
+      case "stopped":
+        end({ kind: "stopped" });
+        break;
+      case "refused":
+        end(outcome);
+        break;
+      case "no-access":
+        end({ kind: "refused", reason: NO_ACCESS_WORDS });
+        break;
+      case "busy":
+        end({ kind: "unknown", reason: BUSY_WORDS, sending });
+        break;
+      case "no-answer":
+        end({ kind: "unknown", reason: UNKNOWN_WORDS, sending });
+        break;
+      case "signed-out":
+        clear();
+        leave();
+        break;
+      default: {
+        const unhandled: never = outcome;
+        return unhandled;
+      }
+    }
+    run.ended.resolve();
+  }
+
+  return {
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    getState,
+    write: (workspaceId, change) => {
+      const { draft, upload } = getState(workspaceId);
+      const isNewFile = change.chosen !== undefined;
+      if (upload.kind === "running") return;
+      if (upload.kind === "unknown" && !isNewFile) return;
+      put(workspaceId, {
+        draft: { ...draft, ...change },
+        ...(isNewFile ? { upload: NOTHING } : {}),
+      });
+    },
+    begin,
+    stop: (workspaceId) => {
+      const { upload } = getState(workspaceId);
+      const run = runs.get(workspaceId);
+      if (upload.kind !== "running" || run?.canStop !== true) return;
+      put(workspaceId, { upload: { ...upload, isStopping: true } });
+      run.stop.abort();
+    },
+    stopAll: async () => {
+      const all = [...runs.values()];
+      for (const { stop, person, canStop } of all)
+        (canStop ? stop : person).abort();
+      await Promise.all(all.map(({ ended }) => ended.promise));
+    },
+    countRunning: () => runs.size,
+    clear,
+  };
+}

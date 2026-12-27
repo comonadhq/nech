@@ -154,7 +154,7 @@ test("[control:large-page-e2e-ended] after three broken tries the person reads i
   );
   const message = await sendFilm(page, "No line at all");
   await expect(tileOf(page)).toHaveText(
-    "workshop.mp4The connection broke. Send the file again",
+    "workshop.mp4The connection broke. Try again",
     { timeout: 30_000 },
   );
   expect(await openUploadsOf(board)).toBe(0);

@@ -7,7 +7,7 @@ import type { M4ConversationOption } from "../lib/m4-page-context";
 import { UUID_PATTERN } from "../lib/return-url";
 import { ArtefactDetailCard } from "./artefacts/artefact-detail-card";
 import { ArtefactsListCard } from "./artefacts/artefacts-list-card";
-import { UploadArtefactCard } from "./artefacts/upload-artefact-card";
+import { UploadFileCard } from "./artefacts/upload-file-card";
 import { useArtefactsData } from "./artefacts/use-artefacts-data";
 
 export interface M4ArtefactsClientProps {
@@ -74,12 +74,13 @@ export function M4ArtefactsClient({
       <div className="mx-auto max-w-6xl space-y-6">
         <h1 className="text-2xl font-semibold text-ink">Artefacts</h1>
 
-        <UploadArtefactCard
-          activeConversations={activeConversations}
-          uploading={data.uploading}
-          uploadError={data.uploadError}
-          onSetUploadError={data.setUploadError}
-          onUpload={data.uploadArtefact}
+        <UploadFileCard
+          workspaceSlug={workspaceSlug}
+          viewerParticipantId={viewerParticipantId}
+          chats={activeConversations}
+          askedChatId={initialConversationId}
+          onArrived={() => void data.refreshList()}
+          onOpen={data.selectArtefact}
         />
 
         <div className="grid gap-6 lg:grid-cols-12">

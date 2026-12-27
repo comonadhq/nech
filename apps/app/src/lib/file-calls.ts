@@ -4,8 +4,12 @@ import { readJsonSafe } from "./shared";
 import { fetchWorkspaceApi } from "./workspace-fetch";
 
 export const READ_TIMEOUT_MS = 15_000;
-export const TITLE_MAX_CHARACTERS = 200;
+const TITLE_MAX_CHARACTERS = 200;
 export const NO_ACCESS: ReadonlySet<number> = new Set([403, 404]);
+
+export function titleWords(title: string): string {
+  return [...title].slice(0, TITLE_MAX_CHARACTERS).join("");
+}
 
 export function pathOf({ workspaceSlug }: ChatScope): string {
   return `/api/workspaces/${encodeURIComponent(workspaceSlug)}/artefacts`;

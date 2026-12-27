@@ -1,10 +1,10 @@
+import { NO_ACCESS, postInTime, titleWords, wait } from "./file-calls";
 import {
-  NO_ACCESS,
-  postInTime,
-  TITLE_MAX_CHARACTERS,
-  wait,
-} from "./file-calls";
-import { ADD_AGAIN_WORDS, NO_SPACE_WORDS, NOT_TAKEN_WORDS } from "./file-words";
+  ADD_AGAIN_WORDS,
+  ARCHIVED_WORDS,
+  NO_SPACE_WORDS,
+  NOT_TAKEN_WORDS,
+} from "./file-words";
 import type {
   BytesAnswer,
   CloseAnswer,
@@ -23,8 +23,6 @@ const TYPE_OF_THE_API =
 const OTHER_FILE_WORDS =
   "Nech has a different file from this upload. Choose the file again";
 const TOOK_BACK = "somebody took this file back";
-const ARCHIVED_WORDS =
-  "This channel is archived, so nobody can send a file there";
 const SHORTEST_BUSY_WAIT_MS = 1_000;
 const USUAL_BUSY_WAIT_MS = 5_000;
 const LONGEST_BUSY_WAIT_MS = 60_000;
@@ -105,7 +103,7 @@ export function answerOfBytes(answer: UploadAnswer): BytesAnswer {
 }
 
 async function start(
-  { scope, file, name, key }: LargeFile,
+  { scope, file, name, key, title = name, description = "" }: LargeFile,
   signal: AbortSignal,
 ): Promise<StartAnswer> {
   try {
@@ -115,7 +113,8 @@ async function start(
       {
         conversationId: scope.conversationId,
         idempotencyKey: key,
-        title: [...name].slice(0, TITLE_MAX_CHARACTERS).join(""),
+        title: titleWords(title),
+        ...(description === "" ? {} : { description }),
         filename: name,
         sizeBytes: file.size,
         ...(TYPE_OF_THE_API.test(file.type) ? { mimeType: file.type } : {}),

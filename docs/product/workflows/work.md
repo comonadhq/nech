@@ -134,21 +134,28 @@ An archived chat refuses each action of a side. **End it** of an admin still wor
 
 ### Upload an Artefact
 
-1. Open **Artefacts** in the sidebar. Select a conversation. Choose or drop one file. Enter a title.
-2. Select **Upload artefact**. The maximum size is 4 MB. REST takes 25 MiB.
-3. The Artefact shows version 1 with the scan status `pending`, then `scanning`.
-4. After the status `clean`, members of the conversation can download the version.
+1. Open **Library**, then **Artefacts**. Select a chat, and choose or drop one file of up to 25 MB. Enter a title if you want. The form has the chat already when you come from **Files** of a chat.
+2. Select **Upload a file**. The button says what is missing. For a file above 4 MB, the tile shows how much of it is on its way, and **Stop** ends the upload.
+3. The upload goes on when you open a different page of the app. On a phone, keep the app open until the file is there.
+4. The form says in which chat the file arrived. **Open** shows it. The Artefact has version 1 with the scan status `pending`, then `scanning`.
+5. After the status `clean`, members of the chat can download the version.
 
 Result: a clean Artefact that members can attach to messages and Handoffs.
 
 Failure paths:
 
-- The title label says `(optional)`, but the API refuses a new Artefact with no title. The answer is `title is required when creating a new artefact`.
-- The form refuses a larger file and says its size and the limit.
+- With no title, the file has its own name as the title.
+- The form refuses a larger file and says its size and the limit. A GIF, an SVG, a TIFF, a BMP, a JPEG XL and a raw photo can have 4 MB, because Nech cannot remove the place from them.
+- After Stop, the texts and the file stay in the form. When Stop came too late, the form says in which chat the file is.
+- After a broken connection, the app starts a file above 4 MB again two times. Then the tile has the reason.
+- When nobody knows if a file arrived, the form is closed. **Try again** sends the same file, chat and texts, and no file is saved two times. **Remove** opens the form.
+- A large file waits while a different large file of the same tab goes out. **Stop** works during this time.
+- A sign-out asks first when a file is on its way. It then stops the file.
 - The scan ends as `quarantined` or, after a maximum of 5 attempts, as `scan_failed`. The app has no action to scan again.
 - A badge then says `virus found`, `program file`, `wrong file type` or `check failed`. The detail card says the reason. For a wrong type or a failed check, it also says the next step.
 - The API refuses a photo or a film with private data when it cannot read the structure. The answer says to save the file again.
 
+The Library keeps the original of a photo, and a chat shows a small picture of it. A photo above 4 MB from the message field goes out as a smaller JPEG.
 Nech removes the place, the device and the notes before it stores a photo (JPEG, PNG, WebP, HEIC, AVIF) or a film (MP4, MOV). The size and the hash belong to the clean file. A film of an action camera or a drone can still show its place.
 
 The app always creates a new Artefact. Only the API can add a version to an Artefact.
@@ -285,16 +292,18 @@ The list has three groups: Needs you, Waits for other people and Decided. A row 
 
 The server gives Approvals in the order of their ID. The page reads all pages, 1,000 Approvals at most, and then sorts them. With more, each number says "or more".
 
-### Upload artefact form
+### Upload a file form
 
-| Function               | What it does                                      | Who         | Route or endpoint    |
-| ---------------------- | ------------------------------------------------- | ----------- | -------------------- |
-| Conversation           | Selects one active conversation.                  | All members | None                 |
-| Choose file            | Opens the file picker, or accepts a dropped file. | All members | None                 |
-| Remove file            | Clears the selected file.                         | All members | None                 |
-| Title (optional)       | Maximum 200 characters. The API requires it.      | All members | None                 |
-| Description (optional) | The API maximum is 2,000 characters.              | All members | None                 |
-| Upload artefact        | Sends the file and selects the new Artefact.      | All members | `POST API/artefacts` |
+| Function               | What it does                                                            | Who         | Route or endpoint                                                                                                               |
+| ---------------------- | ----------------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Chat                   | Selects one active chat. Nothing is selected in advance.                | All members | None                                                                                                                            |
+| Choose file            | Opens the file picker, or accepts a dropped file.                       | All members | None                                                                                                                            |
+| Remove                 | Clears the selected file. It is not there while the file is on its way. | All members | None                                                                                                                            |
+| Title (optional)       | Maximum 200 characters. With no title, the file has its own name.       | All members | None                                                                                                                            |
+| Description (optional) | The API maximum is 2,000 characters.                                    | All members | None                                                                                                                            |
+| Upload a file          | Sends the file. After an unknown end, its name is **Try again**.        | All members | `POST API/artefacts`. Above 4 MB, `POST API/artefacts/uploads`, and the bytes go directly to `PUT /v1/artefacts/upload-address` |
+| Stop                   | Ends the upload of a file above 4 MB.                                   | All members | `POST API/artefacts/uploads/close`                                                                                              |
+| Open                   | Shows the file that arrived.                                            | All members | `artefactId`                                                                                                                    |
 
 ### Artefacts list
 

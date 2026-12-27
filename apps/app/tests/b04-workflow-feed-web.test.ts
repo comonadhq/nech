@@ -8,6 +8,10 @@ import type {
   WorkspaceShellParticipantDto,
 } from "@nech/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  AppRouterContext,
+  type AppRouterInstance,
+} from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -15,7 +19,6 @@ import {
   buildUploadSignature,
   canDownloadArtefactVersion,
 } from "../src/components/artefacts/artefacts-model";
-import { submitArtefactUpload } from "../src/components/artefacts/artefacts-api";
 import {
   canEditMessageCard,
   isMessageRedacted,
@@ -25,6 +28,7 @@ import {
   submitHandoffCreate,
   submitHandoffExport,
 } from "../src/components/handoffs/handoffs-api";
+import { ChatMemoryProvider } from "../src/components/chat-memory-provider";
 import { M4ArtefactsClient } from "../src/components/m4-artefacts-client";
 import {
   ArtefactAttachmentPicker,
@@ -236,6 +240,24 @@ function makeMessage(
   };
 }
 
+const ROUTER: AppRouterInstance = {
+  back: () => undefined,
+  forward: () => undefined,
+  refresh: () => undefined,
+  push: () => undefined,
+  replace: () => undefined,
+  prefetch: () => undefined,
+  bfcacheId: "test",
+};
+
+function inChat(element: React.ReactElement): React.ReactElement {
+  return React.createElement(
+    AppRouterContext.Provider,
+    { value: ROUTER },
+    React.createElement(ChatMemoryProvider, null, element),
+  );
+}
+
 function renderWithQueryAndNuqs(
   element: React.ReactElement,
   searchParams: Record<string, string> = {},
@@ -252,7 +274,7 @@ function renderWithQueryAndNuqs(
         React.createElement(
           WorkspaceChromeProvider,
           { value: CHROME_VALUE },
-          element,
+          inChat(element),
         ),
       ),
     }),
@@ -522,7 +544,6 @@ describe("B04 Requests, Handoffs, Artefacts, and Message Feed refactor", () => {
       { preconnect: originalFetch.preconnect },
     );
     try {
-      const file = new File(["hello"], "report.txt", { type: "text/plain" });
       const results = [
         await submitRequestCreate({
           workspaceSlug: "team",
@@ -537,16 +558,6 @@ describe("B04 Requests, Handoffs, Artefacts, and Message Feed refactor", () => {
         await submitHandoffExport({
           workspaceSlug: "team",
           handoffId: HANDOFF_ID,
-          idempotencyKey: "k1",
-        }),
-        await submitArtefactUpload({
-          workspaceSlug: "team",
-          input: {
-            conversationId: CONV_ID,
-            title: "Report",
-            description: "",
-            file,
-          },
           idempotencyKey: "k1",
         }),
       ];
@@ -636,7 +647,7 @@ describe("B04 Requests, Handoffs, Artefacts, and Message Feed refactor", () => {
             React.createElement(
               WorkspaceChromeProvider,
               { value: CHROME_VALUE },
-              element,
+              inChat(element),
             ),
           ),
         }),

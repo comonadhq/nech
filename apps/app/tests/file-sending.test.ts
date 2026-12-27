@@ -846,7 +846,8 @@ describe("A message with files", () => {
       await settle();
       expect(run.files.getProgress("a")).toEqual({
         kind: "failed",
-        reason: "Nech does not know if this file arrived. Retry is safe",
+        reason:
+          "Nech does not know if this file arrived. It is safe to try again",
         stored: null,
       });
       expect(run.status()).toMatchObject({
@@ -918,7 +919,8 @@ describe("A message with files", () => {
     run.memory.retry(office, "key");
     await settle();
     expect(run.files.getProgress("a")).toMatchObject({
-      reason: "Nech does not know if this file arrived. Retry is safe",
+      reason:
+        "Nech does not know if this file arrived. It is safe to try again",
     });
     expect(run.status()).toMatchObject({
       reason: "No answer from the server. Check your connection and try again.",

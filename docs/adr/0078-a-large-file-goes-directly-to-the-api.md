@@ -143,7 +143,9 @@ No token of a person reaches the browser.
 - A GIF and an SVG above 4 MB stay in the field with the reason. A TIFF, a BMP, a JPEG XL and a raw photo do the same when the browser cannot open them (`ADR 0061` D2).
 - The app also reads the first 16 bytes, because a raw photo can have a wrong name. It knows the starts of a TIFF, a GIF, a JPEG XL and the usual raw photos.
 - A design file, such as one of Photoshop, goes out as each document does. Its data stays in it.
-- The Library keeps 4 MB until its own upload has the progress too.
+- The Library keeps the original of each photo, up to 25 MiB. The chat sends a smaller picture because it is quick, and the Library is the place to keep a thing.
+- So the Library draws no photo again. Above 4 MB it refuses each GIF, SVG, TIFF, BMP, JPEG XL and raw photo, because the API cannot remove their place.
+- A chat shows the small picture of such an original, and **Download** gives the original. The process for small pictures needs 1.3 seconds for a JPEG of 25 MB with 49 megapixels on two processors. Its limit is 10 seconds.
 - The page of a guest stays at 4 MB until there is more space. The database knows guests already, so this needs no new migration. The doors refuse them until then.
 
 ### D7. A broken line starts again at zero
@@ -166,6 +168,18 @@ A phone can stop a page that the person does not see, and it can remove the page
 - On a device with touch, one line says that the app must stay open until the message is out. A screen reader hears it, and it hears each new state one time. It never hears each percent.
 - A page that the phone removed loses its chosen files. The address ends by itself after 15 minutes.
 - When a different person signs in to the same browser, the page loads again and the bytes stop.
+
+### D8. An upload of the Library has no message
+
+The Library uses the way of the chat, with the same tile, the same words and the same row of large files. No message holds the file, so the form has rules of its own:
+
+- The work of the form ends when Nech has the file. The list shows the virus check. The app never opens the new file by itself, because a person can work in the list during an upload. The form has the button **Open**.
+- The upload, the file and the texts belong to the tab and not to the page. They stay when the person opens a different page of the app, and a different person never sees them.
+- No chat is chosen in advance, because the first chat of a list can change. A person who comes from a chat finds this chat chosen.
+- Only a file above 4 MB has **Stop**. A smaller one needs a second or two.
+- The app never takes back a file of the Library. When Stop came too late, the form says in which chat the file is.
+- One press has one key. When nobody knows if the file arrived, the form stays closed, and **Try again** sends the same file, chat and texts with the same key. So a lost answer never makes a second file. **Remove** opens the form again.
+- A sign-out names a file on its way and ends it.
 
 ## The attack cases
 

@@ -1,6 +1,6 @@
 import type { ChatScope } from "./chat-memory";
 import type { UploadOutcome } from "./file-sending";
-import { ADD_AGAIN_WORDS } from "./file-words";
+import { ADD_AGAIN_WORDS, BROKEN_WORDS, BUSY_WORDS } from "./file-words";
 
 export const LARGE_UPLOAD_LIMITS = {
   silentMs: 60_000,
@@ -17,6 +17,8 @@ export interface LargeFile {
   readonly file: File;
   readonly name: string;
   readonly key: string;
+  readonly title?: string;
+  readonly description?: string;
 }
 
 export interface OpenAddress {
@@ -100,11 +102,7 @@ export interface LargeUploads {
   readonly find: (large: LargeFile, person: AbortSignal) => Promise<FoundFile>;
 }
 
-const ENDED_WORDS =
-  "This upload ended before the file was there. Send the file again";
-const BUSY_WORDS =
-  "Nech takes no more files at this moment. Send the file again in one minute";
-const BROKEN_WORDS = "The connection broke. Send the file again";
+const ENDED_WORDS = "This upload ended before the file was there. Try again";
 
 function wordsAfter(
   answer:

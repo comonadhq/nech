@@ -24,7 +24,7 @@ export const INITIAL_ARTEFACT_FILTER: ArtefactListFilter = {
   includeRevoked: false,
 };
 
-export interface UploadArtefactSubmission {
+interface UploadArtefactSubmission {
   readonly conversationId: string;
   readonly title: string;
   readonly description: string;

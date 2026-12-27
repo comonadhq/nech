@@ -15,11 +15,12 @@ import {
   pathOf,
   postInTime,
   READ_TIMEOUT_MS,
-  TITLE_MAX_CHARACTERS,
+  titleWords,
   wait,
 } from "./file-calls";
 import {
   APP_UPLOAD_MAX_BYTES,
+  ARCHIVED_WORDS,
   NO_SPACE_WORDS,
   NOT_TAKEN_WORDS,
   type FileScan,
@@ -42,8 +43,11 @@ import {
 const UPLOAD_TIMEOUT_MS = 120_000;
 
 function refusalWords(payload: unknown): string {
-  return readApiErrorDto(payload)?.code === "QUOTA_EXCEEDED"
-    ? NO_SPACE_WORDS
+  const { code = "", message = "" } = readApiErrorDto(payload) ?? {};
+  if (code === "QUOTA_EXCEEDED") return NO_SPACE_WORDS;
+  if (message.endsWith("archived conversation")) return ARCHIVED_WORDS;
+  return message.startsWith("Nech ")
+    ? message.replace(/\.$/, "")
     : NOT_TAKEN_WORDS;
 }
 
@@ -67,7 +71,8 @@ async function prepare(
 ): Promise<UploadOutcome | { readonly kind: "goes-out"; shown: NamedFile }> {
   if (!(await isReadable(chosen.file))) return CHANGED_FILE;
   try {
-    const shown = await toShownPicture(chosen);
+    const shown =
+      chosen.library === undefined ? await toShownPicture(chosen) : chosen;
     const reason = refusalAsItIs(shown) ?? (await refusalOfContent(shown.file));
     return reason === null
       ? { kind: "goes-out", shown }
@@ -87,15 +92,18 @@ async function upload(
   const prepared = await prepare(chosen);
   if (prepared.kind !== "goes-out") return prepared;
   const { file, name } = prepared.shown;
+  const title = chosen.library?.title.trim() || name;
+  const description = chosen.library?.description.trim() ?? "";
   if (file.size > APP_UPLOAD_MAX_BYTES)
     return largeUploads.send(
-      { scope, file, name, key: idempotencyKey },
+      { scope, file, name, key: idempotencyKey, title, description },
       { stop, person },
       tell,
     );
   const form = new FormData();
   form.append("file", file, name);
-  form.append("title", [...name].slice(0, TITLE_MAX_CHARACTERS).join(""));
+  form.append("title", titleWords(title));
+  if (description !== "") form.append("description", description);
   form.append("conversationId", scope.conversationId);
   form.append("idempotencyKey", idempotencyKey);
   try {

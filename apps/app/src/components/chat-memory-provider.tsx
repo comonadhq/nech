@@ -17,6 +17,11 @@ import {
   type FileSending,
 } from "../lib/file-sending";
 import { browserFileEffects, sendWithFiles } from "../lib/file-upload";
+import {
+  createLibraryUploads,
+  type LibraryState,
+  type LibraryUploads,
+} from "../lib/library-upload";
 import type { Outbox } from "../lib/outbox";
 import type { PendingSubmission } from "../lib/pending-send";
 import { sendChatMessage } from "../lib/send-message";
@@ -27,6 +32,7 @@ import { useAskBeforeLoss } from "./use-ask-before-loss";
 interface ChatStores {
   readonly memory: ChatMemory;
   readonly files: FileSending;
+  readonly library: LibraryUploads;
 }
 
 function describeRefused({ text, files = [] }: PendingSubmission): string {
@@ -78,12 +84,24 @@ export function ChatMemoryProvider({
         });
       },
     });
+    const leave = (): void => {
+      queryClient.clear();
+      window.location.assign("/login");
+    };
+    const library = createLibraryUploads({
+      upload: browserFileEffects.upload,
+      newKey: () => crypto.randomUUID(),
+      leave,
+    });
     const memory = createChatMemory({
       send: sendWithFiles(files, sendChatMessage),
       dropFiles: files.takeBack,
       keepFilesAfterAll: files.keepAfterAll,
       nameFiles: files.name,
-      forgetFiles: files.clear,
+      forgetFiles: () => {
+        library.clear();
+        files.clear();
+      },
       refreshFeed: ({ workspaceId }) => {
         void queryClient.invalidateQueries({
           queryKey: ["workspace-shell", workspaceId],
@@ -119,14 +137,13 @@ export function ChatMemoryProvider({
       forgetFailedElsewhere: ({ href }) => {
         toast.dismiss(`unsent:${href}`);
       },
-      leave: () => {
-        queryClient.clear();
-        window.location.assign("/login");
-      },
+      leave,
     });
-    return { memory, files };
+    return { memory, files, library };
   });
-  useAskBeforeLoss(stores.memory.hasUnsentWork);
+  useAskBeforeLoss(
+    () => stores.memory.hasUnsentWork() || stores.library.countRunning() > 0,
+  );
   return (
     <ChatMemoryContext.Provider value={stores}>
       {children}
@@ -142,6 +159,16 @@ function useChatStores(): ChatStores {
 
 export function useChatMemory(): ChatMemory {
   return useChatStores().memory;
+}
+
+export function useLibraryUploads(): LibraryUploads {
+  return useChatStores().library;
+}
+
+export function useLibraryState(workspaceId: string): LibraryState {
+  const { library } = useChatStores();
+  const read = () => library.getState(workspaceId);
+  return React.useSyncExternalStore(library.subscribe, read, read);
 }
 
 export function useFreeArtefacts(
