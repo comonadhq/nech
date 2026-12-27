@@ -1,4 +1,8 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
+import {
+  compressed,
+  tiff,
+} from "../../../packages/contracts/tests/fixtures/photo-location";
 import {
   closeUpload,
   startUpload,
@@ -8,6 +12,7 @@ import type { ChatScope } from "../src/lib/chat-memory";
 import { fetchInTime } from "../src/lib/file-calls";
 import { browserFileEffects } from "../src/lib/file-upload";
 import { browserLargeUploadEffects } from "../src/lib/large-upload-client";
+import { checkPhoto } from "../src/lib/photo-check";
 import { relayApiResult } from "../src/lib/route-helpers";
 import { normalizeMimeType } from "../../../packages/domain/src";
 
@@ -20,6 +25,7 @@ function answerEachCall(respond: () => Response): void {
   globalThis.fetch = Object.assign(
     async (_input: RequestInfo | URL, init?: RequestInit) => {
       if (typeof init?.body === "string") bodies.push(JSON.parse(init.body));
+      if (init?.body instanceof FormData) bodies.push(init.body);
       return respond();
     },
     { preconnect: savedFetch.preconnect },
@@ -179,75 +185,141 @@ test("[control:large-page-type-rule] the page names a type only when the API tak
     if (type !== null) expect(normalizeMimeType(type).ok).toBe(true);
 });
 
-test("[control:large-page-first-bytes] a file with the first bytes of a TIFF, a raw photo, a JPEG XL or a GIF stays above 4 MB, whatever its name says", async () => {
-  const outcomeOf = (name: string, type: string, start: string, at = 0) => {
-    const bytes = Buffer.alloc(5_200_000, "a line of a table\n");
-    bytes.write(start, at, "latin1");
-    return browserFileEffects.upload(
+test("[control:large-page-first-bytes] check the original bytes of a photo before the first upload call regardless of name, size or preview", async () => {
+  let calls = 0;
+  answerEachCall(() => {
+    calls++;
+    return new Response(null, { status: 400 });
+  });
+  const send = (file: File, library: boolean) =>
+    browserFileEffects.upload(
       office,
       {
         id: "a",
-        name,
+        file,
+        name: file.name,
         refusal: null,
-        file: new File([bytes], name, { type }),
+        ...(library ? { library: { title: "Order", description: "" } } : {}),
       },
       "a:0",
       never,
-      { stop: AbortSignal.abort(), tell: () => undefined },
+      { stop: never, tell: () => undefined },
     );
-  };
-  const refused = {
-    kind: "refused",
-    reason:
-      "5.2 MB. This type of picture can have up to 4 MB, because Nech cannot remove the place where it was made",
-    isFromDevice: true,
-  } as const;
-  for (const [start, at] of [
-    ["II*\0", 0],
-    ["MM\0*", 0],
-    ["II+\0", 0],
-    ["MM\0+", 0],
-    ["IIRO\x08\0\0\0", 0],
-    ["IIRS\x08\0\0\0", 0],
-    ["MMOR\0\0\0\x08", 0],
-    ["IIU\0", 0],
-    ["II\x1a\0\0\0HEAPCCDR", 0],
-    ["\0\0\0\x18ftypcrx ", 0],
-    ["FUJIFILMCCD-RAW", 0],
-    ["\0MRM", 0],
-    ["FOVb\0\0\x02\0", 0],
-    ["\xff\x0a", 0],
-    ["\0\0\0\x0cJXL \r\n\x87\n", 0],
-    ["GIF89a\xe0\x01\x0e\x01\xf7\0\0", 0],
-    ["GIF87a\x40\x0b\x40\x0b\xf7\0\0", 0],
+  for (const [name, type] of [
+    ["offer.pdf", "application/pdf"],
+    ["delivery.jpg", "image/jpeg"],
+    ["scan.tif", "image/tiff"],
+    ["IMG_1", ""],
   ] as const)
-    for (const [name, type] of [
-      ["offer.pdf", "application/pdf"],
-      ["IMG_1", ""],
-      ["IMG_1.CR3_original", ""],
-    ] as const)
-      expect([start, await outcomeOf(name, type, start, at)]).toEqual([
-        start,
-        refused,
-      ]);
+    for (const library of [false, true])
+      for (const [bytes, reason] of [
+        [
+          tiff(true),
+          "Nech found a location in this photo and can’t remove it. Save it as a JPEG and send that copy.",
+        ],
+        [
+          compressed,
+          "Nech couldn’t check this photo for location data. Save it as a JPEG and send that copy.",
+        ],
+      ] as const)
+        for (const size of [bytes.length, 4_000_001]) {
+          const data = new Uint8Array(size);
+          data.set(bytes);
+          const file = new File([data], name, { type });
+          expect(await send(file, library)).toEqual({
+            kind: "refused",
+            reason,
+            isFromDevice: true,
+          });
+          expect(calls).toBe(0);
+        }
+});
+
+test("[control:photo-before-keep] original camera formats use the large upload path with no drawing, including under another name", async () => {
   for (const start of [
-    "%PDF",
-    "\xff\xd8\xff\xe0",
-    "\0\0\0\x18ftypheic",
-    "\0\0\0\x18ftypqt  ",
-    "8BPS",
-    "PK\x03\x04",
-    "IIRS,year,value",
-    "IIRO VIRTANEN",
-    "MMORPG design notes",
-    "GIF89a explained",
-    "GIF89a,\tyear\r\n",
-    "FOVb,year,value",
-  ])
-    expect([start, await outcomeOf("offer.pdf", "", start)]).toEqual([
-      start,
-      { kind: "stopped" },
-    ]);
+    tiff(false),
+    Buffer.from("II\x1a\0\0\0HEAPCCDR", "latin1"),
+    Buffer.from("\0\0\0\x18ftypcrx ", "latin1"),
+    Buffer.from("FUJIFILMCCD-RAW\0"),
+    Buffer.from("\0MRM"),
+    Buffer.from("FOVb\0\0\x02\0", "latin1"),
+    Buffer.from("\xff\x0a", "latin1"),
+    Buffer.from("GIF89a\xe0\x01\x0e\x01\xf7\0\0", "latin1"),
+    Buffer.from("GIF87a\x40\x0b\x40\x0b\xf7\0\0", "latin1"),
+    Buffer.from("%PDF"),
+    Buffer.from("GIF89a explained"),
+    Buffer.from("IIRS,year,value"),
+  ]) {
+    const bytes = Buffer.alloc(4_000_001, " ");
+    bytes.set(start);
+    const file = new File([bytes], "offer.pdf", { type: "application/pdf" });
+    expect(
+      await browserFileEffects.upload(
+        office,
+        { id: "a", file, name: file.name, refusal: null },
+        "a:0",
+        never,
+        { stop: AbortSignal.abort(), tell: () => undefined },
+      ),
+    ).toEqual({ kind: "stopped" });
+  }
+});
+
+test("[control:photo-before-bytes] a renamed scan skips drawing and keeps the bytes and name in the chat request", async () => {
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: { location: { origin: "https://app.example" } },
+  });
+  const draw = spyOn(URL, "createObjectURL");
+  try {
+    answerEachCall(() => new Response(null, { status: 429 }));
+    const bytes = tiff(false);
+    const file = new File([bytes], "order.heic", { type: "image/heic" });
+    const first = checkPhoto(file);
+    expect(checkPhoto(file)).toBe(first);
+    expect(await first).toEqual({ kind: "chosen", original: true });
+    await browserFileEffects.upload(
+      office,
+      { id: "a", name: file.name, refusal: null, file },
+      "a:0",
+      never,
+      { stop: never, tell: () => undefined },
+    );
+    expect(draw).not.toHaveBeenCalled();
+    const form = bodies[0];
+    if (!(form instanceof FormData))
+      throw new Error("Expected the upload form");
+    const sent = form.get("file");
+    if (!(sent instanceof File)) throw new Error("Expected the selected file");
+    expect(sent.name).toBe(file.name);
+    expect(new Uint8Array(await sent.arrayBuffer())).toEqual(bytes);
+  } finally {
+    draw.mockRestore();
+  }
+});
+
+test("[control:photo-before-limit] the 25 MiB limit for an original also applies with a JPEG name and type", async () => {
+  for (const size of [26_214_400, 26_214_401]) {
+    const bytes = new Uint8Array(size);
+    bytes.set(tiff(false));
+    const file = new File([bytes], "order.jpg", { type: "image/jpeg" });
+    expect(await checkPhoto(file)).toEqual(
+      size === 26_214_400
+        ? { kind: "chosen", original: true }
+        : { kind: "refused", reason: "26.3 MB. The limit is 25 MB" },
+    );
+  }
+});
+
+test("[control:photo-before-disk] a lost local document needs a new selection, not a JPEG", async () => {
+  const file = new File(["invoice"], "order.pdf", { type: "application/pdf" });
+  file.slice = () => {
+    throw new Error("the disk went away");
+  };
+  expect(await checkPhoto(file)).toEqual({
+    kind: "refused",
+    reason: "This file changed after you chose it. Add it again",
+  });
 });
 
 test("[control:large-page-second-look] a file that nobody can read any more is refused, and the message does not wait for ever", async () => {

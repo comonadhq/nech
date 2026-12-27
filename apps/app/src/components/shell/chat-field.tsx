@@ -31,6 +31,7 @@ import { useIsTouchScreen } from "../feed/use-touch-screen";
 import { MessageComposer } from "../message-composer";
 import { ArtefactAttachmentPicker } from "../message-feed";
 import { AddFilesButton, TakePhotoButton } from "./composer-file-buttons";
+import { usePhotoChecks } from "../files/use-photo-check";
 import { FieldFiles } from "./field-files";
 import { FieldNotes } from "./field-notes";
 
@@ -86,7 +87,14 @@ export function ChatField({
   const [isAttaching, setIsAttaching] = React.useState(false);
   const formRef = React.useRef<HTMLFormElement | null>(null);
   const isPickerShown = isAttaching || draft.artefactVersionIds.length > 0;
-  const outgoing = filesToSend(draft.files);
+  const outgoing = React.useMemo(() => filesToSend(draft.files), [draft.files]);
+  const selected = React.useMemo(
+    () => outgoing.map((item) => item.file),
+    [outgoing],
+  );
+  const check = usePhotoChecks(selected);
+  const cannotSend =
+    isDisabled || selected.some((file) => check(file).kind !== "chosen");
   const fileCount = outgoing.length + draft.artefactVersionIds.length;
   const hasContent = draft.text.trim() !== "" || fileCount > 0;
 
@@ -109,7 +117,7 @@ export function ChatField({
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    if (isDisabled) return;
+    if (cannotSend) return;
 
     if (!hasContent) {
       setError("Write a text or add a file first.");
@@ -207,6 +215,7 @@ export function ChatField({
               </div>
             ) : null}
             <FieldFiles
+              check={check}
               draft={draft}
               onChange={(change) => memory.setDraft(scope, change)}
               onEmptied={focusAfterFiles}
@@ -232,9 +241,9 @@ export function ChatField({
           <CompactButton
             type="submit"
             size="bar-icon"
-            variant={hasContent && !isDisabled ? "primary" : "ghost"}
+            variant={hasContent && !cannotSend ? "primary" : "ghost"}
             aria-label={sendLabel}
-            disabled={isDisabled}
+            disabled={cannotSend}
           >
             <ArrowUp className="size-4.5" aria-hidden="true" />
           </CompactButton>

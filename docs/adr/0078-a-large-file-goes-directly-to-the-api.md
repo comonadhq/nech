@@ -138,7 +138,7 @@ No token of a person reaches the browser.
 
 ### D6. Small files and photos stay on their way
 
-The API now checks the bytes it receives for camera coordinates in TIFF, GIF, JPEG XL and common raw photos (`ADR 0061` D2). It refuses a location and unreadable metadata separately. The API ships first so that a client with a larger limit cannot send an unchecked original. This step keeps the current form limits and the chat conversion rules.
+The API checks the bytes it receives for camera coordinates in TIFF, GIF, JPEG XL and common raw photos (`ADR 0061` D2). It refuses a location and unreadable metadata separately. This API change shipped before the browser accepted larger originals. Roll back the browser change first if both must go back.
 
 - A file of up to 4 MB goes through the app server, as before. Old tabs and a return to an older API need this way in any case.
 - For a small file, the API answers 503 with `Retry-After` when nothing was saved. It answers 504 when the database did not say if the file is there.
@@ -146,11 +146,12 @@ The API now checks the bytes it receives for camera coordinates in TIFF, GIF, JP
 - After 503 and 504 the message field sends the same key again by itself. A doubt of one try stays when the next try finds a busy API.
 - The chat can convert a photo to a smaller JPEG before sending it. In that case the API checks only the JPEG. The space of all Workspaces together is 900 MB, and a chat shows no more points than the JPEG has.
 - When the browser cannot open such a photo, it goes out as it is only when the API removes its place. This holds for JPEG, PNG, WebP, HEIC, HEIF and AVIF.
-- A GIF and an SVG above 4 MB stay in the field with the reason. A TIFF, a BMP, a JPEG XL and a raw photo do the same when the browser cannot open them (`ADR 0061` D2).
-- The app also reads the first 16 bytes, because a raw photo can have a wrong name. It knows the starts of a TIFF, a GIF, a JPEG XL and the usual raw photos.
+- The app checks the selected original before any conversion or upload. A TIFF, GIF, JPEG XL or common raw photo that passes goes out unchanged up to 25 MiB. A wrong name or media type cannot turn a checked original into a JPEG.
+- Send waits for all selected files. A refusal leaves the draft and files in place. Removing a file or choosing a replacement works during the check. A late result belongs only to the original file object.
+- An SVG above 4 MB stays in the field with the reason. A BMP above 4 MB does too when the browser cannot convert it.
 - A design file, such as one of Photoshop, goes out as each document does. Its data stays in it.
 - The Library sends a photo in its original format, up to 25 MiB.
-- In this step, the Library keeps the 4 MB limit for GIF, SVG, TIFF, BMP, JPEG XL and raw photos.
+- The Library keeps the 4 MB limit for SVG and BMP.
 - A chat shows the small picture of such an original, and **Download** gives the original. The process for small pictures needs 1.3 seconds for a JPEG of 25 MB with 49 megapixels on two processors. Its limit is 10 seconds.
 - The page of a guest stays at 4 MB until there is more space. The database knows guests already, so this needs no new migration. The doors refuse them until then.
 

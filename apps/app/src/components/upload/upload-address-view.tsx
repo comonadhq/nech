@@ -6,7 +6,7 @@ import {
   AlertTitle,
   Button,
   Field,
-  FieldLabel,
+  FieldDescription,
   FileInput,
   FileInputDropzone,
   FileInputItem,
@@ -19,13 +19,14 @@ import {
   ProgressTrack,
 } from "@nech/ui";
 import * as React from "react";
-import { fileSizeWords } from "../../lib/file-words";
+import { CHAT_FILE_MAX_WORDS, fileSizeWords } from "../../lib/file-words";
 import {
   nameWords,
   uploadProblem,
   type UploadAddress,
   type UploadPageState,
 } from "../../lib/upload-address";
+import { READING_WORDS, usePhotoCheck } from "../files/use-photo-check";
 import { useUploadAddress } from "./use-upload-address";
 
 const TOO_LARGE = uploadProblem({
@@ -68,17 +69,25 @@ function AddressLine({
 function ChooseFile({
   address,
   problem,
-  chosen,
+  retryFile,
   onSend,
 }: {
   readonly address: UploadAddress;
   readonly problem: string | null;
-  readonly chosen: File | null;
+  readonly retryFile: File | null;
   readonly onSend: (file: File) => void;
 }): React.JSX.Element {
-  const [file, setFile] = React.useState<File | null>(chosen);
+  const [file, setFile] = React.useState<File | null>(retryFile);
   const isTooLarge = file !== null && file.size > address.maxBytes;
-  const words = isTooLarge ? TOO_LARGE : file === chosen ? problem : null;
+  const check = usePhotoCheck(isTooLarge || file === retryFile ? null : file);
+  const cannotSend = isTooLarge || check.kind !== "chosen";
+  const words = isTooLarge
+    ? TOO_LARGE
+    : check.kind === "refused"
+      ? check.reason
+      : file === retryFile
+        ? problem
+        : null;
   return (
     <>
       <AddressLine address={address} />
@@ -100,11 +109,10 @@ function ChooseFile({
         data-testid="upload-address-form"
         onSubmit={(event) => {
           event.preventDefault();
-          if (file !== null && !isTooLarge) onSend(file);
+          if (file !== null && !cannotSend) onSend(file);
         }}
       >
         <Field className="grid-cols-1">
-          <FieldLabel>Choose a file of up to 25 MB</FieldLabel>
           <FileInput
             id="upload-address-file"
             value={file === null ? [] : [file]}
@@ -112,6 +120,7 @@ function ChooseFile({
           >
             <FileInputDropzone>
               <FileInputTrigger>Choose a file</FileInputTrigger>
+              <FieldDescription>Up to {CHAT_FILE_MAX_WORDS}</FieldDescription>
             </FileInputDropzone>
             {file !== null ? (
               <FileInputList>
@@ -132,12 +141,15 @@ function ChooseFile({
               </FileInputList>
             ) : null}
           </FileInput>
+          {check.kind === "reading" ? (
+            <p className="text-sm text-ink-muted">{READING_WORDS}</p>
+          ) : null}
         </Field>
         <Button
           type="submit"
           variant="primary"
           size="lg"
-          disabled={file === null || isTooLarge}
+          disabled={file === null || cannotSend}
         >
           Send the file
         </Button>
@@ -281,7 +293,7 @@ export function UploadAddressContent({
         <ChooseFile
           address={state.address}
           problem={state.problem}
-          chosen={state.file}
+          retryFile={state.file}
           onSend={onSend}
         />
       );

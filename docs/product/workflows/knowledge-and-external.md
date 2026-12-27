@@ -690,6 +690,8 @@ In this table, "manager" is a person who manages the channel of the guest, or an
 
 ### Guest files
 
+The guest page checks the selected original on the device before upload. The file picker says **Up to 4 MB**. For a TIFF, GIF, JPEG XL or common raw photo, the [photo check](./work.md#upload-an-artefact) can find coordinates or fail to read the metadata. The form explains which happened and keeps the title and description. Remove the file and choose a JPEG copy. **Upload file** waits for the new check.
+
 | Function            | What it does                                                                                           | Who                          | Route or endpoint                        |
 | ------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------------- | ---------------------------------------- |
 | Choose file         | Selects one file by button or drop                                                                     | Guest with `artefacts:write` | None                                     |

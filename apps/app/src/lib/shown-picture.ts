@@ -8,14 +8,12 @@ import {
 } from "./file-words";
 
 const SHOWN_TYPES = /^image\/(jpeg|png|webp|gif|bmp|svg\+xml)$/i;
-const KEPT_TYPES = /^image\/(gif|svg\+xml)$/i;
 const ENDING_OF_IPHONE = /\.hei[cf]$/i;
 const SVG = "image/svg+xml";
 const TYPES_THAT_LOSE_THE_PLACE = /^image\/(jpe?g|png|webp|hei[cf]|avif)$/i;
-const TYPES_THAT_KEEP_THE_PLACE =
-  /^image\/(gif|tiff|jxl|(x-)?(ms-)?bmp|(x-)?(adobe-dng|dcraw|raw)|x-(canon|nikon|sony|fuji|olympus|panasonic|pentax|samsung|sigma|minolta|kodak|hasselblad|epson)-\w+)$/i;
-const ENDINGS_THAT_KEEP_THE_PLACE =
-  /\.(gif|tiff?|bmp|jxl|dng|cr[23]|crw|nef|nrw|arw|srf|sr2|raf|orf|ori|rw2|rwl|pef|srw|x3f|3fr|iiq|erf|kdc|dcr|mrw|raw|gpr|fff|mef|mos)$/i;
+const KEPT_TYPES =
+  /^image\/(gif|svg\+xml|tiff|jxl|(x-)?(adobe-dng|dcraw|raw)|x-(canon|nikon|sony|fuji|olympus|panasonic|pentax|samsung|sigma|minolta|kodak|hasselblad|epson)-\w+)$/i;
+const BMP = /^image\/(x-)?(ms-)?bmp$/i;
 const LARGEST_DRAWN_BYTES = 60_000_000;
 const LONGEST_SIDE = 3_000;
 const JPEG_QUALITY = 0.85;
@@ -40,53 +38,16 @@ function isDrawing({ file, name }: NamedFile): boolean {
   return file.type === "" ? /\.svg$/i.test(name) : file.type === SVG;
 }
 
-function keepsThePlace({ file, name }: NamedFile): boolean {
-  if (TYPES_THAT_LOSE_THE_PLACE.test(file.type)) return false;
-  return (
-    TYPES_THAT_KEEP_THE_PLACE.test(file.type) ||
-    ENDINGS_THAT_KEEP_THE_PLACE.test(name)
-  );
-}
-
-const STARTS_THAT_KEEP_THE_PLACE: readonly (readonly [string, number])[] = [
-  ["II*\0", 0],
-  ["MM\0*", 0],
-  ["II+\0", 0],
-  ["MM\0+", 0],
-  ["IIRO\x08\0\0\0", 0],
-  ["IIRS\x08\0\0\0", 0],
-  ["MMOR\0\0\0\x08", 0],
-  ["IIU\0", 0],
-  ["II\x1a\0\0\0HEAPCCDR", 0],
-  ["ftypcrx ", 4],
-  ["FUJIFILMCCD-RAW", 0],
-  ["\0MRM", 0],
-  ["\xff\x0a", 0],
-  ["JXL \r\n\x87\n", 4],
-];
-const STARTS_LIKE_A_TEXT = ["GIF87a", "GIF89a", "FOVb"];
-const LONGEST_START_BYTES = 16;
-
-function isPictureStart(start: string): boolean {
-  const hasSign = STARTS_THAT_KEEP_THE_PLACE.some(([sign, at]) =>
-    start.startsWith(sign, at),
-  );
-  const isLikeAText = STARTS_LIKE_A_TEXT.some((sign) => start.startsWith(sign));
-  return hasSign || (isLikeAText && [...start].some((sign) => sign < "\t"));
-}
-
-export async function refusalOfContent(file: File): Promise<string | null> {
-  if (file.size <= APP_UPLOAD_MAX_BYTES) return null;
-  const bytes = await file.slice(0, LONGEST_START_BYTES).arrayBuffer();
-  const start = String.fromCharCode(...new Uint8Array(bytes));
-  return isPictureStart(start) ? keptPlaceWords(file.size) : null;
-}
-
 export function refusalAsItIs(chosen: NamedFile): string | null {
   const { size } = chosen.file;
   if (size <= APP_UPLOAD_MAX_BYTES) return null;
   if (isDrawing(chosen)) return drawingWords(size);
-  if (keepsThePlace(chosen)) return keptPlaceWords(size);
+  const { type } = chosen.file;
+  if (
+    BMP.test(type) ||
+    (!TYPES_THAT_LOSE_THE_PLACE.test(type) && /\.bmp$/i.test(chosen.name))
+  )
+    return keptPlaceWords(size);
   return size > CHAT_FILE_MAX_BYTES ? limitWords(size) : null;
 }
 

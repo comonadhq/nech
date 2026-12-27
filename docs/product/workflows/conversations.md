@@ -127,7 +127,7 @@ The app keeps one draft for each conversation and each thread of each workspace.
 
 When the [Workspace address changes](./access-and-navigation.md#rename-a-workspace), the person can select Open the new address. The same chat opens in that tab with their text, also on a phone. The draft belongs to the person and the Workspace ID. Opening the new address sends nothing. If the old address refused a message, the person can select Retry in the chat.
 
-Nech cannot show a photo in the HEIC format of an iPhone. When the browser can open such a photo, the app sends a JPEG of it, with 3,000 points on its longest side at most. The app does the same with a photo above 4 MB. It does not change a GIF or an SVG. The file card in the composer says so. A browser that cannot open the photo sends it as it is, and it shows as a line.
+Nech cannot show a photo in the HEIC format of an iPhone. When the browser can open such a photo, the app sends a JPEG of it, with 3,000 points on its longest side at most. For a large JPEG, PNG or WebP, it can send a smaller JPEG. The file card in the composer says when it can do this. A browser that cannot open the photo sends it as it is, and it shows as a line.
 
 One file can have up to 25 MB. A film or a document above 4 MB goes from the browser directly to the API, and its tile shows the percent. After the last byte the tile says "Nech saves it". A photo that goes out as a smaller JPEG shows no percent.
 
@@ -135,9 +135,11 @@ A broken line starts again by itself two times. A line that broke while the page
 
 In 24 hours, one person can send 300 MiB in files that go directly to the API. The app refuses more before the first byte.
 
-A GIF or SVG above 4 MB stays in the composer with the reason. The same limit applies to TIFF, BMP, JPEG XL and raw photos when the browser cannot open them. A design file, such as a Photoshop file, goes out as a document.
+An SVG above 4 MB stays in the composer with the reason. So does a BMP above 4 MB when the browser cannot convert it. A design file, such as a Photoshop file, goes out as a document.
 
-When the API receives a TIFF, GIF, JPEG XL or common raw camera file, it [checks the original for location data](./work.md#upload-an-artefact). If Nech finds a location or cannot check the file, the message stays unsent. Save a JPEG copy, remove the refused file and try again with the copy. If the chat already sent a JPEG copy, the API checks that copy.
+In a chat or a reply, the browser [checks the original for location data](./work.md#upload-an-artefact) before conversion or upload. It sends a TIFF, GIF, JPEG XL or common raw photo unchanged up to 25 MB. The API checks the file again.
+
+While the check runs, the tile says “Checking the file…” and Send waits. If the browser finds coordinates or cannot check the photo, the tile explains which happened. The text and all the files stay in the composer. Remove the refused file, save a JPEG copy and add it. Only the result for the current file counts, even if a replacement has the same name.
 
 A message can have only files. The latest reply bar and the search then show the name of its file, or the number of its files. The list "AI to AI" shows the names of all its files.
 

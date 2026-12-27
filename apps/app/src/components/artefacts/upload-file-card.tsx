@@ -10,6 +10,7 @@ import {
   CardTitle,
   CompactButton,
   Field,
+  FieldDescription,
   FieldLabel,
   FileInput,
   FileInputDropzone,
@@ -32,6 +33,7 @@ import {
   needsOpenApp,
   type ChosenFile,
 } from "../../lib/chosen-files";
+import { CHAT_FILE_MAX_WORDS } from "../../lib/file-words";
 import {
   arrivedWords,
   endWords,
@@ -39,6 +41,11 @@ import {
 } from "../../lib/library-upload";
 import type { M4ConversationOption } from "../../lib/m4-page-context";
 import { useLibraryState, useLibraryUploads } from "../chat-memory-provider";
+import {
+  usePhotoCheck,
+  READING_WORDS,
+  type FileCheck,
+} from "../files/use-photo-check";
 import { FileTile, type FileTileState } from "../files/file-tile";
 import { KeepAppOpen, useSaidSteps } from "../files/large-file-steps";
 import { useOptionalWorkspaceId } from "../providers";
@@ -52,13 +59,11 @@ const LOCKED_TEXT_CLASS =
 const CLOSED_BUTTON_CLASS =
   "aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-accent";
 
-function tileState(chosen: ChosenFile, upload: LibraryUpload): FileTileState {
-  if (chosen.refusal !== null)
-    return { kind: "refused", reason: chosen.refusal };
+function tileState(upload: LibraryUpload, check: FileCheck): FileTileState {
   switch (upload.kind) {
     case "none":
     case "stopped":
-      return { kind: "chosen" };
+      return check;
     case "running":
       return upload.progress;
     case "refused":
@@ -71,13 +76,15 @@ function closedWords(
   chat: M4ConversationOption | null,
   chosen: ChosenFile | null,
   description: string,
+  check: FileCheck,
 ): string | null {
   if (chat === null)
     return chosen === null
       ? "Choose a chat and a file first."
       : "Choose a chat first.";
   if (chosen === null) return "Choose a file first.";
-  if (chosen.refusal !== null) return "Choose a different file first.";
+  if (check.kind === "refused") return "Choose a different file first.";
+  if (check.kind === "reading") return READING_WORDS;
   const sent = description.trim().replace(/\r?\n/g, "\r\n");
   return [...sent].length > DESCRIPTION_MAX_CHARACTERS
     ? "Make the description shorter first."
@@ -131,6 +138,10 @@ export function UploadFileCard({
   const state = useLibraryState(workspaceId);
   const { draft, upload, arrived } = state;
   const { chosen, title, description } = draft;
+  const result = usePhotoCheck(chosen?.refusal === null ? chosen.file : null);
+  const check: FileCheck = chosen?.refusal
+    ? { kind: "refused", reason: chosen.refusal }
+    : result;
   const wantedChatId = draft.conversationId ?? askedChatId;
   const chat = chats.find(({ id }) => id === wantedChatId) ?? null;
   const formRef = React.useRef<HTMLFormElement>(null);
@@ -173,19 +184,27 @@ export function UploadFileCard({
     if (arrived !== null) showArrived();
   }, [arrived]);
 
+  const toAnnounce = React.useRef<string | null>(null);
   function choose(file: File | null): void {
     if (file === null) return;
     const next = chooseForLibrary(file, crypto.randomUUID());
+    toAnnounce.current = next.id;
     uploads.write(workspaceId, { chosen: next });
-    announce(
-      next.refusal === null
-        ? `${next.name} is ready to upload.`
-        : `${next.name}: ${next.refusal}.`,
-    );
   }
+  React.useEffect(() => {
+    if (chosen?.id !== toAnnounce.current || check.kind === "reading") return;
+    toAnnounce.current = null;
+    announce(
+      check.kind === "refused"
+        ? `${chosen.name}: ${check.reason}`
+        : `${chosen.name} is ready to upload.`,
+    );
+  }, [chosen, check]);
 
   const moveFocus = (): void => formRef.current?.focus({ preventScroll: true });
-  const closed = isLocked ? null : closedWords(chat, chosen, description);
+  const closed = isLocked
+    ? null
+    : closedWords(chat, chosen, description, check);
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -254,7 +273,7 @@ export function UploadFileCard({
           </div>
 
           <Field>
-            <FieldLabel>Choose file</FieldLabel>
+            <FieldDescription>Up to {CHAT_FILE_MAX_WORDS}</FieldDescription>
             <FileInput
               id="artefact-file-input"
               disabled={isLocked}
@@ -283,7 +302,7 @@ export function UploadFileCard({
                 <FileTile
                   key={chosen.id}
                   file={chosen}
-                  state={tileState(chosen, upload)}
+                  state={tileState(upload, check)}
                   onRemove={
                     isRunning
                       ? undefined

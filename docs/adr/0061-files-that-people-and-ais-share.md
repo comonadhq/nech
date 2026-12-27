@@ -50,6 +50,8 @@ So Nech never stores a photo with a place that it saw and could not remove.
 
 For new TIFF, BigTIFF, GIF, JPEG XL and common raw camera files, the API checks for location data before storage. Rewriting these formats can silently damage a scan or a raw image. Nech keeps the bytes of an accepted upload unchanged. When Nech finds coordinates it refuses the file. When it cannot check the metadata it gives a different reason. Both refusals suggest a JPEG copy.
 
+The browser checks a selected file before it can convert or send it. This applies in a chat, a reply, the Library, a guest form and a one-time link. A name or media type can be wrong, so the reader identifies the original by its bytes. A file object shares its result with the sender. A second selection has its own result, even with the same name and size. The API repeats the check before storage.
+
 The same reader in `packages/contracts` accepts byte ranges from memory or a file. It follows TIFF directories in either byte order, including later pages, GPS directories, a CR3 GPS box and Exif in a JPEG preview. It also checks XMP. It reads JPEG XL metadata within the box boundaries. Compressed metadata can lead to a refusal even for a valid file. Two such JPEG XL files in the sample set could not be checked.
 
 The reader scans in 1 MiB windows with a small overlap and allows 4 MiB beyond the file size for other reads. It stops at 1,000 directories, 50,000 entries, 64 children per tag or 1,000 metadata markers. Separate links to a completed directory are valid. A cycle, an invalid offset or an exhausted budget ends the check with the second refusal.

@@ -178,9 +178,9 @@ Nech deletes a version with the status \`quarantined\`, and the page of the file
 
 A phone can record where you took a photo. Nech removes the location and device details from JPEG, PNG, WebP, HEIC and AVIF photos before it saves them. The colours and rotation stay the same. The hash of the version belongs to the file Nech saved.
 
-Nech checks the file the API receives. If the chat sends a JPEG copy, Nech sees only that copy.
+When you choose a TIFF, GIF, JPEG XL or common raw camera file, your browser checks the original for location data before it sends anything. This also works on the guest page and with a link from your AI. The API checks the file again before it saves it.
 
-When the API receives a TIFF, GIF, JPEG XL or common raw camera file, it checks for location data. If Nech finds coordinates or cannot check the data, it refuses the file. This can happen when a JPEG XL file has compressed metadata. Save a copy as a JPEG and send that copy.
+If Nech finds coordinates, the file stays on your device. If Nech cannot check the file, it tells you that too. This can happen when a JPEG XL file has compressed metadata. In either case, remove the file, save a copy as a JPEG and send that copy. Your text stays in the form.
 
 Nech keeps each accepted original of these types unchanged. A raw photo keeps the camera’s serial number and the owner’s name. A map in a GeoTIFF keeps its coordinates.
 
@@ -194,9 +194,9 @@ A picture shows inside its message. Press it to see it large, and go to the next
 
 This works for JPEG, PNG, WebP, GIF and BMP with up to 50 megapixels. A GIF shows its first picture, and an animated WebP shows as a line. A HEIC photo, a drawing in SVG and each other file show as one line. Press the line to download the file.
 
-When your browser can open a HEIC photo, the chat sends a JPEG copy. It can also send a smaller JPEG for a photo above 4 MB.
+The chat and the Library accept TIFF, GIF, JPEG XL and common raw camera files up to 25 MB. The guest page takes files up to 4 MB.
 
-The chat accepts GIF and SVG files up to 4 MB. The same limit applies to TIFF, BMP, JPEG XL and raw photos when the browser cannot convert them. In the Library, all six types have a 4 MB limit.
+When your browser can open a HEIC photo, the chat sends a JPEG copy. It can also send a smaller JPEG for a large photo in another format. An SVG or a BMP must fit in 4 MB unless the chat can send the BMP as a smaller JPEG.
 
 The chat loads a small copy, so it needs little data on a phone. **Download** gives the full file. Nech asks for the access each time, so the address of a picture does not work for other people.
 
