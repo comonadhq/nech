@@ -1,6 +1,6 @@
 begin;
 
-select plan(1286);
+select plan(1291);
 
 select is(
   (
@@ -7964,6 +7964,11 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.versions_of_held_text(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_artefact_writer}'::text[]),
     ('private.record_held_files_audit(uuid, uuid, text, uuid, jsonb)'::regprocedure, 'nech_audit_writer', true, '{nech_audit_writer,nech_artefact_writer}'::text[]),
     ('private.files_of_held_text(uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer}'::text[]),
+    ('private.redact_files_of_handoff()'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer}'::text[]),
+    ('private.empty_facts(uuid,uuid[])'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer}'::text[]),
+    ('private.empty_facts_of_redacted_sources(uuid,uuid[])'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer,nech_memory_writer}'::text[]),
+    ('private.find_facts_of_messages(uuid,uuid[])'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer,nech_memory_writer}'::text[]),
+    ('private.empty_changed_fact()'::regprocedure, 'nech_memory_writer', true, '{nech_memory_writer}'::text[]),
     ('private.leave_as_contact_in_tx(text)'::regprocedure, 'nech_connect_writer', true, '{nech_connect_writer,nech_runtime}'::text[]),
     ('private.end_access_of_contact(uuid,uuid,uuid,uuid,text)'::regprocedure, 'nech_connect_writer', true, '{nech_connect_writer}'::text[]),
     ('private.lock_chats_of_guest(uuid,uuid,uuid)'::regprocedure, 'nech_connect_writer', true, '{nech_connect_writer}'::text[]),
@@ -8117,7 +8122,7 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.open_disagreement(uuid)'::regprocedure, 'postgres', false, '{postgres,nech_tenant}'::text[]),
     ('private.describe_facts(uuid[])'::regprocedure, 'postgres', false, '{postgres,nech_tenant}'::text[]),
     ('private.author_of_text(uuid)'::regprocedure, 'postgres', false, '{postgres,nech_tenant,nech_memory_writer}'::text[]),
-    ('private.lost_its_sources(uuid, uuid[])'::regprocedure, 'postgres', false, '{postgres,nech_memory_writer}'::text[]),
+    ('private.lost_its_sources(uuid, uuid[])'::regprocedure, 'postgres', false, '{postgres,nech_memory_writer,nech_compliance_writer}'::text[]),
     ('private.sources_that_count(jsonb, uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_memory_writer}'::text[]),
     ('private.lock_sources_in_tx(uuid, jsonb)'::regprocedure, 'nech_memory_writer', true, '{nech_memory_writer,nech_tenant}'::text[]),
     ('private.move_sources_of_fact()'::regprocedure, 'nech_memory_writer', true, '{nech_memory_writer}'::text[]),

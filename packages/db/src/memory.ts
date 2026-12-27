@@ -1380,6 +1380,9 @@ export async function createMemoryInTx(
   try {
     await tx.execute(sql`set local lock_timeout = '2s'`);
     await tx.execute(sql`set local statement_timeout = '5s'`);
+    await tx.execute(
+      sql`select private.lock_sources_in_tx(${input.replacesMemoryId}::uuid, ${JSON.stringify(input.sources)}::text::jsonb)`,
+    );
     rows = await tx.execute(sql`
       select outcome, record_json, replayed, invalid_source_index
         from private.create_memory_in_tx(

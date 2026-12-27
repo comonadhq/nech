@@ -1,3 +1,4 @@
+import { readPartOfMigration } from "./redaction-fixture";
 import { expect, test } from "bun:test";
 import { authenticateHumanJwt, type HandoffExportId } from "@nech/auth";
 import {
@@ -608,6 +609,97 @@ test("redacting a handoff fails pending and in-flight handoff exports and fences
     expect(
       await f.admin`select id from public.artefacts where workspace_id=${f.ws}`,
     ).toHaveLength(0);
+  }));
+
+test("[control:redact-export-name] a redacted handoff leaves no part of its title in the names of its ZIP files", () =>
+  fixture(async (f) => {
+    const recipient = await f.joinContact();
+    const handOver = async (title: string) =>
+      first(
+        await f.tenant(
+          (tx) =>
+            tx<
+              { handoff_id: string; origin_message_id: string }[]
+            >`select handoff_id,origin_message_id from private.create_handoff_in_tx(${f.conv},${recipient.participantId},null,${title},'Objective','Summary','Result','[]','[]','[]','[]','[]',${crypto.randomUUID()})`,
+        ),
+      );
+    const zipOf = async (
+      { handoff_id }: { handoff_id: string },
+      title: string,
+    ) => {
+      const { export_id } = first(
+        await f.tenant(
+          (tx) =>
+            tx<
+              { export_id: string }[]
+            >`select export_id from private.request_handoff_export_in_tx(${handoff_id},${crypto.randomUUID()})`,
+        ),
+      );
+      const claim = first(
+        await f.worker(
+          "",
+          (tx) =>
+            tx<
+              { lease_token: string }[]
+            >`select lease_token from private.claim_handoff_export_in_tx(${export_id},90)`,
+          export_id,
+        ),
+      );
+      const done = first(
+        await f.worker(
+          "",
+          (tx) =>
+            tx<
+              { status: string; artefact_id: string }[]
+            >`select status,artefact_id from private.complete_handoff_export_in_tx(${export_id},${claim.lease_token},'ready',${crypto.randomUUID()},${crypto.randomUUID()},${`Handoff export: ${title}`},'handoff.zip',${"a".repeat(64)},${"b".repeat(64)},128,0,null,15,false,false,array[]::uuid[],array[]::uuid[])`,
+          export_id,
+        ),
+      );
+      expect(done.status).toBe("ready");
+      return done.artefact_id;
+    };
+    const secret = await handOver("Tom Reed is ill");
+    const other = await handOver("The new offer");
+    const [ready, revoked, stays] = [
+      await zipOf(secret, "Tom Reed is ill"),
+      await zipOf(secret, "Tom Reed is ill"),
+      await zipOf(other, "The new offer"),
+    ];
+    await f.admin`update public.artefacts set revoked_at=now(),revoked_by_participant_id=${f.owner} where id=${revoked}`;
+
+    expect(
+      first(
+        await f.tenant(
+          (tx) =>
+            tx`select outcome from private.redact_correlated_message_in_tx(${secret.origin_message_id},'personal_data')`,
+        ),
+      ).outcome,
+    ).toBe("redacted");
+
+    const expectNames = async () => {
+      const names = await f.admin<{ id: string; title: string }[]>`
+        select id,title from public.artefacts where workspace_id=${f.ws}`;
+      expect(new Map(names.map(({ id, title }) => [id, title]))).toEqual(
+        new Map([
+          [ready, "Handoff export"],
+          [revoked, "Handoff export"],
+          [stays, "Handoff export: The new offer"],
+        ]),
+      );
+    };
+    await expectNames();
+    await f.admin.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      await tx`update public.artefacts set title='Handoff export: Tom Reed is ill' where id in (${ready},${revoked})`;
+    });
+    await f.admin.unsafe(await readPartOfMigration("olderRows"));
+    await expectNames();
+    expect(
+      f.admin`update public.artefacts set title='Other' where id=${stays}`.then(
+        () => "changed",
+        () => "refused",
+      ),
+    ).resolves.toBe("refused");
   }));
 
 test("retention listing uses dedicated retention indexes without per-row effective_retention calls and honors plan bounds", () =>
