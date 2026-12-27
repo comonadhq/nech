@@ -24,7 +24,7 @@ const WAITING_TEXT =
 const OTHER_THINGS =
   "Files stay in the Library. Other replies in the thread stay until somebody deletes them.";
 const SAVED_FACTS =
-  "A fact that Nech kept from a different answer ends when it stands only on these messages, but its text stays, and a link still opens it. To remove this text, redact the question of that answer. A fact that somebody wrote in Memory keeps its text too.";
+  "A fact that Nech kept from a different answer ends and loses its text when it stands only on these messages, also words that a person added. The answer in the thread of its own question stays. To remove it too, redact that question. A fact that somebody wrote in Memory and a proposal from “Extract memories” keep their text.";
 const COPIES =
   "A copy that left the chat stays, such as a sent email, a workspace export or a ZIP file.";
 
@@ -52,7 +52,7 @@ export function askAboutRedaction(
         text: "The title, the goal, the summary, what must come back, the limits, the decisions, the open questions, the links, the result and each note go away in all messages of this handoff. Nobody can bring them back.",
         facts: [
           "This does not end the handoff. Its state, the names and the times stay.",
-          "Its own ZIP files stop working, but their names in the Library still have the title.",
+          "Its own ZIP files stop working, and their names lose the title.",
           WAITING_TEXT,
           OTHER_THINGS,
           SAVED_FACTS,

@@ -13,6 +13,7 @@ import {
   getKnowledgeRequest,
   leaveAsContact,
   listPendingMessagesInTx,
+  requestApprovalInTx,
   revokeAgentParticipantInTx,
   revokeContactInTx,
   rotateContactCredentialInTx,
@@ -28,7 +29,9 @@ import {
   must,
   type Fixture,
 } from "./b17-schema-counts.test";
+import { PARAMETERS_HASH } from "./file-uses-fixture";
 import {
+  addFile,
   answer,
   ask,
   decide,
@@ -590,6 +593,156 @@ test("[control:guest-words-free] words go out at once when only the side of the 
     await zoe.leave();
     expect(await questionsOf(f, [id])).toEqual(["responded"]);
     expect(await fateOf(say(f, claude, answered))).toBe("sent");
+  }));
+
+const HELD_ENDS = {
+  "the AI is removed": async (f: Fixture, claude: Somebody) => {
+    must(
+      await withRlsTransaction(f.db, f.human, (tx) =>
+        revokeAgentParticipantInTx(tx, {
+          workspaceId: f.human.workspaceId,
+          participantId: claude.id,
+          actorParticipantId: f.owner,
+        }),
+      ),
+    );
+  },
+  "the AI gets a new owner": async (
+    f: Fixture,
+    claude: Somebody,
+    bob: Somebody,
+  ) => {
+    await f.admin`update public.participants set owner_participant_id = ${bob.id} where id = ${claude.id}`;
+  },
+  "its time is over": async (f: Fixture) => {
+    await f.admin`update private.pending_answers set expires_at = clock_timestamp() where workspace_id = ${f.ws} and status = 'waiting'`;
+  },
+  "the worker ended it": async (f: Fixture) => {
+    await forget(f, "message");
+  },
+} as const;
+
+for (const [end, endWait] of Object.entries(HELD_ENDS))
+  test(`[control:guest-words-wait-message] after ${end}, a message that nobody decided still needs a yes when its guest is gone`, () =>
+    fixture(async (f) => {
+      const { alice, ai, connect, person, chat } = await office(f);
+      const bob = await person();
+      const [claude, codex] = [await ai(alice), await ai(alice)];
+      const room = await chat(alice, bob, claude, codex);
+      const alone = await chat(alice, claude, codex);
+      for (const place of [room, alone]) {
+        const dana = await joined(f, place);
+        const thread = await idOf(
+          say(f, dana, place, { text: "When is she away?" }),
+        );
+        expect(await fateOf(say(f, claude, place, { thread }))).toBe("waits");
+        expect(await dana.leave()).toBe("left");
+      }
+      await endWait(f, claude, bob);
+
+      const hasNewOwner = end === "the AI gets a new owner";
+      const by = hasNewOwner ? await connect(claude.id) : codex;
+      expect(await fateOf(say(f, by, room))).toBe("waits");
+      expect(await fateOf(say(f, by, room, { text: "In June." }))).toBe("sent");
+      expect(await textsIn(f, room)).toBe(0);
+      if (!hasNewOwner) {
+        expect(await fateOf(say(f, codex, alone))).toBe("sent");
+        expect(await decide(f, alice, await onlyWaiting(f, alice))).toBe(
+          "sent",
+        );
+        expect(await textsIn(f, room)).toBe(1);
+        expect(await fateOf(say(f, codex, room))).toBe("sent");
+      }
+    }));
+
+test("[control:guest-words-wait-file] a message with only a file waits in the same way", () =>
+  fixture(async (f) => {
+    const { alice, ai, person, chat } = await office(f);
+    const [claude, codex] = [await ai(alice), await ai(alice)];
+    const room = await chat(alice, await person(), claude, codex);
+    const { version } = await addFile(f, claude, room);
+    const other = await addFile(f, codex, room);
+    const dana = await joined(f, room);
+    const thread = await idOf(say(f, dana, room, { text: "Is there a plan?" }));
+    const send = (by: Somebody, files = [version], place = {}) =>
+      fateOf(say(f, by, room, { text: null, files, ...place }));
+    expect(await send(claude, [version], { thread })).toBe("waits");
+    expect(await dana.leave()).toBe("left");
+    await HELD_ENDS["the AI is removed"](f, claude);
+    expect(await send(codex, [other.version])).toBe("sent");
+    expect(await send(codex)).toBe("waits");
+    expect(
+      await decide(f, alice, await onlyWaiting(f, alice), {
+        answer: "Here is the plan.",
+      }),
+    ).toBe("changed");
+    expect(await send(codex)).toBe("sent");
+  }));
+
+test("[control:guest-words-wait-redacted] words that wait never stop a redaction", () =>
+  fixture(async (f) => {
+    const { alice, ai, person, chat } = await office(f);
+    const [claude, codex] = [await ai(alice), await ai(alice)];
+    const bob = await person();
+    const room = await chat(alice, bob, claude, codex);
+    const { messageId: request } = await requestTo(f, claude, bob, room);
+    const approval = must(
+      await withRlsTransaction(f.db, claude.principal, (tx) =>
+        requestApprovalInTx(tx, {
+          action: "publish",
+          parametersSha256: PARAMETERS_HASH,
+          parameters: {},
+          conversationId: room,
+          requiredApproverParticipantId: alice.id,
+          reason: "Review this change",
+          consequences: "Everybody sees it",
+          idempotencyKey: key(),
+          expiresInSeconds: null,
+        }),
+      ),
+    );
+    const dana = await joined(f, room);
+    const thread = await idOf(say(f, dana, room, { text: "What was it?" }));
+    const held = { text: "[redacted]", thread };
+    expect(await fateOf(say(f, codex, room, held))).toBe("waits");
+    expect(await dana.leave()).toBe("left");
+    await forget(f, "message");
+    for (const messageId of [request, approval.messageId]) {
+      const [done] = await f.tenant(
+        async (tx) =>
+          await tx`select outcome from private.redact_correlated_message_in_tx(${messageId}, 'personal_data')`,
+      );
+      expect(done?.outcome).toBe("redacted");
+    }
+  }));
+
+test("[control:guest-words-wait-message-limits] such a message waits for 7 days more, and not when its guest is still in the chat", () =>
+  fixture(async (f) => {
+    const { alice, ai, person, chat } = await office(f);
+    const claude = await ai(alice);
+    const heldIn = async (mayLeave: boolean) => {
+      const room = await chat(alice, await person(), claude);
+      const dana = await joined(f, room);
+      const thread = await idOf(
+        say(f, dana, room, { text: "When is she away?" }),
+      );
+      expect(await fateOf(say(f, claude, room, { thread }))).toBe("waits");
+      if (mayLeave) expect(await dana.leave()).toBe("left");
+      await forget(f, "message");
+      return room;
+    };
+    const ends = (room: ConversationId, days: number) =>
+      f.admin`update private.pending_answers set decided_at = now() - make_interval(days => ${days})
+        where conversation_id = ${room} and status = 'ended'`;
+    const left = await heldIn(true);
+    await ends(left, 8);
+    expect(await fateOf(say(f, claude, left))).toBe("sent");
+    const again = await heldIn(true);
+    await ends(again, 6);
+    expect(await fateOf(say(f, claude, again))).toBe("waits");
+    const here = await heldIn(false);
+    await idOf(say(f, alice, here, { text: "I call them." }));
+    expect(await fateOf(say(f, claude, here))).toBe("sent");
   }));
 
 test("[control:guest-leaves-each-chat] a leave waits for a write in each chat of the guest, and not only in the first one", () =>
