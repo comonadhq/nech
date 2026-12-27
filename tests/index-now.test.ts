@@ -482,7 +482,10 @@ describe("[control:public-index-tool] the tool in the workflow", () => {
     ]);
     return { posts, output, problems, exitCode };
   }
-  const all = PUBLIC_PATHS.map((path) => `${SITE}${path}`);
+  const all = [
+    ...PUBLIC_PATHS.filter((path) => path !== "/changelog"),
+    "/changelog",
+  ].map((path) => `${SITE}${path}`);
   const [keyFile = ""] = readdirSync(join(REPO_ROOT, "apps/web/public")).filter(
     (name) => name.endsWith(".txt"),
   );
