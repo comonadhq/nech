@@ -82,3 +82,29 @@ test("[control:guest-limits-read-failed] a failed second read gives the fields b
   expect(app.get(FIELD).value).toBe("25");
   expect(app.text()).toContain("Nech does not know if the limits are saved.");
 });
+
+test("[control:guest-limits-read-again] the card reads the number of guests again each minute", async () => {
+  const serve = async () => Response.json(limitsOf(10));
+  globalThis.fetch = Object.assign(serve, {
+    preconnect: globalThis.fetch.preconnect,
+  });
+  const client = createAppQueryClient();
+  await openRoot(
+    <QueryClientProvider client={client}>
+      <WorkspaceChromeProvider value={CHROME}>
+        <GuestLimitsCard
+          workspaceSlug="northwind"
+          initialLimits={limitsOf(10)}
+        />
+      </WorkspaceChromeProvider>
+    </QueryClientProvider>,
+    () => client.isFetching() > 0,
+  );
+  expect(
+    client
+      .getQueryCache()
+      .findAll({ queryKey: ["guest-limits"] })
+      .flatMap(({ observers }) => observers)
+      .map(({ options }) => options.refetchInterval),
+  ).toEqual([60_000]);
+});
