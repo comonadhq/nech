@@ -4957,7 +4957,9 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       const real = names.map((name) => window[name]);
       for (const name of names) Reflect.set(window, name, () => 1);
       const contactId = "11111111-1111-4111-8111-111111111111";
-      const encoder = new TextEncoder();
+      const REVOKED = new TextEncoder().encode(
+        'event: revoked\ndata: {"reason":"access_revoked"}\n\n',
+      );
       let stream: ReadableStreamDefaultController<Uint8Array> | null = null;
       let hasAccess = true;
       let answerLeave: (answer: Response) => void = () => undefined;
@@ -5027,11 +5029,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       };
       const endStream = async () => {
         await React.act(async () => {
-          stream?.enqueue(
-            encoder.encode(
-              'event: revoked\ndata: {"reason":"access_revoked"}\n\n',
-            ),
-          );
+          stream?.enqueue(REVOKED);
           await new Promise((done) => setImmediate(done));
         });
         await flushDom();
@@ -5090,6 +5088,16 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         expect(guest.now?.terminal).toBe("logged_out");
         expect(guest.now?.leaveResult).toBeNull();
         await second.unmount();
+
+        const told = await open();
+        await React.act(async () => {
+          other.postMessage({ contactId });
+          await Bun.sleep(20);
+          stream?.enqueue(REVOKED);
+          await Bun.sleep(20);
+        });
+        expect(guest.now?.terminal).toBe("logged_out");
+        await told.unmount();
 
         const late = await open();
         const waiting = await press();

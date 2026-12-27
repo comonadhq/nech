@@ -140,7 +140,7 @@ export function useGuestSession() {
 
   const boundContactIdRef = React.useRef<string | null>(null);
   const isLeavingRef = React.useRef(false);
-  const hasEndedRef = React.useRef(false);
+  const endRef = React.useRef<GuestTerminalReason | null>(null);
   const tabsRef = React.useRef<GuestTabs | null>(null);
   const knownBootHardExpiresAtRef = React.useRef<string | null>(null);
   const sessionRef = React.useRef<GuestSessionPublicView | null>(null);
@@ -172,7 +172,10 @@ export function useGuestSession() {
       purgeServerCookie = false,
       contactIdOverride?: string | null,
     ) => {
-      hasEndedRef.current = true;
+      if (endRef.current === "logged_out") return;
+      const end =
+        reason === "revoked" && isLeavingRef.current ? "logged_out" : reason;
+      endRef.current = end;
       pendingPollAttemptRef.current = 0;
       pendingPollContactIdRef.current = null;
       knownBootHardExpiresAtRef.current = null;
@@ -186,9 +189,7 @@ export function useGuestSession() {
       artefactsAbortRef.current?.abort();
       artefactsAbortRef.current = null;
       setSession(null);
-      setTerminal(
-        reason === "revoked" && isLeavingRef.current ? "logged_out" : reason,
-      );
+      setTerminal(end);
       setLogoutError(null);
       setStreamStatus("idle");
       setWebMcpToolNames([]);
@@ -527,7 +528,7 @@ export function useGuestSession() {
       }
       boundContactIdRef.current = res.data.contactId;
       knownBootHardExpiresAtRef.current = res.data.hardExpiresAt;
-      hasEndedRef.current = false;
+      endRef.current = null;
       setSession(res.data);
       setTerminal(null);
       setBootNotice(null);
@@ -1002,7 +1003,7 @@ export function useGuestSession() {
           ? transition.next.reason
           : "logged_out",
       );
-    } else if (!hasEndedRef.current) {
+    } else if (endRef.current === null) {
       if (res.status === 401 && res.code !== "GUEST_SESSION_EXPIRED") {
         setLeaveResult("not_sent");
         enterTerminal("missing");
