@@ -1,0 +1,1166 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/a-typed-text-comes-back.md"],
+  "tests": [
+    "apps/app/e2e/chat-feed.spec.ts",
+    "apps/app/e2e/kept-texts.spec.ts",
+    "apps/app/e2e/thread-reply.spec.ts",
+    "apps/app/e2e/web-shell.spec.ts",
+    "apps/app/tests/b04-chat-memory.test.ts",
+    "apps/app/tests/b24-app-health.test.ts",
+    "apps/app/tests/file-sending.test.ts",
+    "apps/app/tests/people-questions.test.tsx",
+    "apps/app/tests/people-texts.test.tsx",
+    "apps/app/tests/send-only-files.test.tsx",
+    "apps/app/tests/storage-users.test.ts",
+    "apps/app/tests/tab-person.test.ts",
+    "apps/app/tests/text-comes-back.test.ts",
+    "apps/app/tests/text-key.test.ts",
+    "apps/app/tests/text-lock.test.ts",
+    "apps/app/tests/workspace-menu.test.ts",
+    "tests/gates.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "KEPT-TEXT-01",
+      "controls": ["text-back-draft", "kept-back"]
+    },
+    {
+      "criterion": "KEPT-TEXT-02",
+      "controls": [
+        "text-back-one-person",
+        "text-back-second-person",
+        "text-lock",
+        "text-key-person",
+        "kept-two-people"
+      ]
+    },
+    {
+      "criterion": "KEPT-TEXT-03",
+      "controls": [
+        "text-back-one-message",
+        "text-key-used",
+        "text-key-used-unclear",
+        "kept-one-message"
+      ]
+    },
+    {
+      "criterion": "KEPT-TEXT-04",
+      "controls": ["text-back-unsent", "text-back-refused", "kept-unsent"]
+    },
+    {
+      "criterion": "KEPT-TEXT-05",
+      "controls": [
+        "text-key-time",
+        "text-key-cookie",
+        "text-back-session-end",
+        "text-back-signed-out-send",
+        "text-back-new-key",
+        "kept-session-end",
+        "kept-late-answer",
+        "kept-new-key"
+      ]
+    },
+    {
+      "criterion": "KEPT-TEXT-06",
+      "controls": ["text-back-early", "kept-early"]
+    },
+    {
+      "criterion": "KEPT-TEXT-07",
+      "controls": [
+        "text-storage-users",
+        "text-back-damaged",
+        "text-back-no-key",
+        "text-key-absent",
+        "kept-only-texts"
+      ]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b04-e2e-open-unread",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-open-newest",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-unseen-reply",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-mark-all",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-hidden-tab",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-covered",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-still",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-composer-size",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-send-key",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-early-text",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-failed-send",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-lost-answer",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-failed-elsewhere",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-return",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-return-early",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-return-before-read",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-line-stays",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-second-return",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-failed-refresh",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-release",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-seek-again",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-drafts",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-menu-line",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-phone",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-audit-scroll",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-gap",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-focus-view",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-follow-focus",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-next-thread",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-same-reply",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-bar-focus",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-save-retry",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-many-files",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "b04-e2e-axe",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "kept-lost-answer",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/kept-texts.spec.ts."
+    },
+    {
+      "control": "kept-file",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/kept-texts.spec.ts."
+    },
+    {
+      "control": "kept-closed-thread",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/kept-texts.spec.ts."
+    },
+    {
+      "control": "reply-stays",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/thread-reply.spec.ts."
+    },
+    {
+      "control": "reply-unsent-asks-phone",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/thread-reply.spec.ts."
+    },
+    {
+      "control": "reply-unsent-asks",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/thread-reply.spec.ts."
+    },
+    {
+      "control": "reply-no-thread",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/thread-reply.spec.ts."
+    },
+    {
+      "control": "reply-toast-open",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/thread-reply.spec.ts."
+    },
+    {
+      "control": "reply-root-deleted",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/thread-reply.spec.ts."
+    },
+    {
+      "control": "reply-root-deleted-file",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/thread-reply.spec.ts."
+    },
+    {
+      "control": "web-auth-proxy-redirect",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-auth-payload",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-send-roundtrip",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-a11y-e2e",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-canonical-routes",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-send-retry",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-tenant-isolation",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-slug-privacy",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-mutation-origin",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-route-privacy",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-b05-e2e-journey",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-invite-return",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-session-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-b06-csrf",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-b06-session",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-b06-threads",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-b06-a11y",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-b06-edit-delete",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-b06-search-unread",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-b06-long-thread",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-b06-read-marker",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-realtime-flow",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-realtime-draft",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "web-realtime-revoke",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "b09-thread-drain",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "b09-thread-identity",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "b09-thread-drain-abort",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "workspace-e2e-switching-and-rename",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "workspace-e2e-slug-reuse-isolation",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/web-shell.spec.ts."
+    },
+    {
+      "control": "b04-draft-scope",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b04-chat-memory.test.ts."
+    },
+    {
+      "control": "b04-send-queue",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b04-chat-memory.test.ts."
+    },
+    {
+      "control": "b04-one-person",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b04-chat-memory.test.ts."
+    },
+    {
+      "control": "b04-failed-elsewhere",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b04-chat-memory.test.ts."
+    },
+    {
+      "control": "b04-send-signed-out",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b04-chat-memory.test.ts."
+    },
+    {
+      "control": "b04-new-line-place",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b04-chat-memory.test.ts."
+    },
+    {
+      "control": "b04-unsent-place",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b04-chat-memory.test.ts."
+    },
+    {
+      "control": "b04-history-events",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b04-chat-memory.test.ts."
+    },
+    {
+      "control": "b04-history-floor",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b04-chat-memory.test.ts."
+    },
+    {
+      "control": "b04-unread-parse",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b04-chat-memory.test.ts."
+    },
+    {
+      "control": "b24-app-health",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/b24-app-health.test.ts."
+    },
+    {
+      "control": "reply-draft-scope",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "reply-sent-while-away",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-draft",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-order",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-one-fails",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-retry",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-new-check",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-busy",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-slow-check",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-stop",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-stop-waiting",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-stop-retry",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-keep-arrived",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-not-taken-back",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-receiver",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-unknown",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-still-unknown",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-stopped-stays",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-lost-after-stop",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-lost-then-retry",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-busy-after-stop",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-held",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-no-access",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-refused-retry",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "message-files-refused",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-sign-out",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-access-again",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-own-check",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-check-waiting",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-sign-out-table",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-sign-out-message",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-sign-out-next",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-sign-out-stay",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-retry-offline",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-look-refused",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-refused-behind",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-no-look",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-short-gap",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-refused-later",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-endless-answer",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-changed",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "chat-files-signed-out",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
+    },
+    {
+      "control": "question-person-of-dialog",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "question-person-of-other-ai",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "question-person-of-chosen",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "question-person-not-read",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "question-person-in-list",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "question-key-stays-field",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "question-key-stays-dialog",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "question-refused-for-good-field",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "question-refused-for-good-dialog",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "question-key-stays-new-person",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "question-key-stays-work",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "question-field-stays",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "question-field-emptied",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "question-dialog-stays",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "question-field-stays-unknown",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "question-notice-home",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "question-notice-of-other",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "question-notice-elsewhere",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "question-notice-knowledge",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "question-notice-work",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "question-notice-two-workspaces",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "question-fact-switch-stays",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "question-fact-switch-channel",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "sign-out-knows-each-text",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "sign-out-knowledge-answer",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "sign-out-true-words",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "sign-out-late-store",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "sign-out-without-text",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "question-person-of-request",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-questions.test.tsx."
+    },
+    {
+      "control": "people-text-stays",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-texts.test.tsx."
+    },
+    {
+      "control": "people-text-not-sent",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-texts.test.tsx."
+    },
+    {
+      "control": "people-text-not-sent-on-its-way",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-texts.test.tsx."
+    },
+    {
+      "control": "people-text-not-saved",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-texts.test.tsx."
+    },
+    {
+      "control": "people-new-person",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-texts.test.tsx."
+    },
+    {
+      "control": "people-new-person-question",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-texts.test.tsx."
+    },
+    {
+      "control": "people-new-person-lost-answer",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-texts.test.tsx."
+    },
+    {
+      "control": "people-question-gone",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-texts.test.tsx."
+    },
+    {
+      "control": "people-new-person-not-read",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-texts.test.tsx."
+    },
+    {
+      "control": "people-new-person-each-minute",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-texts.test.tsx."
+    },
+    {
+      "control": "people-discard-unknown",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-texts.test.tsx."
+    },
+    {
+      "control": "people-discard-unknown-topics",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-texts.test.tsx."
+    },
+    {
+      "control": "people-save-again-saved",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-texts.test.tsx."
+    },
+    {
+      "control": "people-discard-unknown-gone",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-texts.test.tsx."
+    },
+    {
+      "control": "people-discard-unknown-not-read",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-texts.test.tsx."
+    },
+    {
+      "control": "people-bring-back",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-texts.test.tsx."
+    },
+    {
+      "control": "people-topic-typed",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-texts.test.tsx."
+    },
+    {
+      "control": "people-topic-typed-enter",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-texts.test.tsx."
+    },
+    {
+      "control": "people-topic-words",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-texts.test.tsx."
+    },
+    {
+      "control": "people-topic-typed-other-row",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-texts.test.tsx."
+    },
+    {
+      "control": "people-topic-typed-impossible",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/people-texts.test.tsx."
+    },
+    {
+      "control": "message-files-compose",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/send-only-files.test.tsx."
+    },
+    {
+      "control": "message-files-no-text-block",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/send-only-files.test.tsx."
+    },
+    {
+      "control": "message-files-send-without",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/send-only-files.test.tsx."
+    },
+    {
+      "control": "message-files-unsent",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/send-only-files.test.tsx."
+    },
+    {
+      "control": "message-files-old-api",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/send-only-files.test.tsx."
+    },
+    {
+      "control": "message-files-gone",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/send-only-files.test.tsx."
+    },
+    {
+      "control": "message-files-refused-note",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/send-only-files.test.tsx."
+    },
+    {
+      "control": "message-files-sign-out-words",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/send-only-files.test.tsx."
+    },
+    {
+      "control": "message-files-guest-selection",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/send-only-files.test.tsx."
+    },
+    {
+      "control": "message-files-route",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/send-only-files.test.tsx."
+    },
+    {
+      "control": "message-files-share",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/send-only-files.test.tsx."
+    },
+    {
+      "control": "message-files-memory",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/send-only-files.test.tsx."
+    },
+    {
+      "control": "message-files-home",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/send-only-files.test.tsx."
+    },
+    {
+      "control": "message-files-handoff",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/send-only-files.test.tsx."
+    },
+    {
+      "control": "person-each-write",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/tab-person.test.ts."
+    },
+    {
+      "control": "person-unnamed-write",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/tab-person.test.ts."
+    },
+    {
+      "control": "person-each-read",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/tab-person.test.ts."
+    },
+    {
+      "control": "person-same",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/tab-person.test.ts."
+    },
+    {
+      "control": "person-one-reload",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/tab-person.test.ts."
+    },
+    {
+      "control": "person-new-layout",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/tab-person.test.ts."
+    },
+    {
+      "control": "person-no-storage",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/tab-person.test.ts."
+    },
+    {
+      "control": "person-blocked-storage",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/tab-person.test.ts."
+    },
+    {
+      "control": "person-refused-join",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/tab-person.test.ts."
+    },
+    {
+      "control": "person-live-ticket",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/tab-person.test.ts."
+    },
+    {
+      "control": "person-own-server",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/tab-person.test.ts."
+    },
+    {
+      "control": "sign-out-unclear-tab",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/tab-person.test.ts."
+    },
+    {
+      "control": "late-refusal-after-sign-out",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/tab-person.test.ts."
+    },
+    {
+      "control": "text-back-missing-files",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/text-comes-back.test.ts."
+    },
+    {
+      "control": "text-back-blank",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/text-comes-back.test.ts."
+    },
+    {
+      "control": "text-back-file-goes-back",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/text-comes-back.test.ts."
+    },
+    {
+      "control": "text-back-field-note",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/text-comes-back.test.ts."
+    },
+    {
+      "control": "text-back-sign-out-unclear",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/text-comes-back.test.ts."
+    },
+    {
+      "control": "text-back-signed-out-retry",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/text-comes-back.test.ts."
+    },
+    {
+      "control": "text-key-two-loads",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/text-key.test.ts."
+    },
+    {
+      "control": "workspace-menu-and-previews",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/workspace-menu.test.ts."
+    },
+    {
+      "control": "workspace-rename-bff",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/workspace-menu.test.ts."
+    },
+    {
+      "control": "gates-run-all-legs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "ci-workflow-least-privilege",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-ci-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-e2e-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "spec-trace-valid",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    }
+  ]
+}

@@ -1,0 +1,481 @@
+{
+  "version": 1,
+  "change": "a-typed-text-comes-back",
+  "base": "81cac4486449a0716530030309153522a3a501d2",
+  "scope": [
+    {
+      "path": ".agents/skills/nech-app-ui/references/parts-and-tokens.md",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": ".astack/a-typed-text-comes-back-links.json",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": ".astack/archive/a-lost-page-says-so.json",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": ".astack/proof/a-lost-page-says-so.json",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": ".astack/proof/a-typed-text-comes-back.json",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/e2e/chat-feed.spec.ts",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/e2e/kept-texts.spec.ts",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/e2e/support/chats.ts",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/e2e/support/kept.ts",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/e2e/thread-reply.spec.ts",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/e2e/web-shell.spec.ts",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/src/app/api/auth/logout/route.ts",
+      "obligation": "KEPT-TEXT-05"
+    },
+    {
+      "path": "apps/app/src/app/api/ready/route.ts",
+      "obligation": "KEPT-TEXT-05"
+    },
+    {
+      "path": "apps/app/src/app/api/typed-text/route.ts",
+      "obligation": "KEPT-TEXT-05"
+    },
+    {
+      "path": "apps/app/src/components/auth/auth-api.ts",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/src/components/chat-memory-provider.tsx",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/use-session.ts",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/src/components/files/file-tile.tsx",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/src/components/message-composer.tsx",
+      "obligation": "KEPT-TEXT-06"
+    },
+    {
+      "path": "apps/app/src/components/providers.tsx",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/chat-field.tsx",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/chat-file-drop.tsx",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/closed-reply.tsx",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/composer-file-buttons.tsx",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/field-files.tsx",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/older-text.tsx",
+      "obligation": "KEPT-TEXT-06"
+    },
+    {
+      "path": "apps/app/src/components/signed-in-person.tsx",
+      "obligation": "KEPT-TEXT-02"
+    },
+    {
+      "path": "apps/app/src/components/tab-person.tsx",
+      "obligation": "KEPT-TEXT-02"
+    },
+    {
+      "path": "apps/app/src/components/thread-drawer.tsx",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/src/components/use-keep-texts.ts",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/src/components/use-written-before.ts",
+      "obligation": "KEPT-TEXT-06"
+    },
+    {
+      "path": "apps/app/src/components/workspace-chrome.tsx",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-shell-client.tsx",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/src/lib/chat-memory.ts",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/src/lib/chat-scope.ts",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/src/lib/chosen-files.ts",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/src/lib/drafts.ts",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/src/lib/file-sending.ts",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/src/lib/file-upload.ts",
+      "obligation": "KEPT-TEXT-03"
+    },
+    {
+      "path": "apps/app/src/lib/kept-texts.ts",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/src/lib/oauth-cookie.ts",
+      "obligation": "KEPT-TEXT-05"
+    },
+    {
+      "path": "apps/app/src/lib/open-pages.ts",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/src/lib/outbox.ts",
+      "obligation": "KEPT-TEXT-03"
+    },
+    {
+      "path": "apps/app/src/lib/read-kept-texts.ts",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/src/lib/send-message.ts",
+      "obligation": "KEPT-TEXT-03"
+    },
+    {
+      "path": "apps/app/src/lib/shown-picture.ts",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/src/lib/tab-person.ts",
+      "obligation": "KEPT-TEXT-02"
+    },
+    {
+      "path": "apps/app/src/lib/text-keeper.ts",
+      "obligation": "KEPT-TEXT-02"
+    },
+    {
+      "path": "apps/app/src/lib/text-key.ts",
+      "obligation": "KEPT-TEXT-05"
+    },
+    {
+      "path": "apps/app/src/lib/text-lock.ts",
+      "obligation": "KEPT-TEXT-02"
+    },
+    {
+      "path": "apps/app/src/proxy.ts",
+      "obligation": "KEPT-TEXT-05"
+    },
+    {
+      "path": "apps/app/tests/b04-chat-memory.test.ts",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/tests/b24-app-health.test.ts",
+      "obligation": "KEPT-TEXT-05"
+    },
+    {
+      "path": "apps/app/tests/file-sending.test.ts",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/tests/people-questions.test.tsx",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/tests/people-texts.test.tsx",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/tests/send-only-files.test.tsx",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/tests/storage-users.test.ts",
+      "obligation": "KEPT-TEXT-07"
+    },
+    {
+      "path": "apps/app/tests/support/keeps-nothing.ts",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/tests/support/typing-tab.ts",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/tests/tab-person.test.ts",
+      "obligation": "KEPT-TEXT-02"
+    },
+    {
+      "path": "apps/app/tests/text-comes-back.test.ts",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/tests/text-key.test.ts",
+      "obligation": "KEPT-TEXT-05"
+    },
+    {
+      "path": "apps/app/tests/text-lock.test.ts",
+      "obligation": "KEPT-TEXT-02"
+    },
+    {
+      "path": "apps/app/tests/workspace-menu.test.ts",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "docs/plans/a-typed-text-comes-back.md",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "docs/product/workflows/access-and-navigation.md",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "docs/runbooks/secret-rotation.md",
+      "obligation": "KEPT-TEXT-05"
+    },
+    {
+      "path": "formal/KeptText.cfg",
+      "obligation": "KEPT-TEXT-02"
+    },
+    {
+      "path": "formal/KeptText.tla",
+      "obligation": "KEPT-TEXT-02"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "KEPT-TEXT-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/a-typed-text-comes-back.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/kept-texts.ts",
+      "symbol": "TextsBack"
+    },
+    "terms": ["Workspace", "Conversation", "Participant", "Message", "Thread"],
+    "invariants": [
+      {
+        "name": "A page shows only the texts of its person",
+        "modelRef": "APageShowsOnlyTextsOfItsPerson"
+      },
+      {
+        "name": "No text from before a sign-out opens after it",
+        "modelRef": "NothingFromBeforeASignOutOpens"
+      },
+      {
+        "name": "One text arrives one time",
+        "modelRef": "ATextArrivesOneTime"
+      },
+      {
+        "name": "A kept text stays",
+        "modelRef": "AKeptTextStays"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/a-typed-text-comes-back-links.json",
+      "criteria": [
+        "KEPT-TEXT-01",
+        "KEPT-TEXT-02",
+        "KEPT-TEXT-03",
+        "KEPT-TEXT-04",
+        "KEPT-TEXT-05",
+        "KEPT-TEXT-06",
+        "KEPT-TEXT-07"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+        "decision": "D12"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "How the page locks its texts, when it writes them, who may open them, and how each field of a draft and of an unsent message is kept.",
+    "callersKnow": [
+      "The page of a signed-in person starts the keeper with its person and its key.",
+      "The end of a session keeps the texts, and a sign-out forgets them."
+    ],
+    "deletionTest": "Without the keeper, each load of the page removes the typed texts of all chats.",
+    "alternatives": [
+      {
+        "name": "A copy with no lock",
+        "rejectedBecause": "Each person at the computer can read the storage of the browser."
+      },
+      {
+        "name": "A copy on the server",
+        "rejectedBecause": "The app then stores texts that nobody sent."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/text-keeper.ts",
+          "symbol": "createTextKeeper"
+        },
+        "modelAction": "Lock"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/read-kept-texts.ts",
+          "symbol": "readKeptTexts"
+        },
+        "modelAction": "Read"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/drafts.ts",
+          "symbol": "createDrafts"
+        },
+        "modelAction": "BringBack"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/text-key.ts",
+          "symbol": "renewTextKey"
+        },
+        "modelAction": "Load"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/chat-memory.ts",
+          "symbol": "createChatMemory"
+        },
+        "modelAction": "Send"
+      }
+    ],
+    "omitted": [
+      "The 30 days and the 3 days. The tests of the server read them.",
+      "The files of a message and the words of the page. The unit tests and the browser tests read them."
+    ]
+  },
+  "model": {
+    "module": "formal/KeptText.tla",
+    "config": "formal/KeptText.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two people, two tabs, two texts, two random values and one sign-out, in each order."
+    ],
+    "fairness": [],
+    "invariants": [
+      "APageShowsOnlyTextsOfItsPerson",
+      "NothingFromBeforeASignOutOpens",
+      "ATextArrivesOneTime",
+      "AKeptTextStays"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/KeptText.tla",
+      "action": "AskForALayout",
+      "original": "IF signedIn # here.person THEN None\n",
+      "replacement": "IF signedIn # here.person THEN [here EXCEPT !.seed = cookie.seed, !.person = signedIn]\n",
+      "defect": "N01: The page takes the key before it checks the person",
+      "expect": {
+        "kind": "invariant",
+        "name": "APageShowsOnlyTextsOfItsPerson"
+      }
+    },
+    {
+      "file": "formal/KeptText.tla",
+      "action": "Load",
+      "original": "isKept == Counts(cookie, signedIn)",
+      "replacement": "isKept == cookie.kind = \"secret\" /\\ cookie.person = signedIn",
+      "defect": "N02: A cookie from before a sign-out counts",
+      "expect": {
+        "kind": "invariant",
+        "name": "NothingFromBeforeASignOutOpens"
+      }
+    },
+    {
+      "file": "formal/KeptText.tla",
+      "action": "Send",
+      "original": "{<<here.written.text, here.written.key>>}",
+      "replacement": "{<<here.written.text, Cardinality(arrived) + 1>>}",
+      "defect": "N03: A message gets its key at the press",
+      "expect": {
+        "kind": "invariant",
+        "name": "ATextArrivesOneTime"
+      }
+    },
+    {
+      "file": "formal/KeptText.tla",
+      "action": "Lock",
+      "original": "  /\\ here.hasRead\n",
+      "replacement": "",
+      "defect": "N04: The page writes before it read",
+      "expect": {
+        "kind": "invariant",
+        "name": "AKeptTextStays"
+      }
+    },
+    {
+      "file": "formal/KeptText.tla",
+      "action": "Read",
+      "original": "ELSE older \\cup ({old} \\ {None})",
+      "replacement": "ELSE older",
+      "defect": "N05: An early text replaces the kept one",
+      "expect": {
+        "kind": "invariant",
+        "name": "AKeptTextStays"
+      }
+    }
+  ],
+  "limits": [
+    "The CI runs the browser tests in Chromium only. The tests with two people also passed in WebKit and in Firefox on the machine of the author.",
+    "No real iPhone is tested."
+  ]
+}
