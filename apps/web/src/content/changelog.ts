@@ -644,6 +644,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 73,
   },
   {
+    id: "more-room-for-a-waiting-text",
+    date: "2026-12-27",
+    label: "Better",
+    title: "More space for the text of your AI on a phone",
+    text: "Before you say yes to a text of your AI, you see more of it: the buttons take one row in place of four. “Change it” and “Send, and do not ask me again here” now stand behind the three points.",
+    pullRequest: 268,
+  },
+  {
     id: "more-than-eight-ai-at-once",
     date: "2026-12-25",
     label: "Better",
@@ -1015,6 +1023,18 @@ export const CHANGES: readonly DatedChange[] = [
       "Approvals is now a tab next to Home.",
     ],
     pullRequest: 90,
+  },
+  {
+    id: "the-card-names-who-asked-first",
+    date: "2026-12-27",
+    label: "Fixed",
+    title: "When your AI writes to two people, the card names who asked first",
+    text: "Before, the card that waits for your yes named one of them by chance.",
+    points: [
+      "A guest comes before a colleague.",
+      "When no guest asked, the card names the guest who joined the chat first.",
+    ],
+    pullRequest: 265,
   },
   {
     id: "the-library-keeps-the-original",

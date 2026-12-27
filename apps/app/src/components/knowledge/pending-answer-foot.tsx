@@ -7,11 +7,15 @@ import { maySendAfter, type FilesLook } from "../../lib/held-files";
 import type { SeenEnd } from "../approvals/use-seen-end";
 import { DecisionNotice } from "../decision-notice";
 import { countCharacters, MAX_ANSWER_CHARACTERS } from "./pending-answer-text";
+import { PendingAnswerMenu } from "./pending-answer-menu";
 import type { PendingWords } from "./pending-item";
 import type { HeldDecision } from "./use-held-decision";
 
 const FOOT_BUTTON =
-  "h-auto min-h-10 whitespace-normal [overflow-wrap:anywhere]";
+  "h-auto min-h-10 whitespace-normal [overflow-wrap:anywhere] @max-[22rem]/page:px-3";
+const NEW_READERS =
+  "The people who can read this chat changed. Look at “Read by”.";
+const ON_WIDE_PAGE = `${FOOT_BUTTON} @max-[40rem]/page:hidden`;
 
 function describeReadiness(
   { isSending, text, hint, isReady, hasNewReaders }: HeldDecision,
@@ -71,6 +75,13 @@ export function PendingAnswerFoot({
     canSendAtAll,
     canRefuse,
   });
+  const whyMenuWaits = hasNewReaders && !isSending ? NEW_READERS : readiness;
+  const whyOff =
+    draft.unresolved !== null
+      ? "The result is unknown. Try again first."
+      : doButtonsShow(whyMenuWaits)
+        ? ""
+        : whyMenuWaits;
   const canPress = isReady && !isLocked && !hasNewReaders;
   const canSend =
     canPress &&
@@ -82,11 +93,14 @@ export function PendingAnswerFoot({
   const look = isInFoot
     ? ({ size: "lg", className: FOOT_BUTTON } as const)
     : {};
+  const lookInMenu = isInFoot ? { ...look, className: ON_WIDE_PAGE } : {};
   const nameOf = (label: string) =>
     isInFoot ? {} : { "aria-label": `${label}: ${words.title}` };
   const startChange = words.text === "" ? "Add a text" : "Change it";
   const change = text === null ? startChange : "Undo the change";
   const askNoMore = "Send, and do not ask me again here";
+  const runChange = () =>
+    text === null ? onChangeText() : decision.changeText(null);
   const line = (
     <div
       className={
@@ -140,14 +154,12 @@ export function PendingAnswerFoot({
             {words.sendLabel}
           </Button>
           <Button
-            {...look}
+            {...lookInMenu}
             {...nameOf(change)}
             variant="secondary"
             disabled={isLocked}
             onClick={(event) => {
-              if (!press.isMeant(event)) return;
-              if (text === null) onChangeText();
-              else decision.changeText(null);
+              if (press.isMeant(event)) runChange();
             }}
           >
             {change}
@@ -167,7 +179,7 @@ export function PendingAnswerFoot({
           </Button>
           {mayAskNoMore ? (
             <Button
-              {...look}
+              {...lookInMenu}
               {...nameOf(askNoMore)}
               variant="secondary"
               aria-describedby={readinessId}
@@ -179,6 +191,24 @@ export function PendingAnswerFoot({
             >
               {askNoMore}
             </Button>
+          ) : null}
+          {isInFoot ? (
+            <PendingAnswerMenu
+              press={press}
+              whyOff={whyOff}
+              choices={[
+                { name: change, isOff: isLocked, run: runChange },
+                ...(mayAskNoMore
+                  ? [
+                      {
+                        name: askNoMore,
+                        isOff: !canSend,
+                        run: () => decision.decide("send", "chat"),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
           ) : null}
         </div>
         {isInFoot ? null : line}
@@ -193,9 +223,7 @@ export function PendingAnswerFoot({
         >
           {hasNewReaders && draft.unresolved === null ? (
             <Alert tone="warning">
-              <p>
-                The people who can read this chat changed. Look at “Read by”.
-              </p>
+              <p>{NEW_READERS}</p>
               <Button
                 variant="secondary"
                 className="mt-2"

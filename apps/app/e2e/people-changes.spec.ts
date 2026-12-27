@@ -3,6 +3,7 @@ import { addAi } from "./support/ai";
 import { press, test, type Board } from "./support/harness";
 import {
   audience,
+  choosePageAction,
   openPeople,
   peopleGroup,
   peopleRow,
@@ -11,6 +12,7 @@ import {
   seedAi,
   seedGuest,
   seenIn,
+  waitForProfileForm,
 } from "./support/people";
 import { notice, pane, paneButton } from "./support/work";
 
@@ -40,6 +42,25 @@ test("[control:people-e2e-new-guest] a guest who starts to wait shows on an open
   await expect(
     peopleGroup(page, "Waits for you").getByTestId("people-row"),
   ).toHaveText(["Northwind Bot, waits for you"]);
+});
+
+test("[control:people-e2e-profile-again] a profile that cannot be read says so, and Try again opens it", async ({
+  page,
+  board,
+}) => {
+  await board.alice.login(page);
+  await openPeople(page, board);
+  const profile = /\/participants\/[^/?]+$/u;
+  await page.route(profile, (route) => route.fulfill({ status: 503 }));
+  await choosePageAction(page, "Edit my profile");
+  const note = page.getByRole("listitem", {
+    name: "Nech could not open your profile to change it",
+  });
+  await expect(note).toBeVisible();
+  await expect(pane(page)).toContainText("Nech could not read this profile");
+  await page.unroute(profile);
+  await note.getByRole("button", { name: "Try again" }).click();
+  await waitForProfileForm(page);
 });
 
 test("[control:people-e2e-role-change] a person who manages no guests any more sees no company, end or link of a guest on the open page", async ({

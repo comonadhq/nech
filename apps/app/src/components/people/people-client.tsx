@@ -31,7 +31,7 @@ import { useIsPhone } from "../list-page/use-page-width";
 import { useNewAi } from "./use-new-ai";
 import { usePeopleAddress } from "./use-people-address";
 import { usePeopleList } from "./use-people-list";
-import { useStartProfileEdit } from "./use-profile";
+import { useKeepProfile, useStartProfileEdit } from "./use-profile";
 
 export interface PeopleClientProps {
   readonly view: WorkspaceShellView;
@@ -80,8 +80,10 @@ export function PeopleClient({
   const mayUseKeys = useMayUseKeys();
   useRowKeys(focus.listRef, openKey, mayUseKeys);
   useShortcut("escape", address.goToList, { when: () => openKey !== null });
+  const keepProfile = useKeepProfile(slug, viewerId);
   const startEdit = useStartProfileEdit(view, (profile) => {
     const { participantId } = profile;
+    keepProfile(profile);
     if (drafts.read(participantId) === undefined)
       drafts.write(participantId, startProfileDraft("details", profile));
   });

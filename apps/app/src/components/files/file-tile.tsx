@@ -8,6 +8,7 @@ import type { FileProgress } from "../../lib/file-sending";
 import { fileKindOf } from "../../lib/file-kinds";
 import { fileSizeWords } from "../../lib/file-words";
 import { jpegReasonOf, type NamedFile } from "../../lib/shown-picture";
+import { pressOnce } from "../list-page/late-clicks";
 import { ICON_OF_SIGN } from "./file-card";
 
 export type FileTileState =
@@ -158,7 +159,7 @@ export function FileTile({
           size="bar-icon"
           variant="ghost"
           aria-label={`Remove ${name}`}
-          onClick={onRemove}
+          onClick={(press) => pressOnce(press, onRemove)}
         >
           <X className="size-4" aria-hidden="true" />
         </CompactButton>
