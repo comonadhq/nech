@@ -33,8 +33,8 @@ Done when. No save replaces a value that its person did not see.
 
 | # | Kind | Decision | Rejected | Door | Settled | Record |
 |---|---|---|---|---|---|---|
-| D1 | rule | A reload takes the newest rules, and only the own changes go on top | The draft on the newer version, because a save replaces all rules | two-way | delegated | ADR 0021 D6 |
-| D2 | rule | When both changed the same rule, the newest value stands until a press takes the own one | The own value first, because a rule then gets looser with no press | two-way | delegated | ADR 0021 D6 |
+| D1 | rule | Reload keeps the version shown and applies only the changes the person made | The draft on the newer version, because a save replaces all rules | two-way | delegated | ADR 0021 D6 |
+| D2 | rule | A fixed list shows both values for every conflict. Each row needs an answer before Apply choices can change the draft | The own value first, because a rule then gets looser with no press | two-way | delegated | ADR 0021 D6 |
 | D3 | rule | The page selects no AI and no Channel by itself | The first name of the list, because this name can change below an open draft | two-way | delegated | ADR 0021 D6 |
 
 ## Domain and effects
@@ -43,9 +43,9 @@ Done when. No save replaces a value that its person did not see.
 context Surface
 agg  RuleDraft @ apps/app/src/lib/governance-model.ts: PolicyDraftState
 inv  RUL1 RuleDraft: nobody replaces a value that they did not see
-inv  RUL2 RuleDraft: a question names two different values
+inv  RUL2 RuleDraft: every disputed rule has an answer before the draft changes
 law  L1 RUL1 only the own changes go on top of the newest rules   check: prop rules-merge-other
-law  L2 RUL2 the newest value stands until a press   check: prop rules-merge-same
+law  L2 RUL2 a partial list of choices cannot change the draft   check: prop rules-merge-same
 rung R4
 ```
 
@@ -56,19 +56,20 @@ rung R4
 State. now
 Depends on. None.
 Exit.
-- `[criterion:RULES-01]` Given no target in the address, when the page opens, then it asks for one and shows no form.
-- `[criterion:RULES-02]` Given newer rules of a second person, when a reload comes, then they stay, and only the own changes go on top.
-- `[criterion:RULES-03]` Given the same rule from two people, when a reload comes, then the newest value stands until the person takes their own.
+- `[criterion:RULES-01]` The selected Channel, Participant or Request stays the target after a refresh. The editor opens only for a selected target. A handle distinguishes matching names. A different Request ID clears the previous editor. Only the Request scope reads that ID.
+- `[criterion:RULES-02]` Reload starts from the displayed version, keeps removals and stricter limits, and adds only the changes the person made. Action order alone makes no difference. A quiet window is one rule.
+- `[criterion:RULES-03]` Each disputed rule shows both values. A double press can never answer a different question. Rows stay in place. Apply choices needs all answers and sends no write. If another person saves again, the next Save starts a fresh comparison.
 - `[criterion:RULES-04]` Given a save, when an edit starts at once, then it starts with the saved rules.
 - `[criterion:RULES-05]` Given an old link, when the page cannot read its target, then one sentence says so and the tabs stay.
-- `[criterion:RULES-06]` Given an open draft, when the right ends, then the text stays with the reason, and Discard leads out.
+- `[criterion:RULES-06]` If the right ends during an edit, keep the draft and explain why editing stopped. Discard still works. A refused save waits for a fresh read even when the right returns immediately. Loss of access to a preview chat affects only its Channel or Request.
+- `[criterion:RULES-07]` If a read fails, keep the form and offer Try again. Two rapid retries of a comparison start one read and send no write.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
-Baseline. On `main`, 5 of 5 new browser tests fail.
+Baseline. On `main`, 5 of 5 initial browser tests failed. Further tests reproduced mixed links, matching names, lost rights during a read, a failed preview, overlapping retries and a second press on Save that answered a new question.
 
 | # | Step | Wave | Lane | Files | Covers | Exit | Proof | Checkpoint |
 |---|---|---|---|---|---|---|---|---|
-| 1 | The reload merges the draft with the newest rules | W1 | d | apps/app/src/lib/policy-merge.ts, apps/app/src/lib/governance-model.ts | D1, D2 | `[control:rules-merge-same]` passes | `bun run test` | report |
-| 2 | The target comes only from the address | W1 | d | apps/app/src/components/governance/use-governance-data.ts, apps/app/src/components/governance/governance-view.tsx | D3 | `[control:rules-target]` passes | `bun run test:e2e:ui` | report |
+| 1 | Reload and Apply choices build a draft from the displayed version | W1 | d | apps/app/src/lib/policy-merge.ts, apps/app/src/lib/governance-model.ts | D1, D2 | `[control:rules-merge-same]` passes | `bun run test` | report |
+| 2 | Keep the selected target and the draft when a read or a save fails | W1 | d | apps/app/src/components/governance/use-governance-data.ts, apps/app/src/components/governance/governance-view.tsx | D3 | `[control:rules-target]` passes | `bun run test:e2e:ui` | report |
 | 3 | Record the model and the proof | W2 | integrator | docs/, formal/, .astack/ | D1, D2, D3 | All gates pass | `bun run check:all` | report |
 
 ## Proof
@@ -81,11 +82,11 @@ Baseline. On `main`, 5 of 5 new browser tests fail.
 
 ## Risks
 
-- A new rule field that the merge does not know gets lost. The type check stops, because the list of the fields must be complete.
+- A new field could go missing from a comparison. The type check stops, because the list of the fields must be complete.
 
 ## Gates
 
-- exhaust the design space. n/a. The page for storage times has the same pattern, and this change follows it.
+- exhaust the design space. n/a. Fixed rows let someone check or change each answer without moving the other choices. A separate Save protects the stored rules.
 
 ## Unresolved questions
 
