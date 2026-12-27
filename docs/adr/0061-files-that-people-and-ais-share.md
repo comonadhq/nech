@@ -35,18 +35,24 @@ Nech also reads the names of HEIC, AVIF, TIFF, BMP, MP4, QuickTime, M4A, MP3 and
 The live scanner still examines each file that passes the local scanner (`ADR 0024 D3`).
 The page of a file names the reason of a refusal, and it uses the word "virus" only for a virus.
 
-### D2. Nech removes the private data of a photo or a film before it stores the file
+### D2. Nech checks location data before it stores a photo or film
 
-`removePrivateFileData` in `packages/domain` runs in each upload before the hash, so no door can pass it.
+Each upload checks the file the API receives. When the chat converts a photo to JPEG first, only the JPEG reaches the API. The following formats pass through `removePrivateFileData` in `packages/domain` before the version gets its hash.
 
 - **JPEG, PNG and WebP** lose EXIF, XMP, IPTC, comments, texts and each byte after the end of the picture. The pixels, the colour profile and the rotation stay, bit for bit.
 - **HEIC and AVIF** keep their length. Nech writes zeros over the EXIF and XMP items, and over each part that does not belong to the picture. Some phones store a small film there.
 - **MP4, QuickTime and M4A** keep their length. Nech empties the boxes `udta`, `meta` and `uuid`, where a phone writes the place. It also empties the early copy of the header that an iPhone leaves between the pictures.
 
-`expectedSha256` is still about the bytes that the sender has. The stored version has the size and the hash of the clean file.
+`expectedSha256` refers to the bytes sent to the API. The size and hash of a version refer to the bytes that Nech stores.
 
 Nech refuses a file when it cannot read the structure and finds signs of private data. The error says the next step.
 So Nech never stores a photo with a place that it saw and could not remove.
+
+For new TIFF, BigTIFF, GIF, JPEG XL and common raw camera files, the API checks for location data before storage. Rewriting these formats can silently damage a scan or a raw image. Nech keeps the bytes of an accepted upload unchanged. When Nech finds coordinates it refuses the file. When it cannot check the metadata it gives a different reason. Both refusals suggest a JPEG copy.
+
+The same reader in `packages/contracts` accepts byte ranges from memory or a file. It follows TIFF directories in either byte order, including later pages, GPS directories, a CR3 GPS box and Exif in a JPEG preview. It also checks XMP. It reads JPEG XL metadata within the box boundaries. Compressed metadata can lead to a refusal even for a valid file. Two such JPEG XL files in the sample set could not be checked.
+
+The reader scans in 1 MiB windows with a small overlap and allows 4 MiB beyond the file size for other reads. It stops at 1,000 directories, 50,000 entries, 64 children per tag or 1,000 metadata markers. Separate links to a completed directory are valid. A cycle, an invalid offset or an exhausted budget ends the check with the second refusal.
 
 While the bytes of a large file arrive, they stand in a temporary file on the machine of the API (`ADR 0078` D1). This is work and no storage. The file has no name, only the processes of the API can open it, and it ends with them.
 
@@ -166,7 +172,7 @@ law  L8 FPC3 the check, the picture and the failure have one box   check: prop f
 rung R4
 ```
 
-The order of the effects of an upload is fixed. Nech compares the hash of the sender, removes the private data, makes the hash of the clean file, stores the file and then scans it.
+The order of an upload is fixed. Nech compares the sender’s hash and applies the rule for the format under D2. It hashes the accepted bytes, stores them and then scans the file.
 The order of a view is fixed too. Nech asks for the access, compares the tag, looks into its memory, reads the file, compares the hash and then makes the small copy.
 
 ## Consequences
@@ -180,7 +186,8 @@ The order of a view is fixed too. Nech asks for the access, compares the tag, lo
 - The first view of a picture after a start of the API makes the copy again.
 - Each view ends after 30 seconds at most. Nech then refuses a file that stopped the child for one minute.
 - The read rules of files now ask one time for each statement who the caller is (`ADR 0053`). A list of 1,000 files needs a third of the time.
-- D2 does not clean a GIF, a TIFF, a raw photo, a PDF or an office file. It also leaves the notes in a separate track of a film. An iPhone writes its system version there.
+- A check under D2 cannot establish that a file has no location data. A camera maker’s own notes can include a city. A raw photo keeps the camera’s serial number and the owner’s name. The map coordinates in a GeoTIFF are part of the map.
+- D2 leaves older uploads, images inside documents and drawings, and the notes in a separate track of a film unchanged.
 - An action camera and a drone write their place into such a track. A sample film of a GoPro kept all 34 places. The page for users says so.
 
 ## Alternatives considered

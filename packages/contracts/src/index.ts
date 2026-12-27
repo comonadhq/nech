@@ -540,3 +540,9 @@ export {
   isCommitOutcomeUnknown,
 } from "./commit-outcome";
 export * from "./waiting-items";
+export {
+  photoLocation,
+  photoLocationInFile,
+  photoLocationProblem,
+  type PhotoLocation,
+} from "./photo-location";

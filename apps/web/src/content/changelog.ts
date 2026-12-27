@@ -375,6 +375,18 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 93,
   },
   {
+    id: "camera-location-in-originals",
+    date: "2026-12-27",
+    label: "Fixed",
+    title: "Nech checks camera originals and scans before saving them",
+    text: "Nech checks TIFF, GIF, JPEG XL and common raw camera files for location data. Files that pass the check keep their original format and contents.",
+    points: [
+      "If Nech finds coordinates or cannot finish the check, save a copy as a JPEG and send that copy.",
+      "A raw photo can still include the camera’s serial number and the owner’s name.",
+    ],
+    pullRequest: 276,
+  },
+  {
     id: "channels-open-faster",
     date: "2026-12-25",
     label: "Better",

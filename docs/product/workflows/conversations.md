@@ -135,7 +135,9 @@ A broken line starts again by itself two times. A line that broke while the page
 
 In 24 hours, one person can send 300 MiB in files that go directly to the API. The app refuses more before the first byte.
 
-A GIF and an SVG above 4 MB stay in the composer with the reason. A TIFF, a BMP, a JPEG XL and a raw photo do the same when the browser cannot open them. Nech cannot remove the place from them. A design file, such as one of Photoshop, goes out as a document does.
+A GIF or SVG above 4 MB stays in the composer with the reason. The same limit applies to TIFF, BMP, JPEG XL and raw photos when the browser cannot open them. A design file, such as a Photoshop file, goes out as a document.
+
+When the API receives a TIFF, GIF, JPEG XL or common raw camera file, it [checks the original for location data](./work.md#upload-an-artefact). If Nech finds a location or cannot check the file, the message stays unsent. Save a JPEG copy, remove the refused file and try again with the copy. If the chat already sent a JPEG copy, the API checks that copy.
 
 A message can have only files. The latest reply bar and the search then show the name of its file, or the number of its files. The list "AI to AI" shows the names of all its files.
 

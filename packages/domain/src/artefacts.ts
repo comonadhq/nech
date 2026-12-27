@@ -17,6 +17,7 @@ import {
   type Result,
   type WorkspaceId,
 } from "@nech/auth";
+import { photoLocation, photoLocationProblem } from "@nech/contracts";
 import { Data, Effect, Schema } from "effect";
 import {
   Conflict,
@@ -2044,6 +2045,8 @@ export function buildPublishArtefactCommand(
   }
 
   const detectedMimeType = detectMimeFromBytes(bytes, declaredMimeType);
+  const problem = photoLocationProblem(photoLocation(bytes));
+  if (problem !== null) return failInvalid(problem);
   const shared = removePrivateFileData(bytes, detectedMimeType);
   if (shared.kind === "unreadable") {
     return failInvalid(
