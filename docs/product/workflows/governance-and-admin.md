@@ -83,7 +83,7 @@ Trigger: an admin wants to limit agent activity, or a Channel owner opens **Poli
 
 1. Open Governance from the sidebar, the quick switcher, a Channel header or the details of a Request.
 2. Select a scope tab: `workspace`, `channel`, `participant` or `request`.
-3. Select the target. The `request` scope needs a Request ID and **Load request**.
+3. Select the target. The page selects none by itself, except for the Workspace. The `request` scope needs a Request ID and **Load request**. The card names the target.
 4. Select **Edit policy**. The card changes to a form, and the scope and target controls become disabled.
 5. Change the rules. An empty field removes the rule from this layer. A number field ignores characters that are not digits.
 6. Select **Save**.
@@ -94,7 +94,9 @@ Failure paths:
 
 - Equal, incomplete or invalid quiet times show "Use distinct HH:MM times." and send nothing.
 - A newer server version starts the conflict workflow below.
-- Every other refusal or network failure shows "Unable to save. Check the policy fields." This includes a value out of range, a denied save and a Read-Only Lock.
+- When the right to edit ended, the page says who can change these rules. The typed values stay, and **Discard** leads out.
+- When the page cannot read a Request or its rules, one sentence says so in place of the form. The tabs stay.
+- Every other refusal or network failure shows "Unable to save. Check the policy fields." This includes a value out of range and a Read-Only Lock.
 - A space after a comma in an action list makes the name invalid, and the save fails with the same message.
 - A lost session opens `/login`, and the draft is lost.
 
@@ -103,11 +105,12 @@ Failure paths:
 Trigger: another person saved the same Policy after the draft opened.
 
 1. **Save** gets a 409. The page reads the current version.
-2. The card shows "Conflict. Server version N." The fields become disabled and keep the draft.
-3. Select **Reload** to move the draft to version N, or **Discard** to leave the draft.
-4. After **Reload**, select **Save** again.
+2. The card says that somebody saved version N. The fields become disabled and keep the draft.
+3. Select **Reload** to take the rules of version N with only the own changes on top, or **Discard** to leave the draft.
+4. When both people changed the same rule, the newest value stands in the field. The card names both values, and **Use** takes the own one.
+5. After **Reload**, select **Save** again.
 
-Result: the draft replaces the rules of version N. The card does not show which rules changed.
+Result: the rules of version N stay, except those that this person changed.
 
 Failure path: if the page cannot read the version, it shows "Unable to read the current version. Try again." and the editor stays open.
 

@@ -13,7 +13,11 @@ import type * as React from "react";
 import { useWorkspaceChrome } from "../workspace-chrome";
 import { EffectivePolicyCard } from "./effective-policy-card";
 import { GovernanceScopeControls } from "./governance-scope-controls";
-import { GOVERNANCE_SCOPES } from "./governance-view-model";
+import {
+  CHOOSE_FIRST,
+  GOVERNANCE_SCOPES,
+  nameTarget,
+} from "./governance-view-model";
 import { GuestLimitsCard } from "./guest-limits-card";
 import { PolicyEditorCard } from "./policy-editor-card";
 import {
@@ -83,11 +87,17 @@ export function GovernanceClient(
               <AlertDescription>{gov.notice}</AlertDescription>
             </Alert>
           ) : null}
-          {gov.canEdit ? (
+          {props.problem !== null || gov.target === null ? (
+            <p className="text-sm text-ink-secondary">
+              {props.problem ?? CHOOSE_FIRST[gov.scope]}
+            </p>
+          ) : gov.canEdit || gov.state.kind !== "viewing" ? (
             <PolicyEditorCard
-              version={gov.row?.version ?? 0}
+              targetName={nameTarget(gov.target, props)}
               state={gov.state}
               setDraft={gov.setDraft}
+              onTakeOwn={gov.takeOwn}
+              whyClosed={gov.canEdit ? null : gov.editors}
               busy={gov.busy}
               guard={gov.guard}
               onEdit={gov.edit}
@@ -101,7 +111,10 @@ export function GovernanceClient(
           ) : null}
         </TabsPanel>
       </Tabs>
-      <EffectivePolicyCard effective={props.effective} />
+      <EffectivePolicyCard
+        effective={props.effective}
+        problem={props.effectiveProblem}
+      />
     </div>
   );
 }

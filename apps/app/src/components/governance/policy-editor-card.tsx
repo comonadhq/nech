@@ -10,12 +10,18 @@ import {
   Label,
 } from "@nech/ui";
 import type * as React from "react";
-import type { PolicyDraftState } from "../../lib/governance-model";
+import {
+  formOf,
+  wordsOfField,
+  type PolicyDraftState,
+  type PolicyField,
+} from "../../lib/governance-model";
 import { Choice, TextField } from "../workspace-chrome";
 import type { GovernanceEditGuardState } from "./governance-view-model";
 
 export interface PolicyEditorCardProps {
-  readonly version: number;
+  readonly targetName: string;
+  readonly whyClosed: string | null;
   readonly state: PolicyDraftState;
   readonly setDraft: (next: PolicyDraftState) => void;
   readonly busy: boolean;
@@ -25,10 +31,12 @@ export interface PolicyEditorCardProps {
   readonly onSave: () => Promise<void>;
   readonly onReloadConflict: () => void;
   readonly onDiscard: () => void;
+  readonly onTakeOwn: (field: PolicyField) => void;
 }
 
 export function PolicyEditorCard({
-  version,
+  targetName,
+  whyClosed,
   state,
   setDraft,
   busy,
@@ -38,7 +46,9 @@ export function PolicyEditorCard({
   onSave,
   onReloadConflict,
   onDiscard,
+  onTakeOwn,
 }: PolicyEditorCardProps): React.JSX.Element {
+  const { version } = state.kind === "viewing" ? state.saved : state.base;
   const quiet =
     state.kind !== "viewing" && state.quiet.kind === "window"
       ? state.quiet
@@ -46,7 +56,9 @@ export function PolicyEditorCard({
 
   return (
     <Card className="space-y-4 p-5">
-      <h2 className="text-lg font-semibold">Policy · Version {version}</h2>
+      <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">
+        Policy for {targetName} · Version {version}
+      </h2>
       {state.kind === "viewing" ? (
         <Button onClick={onEdit}>Edit policy</Button>
       ) : (
@@ -54,13 +66,35 @@ export function PolicyEditorCard({
           {state.kind === "conflict" ? (
             <Alert>
               <AlertDescription>
-                Conflict. Server version {state.serverVersion}.{" "}
+                Somebody saved version {state.newest.version} of these rules.
+                “Reload” takes it and keeps only what you changed.{" "}
                 <Button disabled={!guard.canReload} onClick={onReloadConflict}>
                   Reload
                 </Button>
               </AlertDescription>
             </Alert>
           ) : null}
+          {whyClosed === null ? null : (
+            <Alert>
+              <AlertDescription>{whyClosed}</AlertDescription>
+            </Alert>
+          )}
+          {state.kind === "editing"
+            ? state.clashes.map(({ field, mine }) => (
+                <Alert key={field}>
+                  <AlertDescription>
+                    {field}: you wrote {wordsOfField(mine, field)}, and now it
+                    is {wordsOfField(formOf(state.base), field)}.{" "}
+                    <Button
+                      disabled={guard.fieldsetDisabled}
+                      onClick={() => onTakeOwn(field)}
+                    >
+                      Use {wordsOfField(mine, field)}
+                    </Button>
+                  </AlertDescription>
+                </Alert>
+              ))
+            : null}
           <fieldset disabled={guard.fieldsetDisabled} className="space-y-4">
             <Choice
               label="Wake mode"

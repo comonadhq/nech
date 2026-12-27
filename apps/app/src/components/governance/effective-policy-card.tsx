@@ -7,8 +7,10 @@ import { minutesToClock } from "../../lib/governance-model";
 
 export function EffectivePolicyCard({
   effective,
+  problem,
 }: {
   readonly effective: PolicyRulesDto | null;
+  readonly problem: string | null;
 }): React.JSX.Element {
   return (
     <Card className="space-y-3 p-5">
@@ -38,7 +40,7 @@ export function EffectivePolicyCard({
           ))}
         </dl>
       ) : (
-        <p>Select a conversation.</p>
+        <p>{problem ?? "Select a conversation."}</p>
       )}
     </Card>
   );

@@ -17,6 +17,8 @@ import {
   resolvePolicyTarget,
 } from "../../../../lib/governance-model";
 
+const NOT_NOW = "Nech could not read this now. Load the page again.";
+
 export const dynamic = "force-dynamic";
 export default async function Page({
   params,
@@ -44,19 +46,23 @@ export default async function Page({
   const request = requestId
     ? await getRequestStatus(accessToken, ctx.workspaceId, requestId)
     : null;
-  if (request && !request.ok)
-    return <WorkspaceUnavailable message={request.message} />;
-  const conversationId =
-    request?.data.request.conversationId ??
-    query.get("conversationId") ??
-    view.channels[0]?.conversationId ??
-    view.directMessages[0]?.conversationId;
+  const signIn = "/login?next=" + encodeURIComponent(path);
+  if (request?.ok === false && request.status === 401) redirect(signIn);
   const scope = query.get("scope") ?? "workspace";
-  const participantId =
-    query.get("participantId") ?? view.participants[0]?.participantId ?? null;
+  const conversationId =
+    request !== null
+      ? request.ok
+        ? request.data.request.conversationId
+        : null
+      : (query.get("conversationId") ??
+        (scope === "channel"
+          ? null
+          : (view.channels[0]?.conversationId ??
+            view.directMessages[0]?.conversationId ??
+            null)));
   const target = resolvePolicyTarget(scope, {
-    conversationId: conversationId ?? null,
-    participantId,
+    conversationId: query.get("conversationId"),
+    participantId: query.get("participantId"),
     requestId,
   });
   const policies = target
@@ -91,16 +97,14 @@ export default async function Page({
       : null,
     view.viewer.canManageWorkspace ? getConnectLimits(ctx, signal) : null,
   ]);
-  if (!policies.ok) {
-    if (policies.error.status === 401)
-      redirect("/login?next=" + encodeURIComponent(path));
-    return <WorkspaceUnavailable message={policies.error.message} />;
-  }
-  if (effective && !effective.ok) {
-    if (effective.status === 401)
-      redirect("/login?next=" + encodeURIComponent(path));
-    return <WorkspaceUnavailable message={effective.message} />;
-  }
+  if (!policies.ok && policies.error.status === 401) redirect(signIn);
+  if (effective?.ok === false && effective.status === 401) redirect(signIn);
+  const problem =
+    request?.ok === false && request.status === 404
+      ? "Nech cannot find this request, or you cannot read it."
+      : request?.ok === false || !policies.ok
+        ? NOT_NOW
+        : null;
   return (
     <GovernancePage
       workspaceSlug={workspaceSlug}
@@ -114,9 +118,17 @@ export default async function Page({
         channels={view.channels}
         direct={view.directMessages}
         participants={view.participants}
-        policies={policies.items}
-        conversationId={conversationId ?? null}
-        effective={effective?.data.rules ?? null}
+        policies={policies.ok ? policies.items : []}
+        problem={problem}
+        conversationId={conversationId}
+        effective={effective?.ok === true ? effective.data.rules : null}
+        effectiveProblem={
+          effective?.ok === false
+            ? effective.status === 404
+              ? "You cannot read the result for this chat."
+              : NOT_NOW
+            : null
+        }
       />
     </GovernancePage>
   );

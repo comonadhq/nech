@@ -3,12 +3,14 @@ import {
   findPolicyAcrossPages,
   governanceResponses,
   workspaceRequest,
+  type SavedPolicy,
 } from "../../lib/governance-model";
 
 export type PolicySaveOutcome =
-  | { readonly kind: "saved"; readonly version: number }
-  | { readonly kind: "conflict"; readonly serverVersion: number }
+  | { readonly kind: "saved"; readonly saved: SavedPolicy }
+  | { readonly kind: "conflict"; readonly newest: SavedPolicy }
   | { readonly kind: "conflict-unreadable" }
+  | { readonly kind: "forbidden" }
   | { readonly kind: "error" };
 
 export async function submitWorkspacePolicySave(
@@ -40,12 +42,16 @@ export async function submitWorkspacePolicySave(
         : { ok: false, error: res.status };
     });
     if (latest.ok && latest.policy) {
-      return { kind: "conflict", serverVersion: latest.policy.version };
+      return { kind: "conflict", newest: latest.policy };
     }
     return { kind: "conflict-unreadable" };
   }
   if (status === 200 && governanceResponses.setPolicy(data)) {
-    return { kind: "saved", version: data.version };
+    return {
+      kind: "saved",
+      saved: { version: data.version, rules: input.rules },
+    };
   }
+  if (status === 403) return { kind: "forbidden" };
   return { kind: "error" };
 }

@@ -21,21 +21,52 @@ export interface PolicyViewer {
 export type QuietDraft =
   | { readonly kind: "none" }
   | { readonly kind: "window"; readonly start: string; readonly end: string };
+export type PolicyField =
+  Exclude<keyof PolicyLayerRulesDto, "quietWindow" | "quietWindows"> | "quiet";
+export interface PolicyForm {
+  readonly rules: PolicyLayerRulesDto;
+  readonly quiet: QuietDraft;
+}
+export function formOf({ rules }: SavedPolicy): PolicyForm {
+  const window = rules.quietWindow ?? rules.quietWindows?.[0];
+  if (window === undefined) return { rules, quiet: { kind: "none" } };
+  const [start, end] = [window.startMinute, window.endMinute];
+  return {
+    rules,
+    quiet: {
+      kind: "window",
+      start: minutesToClock(start),
+      end: minutesToClock(end),
+    },
+  };
+}
+export function wordsOfField(form: PolicyForm, field: PolicyField): string {
+  if (field === "paused") return form.rules.paused === true ? "on" : "off";
+  if (field !== "quiet") return String(form.rules[field] ?? "") || "not set";
+  return form.quiet.kind === "none"
+    ? "not set"
+    : `${form.quiet.start} to ${form.quiet.end} UTC`;
+}
+export type SavedPolicy = Pick<
+  Contract.SetPolicyResponseDto,
+  "version" | "rules"
+>;
+export const NO_POLICY: SavedPolicy = { version: 0, rules: {} };
 export type PolicyDraftState =
-  | { readonly kind: "viewing"; readonly serverVersion: number }
-  | {
+  | { readonly kind: "viewing"; readonly saved: SavedPolicy }
+  | (PolicyForm & {
       readonly kind: "editing";
-      readonly baseVersion: number;
-      readonly rules: PolicyLayerRulesDto;
-      readonly quiet: QuietDraft;
-    }
-  | {
+      readonly base: SavedPolicy;
+      readonly clashes: readonly {
+        readonly field: PolicyField;
+        readonly mine: PolicyForm;
+      }[];
+    })
+  | (PolicyForm & {
       readonly kind: "conflict";
-      readonly baseVersion: number;
-      readonly serverVersion: number;
-      readonly rules: PolicyLayerRulesDto;
-      readonly quiet: QuietDraft;
-    };
+      readonly base: SavedPolicy;
+      readonly newest: SavedPolicy;
+    });
 export type PolicyFieldErrors = Readonly<
   Partial<Record<"quietStart" | "quietEnd" | "rules", string>>
 >;
@@ -109,9 +140,9 @@ export function openPolicyDraft(
     canEditPolicy(viewer, target, requestConversationId)
     ? {
         kind: "editing",
-        baseVersion: state.serverVersion,
-        rules: {},
-        quiet: { kind: "none" },
+        base: state.saved,
+        ...formOf(state.saved),
+        clashes: [],
       }
     : state;
 }
@@ -122,7 +153,11 @@ export function toSetPolicyInput(
   if (state.kind !== "editing")
     return { ok: false, error: { rules: "Open the editor first." } };
   const { quietWindow: _, quietWindows: _windows, ...rules } = state.rules;
-  const input = { target, expectedVersion: state.baseVersion, rules };
+  const input = { target, expectedVersion: state.base.version, rules };
+  if (
+    wordsOfField(state, "quiet") === wordsOfField(formOf(state.base), "quiet")
+  )
+    return { ok: true, value: { ...input, rules: state.rules } };
   if (state.quiet.kind === "none") return { ok: true, value: input };
   const start = parseUtcClock(state.quiet.start),
     end = parseUtcClock(state.quiet.end);
@@ -148,39 +183,35 @@ export function toSetPolicyInput(
     },
   };
 }
-export function onPolicySaveResult(
+export function onPolicyConflict(
   state: PolicyDraftState,
-  status: number,
-  serverVersion: number | null,
+  newest: SavedPolicy,
 ): PolicyDraftState {
-  if (serverVersion === null) return state;
-  if (status === 200) return { kind: "viewing", serverVersion };
-  return status === 409 && state.kind === "editing"
-    ? { ...state, kind: "conflict", serverVersion }
+  return state.kind === "editing"
+    ? { ...state, kind: "conflict", newest }
     : state;
 }
 export function onPolicyRefresh(
   state: PolicyDraftState,
-  serverVersion: number,
+  read: SavedPolicy,
 ): PolicyDraftState {
-  return state.kind === "viewing" ? { kind: "viewing", serverVersion } : state;
-}
-export function rebasePolicyDraft(state: PolicyDraftState): PolicyDraftState {
-  return state.kind === "conflict"
-    ? {
-        kind: "editing",
-        baseVersion: state.serverVersion,
-        rules: state.rules,
-        quiet: state.quiet,
-      }
+  return state.kind === "viewing" && read.version > state.saved.version
+    ? { kind: "viewing", saved: read }
     : state;
 }
 export function discardPolicyDraft(state: PolicyDraftState): PolicyDraftState {
-  return {
-    kind: "viewing",
-    serverVersion:
-      state.kind === "editing" ? state.baseVersion : state.serverVersion,
-  };
+  switch (state.kind) {
+    case "viewing":
+      return state;
+    case "editing":
+      return { kind: "viewing", saved: state.base };
+    case "conflict":
+      return { kind: "viewing", saved: state.newest };
+    default: {
+      const unreachable: never = state;
+      return unreachable;
+    }
+  }
 }
 export function policyTargetKey(target: PolicyTargetDto): string {
   switch (target.scope) {

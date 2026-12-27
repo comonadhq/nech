@@ -77,9 +77,13 @@ Successful and failed reads share one load sequence. A newer 403 or 404 read rep
 `/governance` edits the `workspace`, `channel`, `participant`, and `request` scopes with the role gates of `0019 D2`. Every member sees the Effective Policy from `policies.getEffective`.
 The editor shows each quiet window in UTC as `HH:MM`, and it converts that text to and from 0 to 1439 minutes. Equal start and end values show a field error and send nothing. A window can cross midnight: `22:00` to `06:00` UTC saves as 1320 and 360.
 
-A 409 `CONFLICT` on `policies.set` shows a reload banner with the server version and keeps the draft. A reload rebases the draft on that banner version, never on a newer version that the banner did not show. A write after the banner therefore gives a second conflict.
+A 409 `CONFLICT` on `policies.set` shows a reload banner with the server version and keeps the draft. A reload takes the rules of that banner version, never of a newer version that the banner did not show. A write after the banner therefore gives a second conflict.
 
-A save sends the base version of the draft, so each stale save shows the conflict, also after a refresh. A refresh keeps the whole draft: base version, rules, and quiet window.
+A reload puts only the rules on top that this person changed, because a save replaces all rules of the scope. When both people changed the same rule, the newest value stands in the field, and the page names both. The own value goes in only after a press on its button. So nobody makes a rule looser without a press, and nobody replaces a value that they did not see. The file `formal/RuleMerge.tla` has the model.
+
+The target comes only from the address. With no target, the page asks for one and shows no form. When a target cannot be read, one sentence stands in place of the form, and the tabs stay. When the right ends during an edit, the draft stays with the reason and a working `Discard`.
+
+A save sends the base version of the draft, so each stale save shows the conflict, also after a refresh. A refresh keeps the whole draft: base version, rules, and quiet window. After a save, the page keeps the saved rules until it read a newer version.
 `realtime-client.ts` parses `approval.updated` and `policy.updated`, and `realtime-refresh.ts` maps them to the `approvals`, `governance`, and `effective-policy` intents. This ends the skip rule of `0019 D7`.
 
 ### D7. Prove the surface rules in formal/B21GovernanceSurface.tla at R4 and exit M7
