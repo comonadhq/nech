@@ -60,8 +60,8 @@ On a touch screen `Enter` adds a line, because the screen keyboard has no `Shift
 ### D8. Drafts and unsent Messages belong to one Conversation or one Thread
 
 They live in the memory of the page. The key is the Workspace, the Participant, the Conversation and the Thread. A reply therefore stays when the panel of the Thread closes or changes its form. A sign-out, an ended session or a different person on the same browser clears them.
-The app stores no Message text in the browser, so a reload removes them.
-A text field shows only what this person typed in this load of the page. Each field of the UI kit tells the browser to keep no copy, with `autocomplete="off"`. On Back, some browsers bring a text back all the same, and they send no event for it. So each page notes the input events before all other scripts, and a field gives up a text with no such event. It does this from the moment when the HTML of the field arrives, so a typed letter never joins an older text.
+A load of the page brings their texts back from a locked copy (D12).
+A text field shows only what this person typed, in this load of the page or before it from the locked copy. Each field of the UI kit tells the browser to keep no copy, with `autocomplete="off"`. On Back, some browsers bring a text back all the same, and they send no event for it. So each page notes the input events before all other scripts, and a field gives up a text with no such event. It does this from the moment when the HTML of the field arrives, so a typed letter never joins an older text.
 Only a name, an email and a password ask the browser for help, and a test knows each of these fields.
 A person can press "Send" before the scripts of the page are ready. No code takes this press, so the page holds it, and nothing goes out. A form keeps the text only when its field has the rule for an early text. The page does not repeat the press later, because the person can change the text or the page before that.
 When a script gets lost, or when the page does not start in 10 seconds after a held press, one line says so. It has a button for a new load. The page does not load by itself, because this removes a typed text.
@@ -80,7 +80,7 @@ An open Thread stands in the address as `thread`, and an open picture as `pictur
 
 - One press on back closes one layer. A picture above a Thread closes first.
 - A button that closes a layer goes back to the chat without this layer, also over more than one step. A link can open a Thread above an open Thread, and then both steps go away. When no such step stands below, the button changes the address of the present step.
-- The button never goes back to a step from before a new load of the page. The browser then loads the page again, and a text that is not sent is lost. Such a step stands below when a person puts the link of a Thread into the address bar. Back then shows the same chat one time more.
+- The button never goes back to a step from before a new load of the page. The browser then loads the page again. A text of a chat then comes back (D12), and a text of each other form is lost. Such a step stands below when a person puts the link of a Thread into the address bar. Back then shows the same chat one time more.
 - "Back to Chats" on a phone is no layer. It goes to the newest step of Chats below, over steps of chats only, and never to a step from before a new load. When no such step stands below, Chats takes the place of the chat in the present step. So the gesture leads to the page before, and nobody goes round in a circle between a chat and Chats.
 - A browser with no list of its steps knows only the step of a chat that the person opened from Chats. The app writes a mark into this step. In each other case, Chats takes the place of the chat.
 - After a button closed a layer, the address has no such layer. The next press on a Thread or a picture opens it.
@@ -103,11 +103,41 @@ The first version kept a mark in the state of the history. Next.js writes this s
 
 ### D11. The page loads its data one time after the other
 
-A change of the members, a new name of a chat and a saved rule ask the router for new page data. Next.js 16.5 loads the complete page when a second such load starts before the first one ends. Each typed text is then lost (D8).
+A change of the members, a new name of a chat and a saved rule ask the router for new page data. Next.js 16.5 loads the complete page when a second such load starts before the first one ends. A typed text of a chat then comes back (D12). A text of each other form is lost.
 
 - One part of the app asks the router: `apps/app/src/components/chrome/page-refresh.tsx`. Each other part asks this one. The test `page-refresh-callers` fails when somebody asks the router directly.
 - A wish during a load becomes one more load after it. So the page always shows the last change.
 - A load that fails still loads the complete page. [Issue 229](https://github.com/comonadhq/nech/issues/229) has this course.
+
+### D12. A typed text comes back after a load of the page
+
+A phone ends the page of a tab in the background, and a person loads a page again. Before this rule, the text of a chat was then lost, and so was a Message that did not go out.
+
+**The copy.** The page locks the texts with AES-GCM and puts them into the session storage of the tab. It does this 0.3 seconds after a change, and when the tab goes into the background. The storage of the tab ends with the tab.
+
+**The key belongs to one session of one person.** The server derives it from its own secret, the ID of the person and the number of the session. It stands in the first HTML, and no cache keeps this page.
+
+- A sign-out ends each copy by itself, because the next session has a different key. This is also true when the answer to the sign-out gets lost, and for a second open tab. A copy that does not open is deleted at the next load.
+- When a sign-out never reaches the server, the session goes on, and so do its texts.
+- The ID of the person is also in the locked data. A page takes a key only after the check of its person (ADR 0045), and it takes only one.
+- The key uses `NECH_OAUTH_COOKIE_SECRET` with a label of its own. With no secret the app keeps no copy, and `/api/ready` says so.
+
+**What comes back.**
+
+- A draft stands in its field again. When the person typed before the page was ready, this text keeps the field. The other one waits above it with "Bring back" and "Delete".
+- An unsent Message comes back as a text in the field, with its first key. It has no Retry, and nothing goes out by itself. When it perhaps arrived, one line says so. When a different page is open, a note leads to the chat, and it comes with each load until the chat opens.
+- A Message to a chat that the person lost shows its text in a note with "Copy the text". A second load does not show this note again.
+- The content of a new file does not come back. Its name shows as a red tile with "Choose it again, because the page was closed". A file that the server has stays in the Library.
+
+**One text arrives one time.** A draft gets the key of its Message with the first letter. A Message leaves only after a copy that has it. So an old copy sends the first key again, and the server makes no second Message. When the server knows the key with a different text, the Message waits, and only Retry sends it with a new key.
+
+**The fields.** A type gives each field of a draft a decision: as it is, only its name, or not kept. A new field with no decision stops the type check. A test has the list of all files that use the storage of the browser.
+
+**What stays lost.** An ended session loses the texts. A text that a person types in an old open tab, after they signed in again in a different tab, does not survive a load. Firefox saves only 2,048 characters of the storage for "Reopen closed tab" and for a restart, so a long text is then gone. The page of a guest, a changed Message and each other form do not have this rule.
+
+The file `formal/KeptText.tla` has the model.
+
+Rejected: a copy with no lock, because each person at the computer can read the storage. A copy on the server, because the app then stores texts that nobody sent. A key in a cookie of its own, because it needs a rule for each sign-out whose answer comes late or never. An unsent Message that comes back with its files, its state and Retry, because it has many rare cases and adds about 300 lines.
 
 ## Domain and effects
 
