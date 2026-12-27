@@ -83,7 +83,6 @@ None. `docs/plans/app-redesign/B23.md` holds the executable domain block.
 - The lock order of `ADR 0017 D2` stays. The leave and the stop lock all chats of the guest in the order of their IDs, before the memberships.
 - A guest whose time is over counts in the limit until a manager stops them. Their key does not work any more, so the server cannot know them.
 - The overview for the owner of an AI shows the time of the newest reply until the first end time of the question. After an early end, a later Message can move this time. It shows no text.
-- A Message that waits and belongs to no question has no such rule when its row ends, for example after the removal of its AI. A ticket has this case.
 - An API of the last release gives a refusal for the new reason of a step, with the older text "Send a new message".
 - An AI can write the same sense with other words. Nech compares words and not sense (`ADR 0071 D6`).
 
