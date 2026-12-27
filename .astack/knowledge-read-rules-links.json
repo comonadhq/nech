@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/conversation-read-rules.md"],
+  "tests": [
+    "packages/db/tests/knowledge-read-rules.test.ts",
+    "packages/db/tests/function-names.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "KNOWS-SAME-01",
+      "controls": ["knowledge-read-same", "knowledge-read-policy"]
+    },
+    {
+      "criterion": "KNOWS-ALONE-01",
+      "controls": ["knowledge-read-one-call"]
+    },
+    {
+      "criterion": "KNOWS-NULL-01",
+      "controls": ["knowledge-read-null", "knowledge-read-no-setting"]
+    },
+    {
+      "criterion": "KNOWS-END-01",
+      "controls": ["knowledge-read-end"]
+    },
+    {
+      "criterion": "KNOWS-ONCE-01",
+      "controls": ["knowledge-read-once", "knowledge-read-no-deadlock"]
+    },
+    {
+      "criterion": "KNOWS-FACTS-01",
+      "controls": ["facts-once", "facts-same"]
+    },
+    {
+      "criterion": "KNOWS-NAMES-01",
+      "controls": ["function-names", "function-names-missing"]
+    }
+  ],
+  "exemptions": []
+}

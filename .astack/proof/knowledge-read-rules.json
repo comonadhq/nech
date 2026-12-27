@@ -1,0 +1,318 @@
+{
+  "version": 1,
+  "change": "knowledge-read-rules",
+  "base": "6cde039d725d1b5ad7a4f0f4ee9b49c3879c79d9",
+  "scope": [
+    {
+      "path": ".astack/archive/card-of-two-questions.json",
+      "obligation": "KNOWS-ONCE-01"
+    },
+    {
+      "path": ".astack/knowledge-read-rules-links.json",
+      "obligation": "KNOWS-ONCE-01"
+    },
+    {
+      "path": ".astack/proof/card-of-two-questions.json",
+      "obligation": "KNOWS-ONCE-01"
+    },
+    {
+      "path": ".astack/proof/knowledge-read-rules.json",
+      "obligation": "KNOWS-ONCE-01"
+    },
+    {
+      "path": "apps/api/tests/b18-mcp-sessions.test.ts",
+      "obligation": "KNOWS-SAME-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "KNOWS-SAME-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "KNOWS-ONCE-01"
+    },
+    {
+      "path": "docs/adr/0066-one-read-of-chats-and-members-asks-one-time-about-its-caller.md",
+      "obligation": "KNOWS-ONCE-01"
+    },
+    {
+      "path": "docs/plans/conversation-read-rules.md",
+      "obligation": "KNOWS-ONCE-01"
+    },
+    {
+      "path": "formal/KnowledgeReadRules.cfg",
+      "obligation": "KNOWS-ONCE-01"
+    },
+    {
+      "path": "formal/KnowledgeReadRules.tla",
+      "obligation": "KNOWS-ONCE-01"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "KNOWS-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "KNOWS-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "KNOWS-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "KNOWS-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "KNOWS-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "KNOWS-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/function-names.test.ts",
+      "obligation": "KNOWS-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/knowledge-read-rules.test.ts",
+      "obligation": "KNOWS-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/read-rule-callers.ts",
+      "obligation": "KNOWS-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "KNOWS-SAME-01"
+    },
+    {
+      "path": "packages/db/tests/work-read-rules.test.ts",
+      "obligation": "KNOWS-SAME-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270131000100_memory_read_rule.sql",
+      "obligation": "KNOWS-ONCE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270131000200_question_read_rule.sql",
+      "obligation": "KNOWS-ONCE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270131000300_answer_read_rule.sql",
+      "obligation": "KNOWS-ONCE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270131000400_facts_in_one_statement.sql",
+      "obligation": "KNOWS-ONCE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zv_memory_read_rule.sql",
+      "obligation": "KNOWS-ONCE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zw_question_read_rule.sql",
+      "obligation": "KNOWS-ONCE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zx_answer_read_rule.sql",
+      "obligation": "KNOWS-ONCE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zy_facts_in_one_statement.sql",
+      "obligation": "KNOWS-ONCE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "KNOWS-SAME-01"
+    },
+    {
+      "path": "tests/public-docs-facts.test.ts",
+      "obligation": "KNOWS-ONCE-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/conversation-read-rules.md",
+    "aggregate": {
+      "path": "packages/db/src/memory.ts",
+      "symbol": "MemoryDbRecord"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Conversation",
+      "External Contact",
+      "Memory Record",
+      "Knowledge Request"
+    ],
+    "invariants": [
+      {
+        "name": "Each row belongs to one caller of the statement",
+        "modelRef": "EachRowBelongsToOneCaller"
+      },
+      {
+        "name": "With one caller, both rules give the same rows",
+        "modelRef": "QuietReadIsTheRuleBefore"
+      },
+      {
+        "name": "A read asks three questions about the caller at most",
+        "modelRef": "ThreeQuestionsAtMost"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/knowledge-read-rules-links.json",
+      "criteria": [
+        "KNOWS-SAME-01",
+        "KNOWS-ALONE-01",
+        "KNOWS-NULL-01",
+        "KNOWS-END-01",
+        "KNOWS-ONCE-01",
+        "KNOWS-FACTS-01",
+        "KNOWS-NAMES-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0066-one-read-of-chats-and-members-asks-one-time-about-its-caller.md",
+        "decision": "D6"
+      },
+      {
+        "file": "docs/adr/0066-one-read-of-chats-and-members-asks-one-time-about-its-caller.md",
+        "decision": "D7"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "How often PostgreSQL asks who the caller is, and which chats the caller is in.",
+    "callersKnow": [
+      "A read gives only the rows that the caller may read.",
+      "An access that ends stops the next statement."
+    ],
+    "deletionTest": "Without the rules, each function that reads Memory or questions must name the rights of its caller itself.",
+    "alternatives": [
+      {
+        "name": "One step for the right to read and a different one for the person",
+        "rejectedBecause": "A caller that changes in the statement then reads the memory of somebody who may not read."
+      },
+      {
+        "name": "One question for each row",
+        "rejectedBecause": "The list of Memory then takes 3.8 seconds with 4,000 records, and the limit is 5."
+      },
+      {
+        "name": "One large function for the facts of a page",
+        "rejectedBecause": "It is not faster, and the text of one function then stands in two places."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/memory.ts",
+          "symbol": "listMemoriesInTx"
+        },
+        "modelAction": "ReadRow"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/knowledge.ts",
+          "symbol": "listKnowledgeRequestsInTx"
+        },
+        "modelAction": "ReadRow"
+      }
+    ],
+    "omitted": [
+      "The History Window of a guest. The form of ADR 0055 D1 has its own model and a database test.",
+      "The roles of the worker and of the writers. A database test shows that their rules stay the same."
+    ]
+  },
+  "model": {
+    "module": "formal/KnowledgeReadRules.tla",
+    "config": "formal/KnowledgeReadRules.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two callers, two chats, two statements, and one change of a caller, of a right or of a membership at any moment."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "EachRowBelongsToOneCaller",
+      "QuietReadIsTheRuleBefore",
+      "ThreeQuestionsAtMost"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/KnowledgeReadRules.tla",
+      "action": "FindOwner",
+      "original": "  /\\ owner' = IF mayRead[current] THEN current ELSE Nobody\n",
+      "replacement": "  /\\ owner' = current\n",
+      "defect": "N01: The step for the person does not ask for the right",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachRowBelongsToOneCaller"
+      }
+    },
+    {
+      "file": "formal/KnowledgeReadRules.tla",
+      "action": "FindWorkspace",
+      "original": "  /\\ workspace' = IF mayRead[current] THEN \"all\" ELSE Nobody\n",
+      "replacement": "  /\\ workspace' = \"all\"\n",
+      "defect": "N02: The step for the Workspace does not ask for the right",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachRowBelongsToOneCaller"
+      }
+    },
+    {
+      "file": "formal/KnowledgeReadRules.tla",
+      "action": "FindChats",
+      "original": "  /\\ list' = IF mayRead[current] THEN chats[current] ELSE {}\n",
+      "replacement": "  /\\ list' = chats[current]\n",
+      "defect": "N03: The list of the chats does not ask for the right",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachRowBelongsToOneCaller"
+      }
+    },
+    {
+      "file": "formal/KnowledgeReadRules.tla",
+      "action": "StartStatement",
+      "original": "  /\\ list' = {Unknown}\n",
+      "replacement": "  /\\ list' = list\n",
+      "defect": "N04: The next statement keeps the list of the last one",
+      "expect": {
+        "kind": "invariant",
+        "name": "QuietReadIsTheRuleBefore"
+      }
+    },
+    {
+      "file": "formal/KnowledgeReadRules.tla",
+      "action": "ReadRow",
+      "original": "  /\\ read' = IF IsShown(row) THEN read \\cup {row} ELSE read\n",
+      "replacement": "  /\\ read' = IF IsShown(row) /\\ row[1] # \"personal\" THEN read \\cup {row} ELSE read\n",
+      "defect": "N05: The own memory of the caller is missing",
+      "expect": {
+        "kind": "invariant",
+        "name": "QuietReadIsTheRuleBefore"
+      }
+    },
+    {
+      "file": "formal/KnowledgeReadRules.tla",
+      "action": "ReadRow",
+      "original": "  /\\ UNCHANGED <<mayRead, chats, current, running, workspace, owner, list, open, quiet, answers, asked, starts, changes>>\n",
+      "replacement": "  /\\ asked' = asked + 1\n  /\\ UNCHANGED <<mayRead, chats, current, running, workspace, owner, list, open, quiet, answers, starts, changes>>\n",
+      "defect": "N06: Each row asks again who the caller is",
+      "expect": {
+        "kind": "invariant",
+        "name": "ThreeQuestionsAtMost"
+      }
+    }
+  ],
+  "limits": [
+    "The model has two callers and no roles. The tests of the database hold 30 kinds of caller.",
+    "The model does not hold the three functions of facts. A database test compares them with their earlier form and counts the questions."
+  ]
+}
