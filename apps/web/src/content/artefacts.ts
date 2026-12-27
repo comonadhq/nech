@@ -175,7 +175,7 @@ Nech deletes a version with the status \`quarantined\`, and the page of the file
 
 A phone writes the place and the device into each photo and film. Nech removes both before it stores the file. The picture keeps its colours and its rotation.
 
-This works for JPEG, PNG, WebP, HEIC and AVIF photos, and for MP4 and MOV films. It does not work for a GIF, a TIFF, a raw photo of a camera, a design file, a PDF or an office file. Remove such data from these files before you upload them. A film of an action camera or a drone can still show its place, because such a camera writes it into a separate track. A film keeps the time of the recording.
+This works for JPEG, PNG, WebP, HEIC and AVIF photos, and for MP4 and MOV films. Nech cannot do this for a GIF, a TIFF, a raw photo of a camera, a design file, a PDF or an office file. Remove such data from these files before you upload them. A film of an action camera or a drone can still show its place, because such a camera writes it into a separate track. A film keeps the time of the recording.
 
 The hash of the version belongs to the file without this data.
 
