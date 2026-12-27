@@ -1,0 +1,229 @@
+{
+  "version": 1,
+  "change": "merges-without-conflicts",
+  "base": "81cac4486449a0716530030309153522a3a501d2",
+  "scope": [
+    {
+      "path": ".agents/skills/nech-marketing-pages/references/changelog.md",
+      "obligation": "NO-CONFLICT-02"
+    },
+    {
+      "path": ".astack/archive/a-lost-page-says-so.json",
+      "obligation": "NO-CONFLICT-03"
+    },
+    {
+      "path": ".astack/merges-without-conflicts-links.json",
+      "obligation": "NO-CONFLICT-01"
+    },
+    {
+      "path": ".astack/proof/a-lost-page-says-so.json",
+      "obligation": "NO-CONFLICT-03"
+    },
+    {
+      "path": ".astack/proof/merges-without-conflicts.json",
+      "obligation": "NO-CONFLICT-03"
+    },
+    {
+      "path": ".github/workflows/check.yml",
+      "obligation": "NO-CONFLICT-02"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "NO-CONFLICT-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "NO-CONFLICT-01"
+    },
+    {
+      "path": "apps/web/src/lib/public-page/dates.ts",
+      "obligation": "NO-CONFLICT-01"
+    },
+    {
+      "path": "apps/web/src/lib/public-page/page.ts",
+      "obligation": "NO-CONFLICT-01"
+    },
+    {
+      "path": "apps/web/tests/changelog.test.ts",
+      "obligation": "NO-CONFLICT-01"
+    },
+    {
+      "path": "apps/web/tests/changes-without-entry.ts",
+      "obligation": "NO-CONFLICT-02"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "NO-CONFLICT-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.test.ts",
+      "obligation": "NO-CONFLICT-01"
+    },
+    {
+      "path": "docs/adr/0046-one-record-for-each-public-page.md",
+      "obligation": "NO-CONFLICT-01"
+    },
+    {
+      "path": "docs/agents/finish-a-change.md",
+      "obligation": "NO-CONFLICT-01"
+    },
+    {
+      "path": "docs/plans/merges-without-conflicts.md",
+      "obligation": "NO-CONFLICT-01"
+    },
+    {
+      "path": "formal/ManyMerges.cfg",
+      "obligation": "NO-CONFLICT-01"
+    },
+    {
+      "path": "formal/ManyMerges.tla",
+      "obligation": "NO-CONFLICT-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "NO-CONFLICT-03"
+    },
+    {
+      "path": "tests/index-now.test.ts",
+      "obligation": "NO-CONFLICT-04"
+    },
+    {
+      "path": "tooling/generate-docs-reference.ts",
+      "obligation": "NO-CONFLICT-01"
+    },
+    {
+      "path": "tooling/index-now.ts",
+      "obligation": "NO-CONFLICT-04"
+    },
+    {
+      "path": "tooling/merged-pull-requests.ts",
+      "obligation": "NO-CONFLICT-01"
+    },
+    {
+      "path": "tooling/page-dates.ts",
+      "obligation": "NO-CONFLICT-01"
+    }
+  ],
+  "domain": {
+    "context": "Platform",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/merges-without-conflicts.md",
+    "aggregate": {
+      "path": "apps/web/src/content/public-document.ts",
+      "symbol": "Change"
+    },
+    "terms": ["Public Page"],
+    "invariants": [
+      {
+        "name": "Each merged pull request has an entry or a line in the list of changes without one",
+        "modelRef": "EachMergeHasItsEntry"
+      },
+      {
+        "name": "A closed record of main stays closed",
+        "modelRef": "AClosedRecordStays"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/merges-without-conflicts-links.json",
+      "criteria": [
+        "NO-CONFLICT-01",
+        "NO-CONFLICT-02",
+        "NO-CONFLICT-03",
+        "NO-CONFLICT-04"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0046-one-record-for-each-public-page.md",
+        "decision": "D4"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Where the entries of the changelog stand in their file, and how a test learns which pull requests are on main.",
+    "callersKnow": [
+      "The author of a pull request adds an entry at the place of its name, or one line to the list of changes without an entry."
+    ],
+    "deletionTest": "Without the order by name, each pull request writes at the top of the same day, and the next merge makes a conflict in all others.",
+    "alternatives": [
+      {
+        "name": "One file for each entry",
+        "rejectedBecause": "The website then needs a list of these files, and each pull request changes that list."
+      },
+      {
+        "name": "A merge driver in the attributes of git",
+        "rejectedBecause": "GitHub does not run it, and two entries at one place become one broken entry."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/web/src/content/changelog.ts",
+          "symbol": "CHANGES"
+        },
+        "modelAction": "NameTheChange"
+      },
+      {
+        "concrete": {
+          "path": "tooling/merged-pull-requests.ts",
+          "symbol": "mergedPullRequests"
+        },
+        "modelAction": "RunTheTests"
+      }
+    ],
+    "omitted": [
+      "The day of an entry. The test compares it with the day of the merge.",
+      "The words of an entry. Other tests read them."
+    ]
+  },
+  "model": {
+    "module": "formal/ManyMerges.tla",
+    "config": "formal/ManyMerges.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Three branches, and each order of an entry, a merge of main, a lost record, a run of the tests and a merge."
+    ],
+    "fairness": [],
+    "invariants": ["TypeOK", "EachMergeHasItsEntry", "AClosedRecordStays"],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/ManyMerges.tla",
+      "action": "RunTheTests",
+      "original": "  /\\ b \\in named\n",
+      "replacement": "",
+      "defect": "N01: The tests do not ask a pull request for its own entry",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachMergeHasItsEntry"
+      }
+    },
+    {
+      "file": "formal/ManyMerges.tla",
+      "action": "RunTheTests",
+      "original": "  /\\ closed \\subseteq has[b]\n",
+      "replacement": "",
+      "defect": "N02: The tests do not look at the closed records of main",
+      "expect": {
+        "kind": "invariant",
+        "name": "AClosedRecordStays"
+      }
+    },
+    {
+      "file": "formal/ManyMerges.tla",
+      "action": "MergeBranch",
+      "original": "  /\\ green' = {}\n",
+      "replacement": "  /\\ green' = green \\ {b}\n",
+      "defect": "N03: A green run stays valid after a different merge",
+      "expect": {
+        "kind": "invariant",
+        "name": "AClosedRecordStays"
+      }
+    }
+  ],
+  "limits": [
+    "Two entries whose names stand beside each other can still meet in one conflict.",
+    "The fixed counts of doors and migrations stay. Only a change of a door or of the database changes them."
+  ]
+}

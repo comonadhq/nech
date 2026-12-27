@@ -61,7 +61,6 @@ A run that uses a local database needs the addresses of its stack. With no addre
 
 Each merged pull request adds one change record, and moves the record before it to the archive. The command `astack check proof --base origin/main` examines it. The newest merged pull request shows the form.
 
-- Add the archived file to the list in `tests/gates.test.ts`.
 - When you do not have the `astack` tool, write that in the pull request. The person who merges adds the record.
 - Name the change and never the path of its record in a commit, a pull request or a comment. A merge guard refuses the path.
 
@@ -77,6 +76,6 @@ Each merged pull request adds one change record, and moves the record before it 
 A merge without a conflict can still be wrong, because counts, dates and rules come from the other change. Look at these again:
 
 - `bun run docs:generate`, also when you changed no page
-- the changelog, `docs/adr/README.md` and `tests/gates.test.ts`
+- the changelog and `docs/adr/README.md`
 - each fixed count of doors and migrations, when your change has one
 - `bun run check`
