@@ -69,7 +69,7 @@ When a script gets lost, or when the page does not start in 10 seconds after a h
 ### D9. One send runs at a time, in the order written
 
 Each Conversation and each Thread has its own order. A Message with files waits for their upload and their check, and the next texts of the same place wait behind it. The person can stop it.
-A failure stops the texts that wait behind it. Retry sends the failed texts up to the selected one, the oldest first, with their first keys. It leaves out a text that the person stopped, because only its own Retry sends it.
+A failure stops the texts that wait behind it. Retry sends the failed texts up to the selected one, the oldest first, with their first keys. It leaves out a text that the person stopped, because only its own Retry sends it. This is also true for a Message whose key the server already has with a different text or other files (D12). Its Retry has a new key.
 A text that the person writes after a failure goes out at once. A failure in a Conversation that is not open shows a message with a link to it.
 When the server gave no answer, the text says "Not confirmed", because the Message can be in the chat already. The feed then shows the failed text at its place, with Retry and Delete.
 
@@ -124,16 +124,17 @@ A phone ends the page of a tab in the background, and a person loads a page agai
 
 **What comes back.**
 
-- A draft stands in its field again. When the person typed before the page was ready, this text keeps the field. The other one waits above it with "Bring back" and "Delete".
+- A draft stands in its field again. When the person typed before the page was ready, this text keeps the field. The other one waits above it with "Bring back" and "Delete". The second press of a double click or a double tap does nothing.
 - An unsent Message comes back as a text in the field, with its first key. It has no Retry, and nothing goes out by itself. When it perhaps arrived, one line says so. When a different page is open, a note leads to the chat, and it comes with each load until the chat opens.
-- A Message to a chat that the person lost shows its text in a note with "Copy the text". A second load does not show this note again.
+- When the server refused a Message, because the person lost the chat, a note shows its text with "Copy the text". A second load does not show this note again.
 - The content of a new file does not come back. Its name shows as a red tile with "Choose it again, because the page was closed". A file that the server has stays in the Library.
+- An entry knows two facts. One says that an earlier try with its key perhaps arrived, for the words. The other says that the entry itself perhaps went out with its files. Only the second one stops the way back of a file at Delete and at a sign-out. A used key ends both, because the server then never got this form.
 
-**One text arrives one time.** A draft gets the key of its Message with the first letter. A Message leaves only after a copy that has it. So an old copy sends the first key again, and the server makes no second Message. When the server knows the key with a different text, the Message waits, and only Retry sends it with a new key.
+**One text arrives one time.** A draft gets the key of its Message with the first letter. A Message leaves only after a copy that has it, when the browser can keep one. So an old copy sends the first key again, and the server makes no second Message. When the server knows the key with a different text or other files, the Message waits, and only Retry sends it with a new key.
 
 **The fields.** A type gives each field of a draft a decision: as it is, only its name, or not kept. A new field with no decision stops the type check. A test has the list of all files that use the storage of the browser.
 
-**What stays lost.** An ended session loses the texts. A text that a person types in an old open tab, after they signed in again in a different tab, does not survive a load. Firefox saves only 2,048 characters of the storage for "Reopen closed tab" and for a restart, so a long text is then gone. The page of a guest, a changed Message and each other form do not have this rule.
+**What stays lost.** An ended session loses the texts. A text that a person types in an old open tab, after they signed in again in a different tab, does not survive a load. Firefox saves only 2,048 characters of the storage for "Reopen closed tab" and for a restart, so a long text is then gone. A release with a new form of the copy loses the kept texts. The page of a guest, a changed Message and each other form do not have this rule.
 
 The file `formal/KeptText.tla` has the model.
 

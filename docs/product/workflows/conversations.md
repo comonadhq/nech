@@ -147,19 +147,20 @@ Failure paths:
 - When Nech refuses a file, the message stays in the feed with the reason at the file. The user can retry, delete, or send the rest without that file.
 - When somebody closes a file from this chat before the message goes out, the message stays too. The user can send the rest without the files from this chat.
 - Stop ends an upload or a virus check. The bytes of a file that goes directly to the API stop at once. A stopped message goes out only with its own Retry.
-- Delete also revokes the stored files of the message. The app names each file that it could not take back, and each file that Nech can still have. These are files of a lost upload and of a message that is "Not confirmed". Before that, it asks the API one more time if the file is there.
+- Delete also revokes the stored files of the message. The app names each file that it could not take back, and each file that Nech can still have. These are files of a lost upload, and of a message that perhaps arrived with them. Before that, it asks the API one more time if the file is there.
 - A file that changed on the disk after the choice says so. The user adds it again.
 - When the user cannot write in the conversation any more, a note shows the text with the button "Copy the text", and the names of the files. The files go back.
 - A virus check that needs more than 3 minutes stops the message. Retry goes on with the same file.
 - A failed send stays in the feed at its place, with the reason, Retry and Delete. The composer stays usable in each conversation.
-- Retry uses the same key, so a message that arrived before gives no second one. When earlier messages also failed, the button shows "Retry 2 in order" and sends the oldest first.
+- Retry uses the same key, so a message that arrived before gives no second one. The one exception is a message with a changed text or other files, when the server already has its earlier form. When earlier messages also failed, the button shows "Retry 2 in order" and sends the oldest first.
 - A failure also stops the messages that wait behind it. A message that the user writes after the failure goes out at once.
 - Delete removes the failed text from the browser. It does not return the text to the composer.
 - When the server gave no answer, the text says "Not confirmed". The message can be in the chat already, and Retry is safe.
 - A send that fails after the user opened a different conversation shows a message with the button Open.
 - A sign-out or an ended session removes failed texts. After a load of the page, a failed message comes back as a text in the field, and nothing goes out by itself.
 - When the first try perhaps arrived, a line above the field says so. Send is safe, because one message arrives only once.
-- When the server already has an earlier form of the message, a changed text waits. The user looks in the chat first, and Retry then sends it.
+- When more than one text of a chat comes back, one stands in the field. The others wait above it with "Bring back" and "Delete". The second press of a double click or a double tap does nothing.
+- When the server already has an earlier form of the message, the new form waits. The user looks in the chat first, and Retry then sends it. Retry of a later message leaves this text out.
 
 ### Reply in a thread
 
