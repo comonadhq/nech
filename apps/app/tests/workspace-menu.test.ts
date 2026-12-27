@@ -333,11 +333,11 @@ describe("WorkspaceMenu, QuickSwitcher Workspaces, forms, and rename BFF route",
     expect(providersSource).toContain(
       "const key = `thread:${workspaceId}:${conversationId}:${threadRootMessageId}`;",
     );
-    const memorySource = readFileSync(
-      join(root, "..", "lib", "chat-memory.ts"),
+    const scopeSource = readFileSync(
+      join(root, "..", "lib", "chat-scope.ts"),
       "utf8",
     );
-    expect(memorySource).toContain(
+    expect(scopeSource).toContain(
       'return `${scope.workspaceId}:${scope.participantId}:${scope.conversationId}:${scope.threadRootMessageId ?? ""}`;',
     );
   });
