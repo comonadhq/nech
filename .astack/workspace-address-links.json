@@ -27,7 +27,8 @@
         "address-owner",
         "address-refresh",
         "workspace-e2e-switching-and-rename",
-        "web-realtime-draft"
+        "web-realtime-draft",
+        "address-rules"
       ]
     },
     {

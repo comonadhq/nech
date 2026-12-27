@@ -116,7 +116,7 @@ export function useGovernanceData(props: GovernanceClientProps) {
     ? describePolicyEditors(viewer, target, props.conversationId)
     : CHOOSE_FIRST[scope];
 
-  useWorkspaceEvent(["governance", "effective-policy"], refreshPage);
+  useWorkspaceEvent(["governance", "effective-policy"], "router");
 
   const saveMutation = useMutation(
     {

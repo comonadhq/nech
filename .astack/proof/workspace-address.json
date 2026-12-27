@@ -40,12 +40,20 @@
       "obligation": "ADDRESS-02"
     },
     {
+      "path": "apps/app/src/components/governance/use-governance-data.ts",
+      "obligation": "ADDRESS-02"
+    },
+    {
       "path": "apps/app/src/components/workspace-chrome.tsx",
       "obligation": "ADDRESS-03"
     },
     {
       "path": "apps/app/src/lib/active-workspace.ts",
       "obligation": "ADDRESS-01"
+    },
+    {
+      "path": "apps/app/src/lib/realtime-refresh.ts",
+      "obligation": "ADDRESS-02"
     },
     {
       "path": "apps/app/src/lib/route-helpers.ts",

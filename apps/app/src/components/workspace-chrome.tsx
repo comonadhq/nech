@@ -22,6 +22,7 @@ import {
   createRefreshConsumer,
   planRefresh,
   type RefreshConsumer,
+  type RefreshConsumerTarget,
   type RefreshContext,
   type RefreshIntent,
 } from "../lib/realtime-refresh";
@@ -115,7 +116,7 @@ export function useWorkspaceChrome() {
 
 export function useWorkspaceEvent(
   intents: readonly RefreshIntent[],
-  handler: (matched: ReadonlySet<RefreshIntent>) => void,
+  handler: RefreshConsumerTarget["handler"],
   context: RefreshContext = {},
 ) {
   const chrome = useWorkspaceChrome();
@@ -303,12 +304,12 @@ function LiveWorkspace({
                 queryKey: ["oversight", workspaceId, "list"],
               });
             }
+            for (const consumer of listeners)
+              if (consumer.flush() === "router") plan.add("router");
             if (plan.has("router")) {
               const address = await checkAddress({ cancelRefetch: !shell });
-              if (!live || !address.isSuccess) return;
-              refreshPage();
+              if (live && address.isSuccess) refreshPage();
             }
-            for (const consumer of listeners) consumer.flush();
           }, 250);
       },
       onRevoked: () => {

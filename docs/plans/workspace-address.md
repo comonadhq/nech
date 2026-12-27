@@ -58,7 +58,7 @@ State. now
 Depends on. None.
 Exit.
 - `[criterion:ADDRESS-01]` The signed-in person gets a new address only for the expected Workspace ID in their memberships. Reuse of the old address cannot send a Message to another Workspace. A person who lost access sees the access notice. A new person in the same browser gets a fresh page without the draft of the first person.
-- `[criterion:ADDRESS-02]` A rename and a live update leave the tab in place. The owner and a member can see their draft and choose **Open the new address**, also on a phone. A further move leads to the latest address.
+- `[criterion:ADDRESS-02]` A rename and a live update leave the tab in place. The owner and a member can see their draft and choose **Open the new address**, also on a phone. The rules editor keeps an unsaved change while the notice is open. A further move leads to the latest address.
 - `[criterion:ADDRESS-03]` When the owner restores the original address before the press, the chat shows the missed Message and the next live Message. The URL and draft stay in place.
 - `[criterion:ADDRESS-04]` Opening the new address sends nothing. A Message refused before the write waits for **Retry** and keeps its original key.
 
@@ -74,6 +74,7 @@ Baseline. An open member tab lost the live chat after a move. The owner left the
 
 - Before the restoration repair, the server returned 200 with the expected person and Workspace IDs. The tab still showed the notice and missed the next Message.
 - Two account changes stalled because a page refresh waited for every chat and AI list. Even with the first person's address check complete, a delayed list blocked the next layout. The tab now waits only for the address check. The tests hold all other calls until the new layout causes a full page load.
+- The rules editor also asked for a page refresh on its own. A membership change opened a missing page and a policy change requested the old address. Both updates now ask for the same address check as the chat.
 - After the repair, all six address cases passed in Chromium, WebKit and Firefox. The restored chat kept the text and URL and showed the missed Message and the next live Message.
 - Before the merge of main, 42 navigation, theme and phone cases passed. A network change interrupted one menu test. The phone walk reached its time limit on two different pages and passed alone in 56.3 seconds at its original 60-second limit.
 - On the combined code, 329 unit tests, 15 Chromium cases and the six address cases in both WebKit and Firefox passed. They include access loss, address reuse, the page refresh queue and the chat and upload changes.

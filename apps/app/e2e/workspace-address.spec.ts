@@ -1,4 +1,9 @@
-import { expect, type Browser, type Page } from "@playwright/test";
+import {
+  expect,
+  type Browser,
+  type Page,
+  type Request,
+} from "@playwright/test";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../src/lib/active-workspace";
 import { EXPECTED_PERSON_ID_HEADER } from "../src/lib/tab-person";
 import {
@@ -110,6 +115,57 @@ async function checkNotice(page: Page, screen: string) {
   await expect(composer(page)).toBeInViewport();
 }
 
+async function addMember(board: Board) {
+  await board.alice.api("channel-members", {
+    conversationId: board.general,
+    participantId: await seedPerson(board, "Dana Reed"),
+    role: "member",
+  });
+}
+
+function watchReloads(page: Page) {
+  const address = page.url().split("?")[0];
+  const reloads: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().split("?")[0] === address) reloads.push(request.method());
+  });
+  return reloads;
+}
+
+function isRefresh(request: Request) {
+  const headers = request.headers();
+  return headers.rsc === "1" && !headers["next-router-prefetch"];
+}
+
+for (const change of ["membership", "policy"])
+  test(`[control:address-rules] a ${change} update keeps an unsaved rule at the old address`, async ({
+    page,
+    board,
+  }) => {
+    const initial = page.waitForResponse(
+      (reply) =>
+        reply.url().startsWith(board.url + "governance?") &&
+        isRefresh(reply.request()),
+    );
+    await board.alice.login(page, "governance");
+    await initial;
+    await page.getByRole("button", { name: "Edit policy" }).click();
+    const rule = page.getByLabel("maxHopDepth");
+    await rule.fill("4");
+    await renameElsewhere(page, board);
+    const reloads = watchReloads(page);
+    if (change === "membership") await addMember(board);
+    else
+      await board.alice.api("policies", {
+        target: { scope: "workspace" },
+        expectedVersion: 0,
+        rules: { maxHopDepth: 2 },
+      });
+    await expect(openAddress(page)).toBeVisible();
+    expect(reloads).toEqual([]);
+    await expect(rule).toHaveValue("4");
+  });
+
 test("[control:address-refresh] a membership update cannot reload the old address over a draft", async ({
   page,
   board,
@@ -117,16 +173,8 @@ test("[control:address-refresh] a membership update cannot reload the old addres
   await board.alice.login(page);
   await composer(page).fill("Bring the folding chairs too");
   await renameElsewhere(page, board);
-  const reloads: string[] = [];
-  page.on("request", (request) => {
-    if (request.url().split("?")[0] === board.url + "channels/general")
-      reloads.push(request.method());
-  });
-  await board.alice.api("channel-members", {
-    conversationId: board.general,
-    participantId: await seedPerson(board, "Dana Reed"),
-    role: "member",
-  });
+  const reloads = watchReloads(page);
+  await addMember(board);
   await expect(openAddress(page)).toBeVisible();
   expect(reloads).toEqual([]);
   const latest = "last-" + board.slug;
