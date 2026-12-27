@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "guest-leaves",
-  "base": "81cac4486449a0716530030309153522a3a501d2",
+  "base": "2e3adc1c35db30036f4d555839950e16c3f1ea6c",
   "scope": [
     {
-      "path": ".astack/archive/a-lost-page-says-so.json",
+      "path": ".astack/archive/merges-without-conflicts.json",
       "obligation": "GUEST-LEAVE-01"
     },
     {
@@ -12,11 +12,11 @@
       "obligation": "GUEST-LEAVE-01"
     },
     {
-      "path": ".astack/proof/a-lost-page-says-so.json",
+      "path": ".astack/proof/guest-leaves.json",
       "obligation": "GUEST-LEAVE-01"
     },
     {
-      "path": ".astack/proof/guest-leaves.json",
+      "path": ".astack/proof/merges-without-conflicts.json",
       "obligation": "GUEST-LEAVE-01"
     },
     {
@@ -44,6 +44,10 @@
       "obligation": "GUEST-LEAVE-01"
     },
     {
+      "path": "apps/api/tests/b24-route-limits.test.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
       "path": "apps/app/e2e/guest-leaves.spec.ts",
       "obligation": "GUEST-LEAVE-01"
     },
@@ -52,7 +56,23 @@
       "obligation": "GUEST-LEAVE-04"
     },
     {
+      "path": "apps/app/src/components/contacts/contacts-api.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/late-press.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/app/src/components/contacts/use-share-dialog.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
       "path": "apps/app/src/components/governance/guest-limits-card.tsx",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/app/src/components/governance/use-guest-limits.ts",
       "obligation": "GUEST-LEAVE-01"
     },
     {
@@ -65,6 +85,10 @@
     },
     {
       "path": "apps/app/src/components/guest/guest-leave.tsx",
+      "obligation": "GUEST-LEAVE-04"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-web-view.tsx",
       "obligation": "GUEST-LEAVE-04"
     },
     {
@@ -120,6 +144,10 @@
       "obligation": "GUEST-LEAVE-04"
     },
     {
+      "path": "apps/app/tests/guest-limits.test.tsx",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
       "path": "apps/app/tests/people-guest-results.test.tsx",
       "obligation": "GUEST-LEAVE-01"
     },
@@ -132,7 +160,19 @@
       "obligation": "GUEST-LEAVE-01"
     },
     {
+      "path": "apps/app/tests/share-late-press.test.tsx",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/app/tests/shareable-webmcp-s2.test.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
       "path": "apps/app/tests/tab-person.test.ts",
+      "obligation": "GUEST-LEAVE-01"
+    },
+    {
+      "path": "apps/app/tests/webmcp-bridge.test.ts",
       "obligation": "GUEST-LEAVE-01"
     },
     {
@@ -145,10 +185,6 @@
     },
     {
       "path": "apps/web/src/lib/reference.generated.ts",
-      "obligation": "GUEST-LEAVE-01"
-    },
-    {
-      "path": "apps/web/tests/merged-pull-requests.generated.ts",
       "obligation": "GUEST-LEAVE-01"
     },
     {
@@ -313,10 +349,6 @@
     },
     {
       "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
-      "obligation": "GUEST-LEAVE-01"
-    },
-    {
-      "path": "tests/gates.test.ts",
       "obligation": "GUEST-LEAVE-01"
     }
   ],
