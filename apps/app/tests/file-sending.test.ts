@@ -859,6 +859,47 @@ describe("A message with files", () => {
       ]);
     });
 
+    test("a person who gets the chat again sends the same text, and a file that went back goes up again with a new key", async () => {
+      const outcomes: UploadOutcome[] = [{ kind: "no-answer" }];
+      const run = createHarness({
+        upload: async () => outcomes.shift() ?? stored("a"),
+        lookForFile: async () => thereAs("a"),
+      });
+      list(run, "office");
+      run.write("a");
+      await settle();
+      list(run);
+      await settle();
+      list(run, "office");
+      const { text, files, messageKey } = run.memory.getDraft(office);
+      expect(run.kinds("a")).toEqual(["waiting"]);
+      run.memory.write(
+        office,
+        createPendingSubmission({
+          idempotencyKey: messageKey,
+          conversationId: "office",
+          channelSlug: "office",
+          channelName: "Office",
+          text,
+          files,
+        }),
+        "7",
+      );
+      await settle();
+      expect(run.calls).toEqual([
+        "upload a:0",
+        "look for a:0",
+        "refused in #office: The window of today",
+        "take back artefact-a",
+        "upload a:1",
+        "message",
+      ]);
+      expect(run.messages[0]).toMatchObject({
+        text: "The window of today",
+        artefactVersionIds: ["version-a"],
+      });
+    });
+
     test("a message stays when the chat is back, when no list ever had the chat, and when it perhaps arrived", async () => {
       const back = createHarness({ upload: noAnswer });
       list(back, "office");
