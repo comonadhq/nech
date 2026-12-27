@@ -156,7 +156,7 @@ Trigger: an owner or admin opens Governance. The card **Guests and invite links*
 
 Result: the card says "The limits are saved." A lower limit stops only new guests and new links, and what is there now stays.
 
-A guest counts until somebody stops its access, also when its time is over.
+A guest counts until it leaves or somebody stops its access, also when its time is over.
 
 Failure paths:
 
