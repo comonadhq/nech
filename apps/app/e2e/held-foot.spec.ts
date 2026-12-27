@@ -264,6 +264,7 @@ test("[control:held-foot-menu-press] a double press, Escape and a press outside 
 
   await button(page, MORE).press("Enter");
   await expect(menu).toBeVisible();
+  await expect(choice(page, NO_MORE)).toBeEnabled();
   await page.keyboard.press("s");
   await page.keyboard.press("Enter");
   await expect(readiness(page)).toHaveText("You were typing. Select again.");
