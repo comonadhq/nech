@@ -27,6 +27,7 @@ Done when. A lost script and a script that hangs each show one line with a butto
 
 - In. Each page of the app, also the sign-in, the page of a guest and the page of an upload link.
 - In. A script that gets lost, and a script that hangs after a held press.
+- In. The first sentence of an empty chat. The pictures of the new line showed that it spoke about the machine.
 - Out. A script of a later part that gets lost after the start of the page.
 - Out. A second try of the page by itself, because a typed text would go away with no question.
 
@@ -59,6 +60,7 @@ Exit.
 - `[criterion:LOST-PAGE-01]` Given a lost script, when the page has loaded and does not start, then one line says so and offers a new load.
 - `[criterion:LOST-PAGE-02]` Given a held press, when the page does not start in 10 seconds, then the same line shows.
 - `[criterion:LOST-PAGE-03]` Given a page that starts, when it is live, then it shows no such line.
+- `[criterion:LOST-PAGE-04]` Given an empty chat, when a person opens it, then it says who can read the first message.
 Proof. `bun run check:all && bun run build && bun run test:e2e:ui`
 Baseline. On `main`, 0 of 2 pages with a missing script say something.
 

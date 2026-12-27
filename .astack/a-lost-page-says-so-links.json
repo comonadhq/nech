@@ -3,7 +3,9 @@
   "specs": ["docs/plans/a-lost-page-says-so.md"],
   "tests": [
     "apps/app/e2e/lost-page.spec.ts",
-    "apps/app/tests/no-copy-of-a-text.test.ts"
+    "apps/app/e2e/empty-chat.spec.ts",
+    "apps/app/tests/no-copy-of-a-text.test.ts",
+    "apps/app/tests/chosen-files.test.ts"
   ],
   "links": [
     {
@@ -17,6 +19,10 @@
     {
       "criterion": "LOST-PAGE-03",
       "controls": ["lost-page-later"]
+    },
+    {
+      "criterion": "LOST-PAGE-04",
+      "controls": ["empty-chat-words", "empty-chat-readers"]
     }
   ],
   "exemptions": [
@@ -24,6 +30,46 @@
       "control": "no-copy-exceptions",
       "kind": "regression",
       "reason": "Preserves existing regression control in shared test file apps/app/tests/no-copy-of-a-text.test.ts."
+    },
+    {
+      "control": "chat-files-limit",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/chosen-files.test.ts."
+    },
+    {
+      "control": "chat-files-refused",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/chosen-files.test.ts."
+    },
+    {
+      "control": "chat-files-large-photo",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/chosen-files.test.ts."
+    },
+    {
+      "control": "chat-files-said",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/chosen-files.test.ts."
+    },
+    {
+      "control": "chat-files-both-sources",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/chosen-files.test.ts."
+    },
+    {
+      "control": "chat-files-same",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/chosen-files.test.ts."
+    },
+    {
+      "control": "chat-files-names",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/chosen-files.test.ts."
+    },
+    {
+      "control": "chat-files-readers",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/chosen-files.test.ts."
     }
   ]
 }

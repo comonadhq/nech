@@ -1,22 +1,18 @@
 {
   "version": 1,
   "change": "a-lost-page-says-so",
-  "base": "777c7f388576e1173facdf27b05e2f3aceb4a2dd",
+  "base": "2237f7f12ea1d8166d48d08978e29190f0085afe",
   "scope": [
-    {
-      "path": ".agents/skills/nech-app-ui/references/data-and-address.md",
-      "obligation": "LOST-PAGE-01"
-    },
     {
       "path": ".agents/skills/nech-app-ui/references/parts-and-tokens.md",
       "obligation": "LOST-PAGE-01"
     },
     {
-      "path": ".astack/a-lost-page-says-so-links.json",
-      "obligation": "LOST-PAGE-01"
+      "path": ".agents/skills/nech-product-texts/references/pairs.md",
+      "obligation": "LOST-PAGE-04"
     },
     {
-      "path": ".astack/archive/app-upload.json",
+      "path": ".astack/a-lost-page-says-so-links.json",
       "obligation": "LOST-PAGE-01"
     },
     {
@@ -24,63 +20,19 @@
       "obligation": "LOST-PAGE-01"
     },
     {
-      "path": ".astack/nothing-goes-away-unasked-links.json",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
       "path": ".astack/proof/a-lost-page-says-so.json",
       "obligation": "LOST-PAGE-01"
     },
     {
-      "path": ".astack/proof/app-upload.json",
+      "path": ".astack/proof/nothing-goes-away-unasked.json",
       "obligation": "LOST-PAGE-01"
     },
     {
-      "path": "apps/app/e2e/b23-compliance.spec.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/e2e/chat-files.spec.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/e2e/chats-back.spec.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/e2e/deleted-for-good.spec.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/e2e/early-text.spec.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/e2e/form-body.spec.ts",
-      "obligation": "LOST-PAGE-01"
+      "path": "apps/app/e2e/empty-chat.spec.ts",
+      "obligation": "LOST-PAGE-04"
     },
     {
       "path": "apps/app/e2e/lost-page.spec.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/e2e/no-copy-of-a-text.spec.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/e2e/redact-question.spec.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/e2e/sign-out-lost.spec.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/e2e/support/harness.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/e2e/web-shell.spec.ts",
       "obligation": "LOST-PAGE-01"
     },
     {
@@ -88,195 +40,47 @@
       "obligation": "LOST-PAGE-01"
     },
     {
-      "path": "apps/app/src/components/activity/activity-api.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/src/components/activity/activity-view.tsx",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/src/components/activity/danger-question.tsx",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/src/components/activity/deletion-tab-panel.tsx",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/src/components/activity/exports-tab-panel.tsx",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/src/components/ai-topics/ai-topics-draft.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/src/components/artefacts/upload-artefact-card.tsx",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/src/components/auth/onboarding-view.tsx",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/src/components/chat-memory-provider.tsx",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/src/components/chrome/sign-out-question.tsx",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/src/components/chrome/use-session.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/src/components/connections/create-connection-card.tsx",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
       "path": "apps/app/src/components/conversations/channel-instructions-panel.tsx",
-      "obligation": "LOST-PAGE-01"
+      "obligation": "LOST-PAGE-04"
     },
     {
-      "path": "apps/app/src/components/conversations/conversation-panels-api.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/src/components/feed/message-card-actions.tsx",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/src/components/feed/message-card-api.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/src/components/feed/message-card.tsx",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/src/components/feed/use-message-redaction.tsx",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/src/components/home/decision-store.tsx",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/src/components/home/texts-to-lose.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/src/components/message-composer.tsx",
-      "obligation": "LOST-PAGE-01"
+      "path": "apps/app/src/components/message-feed.tsx",
+      "obligation": "LOST-PAGE-04"
     },
     {
       "path": "apps/app/src/components/providers.tsx",
       "obligation": "LOST-PAGE-01"
     },
     {
-      "path": "apps/app/src/components/use-written-before.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/src/components/work/new-work-fields.tsx",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/src/components/work/new-work-pane.tsx",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/src/lib/chat-memory.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/src/lib/compliance-model.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/src/lib/compliance-route.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/src/lib/draft-save.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/src/lib/early-press.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/src/lib/export-words.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/src/lib/file-sending.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/src/lib/file-upload.ts",
-      "obligation": "LOST-PAGE-01"
+      "path": "apps/app/src/components/workspace-shell-client.tsx",
+      "obligation": "LOST-PAGE-04"
     },
     {
       "path": "apps/app/src/lib/lost-page.ts",
       "obligation": "LOST-PAGE-01"
     },
     {
-      "path": "apps/app/src/lib/message-redaction.ts",
+      "path": "apps/app/src/lib/readers.ts",
+      "obligation": "LOST-PAGE-04"
+    },
+    {
+      "path": "apps/app/tests/b03-agent-onboarding.test.ts",
       "obligation": "LOST-PAGE-01"
     },
     {
-      "path": "apps/app/src/lib/tab-person.ts",
+      "path": "apps/app/tests/b04-workflow-feed-web.test.ts",
       "obligation": "LOST-PAGE-01"
     },
     {
-      "path": "apps/app/src/lib/workspace-fetch.ts",
+      "path": "apps/app/tests/b21-approvals-web.test.ts",
       "obligation": "LOST-PAGE-01"
     },
     {
-      "path": "apps/app/tests/activity-exports.test.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/tests/file-sending.test.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/tests/message-edit-draft.test.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/tests/message-redaction.test.ts",
-      "obligation": "LOST-PAGE-01"
+      "path": "apps/app/tests/chosen-files.test.ts",
+      "obligation": "LOST-PAGE-04"
     },
     {
       "path": "apps/app/tests/no-copy-of-a-text.test.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/tests/people-questions.test.tsx",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/tests/publish-instructions.test.tsx",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/tests/render-page.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/tests/send-only-files.test.tsx",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/tests/tab-person.test.ts",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "apps/app/tests/workspace-menu.test.ts",
       "obligation": "LOST-PAGE-01"
     },
     {
@@ -292,23 +96,11 @@
       "obligation": "LOST-PAGE-01"
     },
     {
-      "path": "docs/adr/0023-audit-redaction-gdpr-export-retention-and-residency.md",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
       "path": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
       "obligation": "LOST-PAGE-01"
     },
     {
-      "path": "docs/adr/0061-files-that-people-and-ais-share.md",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
       "path": "docs/plans/a-lost-page-says-so.md",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "docs/plans/nothing-goes-away-unasked.md",
       "obligation": "LOST-PAGE-01"
     },
     {
@@ -317,19 +109,7 @@
     },
     {
       "path": "docs/product/workflows/conversations.md",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "docs/product/workflows/governance-and-admin.md",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "formal/FilesAfterSignOut.cfg",
-      "obligation": "LOST-PAGE-01"
-    },
-    {
-      "path": "formal/FilesAfterSignOut.tla",
-      "obligation": "LOST-PAGE-01"
+      "obligation": "LOST-PAGE-04"
     },
     {
       "path": "formal/LostPage.cfg",
@@ -369,7 +149,12 @@
     ],
     "controls": {
       "matrix": ".astack/a-lost-page-says-so-links.json",
-      "criteria": ["LOST-PAGE-01", "LOST-PAGE-02", "LOST-PAGE-03"]
+      "criteria": [
+        "LOST-PAGE-01",
+        "LOST-PAGE-02",
+        "LOST-PAGE-03",
+        "LOST-PAGE-04"
+      ]
     },
     "adrs": [
       {
