@@ -1,10 +1,10 @@
 {
   "version": 1,
   "change": "one-row-of-buttons",
-  "base": "124295b506762f47ff2034f2330071942ebe603d",
+  "base": "6cde039d725d1b5ad7a4f0f4ee9b49c3879c79d9",
   "scope": [
     {
-      "path": ".astack/archive/a-used-key-asks-again.json",
+      "path": ".astack/archive/card-of-two-questions.json",
       "obligation": "ONE-ROW-01"
     },
     {
@@ -12,7 +12,7 @@
       "obligation": "ONE-ROW-01"
     },
     {
-      "path": ".astack/proof/a-used-key-asks-again.json",
+      "path": ".astack/proof/card-of-two-questions.json",
       "obligation": "ONE-ROW-01"
     },
     {
@@ -94,6 +94,10 @@
     {
       "path": "formal/AnswerMenu.tla",
       "obligation": "ONE-ROW-03"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "ONE-ROW-01"
     }
   ],
   "domain": {
