@@ -293,8 +293,8 @@ begin
        and yes.memory_id = r.id
        and yes.action = 'confirm'
      where r.workspace_id = p_workspace_id
-       and (r.replaces_memory_id = any(p_fact_ids) or r.id in (
-         select settled.related_memory_id
+       and (r.replaces_memory_id = any(p_fact_ids) or (r.id, r.replaces_memory_id) in (
+         select settled.related_memory_id, settled.memory_id
            from emptied e
            join public.memory_versions settled
              on settled.workspace_id = p_workspace_id

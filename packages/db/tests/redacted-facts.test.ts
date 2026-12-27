@@ -128,12 +128,12 @@ const draftFor = async (
   f: Fixture,
   by: Somebody,
   room: ConversationId,
-  replaced: MemoryDbRecord,
+  replaced: MemoryDbRecord | null,
 ) => {
   const [draft] = await f.tenant(
     async (tx) =>
       await tx<{ id: string }[]>`
-        select record_json ->> 'id' as id from private.create_memory_in_tx('conversation', ${room}, 'fact', 'proposed', 'The van', null, 'The van is free.', '{}', '{}', '[]', ${replaced.id}, ${key()})`,
+        select record_json ->> 'id' as id from private.create_memory_in_tx('conversation', ${room}, 'fact', 'proposed', 'The van', null, 'The van is free.', '{}', '{}', '[]', ${replaced?.id ?? null}::uuid, ${key()})`,
     by.principal,
   );
   const found = (await factsFor(f, by, ["proposed"])).find(
@@ -652,7 +652,8 @@ test("[control:redact-third-fact] a yes loses its note only when it settled a di
   fixture(async (f) => {
     const office = await officeWithRoom(f);
     const { alice, bob, claude, codex, chat } = office;
-    for (const isSettledByYes of [true, false]) {
+    const NOTE = "The new list starts in May";
+    for (const way of ["yes", "resolve", "supersede"] as const) {
       const room = await chat(alice, bob, claude, codex);
       const source = await sourceIn(f, office, room);
       const { fact } = await factOn(f, office, room, [source]);
@@ -662,24 +663,37 @@ test("[control:redact-third-fact] a yes loses its note only when it settled a di
         source: await idOf(say(f, bob, room, { text: "Mail of Reed" })),
       });
       const other = await factBy(f, codex);
-      const early = isSettledByYes ? await draftFor(f, bob, room, other) : null;
+      const draft =
+        way === "resolve"
+          ? null
+          : await draftFor(f, bob, room, way === "yes" ? other : null);
+      const sayYes = async (third: MemoryDbRecord, replaced?: number) =>
+        expect(
+          await change(f, bob, third, "confirm", {
+            note: NOTE,
+            ...(replaced === undefined ? {} : { replacedVersion: replaced }),
+          }),
+        ).toBe("active");
+      if (way === "supersede" && draft !== null) await sayYes(draft);
       expect(await change(f, codex, other, "dispute", { related: fact })).toBe(
         "disputed",
       );
-      if (!isSettledByYes)
+      if (way === "resolve")
         expect(await change(f, bob, next(other), "resolve")).toBe("active");
-      const draft = early ?? (await draftFor(f, bob, room, other));
-      expect(
-        await change(f, bob, draft, "confirm", {
-          note: "The new list starts in May",
-          replacedVersion: other.currentVersion + (isSettledByYes ? 1 : 2),
-        }),
-      ).toBe("active");
+      const third = draft ?? (await draftFor(f, bob, room, other));
+      if (way === "supersede")
+        expect(
+          await change(f, bob, next(other), "supersede", {
+            related: next(third),
+          }),
+        ).toBe("superseded");
+      else await sayYes(third, other.currentVersion + (way === "yes" ? 1 : 2));
       expect(await redactAnswer(f, alice, source)).toBe("redacted");
       expect(await storedOf(f, fact)).toMatchObject({ body: "[redacted]" });
-      expect((await versionsOf(f, draft)).at(-1)?.note).toBe(
-        isSettledByYes ? null : "The new list starts in May",
-      );
+      expect([way, (await versionsOf(f, third)).at(-1)?.note]).toEqual([
+        way,
+        way === "yes" ? null : NOTE,
+      ]);
     }
   }));
 
