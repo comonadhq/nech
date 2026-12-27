@@ -725,8 +725,9 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
   test("[control:b06-governance-approvals-model] enforces governance edit and conflict locks and renders Governance with the limits for guests, Approvals, Adapters, and Activity", () => {
     expect(
       evaluateGovernanceEditGuard({
-        state: { kind: "viewing", serverVersion: 1 },
+        state: { kind: "viewing", saved: { version: 1, rules: {} } },
         busy: false,
+        canEdit: true,
       }),
     ).toEqual({
       navigationDisabled: false,
@@ -740,11 +741,12 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       evaluateGovernanceEditGuard({
         state: {
           kind: "editing",
-          baseVersion: 1,
+          base: { version: 1, rules: {} },
           rules: {},
           quiet: { kind: "none" },
         },
         busy: false,
+        canEdit: true,
       }),
     ).toEqual({
       navigationDisabled: true,
@@ -758,12 +760,14 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       evaluateGovernanceEditGuard({
         state: {
           kind: "conflict",
-          baseVersion: 1,
-          serverVersion: 2,
+          base: { version: 1, rules: {} },
+          newest: { version: 2, rules: {} },
+          choices: {},
           rules: {},
           quiet: { kind: "none" },
         },
         busy: false,
+        canEdit: true,
       }),
     ).toEqual({
       navigationDisabled: true,
@@ -786,6 +790,9 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         policies: [],
         conversationId: CONV_ID,
         effective: null,
+        effectiveProblem: null,
+        gone: null,
+        problem: null,
       }),
       { chrome: SAMPLE_CHROME, searchParams: "?scope=request" },
     );

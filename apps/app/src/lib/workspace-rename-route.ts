@@ -1,5 +1,6 @@
 import type { RenameWorkspaceInputDto } from "@nech/contracts";
 import type { NextRequest, NextResponse } from "next/server";
+import { MOVED_HEADER } from "./active-workspace";
 import { renameWorkspace } from "./api-client";
 import {
   EXPECTED_WORKSPACE_ID_HEADER,
@@ -85,5 +86,10 @@ export async function handleRenameWorkspacePatch(
   const result = await runRename(ctx.accessToken, ctx.workspaceId, input, {
     signal: request.signal,
   });
+  if (result.ok && result.data.workspaceId === ctx.workspaceId) {
+    const slug = result.data.workspaceSlug;
+    if (slug !== workspaceSlug)
+      return relayApiResult(result, { [MOVED_HEADER]: slug });
+  }
   return relayApiResult(result);
 }

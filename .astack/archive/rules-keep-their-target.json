@@ -1,0 +1,267 @@
+{
+  "version": 1,
+  "change": "rules-keep-their-target",
+  "base": "75464bcce01caabe9047d67699ee4a3a3d05890c",
+  "scope": [
+    {
+      "path": ".astack/archive/lost-file-has-a-word.json",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": ".astack/proof/lost-file-has-a-word.json",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": ".astack/proof/rules-keep-their-target.json",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": ".astack/rules-keep-their-target-links.json",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/e2e/b21-governance.spec.ts",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/e2e/rules-keep-target.spec.ts",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/governance/page.tsx",
+      "obligation": "RULES-05"
+    },
+    {
+      "path": "apps/app/src/components/chrome/page-refresh.tsx",
+      "obligation": "RULES-06"
+    },
+    {
+      "path": "apps/app/src/components/governance/effective-policy-card.tsx",
+      "obligation": "RULES-07"
+    },
+    {
+      "path": "apps/app/src/components/governance/governance-api.ts",
+      "obligation": "RULES-04"
+    },
+    {
+      "path": "apps/app/src/components/governance/governance-scope-controls.tsx",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/src/components/governance/governance-view-model.ts",
+      "obligation": "RULES-06"
+    },
+    {
+      "path": "apps/app/src/components/governance/governance-view.tsx",
+      "obligation": "RULES-06"
+    },
+    {
+      "path": "apps/app/src/components/governance/policy-editor-card.tsx",
+      "obligation": "RULES-06"
+    },
+    {
+      "path": "apps/app/src/components/governance/use-governance-data.ts",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/src/lib/governance-model.ts",
+      "obligation": "RULES-02"
+    },
+    {
+      "path": "apps/app/src/lib/policy-merge.ts",
+      "obligation": "RULES-03"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "RULES-06"
+    },
+    {
+      "path": "apps/app/tests/b21-governance-web.test.ts",
+      "obligation": "RULES-02"
+    },
+    {
+      "path": "apps/app/tests/page-refresh.test.tsx",
+      "obligation": "RULES-06"
+    },
+    {
+      "path": "apps/app/tests/rules-merge.test.ts",
+      "obligation": "RULES-03"
+    },
+    {
+      "path": "apps/app/tests/rules-page.test.tsx",
+      "obligation": "RULES-07"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "docs/adr/0021-m7-governance-ui-cli-and-acceptance.md",
+      "obligation": "RULES-02"
+    },
+    {
+      "path": "docs/plans/rules-keep-their-target.md",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "docs/product/workflows/governance-and-admin.md",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "formal/RuleMerge.cfg",
+      "obligation": "RULES-03"
+    },
+    {
+      "path": "formal/RuleMerge.tla",
+      "obligation": "RULES-03"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/rules-keep-their-target.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/governance-model.ts",
+      "symbol": "PolicyDraftState"
+    },
+    "terms": ["Workspace", "Channel", "Participant", "Request"],
+    "invariants": [
+      {
+        "name": "Nobody replaces a value that they did not see",
+        "modelRef": "NobodyReplacesAnUnseenValue"
+      },
+      {
+        "name": "Every disputed rule has an answer before the draft changes",
+        "modelRef": "EveryQuestionWasAnswered"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/rules-keep-their-target-links.json",
+      "criteria": [
+        "RULES-01",
+        "RULES-02",
+        "RULES-03",
+        "RULES-04",
+        "RULES-05",
+        "RULES-06",
+        "RULES-07"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0021-m7-governance-ui-cli-and-acceptance.md",
+        "decision": "D6"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "How the draft, its base and the displayed version determine which rules need an explicit choice.",
+    "callersKnow": [
+      "A comparison lists both values for each disagreement and returns a draft only after every answer."
+    ],
+    "deletionTest": "Without the merge, a reload puts the old rules of the draft over the newer ones.",
+    "alternatives": [
+      {
+        "name": "The full draft on the newer version",
+        "rejectedBecause": "A save replaces all rules, so the changes of the second person go away with no word."
+      },
+      {
+        "name": "A merge on the server",
+        "rejectedBecause": "The server does not know which rules a person changed, and the contract then changes."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/policy-merge.ts",
+          "symbol": "mergePolicyDraft"
+        },
+        "modelAction": "Reload"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/governance/policy-editor-card.tsx",
+          "symbol": "PolicyEditorCard"
+        },
+        "modelAction": "Choose"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/governance-model.ts",
+          "symbol": "onPolicyConflict"
+        },
+        "modelAction": "TheServerRefuses"
+      }
+    ],
+    "omitted": [
+      "The target and the rights. The browser tests read them.",
+      "The quiet time has two parts and one place in the model."
+    ]
+  },
+  "model": {
+    "module": "formal/RuleMerge.tla",
+    "config": "formal/RuleMerge.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two rules with three values, and two saves after the first version."
+    ],
+    "fairness": [],
+    "invariants": [
+      "NobodyReplacesAnUnseenValue",
+      "EveryQuestionWasAnswered",
+      "NoOwnChangeGoesAway",
+      "ADraftKnowsItsVersion"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/RuleMerge.tla",
+      "action": "Reload",
+      "original": "IF UseOwn(rule) THEN form[rule] ELSE newest.rules[rule]]",
+      "replacement": "form[rule]]",
+      "defect": "N01: A reload keeps the full draft",
+      "expect": {
+        "kind": "invariant",
+        "name": "NobodyReplacesAnUnseenValue"
+      }
+    },
+    {
+      "file": "formal/RuleMerge.tla",
+      "action": "Reload",
+      "original": "IF UseOwn(rule) THEN form[rule] ELSE newest.rules[rule]]",
+      "replacement": "IF IsMine(rule) THEN form[rule] ELSE newest.rules[rule]]",
+      "defect": "N02: The draft wins even when the person kept the saved value",
+      "expect": {
+        "kind": "invariant",
+        "name": "NobodyReplacesAnUnseenValue"
+      }
+    },
+    {
+      "file": "formal/RuleMerge.tla",
+      "action": "Reload",
+      "original": "/\\ AllAnswered",
+      "replacement": "/\\ TRUE",
+      "defect": "N03: The page applies a partial list of answers",
+      "expect": {
+        "kind": "invariant",
+        "name": "EveryQuestionWasAnswered"
+      }
+    },
+    {
+      "file": "formal/RuleMerge.tla",
+      "action": "Reload",
+      "original": "IF UseOwn(rule) THEN form[rule] ELSE newest.rules[rule]]",
+      "replacement": "newest.rules[rule]]",
+      "defect": "N04: A reload drops the changes that the person made",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoOwnChangeGoesAway"
+      }
+    }
+  ],
+  "limits": [
+    "The CI runs the browser tests in Chromium only.",
+    "The model has no lost answer of the server."
+  ]
+}

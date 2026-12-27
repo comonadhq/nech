@@ -83,33 +83,34 @@ Trigger: an admin wants to limit agent activity, or a Channel owner opens **Poli
 
 1. Open Governance from the sidebar, the quick switcher, a Channel header or the details of a Request.
 2. Select a scope tab: `workspace`, `channel`, `participant` or `request`.
-3. Select the target. The `request` scope needs a Request ID and **Load request**.
+3. Choose the Channel or Participant. Check the name and @handle when two people or AIs share a name. For a Request, enter the Request ID and select **Load request**. The Workspace needs no selection.
 4. Select **Edit policy**. The card changes to a form, and the scope and target controls become disabled.
 5. Change the rules. An empty field removes the rule from this layer. A number field ignores characters that are not digits.
 6. Select **Save**.
 
-Result: the server stores the next Policy version. The page shows "Policy saved." and loads the Effective Policy again.
+Result: the server stores the next Policy version. The page shows "Policy saved." and loads the Effective Policy again. You can edit the saved rules immediately.
 
 Failure paths:
 
 - Equal, incomplete or invalid quiet times show "Use distinct HH:MM times." and send nothing.
 - A newer server version starts the conflict workflow below.
-- Every other refusal or network failure shows "Unable to save. Check the policy fields." This includes a value out of range, a denied save and a Read-Only Lock.
+- If you lose permission during an edit, the page keeps your draft and explains who can edit. You can **Discard** it. If permission returns, you can continue where you left off.
+- If a link points to a Channel, Participant or Request you can no longer open, the page explains what happened. The tabs still work.
+- If Nech cannot load the rules, select **Try again**. Your draft stays open.
+- Every other refusal or network failure shows "Unable to save. Check the policy fields." This includes a value out of range and a Read-Only Lock.
 - A space after a comma in an action list makes the name invalid, and the save fails with the same message.
 - A lost session opens `/login`, and the draft is lost.
 
 ### Resolve a Policy conflict
 
-Trigger: another person saved the same Policy after the draft opened.
+If someone else saves the same Policy while you edit, **Save** opens a comparison. Your draft stays on the page.
 
-1. **Save** gets a 409. The page reads the current version.
-2. The card shows "Conflict. Server version N." The fields become disabled and keep the draft.
-3. Select **Reload** to move the draft to version N, or **Discard** to leave the draft.
-4. After **Reload**, select **Save** again.
+1. Read the saved version number. Changes to rules you left alone carry over, including rules the other person removed.
+2. If you changed different rules or chose the same values, select **Reload**.
+3. If you chose different values for the same rule, select **Keep** for the saved value or **Use** for yours. Each row stays in place so you can change your mind. Choose a value in every row, then select **Apply choices**.
+4. Review the updated draft. Select **Save** to send it, or **Discard** to leave without saving.
 
-Result: the draft replaces the rules of version N. The card does not show which rules changed.
-
-Failure path: if the page cannot read the version, it shows "Unable to read the current version. Try again." and the editor stays open.
+If another person saves again during the comparison, your choices stay in place. The next **Save** opens a new comparison against the later version. If the comparison fails to load, **Try again** reads the rules without sending your draft.
 
 ### Read an Effective Policy
 
@@ -119,7 +120,7 @@ Trigger: a person wants to know which rules apply in a Conversation.
 2. Select a Conversation, or load a Request.
 3. Read the Effective Policy card.
 
-Result: the card shows the meet of the Workspace, Channel, participant and Request layers for the viewer. The strictest value wins for each rule. In a DM, the Channel layer does not apply.
+The card shows which rules apply to you in that Conversation. The strictest value wins for each rule across the Workspace, Channel, Participant and Request. In a DM, the Channel layer does not apply.
 
 Rules that no layer sets use these defaults:
 
@@ -134,7 +135,11 @@ Rules that no layer sets use these defaults:
 | `quietWindows`, `blockedActions`, `approvalRequiredActions` | Empty                                                        |
 | `paused`                                                    | `false`                                                      |
 
-Failure path: if the viewer cannot read the Conversation or the Request, the full page becomes "Workspace temporarily unavailable".
+If the preview fails, the rest of the page stays open.
+
+- For a temporary error, select **Try again**. Your draft stays open.
+- If you lose access to the chat, you can still edit a Workspace or Participant Policy you have permission to change.
+- If the Channel or Request you were editing becomes unavailable, you can review your draft and select **Discard**. When no draft is open, you can switch tabs or choose another target.
 
 ### An agent reaches a budget
 
@@ -352,38 +357,42 @@ Failure paths: when an answer gets lost, the page reads the state again. When th
 | Button **Load request** | Loads the Request. Disabled until the value is a UUID                                                                                                              | All           | `?requestId={id}`      |
 | Notice                  | Shows the result of a save                                                                                                                                         | Policy editor | None                   |
 
-A tab change clears the Conversation, participant and Request parameters. The page then selects the first Channel, or the first DM, and the first participant.
+Changing tabs clears the target. Choose a Channel or Participant explicitly. Only the Request tab uses a Request ID. Editing that ID hides the previous form until you load the new Request. The Workspace and Participant tabs can preview the first available chat without changing the target of a save.
 
 ### Governance: Policy card
 
-The card appears only for a person who can edit the selected target.
+Only someone who can edit the selected target can open the form. An open draft stays visible if access ends.
 
-| Function                          | What it does                                                                                     | Who           | Route or endpoint      |
-| --------------------------------- | ------------------------------------------------------------------------------------------------ | ------------- | ---------------------- |
-| Title **Policy · Version N**      | Shows the stored version. Version 0 means that no Policy exists                                  | Policy editor | Page load              |
-| Button **Edit policy**            | Opens the form with the stored rules                                                             | Policy editor | None                   |
-| Select **Wake mode**              | Sets `inherit`, `manual`, `mentions_and_requests` or `all_messages`                              | Policy editor | None                   |
-| Checkbox **Paused**               | Holds all wakes for the target. A clear checkbox does not cancel a pause on another layer        | Policy editor | None                   |
-| Field `maxHopDepth`               | Limits the Hop Depth, 0 to 10                                                                    | Policy editor | None                   |
-| Field `maxWorkflowMessages`       | Limits the Workflow Budget, 1 to 200                                                             | Policy editor | None                   |
-| Field `burstPerMinute`            | Limits automatic messages that start a chain, 1 to 120                                           | Policy editor | None                   |
-| Field `wakeRatePerMinute`         | Limits wakes for each minute, 1 to 600                                                           | Policy editor | None                   |
-| Field `maxApprovalTtlSeconds`     | Limits the life of an Approval, 300 to 604800 seconds                                            | Policy editor | None                   |
-| Field `blockedActions`            | Takes blocked action names with commas and no spaces between them, 32 at most                    | Policy editor | None                   |
-| Field `approvalRequiredActions`   | Takes names of actions that need an Approval, with commas and no spaces between them, 32 at most | Policy editor | None                   |
-| Field **Quiet start (UTC HH:MM)** | Sets the start of the quiet window                                                               | Policy editor | None                   |
-| Field **Quiet end (UTC HH:MM)**   | Sets the end of the quiet window. The window can cross midnight                                  | Policy editor | None                   |
-| Button **Save**                   | Sends all rules with the expected version                                                        | Policy editor | `POST {base}/policies` |
-| Button **Discard**                | Closes the form without a write and loads the page again                                         | Policy editor | None                   |
-| Conflict alert                    | Shows the server version after a 409                                                             | Policy editor | `GET {base}/policies`  |
-| Button **Reload**                 | Moves the draft to the server version                                                            | Policy editor | None                   |
+| Function                           | What it does                                                                                     | Who           | Route or endpoint      |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------ | ------------- | ---------------------- |
+| Title **Policy for … · Version N** | Shows the stored version. Version 0 means that no Policy exists                                  | Policy editor | Page load              |
+| Button **Edit policy**             | Opens the form with the stored rules                                                             | Policy editor | None                   |
+| Select **Wake mode**               | Sets `inherit`, `manual`, `mentions_and_requests` or `all_messages`                              | Policy editor | None                   |
+| Checkbox **Paused**                | Holds all wakes for the target. A clear checkbox does not cancel a pause on another layer        | Policy editor | None                   |
+| Field `maxHopDepth`                | Limits the Hop Depth, 0 to 10                                                                    | Policy editor | None                   |
+| Field `maxWorkflowMessages`        | Limits the Workflow Budget, 1 to 200                                                             | Policy editor | None                   |
+| Field `burstPerMinute`             | Limits automatic messages that start a chain, 1 to 120                                           | Policy editor | None                   |
+| Field `wakeRatePerMinute`          | Limits wakes for each minute, 1 to 600                                                           | Policy editor | None                   |
+| Field `maxApprovalTtlSeconds`      | Limits the life of an Approval, 300 to 604800 seconds                                            | Policy editor | None                   |
+| Field `blockedActions`             | Takes blocked action names with commas and no spaces between them, 32 at most                    | Policy editor | None                   |
+| Field `approvalRequiredActions`    | Takes names of actions that need an Approval, with commas and no spaces between them, 32 at most | Policy editor | None                   |
+| Field **Quiet start (UTC HH:MM)**  | Sets the start of the quiet window                                                               | Policy editor | None                   |
+| Field **Quiet end (UTC HH:MM)**    | Sets the end of the quiet window. The window can cross midnight                                  | Policy editor | None                   |
+| Button **Save**                    | Sends all rules with the expected version                                                        | Policy editor | `POST {base}/policies` |
+| Button **Discard**                 | Closes the form without a write and loads the page again                                         | Policy editor | None                   |
+| Conflict alert                     | Shows the server version after a 409                                                             | Policy editor | `GET {base}/policies`  |
+| Button **Reload**                  | Applies your changes to the displayed version when no choice is needed                           | Policy editor | None                   |
+| Buttons **Keep** and **Use**       | Choose the saved value or your draft value for one rule                                          | Policy editor | None                   |
+| Button **Apply choices**           | Updates the draft after you choose a value for every disputed rule                               | Policy editor | None                   |
+| Button **Try again**               | Reads the saved rules again without saving                                                       | Policy editor | `GET {base}/policies`  |
 
 ### Governance: Effective Policy card
 
 | Function                      | What it does                                                                         | Who | Route or endpoint                  |
 | ----------------------------- | ------------------------------------------------------------------------------------ | --- | ---------------------------------- |
 | Effective Policy list         | Shows ten rules with their API names for the viewer. Quiet windows show as UTC times | All | Page load, `policies.getEffective` |
-| Text "Select a conversation." | Shows when the viewer has no Conversation                                            | All | None                               |
+| Text "Select a conversation." | Appears when no Conversation is selected                                             | All | None                               |
+| Button **Try again**          | Reloads the preview after a temporary error and keeps any open draft                 | All | Page load, `policies.getEffective` |
 
 ### Governance: Guests and invite links
 
@@ -511,9 +520,9 @@ The error and notice alerts of the page appear below the tabs.
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | Loading      | The server renders the page. A save disables the form                                                                           | No text for the first load. "Loading more…" for the next page                  | The server renders the page. Buttons are disabled during a call                         | Buttons are disabled during a call. The Audit list shows no loading text                 |
 | Empty        | "Select a conversation." or Version 0                                                                                           | "No wake-up waits."                                                            | Not applicable                                                                          | "No audit events match." An empty export list shows only the buttons                     |
-| Page error   | "Workspace temporarily unavailable" with **Retry** and **Back to workspaces**                                                   | Notice in the tab                                                              | "Workspace temporarily unavailable" with the text "Billing is temporarily unavailable." | "Workspace temporarily unavailable" with the text "Activity is temporarily unavailable." |
+| Page error   | A Workspace load failure shows **Retry** and **Back to workspaces**. A preview error stays in the Effective Policy card         | Notice in the tab                                                              | "Workspace temporarily unavailable" with the text "Billing is temporarily unavailable." | "Workspace temporarily unavailable" with the text "Activity is temporarily unavailable." |
 | Action error | Notice above the Policy card                                                                                                    | Notice above the list                                                          | Alert above the usage card                                                              | Alert below the tabs. Audit errors appear in the tab                                     |
-| Denied       | A text in place of the Policy card says who can change the Policy                                                               | The API returns only permitted rows                                            | Admin buttons are hidden                                                                | The full "403 Forbidden" page, with a link to `/onboarding`                              |
+| Denied       | The page explains why you cannot edit. An open draft stays visible with **Discard** available                                   | The API returns only permitted rows                                            | Admin buttons are hidden                                                                | The full "403 Forbidden" page, with a link to `/onboarding`                              |
 | Read-only    | The editor stays available. A save fails with the general notice                                                                | The tab stays available                                                        | "Read-only. Reads, downloads, and revocations still work."                              | All tabs stay available                                                                  |
 | Archived     | Archived Channels have no mark in the Conversation select. The Policy editor does not check the archive state                   | No difference                                                                  | Not applicable                                                                          | The Channel Audit tab stays available                                                    |
 | Realtime     | A `policy.updated` event refreshes the page and keeps an open draft. Membership, Conversation and resync events also refresh it | The same events load the list again. A new Held Wake sends no event of its own | No live update                                                                          | No live update                                                                           |
@@ -543,7 +552,7 @@ Notes:
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Governance page             | `src/app/w/[workspaceSlug]/governance/page.tsx`                                                                                                                                                                                                                                                                  |
 | Governance components       | `src/components/governance/governance-view.tsx`, `governance-scope-controls.tsx`, `policy-editor-card.tsx`, `effective-policy-card.tsx`, `guest-limits-card.tsx`, `use-guest-limits.ts`, `use-governance-data.ts`, `governance-api.ts`, `governance-view-model.ts`                                               |
-| Governance model            | `src/lib/governance-model.ts`                                                                                                                                                                                                                                                                                    |
+| Governance model            | `src/lib/governance-model.ts`, `src/lib/policy-merge.ts`                                                                                                                                                                                                                                                         |
 | Policy routes               | `src/app/api/workspaces/[workspaceSlug]/policies/route.ts`, `policies/effective/route.ts`                                                                                                                                                                                                                        |
 | Held Wakes                  | `src/components/connections/held-wakes-panel.tsx`, `src/lib/held-wakes-model.ts`, `src/app/api/workspaces/[workspaceSlug]/deliveries/held/route.ts`, `deliveries/held/release/route.ts`                                                                                                                          |
 | Billing page                | `src/app/w/[workspaceSlug]/billing/page.tsx`                                                                                                                                                                                                                                                                     |

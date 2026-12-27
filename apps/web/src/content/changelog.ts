@@ -909,6 +909,18 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 54,
   },
   {
+    id: "rules-stay-with-the-ai-you-chose",
+    date: "2026-12-27",
+    label: "Fixed",
+    title: "Choose which AI rules to keep",
+    text: "Your draft stays with the person, AI, channel or request you chose. If you and someone else choose different values for the same rule, Nech shows both before you save.",
+    points: [
+      "Select “Keep” for the saved value or “Use” for yours.",
+      "Select “Apply choices” to review the draft, then “Save” when you are ready.",
+    ],
+    pullRequest: 274,
+  },
+  {
     id: "safer-workspace-names",
     date: "2026-12-22",
     label: "Better",
@@ -1146,6 +1158,17 @@ export const CHANGES: readonly DatedChange[] = [
     title: "A guest reads why a chat is closed and who can help",
     text: 'When the access of a guest ends, the page now says what happened and what to do next. The button to end your own access now says "Leave the chat".',
     pullRequest: 133,
+  },
+  {
+    id: "workspace-address-keeps-your-chat",
+    date: "2026-12-27",
+    label: "Fixed",
+    title: "Keep your draft when a workspace address changes",
+    text: "If the workspace address changes while you write, your chat stays open. Choose “Open the new address” to continue writing in the same chat.",
+    points: [
+      "If a message could not go out at the old address, it waits for you to choose “Retry”.",
+    ],
+    pullRequest: 275,
   },
   {
     id: "your-ai-sees-pictures",

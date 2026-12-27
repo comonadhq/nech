@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import * as React from "react";
 
-export type PageRefresh = () => void;
+export type PageRefresh = () => void | Promise<void>;
 
 const PageRefreshContext = React.createContext<PageRefresh | null>(null);
 
@@ -14,22 +14,21 @@ export function PageRefreshProvider({
 }): React.JSX.Element {
   const router = useRouter();
   const [isRunning, start] = React.useTransition();
-  const runsRef = React.useRef(false);
-  const isWantedRef = React.useRef(false);
+  const running = React.useRef<PromiseWithResolvers<void> | null>(null);
+  const queued = React.useRef<PromiseWithResolvers<void> | null>(null);
   const refresh = React.useCallback(() => {
-    if (runsRef.current) {
-      isWantedRef.current = true;
-      return;
-    }
-    runsRef.current = true;
+    const read = (queued.current ??= Promise.withResolvers<void>());
+    if (running.current) return read.promise;
+    running.current = read;
+    queued.current = null;
     start(() => router.refresh());
+    return read.promise;
   }, [router]);
   React.useEffect(() => {
     if (isRunning) return;
-    runsRef.current = false;
-    if (!isWantedRef.current) return;
-    isWantedRef.current = false;
-    refresh();
+    running.current?.resolve();
+    running.current = null;
+    if (queued.current) void refresh();
   }, [isRunning, refresh]);
   return (
     <PageRefreshContext.Provider value={refresh}>

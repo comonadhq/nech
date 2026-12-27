@@ -4,6 +4,7 @@ import type { GetConnectLimitsResponseDto } from "@nech/contracts";
 import {
   Alert,
   AlertDescription,
+  Button,
   Tabs,
   TabsList,
   TabsPanel,
@@ -13,7 +14,7 @@ import type * as React from "react";
 import { useWorkspaceChrome } from "../workspace-chrome";
 import { EffectivePolicyCard } from "./effective-policy-card";
 import { GovernanceScopeControls } from "./governance-scope-controls";
-import { GOVERNANCE_SCOPES } from "./governance-view-model";
+import { GOVERNANCE_SCOPES, nameTarget } from "./governance-view-model";
 import { GuestLimitsCard } from "./guest-limits-card";
 import { PolicyEditorCard } from "./policy-editor-card";
 import {
@@ -78,30 +79,41 @@ export function GovernanceClient(
             participants={props.participants}
             onNavigate={gov.navigate}
           />
-          {gov.notice ? (
+          {gov.problem ? (
+            <Alert tone="danger">
+              <AlertDescription>{gov.problem}</AlertDescription>
+              <Button variant="secondary" onClick={gov.retry}>
+                Try again
+              </Button>
+            </Alert>
+          ) : gov.notice ? (
             <Alert>
               <AlertDescription>{gov.notice}</AlertDescription>
             </Alert>
           ) : null}
-          {gov.canEdit ? (
+          {gov.target !== null && gov.isOpen ? (
             <PolicyEditorCard
-              version={gov.row?.version ?? 0}
+              targetName={nameTarget(gov.target, props)}
               state={gov.state}
               setDraft={gov.setDraft}
+              whyClosed={gov.whyClosed}
               busy={gov.busy}
               guard={gov.guard}
               onEdit={gov.edit}
               onUpdateRules={gov.updateRules}
               onSave={gov.save}
-              onReloadConflict={gov.reloadConflict}
               onDiscard={gov.discard}
             />
-          ) : gov.editors !== null ? (
-            <p className="text-sm text-ink-muted">{gov.editors}</p>
+          ) : gov.whyClosed ? (
+            <p className="text-sm text-ink-secondary">{gov.whyClosed}</p>
           ) : null}
         </TabsPanel>
       </Tabs>
-      <EffectivePolicyCard effective={props.effective} />
+      <EffectivePolicyCard
+        effective={props.effective}
+        problem={props.effectiveProblem}
+        retry={gov.problem || props.gone ? null : gov.refreshPage}
+      />
     </div>
   );
 }

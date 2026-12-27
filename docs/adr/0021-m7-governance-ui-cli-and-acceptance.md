@@ -77,9 +77,16 @@ Successful and failed reads share one load sequence. A newer 403 or 404 read rep
 `/governance` edits the `workspace`, `channel`, `participant`, and `request` scopes with the role gates of `0019 D2`. Every member sees the Effective Policy from `policies.getEffective`.
 The editor shows each quiet window in UTC as `HH:MM`, and it converts that text to and from 0 to 1439 minutes. Equal start and end values show a field error and send nothing. A window can cross midnight: `22:00` to `06:00` UTC saves as 1320 and 360.
 
-A 409 `CONFLICT` on `policies.set` shows a reload banner with the server version and keeps the draft. A reload rebases the draft on that banner version, never on a newer version that the banner did not show. A write after the banner therefore gives a second conflict.
+The editor uses the target in the address. A Channel or Participant needs an explicit selection. Both the picker and the heading show each Participant’s handle. Only the Request scope reads a Request ID. Changing that ID hides the previous editor until the person loads the new Request.
 
-A save sends the base version of the draft, so each stale save shows the conflict, also after a refresh. A refresh keeps the whole draft: base version, rules, and quiet window.
+Each save sends all the rules for one target with the version the person edited. A successful save supplies both the rules and the version for the next edit, even before the page refreshes. A live refresh preserves an open draft and its base version.
+
+On a 409 `CONFLICT`, the page compares the original rules, the draft and the saved version it shows. Rules that the person left alone follow that saved version, including removals. A change that both people made identically needs no choice. The two ends of a quiet window count as one rule.
+
+When the changes agree or concern different rules, **Reload** adds the person’s changes to the displayed version. Otherwise, the page shows both values for each disagreement in a fixed list. The person chooses **Keep** for the saved value or **Use** for their own. Each row stays in place. **Apply choices** requires an answer for every row. Both paths update only the draft. **Save** is a separate action. A later write leaves the displayed choices intact and causes a fresh comparison on the next save. `formal/RuleMerge.tla` models these decisions.
+
+An unavailable target leaves the tabs usable. If access ends during an edit, the form keeps the draft, explains who can edit and offers **Discard**. A refused save disables editing until the page reads the rights again. A failed read offers **Try again** and preserves the draft. Retrying the read after a conflict sends no write.
+
 `realtime-client.ts` parses `approval.updated` and `policy.updated`, and `realtime-refresh.ts` maps them to the `approvals`, `governance`, and `effective-policy` intents. This ends the skip rule of `0019 D7`.
 
 ### D7. Prove the surface rules in formal/B21GovernanceSurface.tla at R4 and exit M7

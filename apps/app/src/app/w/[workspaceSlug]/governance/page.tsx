@@ -17,6 +17,8 @@ import {
   resolvePolicyTarget,
 } from "../../../../lib/governance-model";
 
+const NOT_NOW = "Nech could not load the rules.";
+
 export const dynamic = "force-dynamic";
 export default async function Page({
   params,
@@ -40,23 +42,22 @@ export default async function Page({
   const ctx = { accessToken, workspaceId: view.workspace.id },
     signal = new AbortController().signal;
   const query = new URL(path, "http://nech.local").searchParams;
-  const requestId = query.get("requestId");
+  const scope = query.get("scope") ?? "workspace";
+  const requestId = scope === "request" ? query.get("requestId") : null;
   const request = requestId
     ? await getRequestStatus(accessToken, ctx.workspaceId, requestId)
     : null;
-  if (request && !request.ok)
-    return <WorkspaceUnavailable message={request.message} />;
+  const signIn = "/login?next=" + encodeURIComponent(path);
+  if (request?.ok === false && request.status === 401) redirect(signIn);
+  const [firstChat] =
+    scope === "channel" ? [] : [...view.channels, ...view.directMessages];
   const conversationId =
-    request?.data.request.conversationId ??
-    query.get("conversationId") ??
-    view.channels[0]?.conversationId ??
-    view.directMessages[0]?.conversationId;
-  const scope = query.get("scope") ?? "workspace";
-  const participantId =
-    query.get("participantId") ?? view.participants[0]?.participantId ?? null;
+    (request === null
+      ? (query.get("conversationId") ?? firstChat?.conversationId)
+      : request.ok && request.data.request.conversationId) || null;
   const target = resolvePolicyTarget(scope, {
-    conversationId: conversationId ?? null,
-    participantId,
+    conversationId: query.get("conversationId"),
+    participantId: query.get("participantId"),
     requestId,
   });
   const policies = target
@@ -91,16 +92,23 @@ export default async function Page({
       : null,
     view.viewer.canManageWorkspace ? getConnectLimits(ctx, signal) : null,
   ]);
-  if (!policies.ok) {
-    if (policies.error.status === 401)
-      redirect("/login?next=" + encodeURIComponent(path));
-    return <WorkspaceUnavailable message={policies.error.message} />;
-  }
-  if (effective && !effective.ok) {
-    if (effective.status === 401)
-      redirect("/login?next=" + encodeURIComponent(path));
-    return <WorkspaceUnavailable message={effective.message} />;
-  }
+  if (!policies.ok && policies.error.status === 401) redirect(signIn);
+  if (effective?.ok === false && effective.status === 401) redirect(signIn);
+  const denied = (status?: number) => status === 403 || status === 404;
+  const noChat = denied(effective?.status);
+  const gone =
+    target?.scope === "channel" &&
+    (noChat ||
+      !view.channels.some((c) => c.conversationId === target.conversationId))
+      ? "Nech cannot find this channel, or you cannot read it."
+      : target?.scope === "request" && (noChat || denied(request?.status))
+        ? "Nech cannot find this request, or you cannot read it."
+        : target?.scope === "participant" &&
+            !view.participants.some(
+              (one) => one.participantId === target.participantId,
+            )
+          ? "Nech cannot find this person or AI."
+          : null;
   return (
     <GovernancePage
       workspaceSlug={workspaceSlug}
@@ -114,9 +122,20 @@ export default async function Page({
         channels={view.channels}
         direct={view.directMessages}
         participants={view.participants}
-        policies={policies.items}
-        conversationId={conversationId ?? null}
-        effective={effective?.data.rules ?? null}
+        policies={policies.ok ? policies.items : []}
+        gone={gone}
+        problem={
+          !gone && (request?.ok === false || !policies.ok) ? NOT_NOW : null
+        }
+        conversationId={conversationId}
+        effective={effective?.ok === true ? effective.data.rules : null}
+        effectiveProblem={
+          noChat
+            ? "You cannot read the result for this chat."
+            : effective?.ok === false
+              ? "Nech could not load the result for this chat."
+              : null
+        }
       />
     </GovernancePage>
   );

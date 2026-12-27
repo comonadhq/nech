@@ -1,14 +1,18 @@
 "use client";
 
 import type { PolicyRulesDto } from "@nech/contracts";
-import { Card } from "@nech/ui";
+import { Alert, AlertDescription, Button, Card } from "@nech/ui";
 import type * as React from "react";
 import { minutesToClock } from "../../lib/governance-model";
 
 export function EffectivePolicyCard({
   effective,
+  problem,
+  retry,
 }: {
   readonly effective: PolicyRulesDto | null;
+  readonly problem: string | null;
+  readonly retry: (() => void) | null;
 }): React.JSX.Element {
   return (
     <Card className="space-y-3 p-5">
@@ -37,8 +41,15 @@ export function EffectivePolicyCard({
             </div>
           ))}
         </dl>
+      ) : problem && retry ? (
+        <Alert tone="danger">
+          <AlertDescription>{problem}</AlertDescription>
+          <Button variant="secondary" onClick={retry}>
+            Try again
+          </Button>
+        </Alert>
       ) : (
-        <p>Select a conversation.</p>
+        <p>{problem ?? "Select a conversation."}</p>
       )}
     </Card>
   );

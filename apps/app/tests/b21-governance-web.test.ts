@@ -6,7 +6,7 @@ import * as m from "../src/lib/governance-model";
 const target = { scope: "workspace" } as const;
 const draft = {
   kind: "editing",
-  baseVersion: 0,
+  base: m.NO_POLICY,
   rules: { paused: true, maxHopDepth: 3 },
   quiet: { kind: "window", start: "22:00", end: "06:00" },
 } as const;
@@ -99,7 +99,7 @@ test("[control:policy-page-editors] the page offers a Policy to the same persons
       );
       expect(
         m.openPolicyDraft(
-          { kind: "viewing", serverVersion: 0 },
+          { kind: "viewing", saved: m.NO_POLICY },
           viewer,
           t,
           conversationId,
@@ -109,45 +109,30 @@ test("[control:policy-page-editors] the page offers a Policy to the same persons
     }
   }
 });
-test("[control:b21-web-policy-model] refresh keeps the draft and reload uses only the banner version", () => {
-  let successes = 0;
-  function save(state: m.PolicyDraftState, server: number, expected: number) {
-    const sent = input(state);
-    expect(sent.expectedVersion).toBe(expected);
-    const conflict = sent.expectedVersion !== server;
-    if (!conflict) successes++;
-    return m.onPolicySaveResult(state, conflict ? 409 : 200, server);
-  }
-  for (const refresh of [false, true]) {
-    const authored = { ...draft, baseVersion: 1 };
-    const state = refresh ? m.onPolicyRefresh(authored, 2) : authored;
-    expect(state).toEqual(authored);
-    expect(save(state, 2, 1)).toEqual({
-      ...authored,
-      kind: "conflict",
-      serverVersion: 2,
-    });
-  }
-  const banner = save(draft, 1, 0);
-  expect(banner).toEqual({ ...draft, kind: "conflict", serverVersion: 1 });
-  const refreshed = m.onPolicyRefresh(banner, 2);
-  expect(refreshed).toEqual(banner);
-  const retry = m.rebasePolicyDraft(refreshed);
-  expect(retry).toEqual({ ...draft, baseVersion: 1 });
-  const next = save(retry, 2, 1);
-  expect(next).toEqual({
-    ...draft,
+test("[control:b21-web-policy-model] a refresh keeps the draft, a conflict keeps both forms, and Discard leads to the newest one", () => {
+  const [first, second, third] = [1, 2, 3].map((version) => ({
+    version,
+    rules: { maxHopDepth: 10 - version },
+  }));
+  if (!first || !second || !third) throw Error("Expected three versions");
+  const authored = { ...draft, base: first };
+  expect(m.onPolicyRefresh(authored, second)).toEqual(authored);
+  expect(input(authored).expectedVersion).toBe(1);
+  const conflict = m.onPolicyConflict(authored, second);
+  expect(conflict).toEqual({
+    ...authored,
     kind: "conflict",
-    baseVersion: 1,
-    serverVersion: 2,
+    newest: second,
+    choices: {},
   });
-  expect(successes).toBe(0);
-  expect(m.discardPolicyDraft(next)).toEqual({
+  expect(m.onPolicyRefresh(conflict, third)).toEqual(conflict);
+  const viewing = m.discardPolicyDraft(conflict);
+  expect(viewing).toEqual({ kind: "viewing", saved: second });
+  expect(m.onPolicyRefresh(viewing, first)).toEqual(viewing);
+  expect(m.onPolicyRefresh(viewing, third)).toEqual({
     kind: "viewing",
-    serverVersion: 2,
+    saved: third,
   });
-  expect(save(m.rebasePolicyDraft(next), 2, 2).kind).toBe("viewing");
-  expect(successes).toBe(1);
 });
 test("[control:b21-web-quiet-window] UTC minutes and overnight wake boundaries", () => {
   for (let i = 0; i < 1440; i++)

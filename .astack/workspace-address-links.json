@@ -1,0 +1,265 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/workspace-address.md"],
+  "tests": [
+    "apps/app/e2e/kept-texts.spec.ts",
+    "apps/app/e2e/web-shell.spec.ts",
+    "apps/app/e2e/workspace-address.spec.ts",
+    "apps/app/tests/workspace-menu.test.ts",
+    "apps/app/tests/workspace-shell-route.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "ADDRESS-01",
+      "controls": [
+        "address-live-membership",
+        "address-refresh-header",
+        "address-refresh-membership",
+        "address-in-flight-reuse",
+        "address-during-open",
+        "workspace-rename-bff",
+        "workspace-e2e-slug-reuse-isolation",
+        "address-ticket",
+        "web-realtime-revoke",
+        "kept-two-people"
+      ]
+    },
+    {
+      "criterion": "ADDRESS-02",
+      "controls": [
+        "address-stale-page",
+        "address-owner",
+        "address-refresh",
+        "address-in-flight",
+        "workspace-e2e-switching-and-rename",
+        "web-realtime-draft",
+        "address-rules"
+      ]
+    },
+    {
+      "criterion": "ADDRESS-03",
+      "controls": ["address-restored", "web-realtime-flow"]
+    },
+    {
+      "criterion": "ADDRESS-04",
+      "controls": ["address-old-send", "workspace-e2e-slug-reuse-isolation"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "kept-back",
+      "kind": "regression",
+      "reason": "Existing text storage and recovery outside an account or address change."
+    },
+    {
+      "control": "kept-one-message",
+      "kind": "regression",
+      "reason": "Existing text storage and recovery outside an account or address change."
+    },
+    {
+      "control": "kept-used-key",
+      "kind": "regression",
+      "reason": "Existing text storage and recovery outside an account or address change."
+    },
+    {
+      "control": "kept-unsent",
+      "kind": "regression",
+      "reason": "Existing text storage and recovery outside an account or address change."
+    },
+    {
+      "control": "kept-elsewhere",
+      "kind": "regression",
+      "reason": "Existing text storage and recovery outside an account or address change."
+    },
+    {
+      "control": "kept-in-background",
+      "kind": "regression",
+      "reason": "Existing text storage and recovery outside an account or address change."
+    },
+    {
+      "control": "kept-lost-answer",
+      "kind": "regression",
+      "reason": "Existing text storage and recovery outside an account or address change."
+    },
+    {
+      "control": "kept-two-tabs",
+      "kind": "regression",
+      "reason": "Existing text storage and recovery outside an account or address change."
+    },
+    {
+      "control": "kept-early",
+      "kind": "regression",
+      "reason": "Existing text storage and recovery outside an account or address change."
+    },
+    {
+      "control": "kept-double-press",
+      "kind": "regression",
+      "reason": "Existing text storage and recovery outside an account or address change."
+    },
+    {
+      "control": "kept-double-enter",
+      "kind": "regression",
+      "reason": "Existing text storage and recovery outside an account or address change."
+    },
+    {
+      "control": "field-file-double-press",
+      "kind": "regression",
+      "reason": "Removing a chosen file with a double press is independent of a change of address."
+    },
+    {
+      "control": "kept-only-texts",
+      "kind": "regression",
+      "reason": "Existing text storage and recovery outside an account or address change."
+    },
+    {
+      "control": "web-auth-proxy-redirect",
+      "kind": "regression",
+      "reason": "Existing portal behavior outside an address change."
+    },
+    {
+      "control": "web-auth-payload",
+      "kind": "regression",
+      "reason": "Existing portal behavior outside an address change."
+    },
+    {
+      "control": "web-send-roundtrip",
+      "kind": "regression",
+      "reason": "Existing portal behavior outside an address change."
+    },
+    {
+      "control": "web-a11y-e2e",
+      "kind": "regression",
+      "reason": "Existing portal behavior outside an address change."
+    },
+    {
+      "control": "web-canonical-routes",
+      "kind": "regression",
+      "reason": "Existing portal behavior outside an address change."
+    },
+    {
+      "control": "web-send-retry",
+      "kind": "regression",
+      "reason": "Existing portal behavior outside an address change."
+    },
+    {
+      "control": "web-tenant-isolation",
+      "kind": "regression",
+      "reason": "Existing portal behavior outside an address change."
+    },
+    {
+      "control": "web-slug-privacy",
+      "kind": "regression",
+      "reason": "Existing portal behavior outside an address change."
+    },
+    {
+      "control": "web-mutation-origin",
+      "kind": "regression",
+      "reason": "Existing portal behavior outside an address change."
+    },
+    {
+      "control": "web-route-privacy",
+      "kind": "regression",
+      "reason": "Existing portal behavior outside an address change."
+    },
+    {
+      "control": "web-b05-e2e-journey",
+      "kind": "regression",
+      "reason": "Existing portal behavior outside an address change."
+    },
+    {
+      "control": "web-invite-return",
+      "kind": "regression",
+      "reason": "Existing portal behavior outside an address change."
+    },
+    {
+      "control": "web-session-lifecycle",
+      "kind": "regression",
+      "reason": "Existing portal behavior outside an address change."
+    },
+    {
+      "control": "web-b06-csrf",
+      "kind": "regression",
+      "reason": "Existing session, message and thread behavior outside an address change."
+    },
+    {
+      "control": "web-b06-session",
+      "kind": "regression",
+      "reason": "Existing session, message and thread behavior outside an address change."
+    },
+    {
+      "control": "web-b06-threads",
+      "kind": "regression",
+      "reason": "Existing session, message and thread behavior outside an address change."
+    },
+    {
+      "control": "web-b06-a11y",
+      "kind": "regression",
+      "reason": "Existing session, message and thread behavior outside an address change."
+    },
+    {
+      "control": "web-b06-edit-delete",
+      "kind": "regression",
+      "reason": "Existing session, message and thread behavior outside an address change."
+    },
+    {
+      "control": "web-b06-search-unread",
+      "kind": "regression",
+      "reason": "Existing session, message and thread behavior outside an address change."
+    },
+    {
+      "control": "web-b06-long-thread",
+      "kind": "regression",
+      "reason": "Existing session, message and thread behavior outside an address change."
+    },
+    {
+      "control": "web-b06-read-marker",
+      "kind": "regression",
+      "reason": "Existing session, message and thread behavior outside an address change."
+    },
+    {
+      "control": "b09-thread-drain",
+      "kind": "regression",
+      "reason": "Thread pagination and its cancellation have separate coverage."
+    },
+    {
+      "control": "b09-thread-identity",
+      "kind": "regression",
+      "reason": "Thread pagination and its cancellation have separate coverage."
+    },
+    {
+      "control": "b09-thread-drain-abort",
+      "kind": "regression",
+      "reason": "Thread pagination and its cancellation have separate coverage."
+    },
+    {
+      "control": "workspace-menu-and-previews",
+      "kind": "regression",
+      "reason": "The name preview and Workspace list do not change."
+    },
+    {
+      "control": "shell-route-calls",
+      "kind": "regression",
+      "reason": "Existing page reads still forward filters and preserve results, fallback and error handling."
+    },
+    {
+      "control": "shell-route-fallback",
+      "kind": "regression",
+      "reason": "Existing page reads still forward filters and preserve results, fallback and error handling."
+    },
+    {
+      "control": "shell-route-answer",
+      "kind": "regression",
+      "reason": "Existing page reads still forward filters and preserve results, fallback and error handling."
+    },
+    {
+      "control": "shell-route-filters",
+      "kind": "regression",
+      "reason": "Existing page reads still forward filters and preserve results, fallback and error handling."
+    },
+    {
+      "control": "shell-route-refusals",
+      "kind": "regression",
+      "reason": "Existing page reads still forward filters and preserve results, fallback and error handling."
+    }
+  ]
+}

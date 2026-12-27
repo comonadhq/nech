@@ -11,15 +11,21 @@ import { startSmallDom } from "./support/small-dom";
 
 const openRoot = startSmallDom();
 
-function RefreshButton(): React.JSX.Element {
+function RefreshButton({
+  finished,
+}: {
+  readonly finished: number[];
+}): React.JSX.Element {
   const refresh = usePageRefresh();
   return (
     <button
       type="button"
       onClick={() => {
-        refresh();
-        refresh();
-        refresh();
+        for (const request of [1, 2, 3]) {
+          void Promise.resolve(refresh()).then(() => {
+            finished.push(request);
+          });
+        }
       }}
     >
       Three at once
@@ -29,6 +35,7 @@ function RefreshButton(): React.JSX.Element {
 
 test("[control:page-refresh-one] while the page loads its data again, all other wishes become one more refresh after it", async () => {
   const answers: PromiseWithResolvers<void>[] = [];
+  const finished: number[] = [];
   const router = {
     back: () => {},
     forward: () => {},
@@ -45,21 +52,24 @@ test("[control:page-refresh-one] while the page loads its data again, all other 
   const app = await openRoot(
     <AppRouterContext.Provider value={router}>
       <PageRefreshProvider>
-        <RefreshButton />
+        <RefreshButton finished={finished} />
       </PageRefreshProvider>
     </AppRouterContext.Provider>,
     () => false,
   );
   await app.press("Three at once");
   expect(answers).toHaveLength(1);
+  expect(finished).toEqual([]);
   answers[0]?.resolve();
   await app.settle();
   await app.settle();
   expect(answers).toHaveLength(2);
+  expect(finished).toEqual([1]);
   answers[1]?.resolve();
   await app.settle();
   await app.settle();
   expect(answers).toHaveLength(2);
+  expect(finished).toEqual([1, 2, 3]);
   await app.press("Three at once");
   expect(answers).toHaveLength(3);
 });
