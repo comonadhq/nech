@@ -189,6 +189,62 @@ test("[control:pending-message-removal-below] a removal ends each waiting messag
     ).toEqual(["data_removed", "data_removed", "data_removed"]);
   }));
 
+test("[control:pending-message-removal-each] a removal ends a waiting text for each question that it answers, and a deletion ends none", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat, guest } = await office(f);
+    const claude = await ai(alice);
+    const [bob, zoe] = [await person(), await person()];
+    const askedIn = async (
+      room: Parameters<typeof ask>[3],
+      ...askers: readonly Somebody[]
+    ) => {
+      const places: MessageId[] = [];
+      for (const asker of askers) {
+        const { id } = await ask(f, asker, claude, room);
+        await answer(f, claude, id, `In May, for ${asker.id}.`);
+        places.push(await placeOf(f, id));
+      }
+      return places;
+    };
+    const nameIn = async (
+      room: Parameters<typeof say>[2],
+      ...named: readonly Somebody[]
+    ) => {
+      const mentions = named.map(({ id }) => id);
+      expect(await fateOf(say(f, claude, room, { mentions }))).toBe("waits");
+    };
+
+    for (const removed of [0, 1]) {
+      const room = await chat(alice, bob, zoe, claude);
+      const places = await askedIn(room, bob, zoe);
+      await nameIn(room, bob, zoe);
+      const place = places[removed];
+      if (place === undefined) throw new Error("expected a question");
+      const deletion = await withRlsTransaction(f.db, bob.principal, (tx) =>
+        deleteMessageInTx(tx, bob.principal, {
+          conversationId: room,
+          messageId: place,
+        }),
+      );
+      expect([deletion.ok, await waitingOf(f, alice)]).toEqual([false, 1]);
+      expect(await remove(f, alice, place)).toBe("redacted");
+      expect([removed, await waitingOf(f, alice)]).toEqual([removed, 0]);
+    }
+
+    const room = await chat(alice, bob, claude);
+    const dana = await guest(room);
+    const [ofBob] = await askedIn(room, bob);
+    await nameIn(room, dana, bob);
+    expect(await remove(f, alice, String(ofBob))).toBe("redacted");
+    expect(await waitingOf(f, alice)).toBe(0);
+
+    const [ofDana] = await askedIn(room, dana);
+    await say(f, alice, room, { text: "Thanks." });
+    await nameIn(room, dana);
+    expect(await remove(f, alice, String(ofDana))).toBe("redacted");
+    expect(await waitingOf(f, alice)).toBe(1);
+  }));
+
 test("[control:pending-message-removal-old] the migration ends an open question whose data was removed before", () =>
   fixture(async (f) => {
     const { alice, ai, chat, guest } = await office(f);
