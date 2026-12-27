@@ -79,6 +79,11 @@ It stands in `private.pending_answers`, so the list, the yes, the permission and
 The old web app refuses unknown rows. The list therefore gives Messages only when the caller sets `includeMessages`.
 
 - One text waits for each AI, chat, Thread and person. Nech does not store a second one. The AI reads that its first text waits, and the card says that the AI wrote again.
+- When a text is for more than one person, the card names one of them, and the same steps give the same person. This is the order:
+  1. the place of the text, such as a guest whose Message stands directly before it
+  2. a guest whom the text names. The oldest open question counts, and then who joined the chat first.
+  3. a colleague who asked. The oldest question counts.
+  4. the own person of the AI
 - Only the same words with the same files, Mentions and cause are a repeat. The same words for a different guest wait in their own place.
 - A retry with the same key stores nothing, also after the decision. It returns the Message that went out, or says that the person changed or refused the text.
 - A text ends after 7 days. The sweep for questions removes it from the table.
@@ -100,6 +105,7 @@ The person cannot remove a Mention. They can select `Do not send` and write the 
 
 The person sends, changes or refuses the text. A refusal sends nothing to the guest.
 `Send, and do not ask me again here` sends the text and permits the AI for the guests who read this chat now.
+On Home on a phone, this button and `Change it` stand in a menu, so the page shows more of the text. The menu has the same conditions as the row and says why a choice is off.
 The live event `pending_message.updated` goes only to the person who can decide. The guest does not learn that a text waits.
 
 ### D5. The person who shares a chat decides one time

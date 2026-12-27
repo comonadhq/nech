@@ -532,6 +532,32 @@ test("[control:kept-double-enter] a quick second Enter after a button of a waiti
   expect(tried).toHaveLength(4);
 });
 
+test("[control:field-file-double-press] a double press on the button of a chosen file removes one file and sends nothing", async ({
+  page,
+  board,
+}) => {
+  await holdLateClickGuard(page);
+  await board.alice.login(page);
+  for (const name of ["one.csv", "two.csv", "three.csv"])
+    await chooseFile(page, name);
+  await composerOf(page).fill("Not ready yet");
+  const tiles = page.getByTestId("file-tile");
+  const remove = (name: string) =>
+    page.getByRole("button", { name: `Remove ${name}` });
+  await remove("one.csv").dblclick();
+  await expect(tiles).toHaveCount(2);
+  await remove("two.csv").press("Space");
+  await expect(remove("three.csv")).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(tiles).toHaveCount(1);
+  await page.keyboard.press("Shift");
+  await page.keyboard.press("Enter");
+  await expect(composerOf(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(composerOf(page)).toHaveValue("Not ready yet");
+  await expect(unsentOf(page)).toHaveCount(0);
+});
+
 test("[control:kept-only-texts] the storage has a locked text, and no password and no secret of a connection", async ({
   page,
   board,

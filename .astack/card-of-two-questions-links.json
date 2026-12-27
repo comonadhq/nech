@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/ask-and-know/B03.md"],
+  "tests": ["packages/db/tests/card-of-two-questions.test.ts"],
+  "links": [
+    {
+      "criterion": "CARD-ONE-01",
+      "controls": [
+        "card-oldest-question",
+        "card-guest-question",
+        "card-two-places"
+      ]
+    },
+    {
+      "criterion": "CARD-ONE-02",
+      "controls": ["card-first-guest", "card-last-word"]
+    },
+    {
+      "criterion": "CARD-ONE-05",
+      "controls": ["card-groups"]
+    },
+    {
+      "criterion": "CARD-ONE-03",
+      "controls": ["card-tie"]
+    },
+    {
+      "criterion": "CARD-ONE-04",
+      "controls": ["card-other-question-open"]
+    }
+  ],
+  "exemptions": []
+}

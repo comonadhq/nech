@@ -1,0 +1,263 @@
+{
+  "version": 1,
+  "change": "card-of-two-questions",
+  "base": "124295b506762f47ff2034f2330071942ebe603d",
+  "scope": [
+    {
+      "path": ".astack/archive/a-used-key-asks-again.json",
+      "obligation": "CARD-ONE-01"
+    },
+    {
+      "path": ".astack/card-of-two-questions-links.json",
+      "obligation": "CARD-ONE-01"
+    },
+    {
+      "path": ".astack/proof/a-used-key-asks-again.json",
+      "obligation": "CARD-ONE-01"
+    },
+    {
+      "path": ".astack/proof/card-of-two-questions.json",
+      "obligation": "CARD-ONE-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "CARD-ONE-03"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "CARD-ONE-01"
+    },
+    {
+      "path": "docs/adr/0065-a-message-that-answers-a-guest-waits-for-the-person-of-the-ai.md",
+      "obligation": "CARD-ONE-01"
+    },
+    {
+      "path": "docs/plans/ask-and-know/B03.md",
+      "obligation": "CARD-ONE-01"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "CARD-ONE-01"
+    },
+    {
+      "path": "formal/CardOfTwo.cfg",
+      "obligation": "CARD-ONE-01"
+    },
+    {
+      "path": "formal/CardOfTwo.tla",
+      "obligation": "CARD-ONE-01"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "CARD-ONE-03"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "CARD-ONE-03"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "CARD-ONE-03"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "CARD-ONE-03"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "CARD-ONE-03"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "CARD-ONE-03"
+    },
+    {
+      "path": "packages/db/tests/card-of-two-questions.test.ts",
+      "obligation": "CARD-ONE-03"
+    },
+    {
+      "path": "packages/db/tests/pending-messages-removal.test.ts",
+      "obligation": "CARD-ONE-03"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "CARD-ONE-03"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270130000100_card_of_two_questions.sql",
+      "obligation": "CARD-ONE-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zu_card_of_two_questions.sql",
+      "obligation": "CARD-ONE-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/ask-and-know/B03.md",
+    "aggregate": {
+      "path": "packages/domain/src/pending-answers.ts",
+      "symbol": "PendingMessage"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "External Contact",
+      "Conversation",
+      "Message",
+      "Knowledge Request",
+      "Pending Answer",
+      "Agent Owner"
+    ],
+    "invariants": [
+      {
+        "name": "The card stands for the oldest open question",
+        "modelRef": "TheOldestQuestionCounts"
+      },
+      {
+        "name": "With no question, the card stands for the guest who joined first",
+        "modelRef": "TheFirstGuestCounts"
+      },
+      {
+        "name": "A guest who wrote directly before the text keeps the card",
+        "modelRef": "TheLastWordCounts"
+      },
+      {
+        "name": "A yes for the text answers no question",
+        "modelRef": "AYesAnswersNoQuestion"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/card-of-two-questions-links.json",
+      "criteria": [
+        "CARD-ONE-01",
+        "CARD-ONE-02",
+        "CARD-ONE-05",
+        "CARD-ONE-03",
+        "CARD-ONE-04"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0065-a-message-that-answers-a-guest-waits-for-the-person-of-the-ai.md",
+        "decision": "D4"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "In which order the people of a text count, and which questions are open.",
+    "callersKnow": [
+      "The first person who needs a yes stands on the card.",
+      "The function gives the same rows as before."
+    ],
+    "deletionTest": "Without the order, each caller must sort the people itself, or the card names one of them at random.",
+    "alternatives": [
+      {
+        "name": "The oldest question of a named guest stands on the card too",
+        "rejectedBecause": "A redaction of this question then deletes a text that only names the guest."
+      },
+      {
+        "name": "The oldest question counts also after the word of a different guest",
+        "rejectedBecause": "The place of the text says for whom it is."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "appendOrHoldMessageInTx"
+        },
+        "modelAction": "NameBoth"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/pending-answers.ts",
+          "symbol": "decidePendingAnswerInTx"
+        },
+        "modelAction": "SayYes"
+      }
+    ],
+    "omitted": [
+      "Two guests who joined at the same time. A database test holds this case.",
+      "A question that ended, or one to a different AI. A database test holds both."
+    ]
+  },
+  "model": {
+    "module": "formal/CardOfTwo.tla",
+    "config": "formal/CardOfTwo.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One chat, two guests with one question each, one text that names both, and one colleague who writes."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "TheOldestQuestionCounts",
+      "TheFirstGuestCounts",
+      "TheLastWordCounts",
+      "AYesAnswersNoQuestion"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/CardOfTwo.tla",
+      "action": "NameBoth",
+      "original": "  /\\ card' = IF lastWord # Nobody THEN lastWord ELSE IF asked # <<>> THEN Head(asked) ELSE Head(joined)\n",
+      "replacement": "  /\\ card' \\in People\n",
+      "defect": "N01: The card names one of the two at random",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheFirstGuestCounts"
+      }
+    },
+    {
+      "file": "formal/CardOfTwo.tla",
+      "action": "NameBoth",
+      "original": "  /\\ card' = IF lastWord # Nobody THEN lastWord ELSE IF asked # <<>> THEN Head(asked) ELSE Head(joined)\n",
+      "replacement": "  /\\ card' = IF lastWord # Nobody THEN lastWord ELSE IF asked # <<>> THEN asked[Len(asked)] ELSE Head(joined)\n",
+      "defect": "N02: The newest question counts",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheOldestQuestionCounts"
+      }
+    },
+    {
+      "file": "formal/CardOfTwo.tla",
+      "action": "NameBoth",
+      "original": "  /\\ card' = IF lastWord # Nobody THEN lastWord ELSE IF asked # <<>> THEN Head(asked) ELSE Head(joined)\n",
+      "replacement": "  /\\ card' = IF lastWord # Nobody THEN lastWord ELSE IF asked # <<>> THEN Head(asked) ELSE joined[Len(joined)]\n",
+      "defect": "N03: The guest who joined last stands on the card",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheFirstGuestCounts"
+      }
+    },
+    {
+      "file": "formal/CardOfTwo.tla",
+      "action": "NameBoth",
+      "original": "  /\\ card' = IF lastWord # Nobody THEN lastWord ELSE IF asked # <<>> THEN Head(asked) ELSE Head(joined)\n",
+      "replacement": "  /\\ card' = IF asked # <<>> THEN Head(asked) ELSE Head(joined)\n",
+      "defect": "N04: The guest who wrote directly before the text loses the card",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheLastWordCounts"
+      }
+    },
+    {
+      "file": "formal/CardOfTwo.tla",
+      "action": "SayYes",
+      "original": "  /\\ UNCHANGED <<joined, asked, card, seen, answered>>\n",
+      "replacement": "  /\\ asked' = <<>>\n  /\\ UNCHANGED <<joined, card, seen, answered>>\n",
+      "defect": "N05: The yes for the text ends the questions",
+      "expect": {
+        "kind": "invariant",
+        "name": "AYesAnswersNoQuestion"
+      }
+    }
+  ],
+  "limits": [
+    "The model has two guests and no rights of the database. The tests of the database hold them."
+  ]
+}

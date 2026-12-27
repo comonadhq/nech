@@ -372,6 +372,9 @@ test("[control:library-e2e-closed] the button says what is missing, no chat is c
     buffer: Buffer.alloc(4_100_000, "GIF89a"),
   };
   await fileInputOf(page).setInputFiles(gif);
+  await expect
+    .poll(async () => (await heard())[0])
+    .toContain(`${name}: 4.1 MB`);
   await says("Choose a chat first.");
   await choose(page, "Chat", "#general");
   await says("Choose a different file first.");
@@ -385,9 +388,6 @@ test("[control:library-e2e-closed] the button says what is missing, no chat is c
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
   );
-  await expect
-    .poll(async () => (await heard())[0])
-    .toContain(`${name}: 4.1 MB`);
   await page.goto(`${board.url}artefacts?conversationId=${board.general}`);
   await expect(chat).toHaveText("#general");
   await says("Choose a file first.");
@@ -403,9 +403,16 @@ test("[control:library-e2e-keyboard] with the keyboard, Enter starts the film, a
   await makeSlow(page, 200_000);
   await fileInputOf(page).setInputFiles(FILM);
   await titleOf(page).fill("Workshop Lisbon");
+  const [isReady, isOnItsWay, isStopped] = [
+    "workshop.mp4 is ready to upload.",
+    "workshop.mp4 is on its way.",
+    "The upload of workshop.mp4 stopped.",
+  ];
+  await expect.poll(heard).toEqual([isReady]);
   await page.keyboard.press("Enter");
   await expect(percentOf(page)).toBeVisible();
   await expect(titleOf(page)).toBeFocused();
+  await expect.poll(heard).toEqual([isReady, isOnItsWay]);
   await stopOf(page).focus();
   await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
@@ -413,13 +420,7 @@ test("[control:library-e2e-keyboard] with the keyboard, Enter starts the film, a
   await expect(tileOf(page)).toHaveText("workshop.mp45 MB");
   await page.keyboard.press("Enter");
   await expect(stopOf(page)).toHaveCount(0);
-  await expect
-    .poll(heard)
-    .toEqual([
-      "workshop.mp4 is ready to upload.",
-      "workshop.mp4 is on its way.",
-      "The upload of workshop.mp4 stopped.",
-    ]);
+  await expect.poll(heard).toEqual([isReady, isOnItsWay, isStopped]);
 });
 
 test("[control:library-e2e-row] a film for the Library waits behind a film of a chat, and Stop works while it waits", async ({
