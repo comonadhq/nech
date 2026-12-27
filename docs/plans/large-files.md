@@ -49,7 +49,7 @@ Done when. Ten people on slow lines send 25 MiB each at the same moment, and eac
 
 ```domain
 context Platform
-agg  LargeFileOnPage @ apps/app/src/lib/large-upload.ts: LargeUpload
+agg  LargeFileOnPage @ apps/app/src/lib/large-upload.ts: LargeUploads
 inv  LFP1 LargeFileOnPage: the words at the end are true, and a file that is there goes out one time
 inv  LFP2 LargeFileOnPage: an absence of the person costs no try, and the sends have an end
 law  L1 LFP1 after a lost answer the app asks for the file before it sends a byte   check: prop large-page-lost-answer
