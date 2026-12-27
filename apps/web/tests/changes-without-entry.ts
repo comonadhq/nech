@@ -3,6 +3,7 @@ export const CHANGES_WITHOUT_ENTRY: Readonly<Record<string, number>> = {
   "a-used-key-asks-again": 261,
   "acceptance-clause-of-the-terms": 84,
   "agents-hub-and-setup-guides": 50,
+  "app-tests-in-four-parts": 263,
   "calls-of-the-picture-process": 232,
   "docs-at-their-new-address": 79,
   "encoded-address-asks-for-a-sign-in": 150,

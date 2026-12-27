@@ -135,13 +135,13 @@ describe("the parts of the browser suite", () => {
       E2E_PARTS.flatMap(
         (part) => planE2eRun([`--part=${part}`]).appTestArgs ?? [],
       ),
-    ).toEqual(["--shard=1/3", "--shard=2/3", "--shard=3/3"]);
+    ).toEqual(["--shard=1/4", "--shard=2/4", "--shard=3/4", "--shard=4/4"]);
   });
 
   test("a part builds only what it needs, and an unknown part stops", () => {
     expect(planE2eRun(["--part=app-2", "--headed"])).toEqual({
       builds: ["apps/app"],
-      appTestArgs: ["--shard=2/3", "--headed"],
+      appTestArgs: ["--shard=2/4", "--headed"],
       websiteTestArgs: null,
     });
     expect(planE2eRun(["--part=website-1", "--headed"])).toEqual({
@@ -153,8 +153,8 @@ describe("the parts of the browser suite", () => {
         "--headed",
       ],
     });
-    expect(() => planE2eRun(["--part=app-4"])).toThrow(
-      "unknown part app-4, use one of app-1, app-2, app-3, website-1, website-2",
+    expect(() => planE2eRun(["--part=app-5"])).toThrow(
+      "unknown part app-5, use one of app-1, app-2, app-3, app-4, website-1, website-2",
     );
   });
 
