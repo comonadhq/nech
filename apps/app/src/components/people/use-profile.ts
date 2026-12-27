@@ -104,15 +104,17 @@ export function useStartProfileEdit(
 ): () => Promise<void> {
   const workspaceSlug = view.workspace.slug;
   const isReading = React.useRef(false);
-  return async () => {
+  const start = async (): Promise<void> => {
     if (isReading.current) return;
     isReading.current = true;
     const answer = await fetchSelfProfile({ workspaceSlug }).catch(() => null);
     isReading.current = false;
     if (answer === null)
       toast.error("Nech could not open your profile to change it", {
-        description: "Check your connection and try again.",
+        description: "Check your connection.",
+        action: { label: "Try again", onAction: () => void start() },
       });
     else onProfile(answer.participant);
   };
+  return start;
 }
