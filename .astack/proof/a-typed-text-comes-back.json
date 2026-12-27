@@ -1,7 +1,7 @@
 {
   "version": 1,
   "change": "a-typed-text-comes-back",
-  "base": "81cac4486449a0716530030309153522a3a501d2",
+  "base": "2e3adc1c35db30036f4d555839950e16c3f1ea6c",
   "scope": [
     {
       "path": ".agents/skills/nech-app-ui/references/parts-and-tokens.md",
@@ -12,11 +12,7 @@
       "obligation": "KEPT-TEXT-01"
     },
     {
-      "path": ".astack/archive/a-lost-page-says-so.json",
-      "obligation": "KEPT-TEXT-01"
-    },
-    {
-      "path": ".astack/proof/a-lost-page-says-so.json",
+      "path": ".astack/archive/merges-without-conflicts.json",
       "obligation": "KEPT-TEXT-01"
     },
     {
@@ -24,7 +20,15 @@
       "obligation": "KEPT-TEXT-01"
     },
     {
+      "path": ".astack/proof/merges-without-conflicts.json",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
       "path": "apps/app/e2e/chat-feed.spec.ts",
+      "obligation": "KEPT-TEXT-01"
+    },
+    {
+      "path": "apps/app/e2e/held-files.spec.ts",
       "obligation": "KEPT-TEXT-01"
     },
     {
@@ -290,10 +294,6 @@
     {
       "path": "formal/KeptText.tla",
       "obligation": "KEPT-TEXT-02"
-    },
-    {
-      "path": "tests/gates.test.ts",
-      "obligation": "KEPT-TEXT-01"
     }
   ],
   "domain": {

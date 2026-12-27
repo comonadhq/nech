@@ -3,6 +3,7 @@
   "specs": ["docs/plans/a-typed-text-comes-back.md"],
   "tests": [
     "apps/app/e2e/chat-feed.spec.ts",
+    "apps/app/e2e/held-files.spec.ts",
     "apps/app/e2e/kept-texts.spec.ts",
     "apps/app/e2e/thread-reply.spec.ts",
     "apps/app/e2e/web-shell.spec.ts",
@@ -17,8 +18,7 @@
     "apps/app/tests/text-comes-back.test.ts",
     "apps/app/tests/text-key.test.ts",
     "apps/app/tests/text-lock.test.ts",
-    "apps/app/tests/workspace-menu.test.ts",
-    "tests/gates.test.ts"
+    "apps/app/tests/workspace-menu.test.ts"
   ],
   "links": [
     {
@@ -246,6 +246,41 @@
       "control": "b04-e2e-axe",
       "kind": "regression",
       "reason": "Preserves existing regression control in shared test file apps/app/e2e/chat-feed.spec.ts."
+    },
+    {
+      "control": "held-files-e2e-outside",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/held-files.spec.ts."
+    },
+    {
+      "control": "held-files-e2e-wait",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/held-files.spec.ts."
+    },
+    {
+      "control": "held-files-e2e-large",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/held-files.spec.ts."
+    },
+    {
+      "control": "held-files-e2e-inspect",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/held-files.spec.ts."
+    },
+    {
+      "control": "held-files-e2e-quick",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/held-files.spec.ts."
+    },
+    {
+      "control": "held-files-e2e-link-back",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/held-files.spec.ts."
+    },
+    {
+      "control": "held-files-e2e-axe",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/e2e/held-files.spec.ts."
     },
     {
       "control": "kept-lost-answer",
@@ -1136,31 +1171,6 @@
       "control": "workspace-rename-bff",
       "kind": "regression",
       "reason": "Preserves existing regression control in shared test file apps/app/tests/workspace-menu.test.ts."
-    },
-    {
-      "control": "gates-run-all-legs",
-      "kind": "regression",
-      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
-    },
-    {
-      "control": "ci-workflow-least-privilege",
-      "kind": "regression",
-      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
-    },
-    {
-      "control": "web-ci-gate",
-      "kind": "regression",
-      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
-    },
-    {
-      "control": "web-e2e-lifecycle",
-      "kind": "regression",
-      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
-    },
-    {
-      "control": "spec-trace-valid",
-      "kind": "regression",
-      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
     }
   ]
 }
