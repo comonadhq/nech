@@ -145,4 +145,29 @@ begin
 end;
 $$;
 
+create or replace function private.end_messages_below_removed_data()
+returns trigger
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+begin
+  update private.pending_answers pa
+     set status = 'ended', answer = null, decided_at = new.redacted_at
+   where pa.workspace_id = new.workspace_id
+     and pa.conversation_id = new.conversation_id
+     and pa.knowledge_request_id is null
+     and pa.status = 'waiting'
+     and (new.id in (pa.thread_root_message_id, pa.causation_id, pa.reply_to_message_id)
+       or (new.id = any(pa.held_for_message_ids) and not exists (
+         select 1 from public.participants asker
+          where asker.workspace_id = new.workspace_id
+            and asker.id = new.sender_participant_id
+            and asker.kind = 'external_contact'
+       )));
+  return null;
+end;
+$$;
+
 reset lock_timeout;
