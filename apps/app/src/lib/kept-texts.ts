@@ -3,6 +3,7 @@ import type { ChosenFile } from "./chosen-files";
 import { hasContent, type Draft, type DraftPlace } from "./drafts";
 import {
   lastingOf,
+  refusalOfProgress,
   type FileProgress,
   type LastingProgress,
 } from "./file-sending";
@@ -110,6 +111,7 @@ interface LastFile {
   readonly id: string;
   readonly name: string;
   readonly progress: LastingProgress | null;
+  readonly refusal: string | null;
 }
 
 interface KeptPlace {
@@ -145,11 +147,7 @@ export const NO_ANSWER_REASON =
   "The page closed before the answer came. Retry is safe, because one message arrives only once.";
 export const COPIED_REASON =
   "This message also stands in a different tab. Retry is safe, because one message arrives only once.";
-const CONTENT_GONE: LastingProgress = {
-  kind: "failed",
-  reason: "The page was closed before Nech had this file",
-  stored: null,
-};
+const CONTENT_GONE = "The page was closed before Nech had this file";
 
 const keepDraft = (draft: Draft): KeptDraft => ({
   text: draft.text,
@@ -196,13 +194,11 @@ function keepAsDraft(
   return {
     text: submission.text,
     artefactVersionIds: submission.artefactVersionIds ?? [],
-    missingFiles: files.flatMap(({ name, progress }) =>
-      progress?.kind === "failed" ? [] : [name],
+    missingFiles: files.flatMap(({ name, refusal }) =>
+      refusal === null ? [name] : [],
     ),
-    refusedFiles: files.flatMap(({ id, name, progress }) =>
-      progress?.kind === "failed"
-        ? [{ id, name, refusal: progress.reason }]
-        : [],
+    refusedFiles: files.flatMap(({ id, name, refusal }) =>
+      refusal === null ? [] : [{ id, name, refusal }],
     ),
     isAlsoForChannel: submission.broadcastToChannel === true,
     messageKey: submission.idempotencyKey,
@@ -232,6 +228,15 @@ function keepUnsent(
   };
 }
 
+function canStayUnsent(files: readonly LastFile[]): boolean {
+  return (
+    (files.length === 0 || files.some(({ progress }) => progress !== null)) &&
+    files.every(
+      ({ progress, refusal }) => progress !== null || refusal !== null,
+    )
+  );
+}
+
 export function writeTexts({
   places,
   chats,
@@ -252,15 +257,20 @@ export function writeTexts({
         id: file.id,
         name: file.name,
         progress: lastingOf(progressOf(file)),
+        refusal: refusalOfProgress(progressOf(file)),
       }));
-      if (now.isRefused || files.every(({ progress }) => progress !== null))
+      if (now.isRefused || canStayUnsent(files))
         return [
           keepUnsent(
             now,
-            files.map(({ id, name, progress }) => ({
+            files.map(({ id, name, progress, refusal }) => ({
               id,
               name,
-              progress: progress ?? CONTENT_GONE,
+              progress: progress ?? {
+                kind: "failed",
+                reason: refusal ?? CONTENT_GONE,
+                stored: null,
+              },
             })),
           ),
         ];

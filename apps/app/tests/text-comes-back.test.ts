@@ -261,6 +261,43 @@ describe("a typed text after a load of the page", () => {
     }
   });
 
+  test("[control:text-back-refused-file] a file that Nech refused keeps its reason, and the text comes back into the field when no other file is there", async () => {
+    const REFUSED = "Nech did not take this file";
+    const refused = {
+      "setup.exe": { kind: "failed" as const, reason: REFUSED, stored: null },
+    };
+    for (const names of [["setup.exe"], ["prices.csv", "setup.exe"]]) {
+      const store = createTabStorage();
+      const { memory, press } = openTab(store, {
+        progress: { ...refused, ...readyFile("prices.csv") },
+      });
+      memory.openChat(OFFICE);
+      await settle();
+      memory.setDraft(OFFICE, {
+        text: "Install this",
+        files: names.map(chosen),
+      });
+      press();
+      await settle();
+      const back = openTab(store);
+      await settle();
+      const { text, files, missingFiles } = back.memory.getDraft(OFFICE);
+      if (names.length === 1) {
+        expect(unsentOf(back)).toEqual([]);
+        expect({ text, missingFiles }).toEqual({
+          text: "Install this",
+          missingFiles: [],
+        });
+        expect(files).toMatchObject([{ name: "setup.exe", refusal: REFUSED }]);
+      } else {
+        expect(text).toBe("");
+        expect(unsentOf(back)).toMatchObject([
+          { text: "Install this", files: names },
+        ]);
+      }
+    }
+  });
+
   test("[control:text-back-field-note] a message that is a text in its field again gets a note when a different chat is open", async () => {
     const store = createTabStorage();
     const { memory, press } = openTab(store);

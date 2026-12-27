@@ -109,21 +109,25 @@ const STILL_CHECKED_REASON =
 
 export function lastingOf(progress: FileProgress): LastingProgress | null {
   switch (progress.kind) {
-    case "waiting":
-    case "uploading":
-      return null;
     case "checking":
     case "ready":
       return progress;
     case "failed":
-      return progress.stored === null && progress.reason === NO_ANSWER_REASON
-        ? null
-        : progress;
+      return progress.stored === null ? null : progress;
+    case "waiting":
+    case "uploading":
+      return null;
     default: {
       const unhandled: never = progress;
       return unhandled;
     }
   }
+}
+
+export function refusalOfProgress(progress: FileProgress): string | null {
+  return progress.kind === "failed" && progress.reason !== NO_ANSWER_REASON
+    ? progress.reason
+    : null;
 }
 
 function failedFilesReason(count: number): string {

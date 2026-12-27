@@ -101,7 +101,7 @@ export function openTab(
   const queue = [...outcomes];
   const restored = new Map<string, FileProgress>();
   const progressOf = ({ id, name }: ChosenFile): FileProgress =>
-    restored.get(id) ?? progress[name] ?? { kind: "uploading" };
+    restored.get(id) ?? progress[name] ?? { kind: "waiting" };
   const sent: PendingSubmission[] = [];
   const keptAtSend: (string | null)[] = [];
   const told: string[] = [];
