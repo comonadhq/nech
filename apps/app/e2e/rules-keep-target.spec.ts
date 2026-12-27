@@ -4,6 +4,7 @@ import {
   assertZeroAxeViolations,
   choose,
   field,
+  holdLateClickGuard,
   test,
   type Board,
 } from "./support/harness";
@@ -39,6 +40,16 @@ const writeRules = (
 const WORKSPACE = { scope: "workspace" } as const;
 const result = (page: Page) =>
   page.locator("dl div").filter({ hasText: "maxHopDepth" }).locator("dd");
+
+async function holdRefreshes(page: Page): Promise<() => void> {
+  const isReleased = Promise.withResolvers<void>();
+  await page.route(/_rsc=/u, async (route) => {
+    const response = await route.fetch();
+    await isReleased.promise;
+    await route.fulfill({ response });
+  });
+  return isReleased.resolve;
+}
 
 test("[control:rules-target] with no target the page asks for one, and a draft stays with its AI when a new name comes first", async ({
   page,
@@ -90,7 +101,7 @@ test("[control:rules-reload] a reload takes the newest rules, keeps the own chan
     maxWorkflowMessages: 10,
   });
   expect(await save(page, 409)).toMatchObject({ expectedVersion: 1 });
-  await button(page, "Reload").click();
+  await button(page, "Reload").press("Enter");
   await expect(chain(page)).toHaveValue("4");
   await expect(messages(page)).toHaveValue("10");
   await expect(page.getByLabel("burstPerMinute")).toHaveValue("");
@@ -103,18 +114,31 @@ test("[control:rules-reload] a reload takes the newest rules, keeps the own chan
     expectedVersion: 2,
     rules: { maxHopDepth: 4, maxWorkflowMessages: 10 },
   });
-  await button(page, "Reload").click();
-  await expect(chain(page)).toHaveValue("1");
-  await expect(
-    page.getByText("maxHopDepth: you wrote 4, and now it is 1."),
-  ).toBeVisible();
+  const apply = button(page, "Apply choices");
+  await expect(apply).toBeDisabled();
+  await expect(button(page, "Keep 1")).toBeVisible();
   await assertZeroAxeViolations(page, "two values for one rule");
-  await button(page, "Use 4").click();
-  await expect(chain(page)).toHaveValue("4");
-  await expect(page.getByText("you wrote 4")).toHaveCount(0);
-  expect(await save(page, 200)).toMatchObject({
+  await button(page, "Use 4").press("Enter");
+  await expect(button(page, "Save")).toBeDisabled();
+  await writeRules(board, WORKSPACE, 3, {
+    maxHopDepth: 0,
+    maxWorkflowMessages: 8,
+  });
+  await expect(result(page)).toHaveText("0");
+  await expect(button(page, "Use 4")).toHaveAttribute("aria-pressed", "true");
+  await expect(button(page, "Keep 1")).toBeVisible();
+  await apply.press("Enter");
+  expect(await save(page, 409)).toMatchObject({
     expectedVersion: 3,
     rules: { maxHopDepth: 4, maxWorkflowMessages: 10 },
+  });
+  await expect(apply).toBeDisabled();
+  await button(page, "Keep 0").press("Space");
+  await apply.press("Enter");
+  await expect(chain(page)).toHaveValue("0");
+  expect(await save(page, 200)).toMatchObject({
+    expectedVersion: 4,
+    rules: { maxHopDepth: 0, maxWorkflowMessages: 8 },
   });
 });
 
@@ -125,11 +149,7 @@ test("[control:rules-after-save] an edit directly after a save starts with the s
   await board.alice.login(page, "governance");
   await button(page, "Edit policy").click();
   await chain(page).fill("2");
-  const isReleased = Promise.withResolvers<void>();
-  await page.route(/_rsc=/u, async (route) => {
-    await isReleased.promise;
-    await route.continue();
-  });
+  const release = await holdRefreshes(page);
   await save(page, 200);
   await button(page, "Edit policy").click();
   await expect(chain(page)).toHaveValue("2");
@@ -138,7 +158,8 @@ test("[control:rules-after-save] an edit directly after a save starts with the s
     expectedVersion: 1,
     rules: { maxHopDepth: 2, maxWorkflowMessages: 9 },
   });
-  isReleased.resolve();
+  release();
+  await expect(result(page)).toHaveText("2");
   await expect(
     page.getByRole("heading", { name: "Policy for the workspace · Version 2" }),
   ).toBeVisible();
@@ -275,3 +296,105 @@ for (const other of ["valid", "missing"]) {
     await expect(result(page)).toHaveText("1");
   });
 }
+
+for (const width of [1280, 390]) {
+  test.describe(`[control:rules-one-press] at ${width} px`, () => {
+    test.use({ viewport: { width, height: 844 } });
+    test("a double press changes only the selected rule, and applying choices sends nothing", async ({
+      page,
+      board,
+    }) => {
+      const burst = page.getByLabel("burstPerMinute");
+      await writeRules(board, WORKSPACE, 0, {
+        maxHopDepth: 5,
+        burstPerMinute: 9,
+      });
+      await board.alice.login(page, "governance");
+      await button(page, "Edit policy").click();
+      await chain(page).fill("8");
+      await burst.fill("90");
+      await writeRules(board, WORKSPACE, 1, {
+        maxHopDepth: 1,
+        burstPerMinute: 3,
+      });
+      await save(page, 409);
+      let writes = 0;
+      page.on("request", (r) => {
+        if (r.method() === "POST" && r.url().endsWith("/policies")) writes++;
+      });
+      const apply = button(page, "Apply choices");
+      const use = button(page, "Use 8");
+      const other = button(page, "Use 90");
+      await expect(
+        page.getByText(/Somebody saved version 2/u),
+      ).toBeInViewport();
+      await expect(use).toBeInViewport();
+      const place = await other.boundingBox();
+      await use.dblclick();
+      await expect(use).toHaveAttribute("aria-pressed", "true");
+      await expect(other).toHaveAttribute("aria-pressed", "false");
+      expect(await other.boundingBox()).toEqual(place);
+      await expect(apply).toBeDisabled();
+      await expect(button(page, "Save")).toBeDisabled();
+      await button(page, "Keep 3").click();
+      await apply.dblclick();
+      await expect(chain(page)).toHaveValue("8");
+      await expect(burst).toHaveValue("3");
+      await expect(button(page, "Save")).toBeEnabled();
+      expect(writes).toBe(0);
+      expect(await save(page, 200)).toMatchObject({
+        expectedVersion: 2,
+        rules: { maxHopDepth: 8, burstPerMinute: 3 },
+      });
+    });
+  });
+}
+
+test("[control:rules-save-twice] a second press on Save cannot choose a value that appears there", async ({
+  page,
+  board,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await holdLateClickGuard(page);
+  await board.alice.login(page, "governance");
+  const use = button(page, "Use 10:00 to 11:00 UTC");
+  const saveButton = button(page, "Save");
+  const edit = async (version: number) => {
+    await button(page, "Edit policy").click();
+    await page.getByLabel(/Quiet start/u).fill("10:00");
+    await page.getByLabel(/Quiet end/u).fill("11:00");
+    await writeRules(board, WORKSPACE, version, {
+      quietWindow: { startMinute: 720 + version, endMinute: 900 },
+    });
+  };
+  await edit(0);
+  await save(page, 409);
+  await expect(use).toBeInViewport();
+  const place = await use.boundingBox();
+  if (!place) throw new Error("Expected a choice");
+  await button(page, "Discard").press("Enter");
+  await edit(1);
+  const y = place.y + place.height / 2;
+  const x = await saveButton.evaluate((node, y) => {
+    node.scrollIntoView({ block: "center" });
+    let scroller = node.parentElement;
+    while (scroller && scroller.scrollHeight <= scroller.clientHeight)
+      scroller = scroller.parentElement;
+    if (!scroller) throw new Error("Expected the page");
+    const box = node.getBoundingClientRect();
+    scroller.scrollBy(0, box.y + box.height / 2 - y);
+    return box.x + box.width / 2;
+  }, y);
+  await expect(saveButton).toBeInViewport();
+  await page.mouse.click(x, y);
+  await expect(use).toBeInViewport();
+  expect(
+    await use.evaluate(
+      (node, { x, y }) => node.contains(document.elementFromPoint(x, y)),
+      { x, y },
+    ),
+  ).toBe(true);
+  await page.mouse.click(x, y);
+  await expect(use).toHaveAttribute("aria-pressed", "false");
+  await expect(button(page, "Apply choices")).toBeDisabled();
+});

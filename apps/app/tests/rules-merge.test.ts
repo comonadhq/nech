@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { PolicyLayerRulesDto } from "@nech/contracts";
 import * as m from "../src/lib/governance-model";
-import { mergePolicyDraft, takeOwnValue } from "../src/lib/policy-merge";
+import { mergePolicyDraft } from "../src/lib/policy-merge";
 
 const TARGET = { scope: "workspace" } as const;
 const NIGHT = { startMinute: 1320, endMinute: 360 };
@@ -18,13 +18,24 @@ function edit(
     kind: "editing",
     base,
     ...m.formOf(base),
-    clashes: [],
     ...change,
   };
 }
 
-const reload = (state: m.PolicyDraftState, newest: m.SavedPolicy) =>
-  mergePolicyDraft(m.onPolicyConflict(state, newest));
+function conflict(state: m.PolicyDraftState, newest: m.SavedPolicy) {
+  const result = m.onPolicyConflict(state, newest);
+  if (result.kind !== "conflict") throw new Error("Expected a conflict");
+  return result;
+}
+
+function resolved(
+  state: ReturnType<typeof conflict>,
+  choices: typeof state.choices = {},
+) {
+  const { draft } = mergePolicyDraft({ ...state, choices });
+  if (!draft) throw new Error("A choice is missing");
+  return draft;
+}
 
 function sent(state: m.PolicyDraftState) {
   const input = m.toSetPolicyInput(state, TARGET);
@@ -33,14 +44,12 @@ function sent(state: m.PolicyDraftState) {
   return { expectedVersion, rules };
 }
 
-const clashesOf = (state: m.PolicyDraftState) =>
-  state.kind === "editing"
-    ? state.clashes.map(({ field, mine }) => [
-        field,
-        m.wordsOfField(mine, field),
-        m.wordsOfField(m.formOf(state.base), field),
-      ])
-    : null;
+const asks = (state: ReturnType<typeof conflict>) =>
+  mergePolicyDraft(state).questions.map(({ field, mine, now }) => [
+    field,
+    mine,
+    now,
+  ]);
 
 describe("a reload after a conflict", () => {
   test("[control:rules-merge-other] it takes the newest rules and puts only the changed rules on top", () => {
@@ -58,15 +67,15 @@ describe("a reload after a conflict", () => {
       blockedActions: ["deploy", "pay"],
       quietWindows: [NIGHT],
     });
-    const merged = reload(mine, newest);
-    expect(clashesOf(merged)).toEqual([]);
-    expect(sent(merged)).toEqual({
+    const merged = conflict(mine, newest);
+    expect(asks(merged)).toEqual([]);
+    expect(sent(resolved(merged))).toEqual({
       expectedVersion: 2,
       rules: { ...newest.rules, maxHopDepth: 4 },
     });
   });
 
-  test("[control:rules-merge-same] when both changed the same rule, the newest value stands until the person takes the own one", () => {
+  test("[control:rules-merge-same] each disputed rule needs an explicit choice before the draft changes", () => {
     const base = saved(1, { maxHopDepth: 5, paused: false });
     const mine = edit(base, {
       rules: { maxHopDepth: 8, paused: true },
@@ -77,16 +86,24 @@ describe("a reload after a conflict", () => {
       paused: true,
       quietWindows: [NIGHT],
     });
-    const merged = reload(mine, newest);
-    expect(clashesOf(merged)).toEqual([
+    const merged = conflict(mine, newest);
+    expect(asks(merged)).toEqual([
       ["maxHopDepth", "8", "1"],
       ["quiet", "20:00 to 06:00 UTC", "22:00 to 06:00 UTC"],
     ]);
-    expect(sent(merged)).toEqual({ expectedVersion: 2, rules: newest.rules });
-    const taken = takeOwnValue(merged, "maxHopDepth");
-    expect(clashesOf(taken)?.map(([field]) => field)).toEqual(["quiet"]);
-    expect(sent(taken).rules).toEqual({ ...newest.rules, maxHopDepth: 8 });
-    expect(sent(takeOwnValue(taken, "quiet")).rules).toEqual({
+    expect(mergePolicyDraft(merged).draft).toBeNull();
+    expect(
+      mergePolicyDraft({ ...merged, choices: { maxHopDepth: "mine" } }).draft,
+    ).toBeNull();
+    expect(
+      sent(resolved(merged, { maxHopDepth: "saved", quiet: "saved" })),
+    ).toEqual({ expectedVersion: 2, rules: newest.rules });
+    expect(
+      sent(resolved(merged, { maxHopDepth: "mine", quiet: "saved" })).rules,
+    ).toEqual({ ...newest.rules, maxHopDepth: 8 });
+    expect(
+      sent(resolved(merged, { maxHopDepth: "mine", quiet: "mine" })).rules,
+    ).toEqual({
       maxHopDepth: 8,
       paused: true,
       quietWindow: { startMinute: 1200, endMinute: 360 },
@@ -128,27 +145,71 @@ describe("a reload after a conflict", () => {
     },
   ] as const)("[control:rules-merge-removed] $name", (row) => {
     const base = saved(1, row.base);
-    const merged = reload(edit(base, { rules: row.own }), saved(2, row.newest));
-    expect(clashesOf(merged)).toEqual(row.clashes.map((one) => [...one]));
-    expect(sent(merged).rules).toEqual(row.goesOut);
+    const merged = conflict(
+      edit(base, { rules: row.own }),
+      saved(2, row.newest),
+    );
+    expect(asks(merged)).toEqual(row.clashes.map((one) => [...one]));
+    expect(sent(resolved(merged, { maxHopDepth: "saved" })).rules).toEqual(
+      row.goesOut,
+    );
   });
 
   test("[control:rules-merge-again] a second person who saves between the reload and the press starts a new question", () => {
     const base = saved(1, { maxHopDepth: 5 });
-    const once = reload(
+    const once = conflict(
       edit(base, { rules: { maxHopDepth: 4 } }),
       saved(2, { maxHopDepth: 5, burstPerMinute: 3 }),
     );
-    expect(sent(once)).toEqual({
+    expect(sent(resolved(once))).toEqual({
       expectedVersion: 2,
       rules: { maxHopDepth: 4, burstPerMinute: 3 },
     });
-    const twice = reload(once, saved(3, { maxHopDepth: 2, burstPerMinute: 3 }));
-    expect(clashesOf(twice)).toEqual([["maxHopDepth", "4", "2"]]);
-    expect(sent(twice)).toEqual({
+    const twice = conflict(
+      resolved(once),
+      saved(3, { maxHopDepth: 2, burstPerMinute: 3 }),
+    );
+    expect(asks(twice)).toEqual([["maxHopDepth", "4", "2"]]);
+    expect(sent(resolved(twice, { maxHopDepth: "saved" }))).toEqual({
       expectedVersion: 3,
       rules: { maxHopDepth: 2, burstPerMinute: 3 },
     });
+  });
+
+  test("[control:rules-merge-open] choices stay with the version shown, and the next conflict asks again", () => {
+    const first = conflict(
+      edit(saved(1, { maxHopDepth: 5 }), {
+        rules: { maxHopDepth: 4, blockedActions: ["deploy"] },
+      }),
+      saved(2, { maxHopDepth: 2 }),
+    );
+    const answered = { ...first, choices: { maxHopDepth: "mine" } } as const;
+    const newest = saved(3, { maxHopDepth: 1, burstPerMinute: 3 });
+    expect(m.onPolicyRefresh(first, newest)).toEqual(first);
+    expect(m.onPolicyRefresh(answered, newest)).toEqual(answered);
+    expect(m.toSetPolicyInput(answered, TARGET).ok).toBe(false);
+    const draft = resolved(first, answered.choices);
+    expect(sent(draft)).toEqual({
+      expectedVersion: 2,
+      rules: { maxHopDepth: 4, blockedActions: ["deploy"] },
+    });
+    const again = conflict(draft, newest);
+    expect(asks(again)).toEqual([["maxHopDepth", "4", "1"]]);
+    expect(mergePolicyDraft(again).draft).toBeNull();
+    expect(sent(resolved(again, { maxHopDepth: "saved" })).rules).toEqual({
+      ...newest.rules,
+      blockedActions: ["deploy"],
+    });
+  });
+
+  test("[control:rules-merge-order] the same actions in a different order are the same rule", () => {
+    const merged = conflict(
+      edit(saved(1, { blockedActions: ["deploy"] }), {
+        rules: { blockedActions: ["deploy", "pay"] },
+      }),
+      saved(2, { blockedActions: ["pay", "deploy"] }),
+    );
+    expect(asks(merged)).toEqual([]);
   });
 
   test("[control:rules-quiet-stays] a save that does not change the quiet time sends the stored one back", () => {

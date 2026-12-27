@@ -141,9 +141,10 @@ test.describe("[control:b21-e2e-governance] Governance", () => {
       await save(page, 409);
       await expect(page.getByText(/Somebody saved version 1/)).toBeVisible();
       await expect(page.getByLabel("maxHopDepth")).toHaveValue("1");
-      await button(page, "Reload").click();
-      await expect(page.getByLabel("maxHopDepth")).toHaveValue("2");
+      await expect(button(page, "Keep 2")).toBeVisible();
       await button(page, "Use 1").click();
+      await button(page, "Apply choices").click();
+      await expect(page.getByLabel("maxHopDepth")).toHaveValue("1");
       await scan(page, "rebased");
       expect(await save(page)).toMatchObject({
         expectedVersion: 1,

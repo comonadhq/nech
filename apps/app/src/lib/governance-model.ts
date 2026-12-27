@@ -42,7 +42,10 @@ export function formOf({ rules }: SavedPolicy): PolicyForm {
 }
 export function wordsOfField(form: PolicyForm, field: PolicyField): string {
   if (field === "paused") return form.rules.paused === true ? "on" : "off";
-  if (field !== "quiet") return String(form.rules[field] ?? "") || "not set";
+  if (field !== "quiet") {
+    const value = form.rules[field] ?? "";
+    return String(Array.isArray(value) ? value.toSorted() : value) || "not set";
+  }
   return form.quiet.kind === "none"
     ? "not set"
     : `${form.quiet.start} to ${form.quiet.end} UTC`;
@@ -52,20 +55,16 @@ export type SavedPolicy = Pick<
   "version" | "rules"
 >;
 export const NO_POLICY: SavedPolicy = { version: 0, rules: {} };
+interface PolicyDraft extends PolicyForm {
+  readonly base: SavedPolicy;
+}
 export type PolicyDraftState =
   | { readonly kind: "viewing"; readonly saved: SavedPolicy }
-  | (PolicyForm & {
-      readonly kind: "editing";
-      readonly base: SavedPolicy;
-      readonly clashes: readonly {
-        readonly field: PolicyField;
-        readonly mine: PolicyForm;
-      }[];
-    })
-  | (PolicyForm & {
+  | (PolicyDraft & { readonly kind: "editing" })
+  | (PolicyDraft & {
       readonly kind: "conflict";
-      readonly base: SavedPolicy;
       readonly newest: SavedPolicy;
+      readonly choices: Partial<Record<PolicyField, "mine" | "saved">>;
     });
 export type PolicyFieldErrors = Readonly<
   Partial<Record<"quietStart" | "quietEnd" | "rules", string>>
@@ -142,7 +141,6 @@ export function openPolicyDraft(
         kind: "editing",
         base: state.saved,
         ...formOf(state.saved),
-        clashes: [],
       }
     : state;
 }
@@ -188,16 +186,16 @@ export function onPolicyConflict(
   newest: SavedPolicy,
 ): PolicyDraftState {
   return state.kind === "editing"
-    ? { ...state, kind: "conflict", newest }
+    ? { ...state, kind: "conflict", newest, choices: {} }
     : state;
 }
 export function onPolicyRefresh(
   state: PolicyDraftState,
   read: SavedPolicy,
 ): PolicyDraftState {
-  return state.kind === "viewing" && read.version > state.saved.version
-    ? { kind: "viewing", saved: read }
-    : state;
+  if (state.kind === "viewing" && read.version > state.saved.version)
+    return { kind: "viewing", saved: read };
+  return state;
 }
 export function discardPolicyDraft(state: PolicyDraftState): PolicyDraftState {
   switch (state.kind) {

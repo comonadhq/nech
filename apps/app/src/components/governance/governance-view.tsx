@@ -88,14 +88,12 @@ export function GovernanceClient(
               targetName={nameTarget(gov.target, props)}
               state={gov.state}
               setDraft={gov.setDraft}
-              onTakeOwn={gov.takeOwn}
               whyClosed={gov.canEdit ? null : gov.whyClosed}
               busy={gov.busy}
               guard={gov.guard}
               onEdit={gov.edit}
               onUpdateRules={gov.updateRules}
               onSave={gov.save}
-              onReloadConflict={gov.reloadConflict}
               onDiscard={gov.discard}
             />
           ) : (

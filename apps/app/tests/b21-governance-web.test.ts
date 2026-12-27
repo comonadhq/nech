@@ -7,7 +7,6 @@ const target = { scope: "workspace" } as const;
 const draft = {
   kind: "editing",
   base: m.NO_POLICY,
-  clashes: [],
   rules: { paused: true, maxHopDepth: 3 },
   quiet: { kind: "window", start: "22:00", end: "06:00" },
 } as const;
@@ -120,7 +119,12 @@ test("[control:b21-web-policy-model] a refresh keeps the draft, a conflict keeps
   expect(m.onPolicyRefresh(authored, second)).toEqual(authored);
   expect(input(authored).expectedVersion).toBe(1);
   const conflict = m.onPolicyConflict(authored, second);
-  expect(conflict).toEqual({ ...authored, kind: "conflict", newest: second });
+  expect(conflict).toEqual({
+    ...authored,
+    kind: "conflict",
+    newest: second,
+    choices: {},
+  });
   expect(m.onPolicyRefresh(conflict, third)).toEqual(conflict);
   const viewing = m.discardPolicyDraft(conflict);
   expect(viewing).toEqual({ kind: "viewing", saved: second });

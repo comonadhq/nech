@@ -10,12 +10,9 @@ import {
   Label,
 } from "@nech/ui";
 import type * as React from "react";
-import {
-  formOf,
-  wordsOfField,
-  type PolicyDraftState,
-  type PolicyField,
-} from "../../lib/governance-model";
+import type { PolicyDraftState } from "../../lib/governance-model";
+import { mergePolicyDraft } from "../../lib/policy-merge";
+import { closeWithOnePress } from "../list-page/late-clicks";
 import { Choice, TextField } from "../workspace-chrome";
 import type { GovernanceEditGuardState } from "./governance-view-model";
 
@@ -28,10 +25,13 @@ export interface PolicyEditorCardProps {
   readonly guard: GovernanceEditGuardState;
   readonly onEdit: () => void;
   readonly onUpdateRules: (rules: PolicyLayerRulesDto) => void;
-  readonly onSave: () => Promise<void>;
-  readonly onReloadConflict: () => void;
+  readonly onSave: (press: React.MouseEvent) => Promise<void>;
   readonly onDiscard: () => void;
-  readonly onTakeOwn: (field: PolicyField) => void;
+}
+
+function focusConflict(message: HTMLParagraphElement | null) {
+  message?.focus({ preventScroll: true });
+  message?.scrollIntoView({ block: "center" });
 }
 
 export function PolicyEditorCard({
@@ -44,11 +44,10 @@ export function PolicyEditorCard({
   onEdit,
   onUpdateRules,
   onSave,
-  onReloadConflict,
   onDiscard,
-  onTakeOwn,
 }: PolicyEditorCardProps): React.JSX.Element {
   const { version } = state.kind === "viewing" ? state.saved : state.base;
+  const review = state.kind === "conflict" ? mergePolicyDraft(state) : null;
   const quiet =
     state.kind !== "viewing" && state.quiet.kind === "window"
       ? state.quiet
@@ -63,38 +62,59 @@ export function PolicyEditorCard({
         <Button onClick={onEdit}>Edit policy</Button>
       ) : (
         <>
-          {state.kind === "conflict" ? (
-            <Alert>
-              <AlertDescription>
-                Somebody saved version {state.newest.version} of these rules.
-                “Reload” takes it and keeps only what you changed.{" "}
-                <Button disabled={!guard.canReload} onClick={onReloadConflict}>
-                  Reload
-                </Button>
-              </AlertDescription>
-            </Alert>
-          ) : null}
           {whyClosed === null ? null : (
             <Alert>
               <AlertDescription>{whyClosed}</AlertDescription>
             </Alert>
           )}
-          {state.kind === "editing"
-            ? state.clashes.map(({ field, mine }) => (
-                <Alert key={field}>
-                  <AlertDescription>
-                    {field}: you wrote {wordsOfField(mine, field)}, and now it
-                    is {wordsOfField(formOf(state.base), field)}.{" "}
-                    <Button
-                      disabled={guard.fieldsetDisabled}
-                      onClick={() => onTakeOwn(field)}
-                    >
-                      Use {wordsOfField(mine, field)}
-                    </Button>
-                  </AlertDescription>
-                </Alert>
-              ))
-            : null}
+          {state.kind === "conflict" && review ? (
+            <Alert className="space-y-3">
+              <p tabIndex={-1} ref={focusConflict}>
+                Somebody saved version {state.newest.version} of these rules.{" "}
+                {review.questions.length
+                  ? "Choose a value for each rule you both changed. Apply your choices, then review the draft before you save."
+                  : "Reload to add your changes to that version. You can review the draft before you save."}
+              </p>
+              {review.questions.map(({ field, mine, now }) => (
+                <fieldset key={field} className="min-w-0 space-y-1">
+                  <legend className="font-semibold">{field}</legend>
+                  <div className="flex flex-wrap gap-2">
+                    {(["saved", "mine"] as const).map((choice) => (
+                      <Button
+                        key={choice}
+                        variant={
+                          state.choices[field] === choice
+                            ? "primary"
+                            : "secondary"
+                        }
+                        className="h-auto min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere]"
+                        disabled={!guard.canReload}
+                        aria-pressed={state.choices[field] === choice}
+                        onClick={() =>
+                          setDraft({
+                            ...state,
+                            choices: { ...state.choices, [field]: choice },
+                          })
+                        }
+                      >
+                        {choice === "mine" ? `Use ${mine}` : `Keep ${now}`}
+                      </Button>
+                    ))}
+                  </div>
+                </fieldset>
+              ))}
+              <Button
+                disabled={!guard.canReload || !review.draft}
+                onClick={(press) =>
+                  closeWithOnePress(press, () => {
+                    if (review.draft) setDraft(review.draft);
+                  })
+                }
+              >
+                {review.questions.length ? "Apply choices" : "Reload"}
+              </Button>
+            </Alert>
+          ) : null}
           <fieldset disabled={guard.fieldsetDisabled} className="space-y-4">
             <Choice
               label="Wake mode"
@@ -184,7 +204,7 @@ export function PolicyEditorCard({
                 />
               ))}
             </div>
-            <Button disabled={!guard.canSave} onClick={() => void onSave()}>
+            <Button disabled={!guard.canSave} onClick={onSave}>
               Save
             </Button>
           </fieldset>

@@ -30,40 +30,28 @@ function take(from: PolicyForm, into: PolicyForm, field: PolicyField) {
   };
 }
 
-export function mergePolicyDraft(state: PolicyDraftState): PolicyDraftState {
-  if (state.kind !== "conflict") return state;
-  const [base, newest] = [formOf(state.base), formOf(state.newest)];
-  const differs = (one: PolicyForm, other: PolicyForm, field: PolicyField) =>
-    wordsOfField(one, field) !== wordsOfField(other, field);
-  const mine = Object.keys(FIELDS)
-    .filter(isField)
-    .filter((field) => differs(state, base, field));
-  const clashes = mine.filter(
-    (field) => differs(newest, base, field) && differs(state, newest, field),
-  );
-  return {
-    kind: "editing",
-    base: state.newest,
-    ...mine
-      .filter((field) => !clashes.includes(field))
-      .reduce((form, field) => take(state, form, field), newest),
-    clashes: clashes.map((field) => ({
-      field,
-      mine: take(state, newest, field),
-    })),
-  };
-}
-
-export function takeOwnValue(
-  state: PolicyDraftState,
-  field: PolicyField,
-): PolicyDraftState {
-  if (state.kind !== "editing") return state;
-  const clash = state.clashes.find((one) => one.field === field);
-  if (clash === undefined) return state;
-  return {
-    ...state,
-    ...take(clash.mine, state, field),
-    clashes: state.clashes.filter((one) => one !== clash),
-  };
+export function mergePolicyDraft(
+  state: Extract<PolicyDraftState, { kind: "conflict" }>,
+) {
+  const base = formOf(state.base);
+  const newest = formOf(state.newest);
+  let form = newest;
+  const questions = [];
+  for (const field of Object.keys(FIELDS).filter(isField)) {
+    const before = wordsOfField(base, field);
+    const mine = wordsOfField(state, field);
+    const now = wordsOfField(newest, field);
+    if (mine === before || mine === now) continue;
+    if (before !== now) {
+      questions.push({ field, mine, now });
+      if (state.choices[field] !== "mine") continue;
+    }
+    form = take(state, form, field);
+  }
+  const draft = questions.every(
+    ({ field }) => state.choices[field] !== undefined,
+  )
+    ? { kind: "editing" as const, base: state.newest, ...form }
+    : null;
+  return { questions, draft };
 }

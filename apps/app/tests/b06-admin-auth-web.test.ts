@@ -742,7 +742,6 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         state: {
           kind: "editing",
           base: { version: 1, rules: {} },
-          clashes: [],
           rules: {},
           quiet: { kind: "none" },
         },
@@ -763,6 +762,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           kind: "conflict",
           base: { version: 1, rules: {} },
           newest: { version: 2, rules: {} },
+          choices: {},
           rules: {},
           quiet: { kind: "none" },
         },

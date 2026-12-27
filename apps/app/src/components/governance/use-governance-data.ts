@@ -7,7 +7,8 @@ import type {
 } from "@nech/contracts";
 import { useMutation } from "@tanstack/react-query";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
-import { useState } from "react";
+import { useState, type MouseEvent } from "react";
+import { closeWithOnePress } from "../list-page/late-clicks";
 import { usePageRefresh } from "../chrome/page-refresh";
 import { managedChannelIds } from "../../lib/contacts-model";
 import {
@@ -22,10 +23,8 @@ import {
   resolvePolicyTarget,
   toSetPolicyInput,
   type PolicyDraftState,
-  type PolicyField,
   type PolicyViewer,
 } from "../../lib/governance-model";
-import { mergePolicyDraft, takeOwnValue } from "../../lib/policy-merge";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { useOptionalQueryClient } from "../providers";
 import { useWorkspaceEvent } from "../workspace-chrome";
@@ -151,7 +150,7 @@ export function useGovernanceData(props: GovernanceClientProps) {
     }
   }
 
-  async function save() {
+  async function save(press: MouseEvent) {
     if (!target || saveMutation.isPending) return;
     const input = toSetPolicyInput(state, target);
     if (!input.ok) {
@@ -170,7 +169,9 @@ export function useGovernanceData(props: GovernanceClientProps) {
         refreshPage();
         return;
       case "conflict":
-        setDraft(onPolicyConflict(state, outcome.newest));
+        closeWithOnePress(press, () =>
+          setDraft(onPolicyConflict(state, outcome.newest)),
+        );
         setNotice("");
         return;
       case "forbidden":
@@ -190,10 +191,6 @@ export function useGovernanceData(props: GovernanceClientProps) {
     }
   }
 
-  function reloadConflict() {
-    setDraft(mergePolicyDraft(state));
-  }
-
   function discard() {
     setDraft(discardPolicyDraft(state));
     setNotice("");
@@ -211,7 +208,6 @@ export function useGovernanceData(props: GovernanceClientProps) {
     canEdit,
     state,
     setDraft,
-    takeOwn: (field: PolicyField) => setDraft(takeOwnValue(state, field)),
     notice: canEdit ? notice : "",
     busy: saveMutation.isPending,
     guard,
@@ -219,7 +215,6 @@ export function useGovernanceData(props: GovernanceClientProps) {
     edit,
     updateRules,
     save,
-    reloadConflict,
     discard,
   };
 }
