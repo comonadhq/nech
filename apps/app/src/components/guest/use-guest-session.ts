@@ -286,7 +286,10 @@ export function useGuestSession() {
     async (
       activeSession: GuestSessionPublicView,
       threadRootOverride?: string | null,
-      options?: { readonly incremental?: boolean | undefined },
+      options?: {
+        readonly incremental?: boolean | undefined;
+        readonly inBackground?: boolean | undefined;
+      },
     ) => {
       const contactId = boundContactIdRef.current ?? activeSession.contactId;
       const requestSeq = ++feedLoadSeqRef.current;
@@ -296,7 +299,7 @@ export function useGuestSession() {
       const isCurrent = () =>
         feedLoadSeqRef.current === requestSeq && !controller.signal.aborted;
 
-      setLoadingFeed(true);
+      if (options?.inBackground !== true) setLoadingFeed(true);
       setFeedError(null);
       const effectiveThreadId = resolveGuestThreadTarget({
         historyMode: activeSession.historyMode,
@@ -764,6 +767,7 @@ export function useGuestSession() {
               if (parsed.type === "message.created") {
                 void loadFeedRef.current(activeSession, undefined, {
                   incremental: true,
+                  inBackground: true,
                 });
               } else if (
                 parsed.type === "resync" ||
@@ -771,7 +775,9 @@ export function useGuestSession() {
                 parsed.type === "message.deleted" ||
                 parsed.type === "artefact.updated"
               ) {
-                void loadFeedRef.current(activeSession);
+                void loadFeedRef.current(activeSession, undefined, {
+                  inBackground: true,
+                });
               }
             }
             if (changesFilesOfGuest(parsed.type)) {
@@ -850,6 +856,7 @@ export function useGuestSession() {
           if (res.ok) {
             void loadFeedRef.current(activeSession, undefined, {
               incremental: true,
+              inBackground: true,
             });
           } else {
             handleApiFailure(res.status, res.code);
@@ -960,6 +967,7 @@ export function useGuestSession() {
       if (liveSession !== null && liveSession.state === "active") {
         void loadFeedRef.current(liveSession, undefined, {
           incremental: true,
+          inBackground: true,
         });
       }
       return { ok: true };

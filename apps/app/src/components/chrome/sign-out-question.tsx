@@ -17,7 +17,7 @@ import {
 } from "../ai-topics/ai-topics-draft";
 import { NOT_SIGNED_OUT, type SignOutOutcome } from "../auth/auth-api";
 import type { UnsentCount } from "../../lib/chat-memory";
-import { useChatMemory } from "../chat-memory-provider";
+import { useChatMemory, useLibraryUploads } from "../chat-memory-provider";
 import { useDecisionStores } from "../home/decision-store";
 import { describeLostTexts, type LostText } from "../home/texts-to-lose";
 
@@ -26,6 +26,8 @@ const MESSAGE: LostText = "a message";
 const TOPICS: LostText = "the topics of an AI";
 const CHOSEN_FILES =
   "Files that you chose for a message did not go out yet. Nech forgets them when you sign out.";
+const LIBRARY_FILE =
+  "A file for the Library is still on its way. When you sign out, Nech stops it if it is not there yet.";
 const NOTHING_LEFT = "Nothing waits to go out any more. You can sign out now.";
 
 function endOfWait(): Promise<void> {
@@ -134,6 +136,7 @@ export function useSignOutQuestion(signOut: () => Promise<SignOutOutcome>): {
   readonly question: React.JSX.Element;
 } {
   const memory = useChatMemory();
+  const library = useLibraryUploads();
   const stores = useDecisionStores();
   const topics = useAiTopicsDrafts();
   const [step, setStep] = React.useState<Step>("closed");
@@ -141,14 +144,14 @@ export function useSignOutQuestion(signOut: () => Promise<SignOutOutcome>): {
   const subscribe = React.useCallback(
     (listener: () => void) => {
       if (!isAsking) return () => undefined;
-      const ends = [memory, stores, topics].map((one) =>
+      const ends = [memory, library, stores, topics].map((one) =>
         one?.subscribe(listener),
       );
       return () => {
         for (const end of ends) end?.();
       };
     },
-    [isAsking, memory, stores, topics],
+    [isAsking, library, memory, stores, topics],
   );
   const readLost = (): string => {
     const texts = [
@@ -158,6 +161,7 @@ export function useSignOutQuestion(signOut: () => Promise<SignOutOutcome>): {
     ];
     return [
       ...lossWords(memory.countUnsent()),
+      ...(library.countRunning() > 0 ? [LIBRARY_FILE] : []),
       ...(texts.length > 0 ? [describeLostTexts(texts)] : []),
     ].join(" ");
   };
@@ -171,7 +175,7 @@ export function useSignOutQuestion(signOut: () => Promise<SignOutOutcome>): {
   async function leave(): Promise<void> {
     setStep("leaves");
     await Promise.race([
-      Promise.allSettled([memory.takeAllFilesBack()]),
+      Promise.allSettled([memory.takeAllFilesBack(), library.stopAll()]),
       endOfWait(),
     ]);
     const outcome = await signOut();

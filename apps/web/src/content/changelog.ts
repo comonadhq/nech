@@ -1005,6 +1005,18 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 90,
   },
   {
+    id: "the-library-keeps-the-original",
+    date: "2026-12-27",
+    label: "Better",
+    title: "Keep a file of up to 25 MB in the Library",
+    text: "A film, a long PDF or the original of a photo can now go into the Library. You see how much of it is on its way, and it goes on while you look at a different page of the app.",
+    points: [
+      "Nech still removes the place and the device from a photo. The picture stays as your camera made it.",
+      "A file with no title gets its own name as the title.",
+    ],
+    pullRequest: 262,
+  },
+  {
     id: "the-reason-stays-when-you-lose-an-ai",
     date: "2026-12-26",
     label: "Fixed",

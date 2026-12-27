@@ -94,7 +94,7 @@ describe("The answers to a large file", () => {
         402,
         "QUOTA_EXCEEDED",
         "workspace is read-only (deletion_scheduled)",
-        "Nech did not take this file",
+        "This workspace is read-only now, so nobody can add a file",
       ],
       [
         402,
@@ -239,10 +239,10 @@ test("[control:large-page-said] a screen reader hears each change of a large fil
     { kind: "checking", stored },
     { kind: "ready", stored },
   ];
-  const heardOn = (isTouch: boolean) =>
+  const heardOn = (openUntil: string | null) =>
     steps.flatMap((now, index) => {
       const before = steps[index - 1] ?? now;
-      return saidStep("workshop.mov", before, now, isTouch) ?? [];
+      return saidStep("workshop.mov", before, now, openUntil) ?? [];
     });
   const after = [
     "workshop.mov waits for your connection.",
@@ -251,8 +251,8 @@ test("[control:large-page-said] a screen reader hears each change of a large fil
     "workshop.mov starts again.",
     "Nech saves workshop.mov.",
   ];
-  expect(heardOn(false)).toEqual(["workshop.mov is on its way.", ...after]);
-  expect(heardOn(true)).toEqual([
+  expect(heardOn(null)).toEqual(["workshop.mov is on its way.", ...after]);
+  expect(heardOn("the message is out")).toEqual([
     "workshop.mov is on its way. Keep the app open until the message is out.",
     ...after,
   ]);

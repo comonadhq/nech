@@ -16,19 +16,23 @@ function partOf(state: FileProgress): string | null {
   }
 }
 
+export function openAppWords(until: string): string {
+  return `Keep the app open until ${until}.`;
+}
+
 export function saidStep(
   name: string,
   before: FileProgress,
   now: FileProgress,
-  isTouch: boolean,
+  openUntil: string | null,
 ): string | null {
   const part = partOf(now);
   if (part === null || part === partOf(before)) return null;
   switch (part) {
     case "first":
-      return isTouch
-        ? `${name} is on its way. Keep the app open until the message is out.`
-        : `${name} is on its way.`;
+      return openUntil === null
+        ? `${name} is on its way.`
+        : `${name} is on its way. ${openAppWords(openUntil)}`;
     case "again":
       return `${name} starts again.`;
     case "no-connection":

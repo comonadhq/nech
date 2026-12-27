@@ -25,7 +25,8 @@ function parseBody(raw: unknown): StartUploadInputDto | undefined {
     typeof raw.filename !== "string" ||
     typeof raw.sizeBytes !== "number" ||
     !Number.isSafeInteger(raw.sizeBytes) ||
-    (raw.mimeType !== undefined && typeof raw.mimeType !== "string")
+    (raw.mimeType !== undefined && typeof raw.mimeType !== "string") ||
+    (raw.description !== undefined && typeof raw.description !== "string")
   )
     return undefined;
   return {
@@ -35,6 +36,7 @@ function parseBody(raw: unknown): StartUploadInputDto | undefined {
     filename: raw.filename,
     sizeBytes: raw.sizeBytes,
     ...(raw.mimeType === undefined ? {} : { mimeType: raw.mimeType }),
+    ...(raw.description === undefined ? {} : { description: raw.description }),
   };
 }
 

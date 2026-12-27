@@ -12,24 +12,16 @@ import {
 } from "@tanstack/react-query";
 import * as React from "react";
 import { mergePaginatedItems, resolveActiveDetail } from "../../lib/list-sync";
-import {
-  isAmbiguousSubmissionStatus,
-  resolveSubmissionKey,
-  type PendingSubmissionKey,
-} from "../../lib/m4-client-model";
 import { useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceEvent } from "../workspace-chrome";
 import {
   fetchArtefactDetail,
   fetchArtefactsList,
   submitArtefactRevoke,
-  submitArtefactUpload,
 } from "./artefacts-api";
 import {
-  buildUploadSignature,
   INITIAL_ARTEFACT_FILTER,
   type ArtefactListFilter,
-  type UploadArtefactSubmission,
 } from "./artefacts-model";
 
 export interface UseArtefactsDataParams {
@@ -58,12 +50,10 @@ export function useArtefactsData({
   }));
   const [actionError, setActionError] = React.useState<string | null>(null);
   const [actionNotice, setActionNotice] = React.useState<string | null>(null);
-  const [uploadError, setUploadError] = React.useState<string | null>(null);
   const [revokeReason, setRevokeReason] = React.useState("");
 
   const selectedIdRef = React.useRef(selectedId);
   selectedIdRef.current = selectedId;
-  const pendingUploadRef = React.useRef<PendingSubmissionKey | null>(null);
 
   const isInitialList =
     filter.conversationId === initialConversationId &&
@@ -171,43 +161,6 @@ export function useArtefactsData({
 
   useWorkspaceEvent(["artefacts"], refreshAll);
 
-  const uploadMutation = useMutation({
-    mutationFn: async (input: UploadArtefactSubmission) => {
-      const submission = resolveSubmissionKey(
-        pendingUploadRef.current,
-        buildUploadSignature(input),
-        () => crypto.randomUUID(),
-      );
-      pendingUploadRef.current = submission;
-      setUploadError(null);
-      setActionNotice(null);
-
-      const result = await submitArtefactUpload({
-        workspaceSlug,
-        input,
-        idempotencyKey: submission.key,
-      });
-      if (!result.ok) {
-        if (!isAmbiguousSubmissionStatus(result.status)) {
-          pendingUploadRef.current = null;
-        }
-        setUploadError(result.message);
-        return null;
-      }
-      pendingUploadRef.current = null;
-      if (selectedIdRef.current === result.data.artefact.id) {
-        void detailQuery.refetch();
-      } else {
-        selectArtefact(result.data.artefact.id);
-      }
-      setActionNotice(
-        `Uploaded "${result.data.version.filename}" (v${result.data.version.versionNumber}, scan: ${result.data.version.scanStatus}).`,
-      );
-      await listQuery.refetch();
-      return result.data;
-    },
-  });
-
   const revokeMutation = useMutation({
     mutationFn: async (params: {
       readonly targetArtefactId: string;
@@ -259,9 +212,6 @@ export function useArtefactsData({
     actionError:
       actionError ?? (detailQuery.isError ? detailQuery.error.message : null),
     actionNotice,
-    uploadError,
-    setUploadError,
-    uploading: uploadMutation.isPending,
     busyAction: revokeMutation.isPending,
     revokeReason,
     setRevokeReason,
@@ -269,8 +219,6 @@ export function useArtefactsData({
     applyFilter,
     refreshList: () => listQuery.refetch(),
     loadMore: () => listQuery.fetchNextPage(),
-    uploadArtefact: (input: UploadArtefactSubmission) =>
-      uploadMutation.mutateAsync(input),
     revokeArtefact: (
       targetArtefactId: string,
       action: "revoke" | "admin_revoke",

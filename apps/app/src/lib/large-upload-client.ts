@@ -1,10 +1,11 @@
 import {
   NO_ACCESS,
   postInTime,
-  TITLE_MAX_CHARACTERS,
+  refusalWords,
+  titleWords,
   wait,
 } from "./file-calls";
-import { ADD_AGAIN_WORDS, NO_SPACE_WORDS, NOT_TAKEN_WORDS } from "./file-words";
+import { NOT_TAKEN_WORDS } from "./file-words";
 import type {
   BytesAnswer,
   CloseAnswer,
@@ -23,8 +24,6 @@ const TYPE_OF_THE_API =
 const OTHER_FILE_WORDS =
   "Nech has a different file from this upload. Choose the file again";
 const TOOK_BACK = "somebody took this file back";
-const ARCHIVED_WORDS =
-  "This channel is archived, so nobody can send a file there";
 const SHORTEST_BUSY_WAIT_MS = 1_000;
 const USUAL_BUSY_WAIT_MS = 5_000;
 const LONGEST_BUSY_WAIT_MS = 60_000;
@@ -32,19 +31,6 @@ const LONGEST_BUSY_WAIT_MS = 60_000;
 function wordsOfBytes(payload: unknown): string {
   const message = readApiErrorDto(payload)?.message ?? "";
   return message === "" ? NOT_TAKEN_WORDS : message.replace(/\.$/, "");
-}
-
-function wordsOfStart(payload: unknown): string {
-  const error = readApiErrorDto(payload);
-  if (error?.code === "CONFLICT")
-    return error.message.endsWith("archived conversation")
-      ? ARCHIVED_WORDS
-      : ADD_AGAIN_WORDS;
-  if (error?.code !== "QUOTA_EXCEEDED") return NOT_TAKEN_WORDS;
-  if (error.message.startsWith("workspace storage")) return NO_SPACE_WORDS;
-  return error.message.startsWith("workspace ")
-    ? NOT_TAKEN_WORDS
-    : wordsOfBytes(payload);
 }
 
 function parseStored(
@@ -66,7 +52,7 @@ export function answerOfStart(status: number, payload: unknown): StartAnswer {
   if (status === 429 || status === 503) return { kind: "busy" };
   if (status >= 500) return { kind: "no-answer" };
   if (readApiErrorDto(payload)?.message === TOOK_BACK) return { kind: "gone" };
-  if (status >= 400) return { kind: "refused", reason: wordsOfStart(payload) };
+  if (status >= 400) return { kind: "refused", reason: refusalWords(payload) };
   if (!isRecord(payload)) return { kind: "no-answer" };
   const { state, secret, uploadUrl } = payload;
   if (state === "stored") return parseStored(payload) ?? { kind: "no-answer" };
@@ -105,7 +91,7 @@ export function answerOfBytes(answer: UploadAnswer): BytesAnswer {
 }
 
 async function start(
-  { scope, file, name, key }: LargeFile,
+  { scope, file, name, key, title = name, description = "" }: LargeFile,
   signal: AbortSignal,
 ): Promise<StartAnswer> {
   try {
@@ -115,7 +101,8 @@ async function start(
       {
         conversationId: scope.conversationId,
         idempotencyKey: key,
-        title: [...name].slice(0, TITLE_MAX_CHARACTERS).join(""),
+        title: titleWords(title),
+        ...(description === "" ? {} : { description }),
         filename: name,
         sizeBytes: file.size,
         ...(TYPE_OF_THE_API.test(file.type) ? { mimeType: file.type } : {}),
