@@ -1143,6 +1143,11 @@
       "reason": "Preserves existing regression control in shared test file apps/app/tests/text-comes-back.test.ts."
     },
     {
+      "control": "text-back-refused-file",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/text-comes-back.test.ts."
+    },
+    {
       "control": "text-back-field-note",
       "kind": "regression",
       "reason": "Preserves existing regression control in shared test file apps/app/tests/text-comes-back.test.ts."
