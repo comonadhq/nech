@@ -1,6 +1,7 @@
 import { filesToSend, type ChosenFile } from "./chosen-files";
 import {
   EMPTY_OUTBOX,
+  hasUsedKey,
   nextToSend,
   reduceOutbox,
   type Outbox,
@@ -346,7 +347,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
             mayHaveArrived: outcome.mayHaveArrived,
             isFileGone: outcome.isFileGone,
             ...(outcome.needsNewKey === true
-              ? { newKey: crypto.randomUUID() }
+              ? { nextKey: crypto.randomUUID() }
               : {}),
           });
           moveRefusedIntoToast(scope);
@@ -439,15 +440,19 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
         isRefused: false,
       }));
       const unsent = [...scopes.values()].flatMap((scope) =>
-        getOutbox(scope).flatMap(({ submission, status, mayHaveArrived }) => {
+        getOutbox(scope).flatMap((entry) => {
+          const { submission, status } = entry;
           const key = submission.idempotencyKey;
-          const isOut = sending.get(key)?.isMessageOut === true;
+          const mayHaveArrived =
+            entry.mayHaveArrived ||
+            hasUsedKey(entry) ||
+            sending.get(key)?.isMessageOut === true;
           return status.kind === "sent"
             ? []
             : [
                 {
                   place: keyOf(scope),
-                  draft: toDraft(submission, mayHaveArrived || isOut),
+                  draft: toDraft(submission, mayHaveArrived),
                   sentFrom: scope,
                   isRefused: refused.has(key),
                 },
@@ -532,11 +537,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
             if (running?.isMessageOut === false) running.control.abort();
             await running?.ended;
             if (!isSigningOut) return;
-            const entry = getOutbox(scope).find(
-              ({ submission: { idempotencyKey, files } }) =>
-                idempotencyKey === key ||
-                (files !== undefined && files === submission.files),
-            );
+            const entry = entryOf(scope, key);
             if (
               entry === undefined ||
               entry.status.kind === "sent" ||

@@ -1,0 +1,221 @@
+{
+  "version": 1,
+  "change": "a-used-key-asks-again",
+  "base": "1ff3c5e346b9ce4fcc707bd07db93f4df5cd2ed7",
+  "scope": [
+    {
+      "path": ".astack/a-used-key-asks-again-links.json",
+      "obligation": "USED-KEY-01"
+    },
+    {
+      "path": ".astack/archive/library-large-files.json",
+      "obligation": "USED-KEY-01"
+    },
+    {
+      "path": ".astack/proof/a-used-key-asks-again.json",
+      "obligation": "USED-KEY-01"
+    },
+    {
+      "path": ".astack/proof/library-large-files.json",
+      "obligation": "USED-KEY-01"
+    },
+    {
+      "path": "apps/app/e2e/kept-texts.spec.ts",
+      "obligation": "USED-KEY-03"
+    },
+    {
+      "path": "apps/app/src/components/feed/unsent-files.tsx",
+      "obligation": "USED-KEY-03"
+    },
+    {
+      "path": "apps/app/src/components/feed/unsent-message.tsx",
+      "obligation": "USED-KEY-03"
+    },
+    {
+      "path": "apps/app/src/components/list-page/late-clicks.ts",
+      "obligation": "USED-KEY-03"
+    },
+    {
+      "path": "apps/app/src/components/shell/field-notes.tsx",
+      "obligation": "USED-KEY-03"
+    },
+    {
+      "path": "apps/app/src/lib/chat-memory.ts",
+      "obligation": "USED-KEY-01"
+    },
+    {
+      "path": "apps/app/src/lib/outbox.ts",
+      "obligation": "USED-KEY-02"
+    },
+    {
+      "path": "apps/app/tests/b04-outbox.test.ts",
+      "obligation": "USED-KEY-02"
+    },
+    {
+      "path": "apps/app/tests/kept-texts.test.ts",
+      "obligation": "USED-KEY-01"
+    },
+    {
+      "path": "apps/web/tests/changes-without-entry.ts",
+      "obligation": "USED-KEY-01"
+    },
+    {
+      "path": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+      "obligation": "USED-KEY-01"
+    },
+    {
+      "path": "docs/plans/a-used-key-asks-again.md",
+      "obligation": "USED-KEY-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "USED-KEY-01"
+    },
+    {
+      "path": "formal/KeptText.cfg",
+      "obligation": "USED-KEY-01"
+    },
+    {
+      "path": "formal/KeptText.tla",
+      "obligation": "USED-KEY-01"
+    },
+    {
+      "path": "formal/KeptTextUsedKey.cfg",
+      "obligation": "USED-KEY-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/a-used-key-asks-again.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/outbox.ts",
+      "symbol": "OutboxEntry"
+    },
+    "terms": ["Conversation", "Participant", "Message", "Thread"],
+    "invariants": [
+      {
+        "name": "One text arrives one time, or its person decided after a question",
+        "modelRef": "ATextArrivesOneTime"
+      },
+      {
+        "name": "A new key needs a decision",
+        "modelRef": "ANewKeyNeedsADecision"
+      },
+      {
+        "name": "A kept text stays",
+        "modelRef": "AKeptTextStays"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/a-used-key-asks-again-links.json",
+      "criteria": ["USED-KEY-01", "USED-KEY-02", "USED-KEY-03"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+        "decision": "D12"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Which key a message has after the server refused its first one, and when the page ignores a second press.",
+    "callersKnow": [
+      "Retry of a message takes its next key, and each other way keeps the first one.",
+      "A button that moves the focus gives its press to pressOnce."
+    ],
+    "deletionTest": "Without the next key in the status, a load of the page forgets the question of the server.",
+    "alternatives": [
+      {
+        "name": "A new key at the refusal",
+        "rejectedBecause": "The copy then has the new key, and after a load Send makes a second message with no warning."
+      },
+      {
+        "name": "A mark in the copy for a used key",
+        "rejectedBecause": "The first key already leads to the same question, so a second fact is not necessary."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/outbox.ts",
+          "symbol": "reduceOutbox"
+        },
+        "modelAction": "Retry"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/send-message.ts",
+          "symbol": "sendChatMessage"
+        },
+        "modelAction": "TheServerAsks"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/chat-memory.ts",
+          "symbol": "createChatMemory"
+        },
+        "modelAction": "Lock"
+      }
+    ],
+    "omitted": [
+      "The files of a message and the words of the page. The unit tests and the browser tests read them.",
+      "The second Enter. The browser test reads it."
+    ]
+  },
+  "model": {
+    "module": "formal/KeptText.tla",
+    "config": "formal/KeptTextUsedKey.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One person, two tabs, one text with two forms and one session, in each order."
+    ],
+    "fairness": [],
+    "invariants": [
+      "APageShowsOnlyTextsOfItsPerson",
+      "NothingFromAnEarlierSessionOpens",
+      "ATextArrivesOneTime",
+      "AKeptTextStays",
+      "ANewKeyNeedsADecision"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/KeptText.tla",
+      "action": "TheServerAsks",
+      "original": "{[one EXCEPT !.isAsked = TRUE]}]]",
+      "replacement": "{[one EXCEPT !.isAsked = TRUE, !.key = KeyAfter(one)]}]]",
+      "defect": "N01: The message gets its next key at the refusal",
+      "expect": {
+        "kind": "invariant",
+        "name": "ANewKeyNeedsADecision"
+      }
+    },
+    {
+      "file": "formal/KeptText.tla",
+      "action": "TheServerTakes",
+      "original": "       /\\ ~IsUsed(one)\n",
+      "replacement": "",
+      "defect": "N02: The server takes a second form with the first key",
+      "expect": {
+        "kind": "invariant",
+        "name": "ATextArrivesOneTime"
+      }
+    },
+    {
+      "file": "formal/KeptText.tla",
+      "action": "Lock",
+      "original": "  /\\ here.hasRead\n",
+      "replacement": "",
+      "defect": "N03: The page writes before it read",
+      "expect": {
+        "kind": "invariant",
+        "name": "AKeptTextStays"
+      }
+    }
+  ],
+  "limits": [
+    "The CI runs the browser tests in Chromium only. The new tests also passed in WebKit and in Firefox on the machine of the author."
+  ]
+}
