@@ -702,7 +702,12 @@ test("[control:redact-last-source] a fact of an answer with 20 sources loses its
   fixture(async (f) => {
     const office = await officeWithRoom(f);
     const { alice, bob, claude, codex, chat } = office;
-    for (const way of ["delete first", "redact first", "change"] as const) {
+    for (const way of [
+      "delete first",
+      "redact first",
+      "change",
+      "new source",
+    ] as const) {
       const room = await chat(alice, bob, claude, codex);
       const plain = await idOf(say(f, bob, room, { text: "Mail of Acme" }));
       const last = await sourceIn(f, office, room);
@@ -711,6 +716,11 @@ test("[control:redact-last-source] a fact of an answer with 20 sources loses its
         last,
       ]);
       if (way === "delete first") await removeMessage(f, bob, room, plain);
+      if (way === "new source") {
+        const other = await idOf(say(f, bob, room, { text: "Mail of Reed" }));
+        await update(f, codex, fact, LORRY.text, { sources: [other] });
+        await removeMessage(f, bob, room, other);
+      }
       expect(await redactAnswer(f, alice, last)).toBe("redacted");
       if (way === "redact first") await removeMessage(f, bob, room, plain);
       if (way === "change")
