@@ -169,22 +169,15 @@ declare
      where r.workspace_id = v_workspace_id
        and r.answer_message_id = any(p_message_ids)
   );
-  v_disputed_ids uuid[];
 begin
   if v_fact_ids = '{}'::uuid[] then
     return;
   end if;
-  v_disputed_ids := array(
-    select c.memory_id
-      from public.memory_conflicts c
-     where c.workspace_id = v_workspace_id
-       and c.conflicting_memory_id = any(v_fact_ids)
-  );
   perform 1
     from public.memory_records r
    where r.workspace_id = v_workspace_id
-     and (r.id = any(v_fact_ids || v_disputed_ids)
-       or r.replaces_memory_id = any(v_fact_ids || v_disputed_ids)
+     and (r.id = any(v_fact_ids)
+       or r.replaces_memory_id = any(v_fact_ids)
        or r.id in (
          select v.memory_id
            from public.memory_versions v
