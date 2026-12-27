@@ -5,7 +5,6 @@ const readMigration = (): Promise<string> =>
 
 const PARTS = {
   lock: /\n(do \$\$ begin\n[\s\S]+?\nend \$\$;)/,
-  olderRows: /\n(do \$\$\ndeclare\n {2}v_older[\s\S]+?\nend \$\$;)/,
 } as const;
 
 export async function readPartOfMigration(

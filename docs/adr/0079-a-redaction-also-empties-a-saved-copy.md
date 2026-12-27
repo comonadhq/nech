@@ -40,11 +40,6 @@ The question before the redaction says it.
 
 Each ZIP file of the Handoff gets the name "Handoff export", also one that somebody revoked before. The ZIP file of a different Handoff keeps its name.
 
-### D4. The migration does the same for older redactions
-
-It empties each fact and each file name that an earlier redaction left. A second redaction of the same Message changes nothing, so no admin could do it.
-The migration locks the tables first. A redaction at this moment waits, and then follows the new rule.
-
 ## Domain and effects
 
 Terms. Workspace, Message, Memory Record, Knowledge Request, Handoff, Artefact, Correlated Redaction
@@ -59,6 +54,8 @@ None. `docs/plans/ask-and-know/B03.md` holds the executable domain block.
 - A fact can get a different source before an admin redacts the first one. It then keeps its older versions as long as the new source stays.
 - A correction of a colleague goes away with the fact. They can write it again as a fact of their own.
 - A proposal from "Extract memories" keeps its text. It is no fact from an answer, so this rule does not find it. The question before the redaction names it.
+- A redaction from before this change keeps its copies. A migration of its own can empty them later.
+- The migration locks the tables first. A redaction at this moment waits, and then follows the new rule.
 - A page that shows the fact at this moment keeps it until the next load.
 - A copy that left the chat stays, such as a sent email, a Workspace export or a ZIP file that somebody loaded.
 

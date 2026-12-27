@@ -1,4 +1,3 @@
-import { readPartOfMigration } from "./redaction-fixture";
 import { expect, test } from "bun:test";
 import { authenticateHumanJwt, type HandoffExportId } from "@nech/auth";
 import {
@@ -676,24 +675,15 @@ test("[control:redact-export-name] a redacted handoff leaves no part of its titl
       ).outcome,
     ).toBe("redacted");
 
-    const expectNames = async () => {
-      const names = await f.admin<{ id: string; title: string }[]>`
-        select id,title from public.artefacts where workspace_id=${f.ws}`;
-      expect(new Map(names.map(({ id, title }) => [id, title]))).toEqual(
-        new Map([
-          [ready, "Handoff export"],
-          [revoked, "Handoff export"],
-          [stays, "Handoff export: The new offer"],
-        ]),
-      );
-    };
-    await expectNames();
-    await f.admin.begin(async (tx) => {
-      await tx`set local session_replication_role = replica`;
-      await tx`update public.artefacts set title='Handoff export: Tom Reed is ill' where id in (${ready},${revoked})`;
-    });
-    await f.admin.unsafe(await readPartOfMigration("olderRows"));
-    await expectNames();
+    const names = await f.admin<{ id: string; title: string }[]>`
+      select id,title from public.artefacts where workspace_id=${f.ws}`;
+    expect(new Map(names.map(({ id, title }) => [id, title]))).toEqual(
+      new Map([
+        [ready, "Handoff export"],
+        [revoked, "Handoff export"],
+        [stays, "Handoff export: The new offer"],
+      ]),
+    );
     expect(
       f.admin`update public.artefacts set title='Other' where id=${stays}`.then(
         () => "changed",

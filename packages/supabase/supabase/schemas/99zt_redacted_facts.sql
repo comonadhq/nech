@@ -701,31 +701,4 @@ create constraint trigger memory_versions_empty_changed_fact
   for each row
   execute function private.empty_changed_fact();
 
-do $$
-declare
-  v_older record;
-begin
-  for v_older in
-    select lost.workspace_id, pg_catalog.array_agg(lost.fact_id) filter (where lost.fact_id is not null) as fact_ids
-      from (
-        select r.workspace_id, r.id as fact_id
-          from public.memory_records r
-         where r.stands_on_message_ids is not null
-           and private.lost_its_sources(r.workspace_id, r.stands_on_message_ids)
-        union all
-        select h.workspace_id, null
-          from public.handoffs h
-         where h.title = '[redacted]'
-      ) lost
-     group by lost.workspace_id
-  loop
-    perform pg_catalog.set_config('nech.workspace_id', v_older.workspace_id::text, true);
-    perform private.empty_facts_of_redacted_sources(v_older.workspace_id, coalesce(v_older.fact_ids, '{}'));
-    perform private.begin_compliance_op('redact', v_older.workspace_id);
-    update public.handoffs h set title = h.title where h.workspace_id = v_older.workspace_id and h.title = '[redacted]';
-    perform private.end_compliance_op('redact', v_older.workspace_id);
-  end loop;
-  perform pg_catalog.set_config('nech.workspace_id', '', true);
-end $$;
-
 reset lock_timeout;

@@ -577,48 +577,6 @@ test("[control:redact-same-moment] a change, a yes or a deletion at the same mom
     }
   }));
 
-test("[control:redact-older] the migration also empties what an admin removed before it", () =>
-  fixture(async (f) => {
-    const office = await officeWithRoom(f);
-    const { room, mail } = office;
-    const source = await sourceIn(f, office, room);
-    const other = await mail();
-    const { fact } = await factOn(f, office, room, [source]);
-    const kept = await askAndAnswer(f, office.codex, office.claude, room, {
-      question: "Who has the van?",
-      text: "Ann Hall has it.",
-      source: other,
-    });
-    await f.admin.begin(async (tx) => {
-      await tx`set local session_replication_role = replica`;
-      await tx`update public.messages set redacted_at = now(), redacted_by_participant_id = ${f.owner}, blocks = jsonb_build_array('{"type": "redacted", "reason": "correlated_redaction"}'::jsonb, blocks -> 1) where id = ${source}`;
-      await tx`update public.messages set deleted_at = now(), deleted_by_participant_id = ${f.owner}, blocks = '[]' where id = ${other}`;
-    });
-
-    const step = await readPartOfMigration("olderRows");
-    const rowOf = async () => {
-      const [row] = await f.admin`
-        select to_jsonb(r) as row from public.memory_records r where r.id = ${fact.id}`;
-      return row;
-    };
-    await f.admin.unsafe(step);
-    const row = await rowOf();
-    await f.admin.unsafe(step);
-
-    expect(await rowOf()).toEqual(row);
-    expect(await storedOf(f, fact)).toMatchObject({
-      body: "[redacted]",
-      versions: ["[redacted]"],
-    });
-    const [rest] = await f.admin`
-      select (select body from public.memory_records where answer_message_id = ${kept.messageId}) as kept,
-          (select count(*)::int from private.compliance_operations where workspace_id = ${f.ws}) as open`;
-    expect(rest).toEqual({
-      kept: "Ann Hall has it.",
-      open: 0,
-    });
-  }));
-
 test("[control:redact-forgotten-source] a new tag after the redaction does not hide that a source was redacted", () =>
   fixture(async (f) => {
     const office = await officeWithRoom(f);
