@@ -39,6 +39,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13
         timeout-minutes: 3
         with:

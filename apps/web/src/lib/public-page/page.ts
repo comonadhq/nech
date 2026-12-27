@@ -12,7 +12,7 @@ import type { PublicPath } from "../../content/public-paths";
 import { PUBLIC_PATHS, publicDocument } from "../../content/registry";
 import { NOTES_AUTHOR } from "../../content/updates";
 import { FEED } from "../links";
-import { atMidnight } from "./dates";
+import { atMidnight, newestChange } from "./dates";
 import { pageEntries } from "./page-entry";
 import { markdownPath } from "./page-markdown";
 import { pageShareImage } from "./page-share";
@@ -29,10 +29,11 @@ export interface Crumb {
 }
 
 export function publicPage(path: PublicPath): PublicPage {
-  const row = PAGE_DATES[path];
-  if (row === undefined)
+  const document = publicDocument(path);
+  const updated = newestChange(document) ?? PAGE_DATES[path]?.updated;
+  if (updated === undefined)
     throw new Error(`No date for ${path}. Run bun run docs:generate`);
-  return { path, document: publicDocument(path), updated: row.updated };
+  return { path, document, updated };
 }
 
 export function crumbsOf(path: PublicPath): readonly Crumb[] {

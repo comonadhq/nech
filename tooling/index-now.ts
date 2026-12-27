@@ -50,6 +50,7 @@ export const ANNOUNCE_JOB = "announce-pages";
 const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const LISTED_PAGE = /^ {2}"/gm;
 const DEPLOY_TITLE = /^deploy ([0-9a-f]{40})$/;
+const CHANGELOG_FILE = "apps/web/src/content/changelog.ts";
 const KEY_FILE = /^([0-9a-f]{32})\.txt$/;
 const RUNS_TO_READ = 30;
 
@@ -104,16 +105,29 @@ function pageListAt(root: string, commit: string): Result<string, string> {
     : failed(`git cannot read the list of ${commit}. ${list.reason}`);
 }
 
+function withChangelog(root: string, commit: string, pages: PageWords) {
+  const file = `${commit}:${CHANGELOG_FILE}`;
+  const { success, output } = runGit(root, "rev-parse", "--verify", file);
+  return success ? new Map([...pages, ["/changelog", output.trim()]]) : pages;
+}
+
 function pagesBefore(root: string, commit: string): Result<PageWords, string> {
   const list = pageListAt(root, commit);
   if (!list.ok) return list;
   const pages = readPageList(list.value);
-  return { ok: true, value: pages.ok ? pages.value : new Map() };
+  return {
+    ok: true,
+    value: pages.ok ? withChangelog(root, commit, pages.value) : new Map(),
+  };
 }
 
 function pagesNow(root: string): Result<PageWords, string> {
   const list = pageListAt(root, "HEAD");
-  return list.ok ? readPageList(list.value) : list;
+  if (!list.ok) return list;
+  const pages = readPageList(list.value);
+  return pages.ok
+    ? { ok: true, value: withChangelog(root, "HEAD", pages.value) }
+    : pages;
 }
 
 async function answerFrom(

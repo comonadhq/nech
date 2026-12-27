@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/merges-without-conflicts.md"],
+  "tests": [
+    "apps/web/tests/changelog.test.ts",
+    "tests/gates.test.ts",
+    "tests/index-now.test.ts",
+    "apps/web/tests/merged-pull-requests.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "NO-CONFLICT-01",
+      "controls": ["changelog-no-conflict", "public-merged-list"]
+    },
+    {
+      "criterion": "NO-CONFLICT-02",
+      "controls": ["public-changelog"]
+    },
+    {
+      "criterion": "NO-CONFLICT-03",
+      "controls": ["records-stay-closed"]
+    },
+    {
+      "criterion": "NO-CONFLICT-04",
+      "controls": ["public-index-last-deploy"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "gates-run-all-legs",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "ci-workflow-least-privilege",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-ci-gate",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "web-e2e-lifecycle",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "spec-trace-valid",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/gates.test.ts."
+    },
+    {
+      "control": "public-index-changes",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/index-now.test.ts."
+    },
+    {
+      "control": "public-index-now",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/index-now.test.ts."
+    },
+    {
+      "control": "public-index-answer",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/index-now.test.ts."
+    },
+    {
+      "control": "public-index-tool",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file tests/index-now.test.ts."
+    }
+  ]
+}
