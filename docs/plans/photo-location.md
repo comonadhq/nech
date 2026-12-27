@@ -37,7 +37,7 @@ Done when. Every upload path applies the same rule and a person sees the refusal
 ## Domain and effects
 
 ```domain
-context Platform
+context Communication
 agg  Photo @ packages/contracts/src/photo-location/index.ts: PhotoLocation
 inv  PHOTO1 Photo: both adapters reach the same decision within their work limits
 inv  PHOTO2 Photo: a refusal leaves no stored version and an accepted original keeps its bytes
@@ -80,6 +80,8 @@ Exit. Check the original before any conversion in a chat, a reply, the Library, 
 S1 checks the file the API receives. A chat can still send a JPEG copy first. S2 checks the original before conversion.
 
 The REST and tRPC procedures, MCP, multipart form, one-time link and direct upload each returned the two reasons. Refused uploads left no object or version. The direct upload also kept a 25 MiB TIFF byte for byte.
+
+The model follows a file reader and a memory reader through two linked directories. Each reader can run first. The API can publish as soon as its memory check finishes. The model covers cycles, the read limit, a later location and both refusal reasons. The byte tests cover the file formats and their actual limits.
 
 ### Sample check
 

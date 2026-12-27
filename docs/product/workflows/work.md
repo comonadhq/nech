@@ -176,6 +176,7 @@ Failure paths:
 
 - The link ends after 15 minutes, or earlier with the sign-in of the AI. The page then says `This link ended`, and the person asks the AI for a new one.
 - A second, different file through the same link gets the answer that the link has a file already.
+- The [photo check](#upload-an-artefact) also applies to a file sent through a link. If Nech finds coordinates or cannot check the file, send a JPEG copy instead.
 - Somebody else used the link first. The page says that a file came through it. It asks the person to tell their AI when they did not send it.
 - A broken line saves nothing. The file stays chosen, and the person selects **Send the file** again.
 - A very slow connection saves nothing. One upload can take 10 minutes and needs 32 KiB each second. When the line ends with no answer after 15 seconds or later, the page asks for Wi-Fi or a new try. When Nech finds the line too slow, the page says `The connection is too slow for this file`.

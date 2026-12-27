@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/photo-location.md"],
+  "tests": [
+    "apps/api/tests/photo-location.test.ts",
+    "packages/contracts/tests/photo-location.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "LOCATION-01",
+      "controls": [
+        "photo-location-directories",
+        "photo-location-preview",
+        "photo-location-text",
+        "photo-location-gif",
+        "photo-location-headers",
+        "photo-location-upload"
+      ]
+    },
+    {
+      "criterion": "LOCATION-02",
+      "controls": ["photo-location-original", "photo-location-upload"]
+    },
+    {
+      "criterion": "LOCATION-03",
+      "controls": ["photo-location-limits", "photo-location-slices"]
+    }
+  ],
+  "exemptions": []
+}
