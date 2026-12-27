@@ -195,8 +195,9 @@ export function ChannelInstructionsPanel({
           <CardHeader>
             <CardTitle>Publish new instruction version</CardTitle>
             <CardDescription>
-              Each publish appends an immutable numbered version. Previous
-              versions stay preserved in history.
+              Each publish makes a new version, and the older ones stay in the
+              list below. An AI that reads the instructions gets the newest
+              version first.
             </CardDescription>
           </CardHeader>
           <CardContent>

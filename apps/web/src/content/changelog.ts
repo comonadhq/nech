@@ -5,6 +5,13 @@ const DAYS: readonly ChangeDay[] = [
     date: "2026-12-27",
     changes: [
       {
+        id: "a-page-says-that-it-did-not-load",
+        label: "Better",
+        title: "A page says when it did not load completely",
+        text: "When your phone loses its network while a page loads, no button works. The page now says this, and one press loads it again.",
+        pullRequest: 248,
+      },
+      {
         id: "redact-asks-first",
         label: "Better",
         title: "“Redact” asks before it removes a text for good",

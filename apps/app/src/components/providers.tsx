@@ -21,6 +21,7 @@ import {
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 import * as React from "react";
 import { createItemMemory } from "../lib/item-memory";
+import { tellPageIsLive } from "../lib/lost-page";
 import type { PendingSubmission } from "../lib/pending-send";
 import {
   AiTopicsDraftsProvider,
@@ -188,6 +189,7 @@ export function Providers({
     createItemMemory<AiTopicsDraft | null>,
   );
   useAskBeforeLoss(() => hasTypedAiTopics(aiTopicsDrafts));
+  React.useEffect(tellPageIsLive, []);
 
   const [pendingByWorkspace, setPendingByWorkspace] = React.useState<
     Readonly<Record<string, PendingSubmission>>

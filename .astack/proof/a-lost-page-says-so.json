@@ -1,0 +1,255 @@
+{
+  "version": 1,
+  "change": "a-lost-page-says-so",
+  "base": "2237f7f12ea1d8166d48d08978e29190f0085afe",
+  "scope": [
+    {
+      "path": ".agents/skills/nech-app-ui/references/parts-and-tokens.md",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": ".agents/skills/nech-product-texts/references/pairs.md",
+      "obligation": "LOST-PAGE-04"
+    },
+    {
+      "path": ".astack/a-lost-page-says-so-links.json",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": ".astack/archive/nothing-goes-away-unasked.json",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": ".astack/proof/a-lost-page-says-so.json",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": ".astack/proof/nothing-goes-away-unasked.json",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/empty-chat.spec.ts",
+      "obligation": "LOST-PAGE-04"
+    },
+    {
+      "path": "apps/app/e2e/lost-page.spec.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/app/layout.tsx",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/conversations/channel-instructions-panel.tsx",
+      "obligation": "LOST-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/components/message-feed.tsx",
+      "obligation": "LOST-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/components/providers.tsx",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-shell-client.tsx",
+      "obligation": "LOST-PAGE-04"
+    },
+    {
+      "path": "apps/app/src/lib/lost-page.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/readers.ts",
+      "obligation": "LOST-PAGE-04"
+    },
+    {
+      "path": "apps/app/tests/b03-agent-onboarding.test.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/b04-workflow-feed-web.test.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/b21-approvals-web.test.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/chosen-files.test.ts",
+      "obligation": "LOST-PAGE-04"
+    },
+    {
+      "path": "apps/app/tests/no-copy-of-a-text.test.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "docs/plans/a-lost-page-says-so.md",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "docs/product/workflows/access-and-navigation.md",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "LOST-PAGE-04"
+    },
+    {
+      "path": "formal/LostPage.cfg",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "formal/LostPage.tla",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "LOST-PAGE-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/a-lost-page-says-so.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/lost-page.ts",
+      "symbol": "LostPage"
+    },
+    "terms": ["Workspace", "Conversation", "Channel", "Message"],
+    "invariants": [
+      {
+        "name": "A page that is live shows no line",
+        "modelRef": "ALivePageHasNoLine"
+      },
+      {
+        "name": "A page that lost a script shows the line",
+        "modelRef": "ALostPageSaysSo"
+      },
+      {
+        "name": "A held press on a page that hangs gets a word",
+        "modelRef": "AHeldPressGetsAWord"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/a-lost-page-says-so-links.json",
+      "criteria": [
+        "LOST-PAGE-01",
+        "LOST-PAGE-02",
+        "LOST-PAGE-03",
+        "LOST-PAGE-04"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+        "decision": "D8"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "How a page notices that its scripts do not come, and how it shows a line with no other script and no style file.",
+    "callersKnow": [
+      "The root of the app calls tellPageIsLive one time when it is live."
+    ],
+    "deletionTest": "Without the script, a page with a lost script looks complete and says nothing.",
+    "alternatives": [
+      {
+        "name": "A notice of the app",
+        "rejectedBecause": "No code of the app runs on such a page."
+      },
+      {
+        "name": "A new load by the page itself",
+        "rejectedBecause": "It removes a typed text with no question."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/lost-page.ts",
+          "symbol": "tellPageIsLive"
+        },
+        "modelAction": "GoLive"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/lost-page.ts",
+          "symbol": "LOST_PAGE_SCRIPT"
+        },
+        "modelAction": "Wait"
+      }
+    ],
+    "omitted": [
+      "The words and the look of the line. The browser test reads them.",
+      "The exact times of 2 and 10 seconds. The model has steps."
+    ]
+  },
+  "model": {
+    "module": "formal/LostPage.tla",
+    "config": "formal/LostPage.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Three steps of waiting, and each order of a lost script, a held press, a wait and the start of the page."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "ALivePageHasNoLine",
+      "ALostPageSaysSo",
+      "AHeldPressGetsAWord"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/LostPage.tla",
+      "action": "GoLive",
+      "original": "line' = FALSE\n  /\\ UNCHANGED <<isScriptLost",
+      "replacement": "line' = line\n  /\\ UNCHANGED <<isScriptLost",
+      "defect": "N01: The line stays when the page starts late",
+      "expect": {
+        "kind": "invariant",
+        "name": "ALivePageHasNoLine"
+      }
+    },
+    {
+      "file": "formal/LostPage.tla",
+      "action": "Wait",
+      "original": " \\/ sincePress' = Patience",
+      "replacement": "",
+      "defect": "N02: A press on a page that hangs shows nothing",
+      "expect": {
+        "kind": "invariant",
+        "name": "AHeldPressGetsAWord"
+      }
+    },
+    {
+      "file": "formal/LostPage.tla",
+      "action": "Wait",
+      "original": "sinceLost' \\in AfterLoss..Patience \\/ ",
+      "replacement": "",
+      "defect": "N03: A lost script shows nothing",
+      "expect": {
+        "kind": "invariant",
+        "name": "ALostPageSaysSo"
+      }
+    }
+  ],
+  "limits": ["The CI runs the browser tests in Chromium only."]
+}

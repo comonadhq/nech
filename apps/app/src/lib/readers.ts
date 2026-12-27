@@ -47,9 +47,22 @@ function isOne(readers: Readers): boolean {
   return groups.length === 1 && groups[0]?.startsWith("1 ") === true;
 }
 
+const placeWords = ({ channelLabel }: Readers): string =>
+  channelLabel === null ? "" : ` in ${channelLabel}`;
+
+export function whoReads(readers: Readers): string {
+  const who = whoWords(readers);
+  const now =
+    who === null
+      ? "Nobody else is here yet."
+      : `${who}${placeWords(readers)} can read it.`;
+  return readers.isPrivate
+    ? now
+    : `${now} Everybody in the workspace can join.`;
+}
+
 export function whoGetsFiles(readers: Readers, fileCount: number): string {
-  const place =
-    readers.channelLabel === null ? "" : ` in ${readers.channelLabel}`;
+  const place = placeWords(readers);
   const files = fileCount === 1 ? "1 file" : `${fileCount} files`;
   const who = whoWords(readers);
   return who === null
