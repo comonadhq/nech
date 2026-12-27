@@ -28,6 +28,10 @@
       "obligation": "LOCATION-01"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "LOCATION-01"
+    },
+    {
       "path": "apps/web/src/content/page-dates.generated.ts",
       "obligation": "LOCATION-01"
     },
