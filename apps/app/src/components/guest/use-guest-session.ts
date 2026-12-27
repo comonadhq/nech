@@ -53,6 +53,7 @@ import {
 
 export type GuestTerminalReason =
   "missing" | "revoked" | "blocked" | "expired" | "replaced" | "logged_out";
+export type GuestLeaveResult = "confirmed" | "not_sent";
 
 function readStreamErrorCode(raw: unknown): string {
   if (
@@ -75,6 +76,9 @@ const isClosedCopy = ({
     version.revokedAt !== null ||
     version.scanStatus === "scan_failed" ||
     version.scanStatus === "quarantined");
+
+const NOT_ENDED =
+  "Nech could not end your access, so this browser can still open the chat. Try again.";
 
 const NO_SESSION: FormSendResult = {
   ok: false,
@@ -116,6 +120,9 @@ export function useGuestSession() {
   const [uploadingArtefact, setUploadingArtefact] = React.useState(false);
   const [artefactError, setArtefactError] = React.useState<string | null>(null);
   const [logoutError, setLogoutError] = React.useState<string | null>(null);
+  const [leaveResult, setLeaveResult] = React.useState<GuestLeaveResult | null>(
+    null,
+  );
   const [streamStatus, setStreamStatus] = React.useState<
     "idle" | "connecting" | "connected" | "reconnecting"
   >("idle");
@@ -133,6 +140,7 @@ export function useGuestSession() {
 
   const boundContactIdRef = React.useRef<string | null>(null);
   const isLeavingRef = React.useRef(false);
+  const hasEndedRef = React.useRef(false);
   const tabsRef = React.useRef<GuestTabs | null>(null);
   const knownBootHardExpiresAtRef = React.useRef<string | null>(null);
   const sessionRef = React.useRef<GuestSessionPublicView | null>(null);
@@ -164,6 +172,7 @@ export function useGuestSession() {
       purgeServerCookie = false,
       contactIdOverride?: string | null,
     ) => {
+      hasEndedRef.current = true;
       pendingPollAttemptRef.current = 0;
       pendingPollContactIdRef.current = null;
       knownBootHardExpiresAtRef.current = null;
@@ -518,6 +527,7 @@ export function useGuestSession() {
       }
       boundContactIdRef.current = res.data.contactId;
       knownBootHardExpiresAtRef.current = res.data.hardExpiresAt;
+      hasEndedRef.current = false;
       setSession(res.data);
       setTerminal(null);
       setBootNotice(null);
@@ -980,28 +990,33 @@ export function useGuestSession() {
     setLogoutError(null);
     isLeavingRef.current = true;
     const res = await leaveGuestChat(contactId);
-    if (!res.ok) {
-      if (res.status === 401 && res.code !== "GUEST_SESSION_EXPIRED") {
-        enterTerminal("missing");
-        return;
-      }
-      isLeavingRef.current = res.status === 0 || res.status >= 500;
-      if (handleApiFailure(res.status, res.code)) return;
-      setLogoutError(
-        "Nech could not end your access, so this browser can still open the chat. Try again.",
+    if (res.ok) {
+      tabsRef.current?.tellLeft(contactId);
+      setLeaveResult("confirmed");
+      const transition = evaluateGuestSessionTransition({
+        current: currentTransitionState(),
+        event: { kind: "logout" },
+      });
+      enterTerminal(
+        transition.next.phase === "terminal"
+          ? transition.next.reason
+          : "logged_out",
       );
-      return;
+    } else if (!hasEndedRef.current) {
+      if (res.status === 401 && res.code !== "GUEST_SESSION_EXPIRED") {
+        setLeaveResult("not_sent");
+        enterTerminal("missing");
+      } else if (res.status === 0 || res.status >= 500) {
+        const look = await fetchGuestSession(contactId);
+        if (!look.ok && look.status === 401 && look.contactId === contactId)
+          tabsRef.current?.tellLeft(contactId);
+        if (look.ok || !handleApiFailure(look.status, look.code))
+          setLogoutError(NOT_ENDED);
+      } else if (handleApiFailure(res.status, res.code)) {
+        if (res.status === 409) setLeaveResult("not_sent");
+      } else setLogoutError(NOT_ENDED);
     }
-    tabsRef.current?.tellLeft(contactId);
-    const transition = evaluateGuestSessionTransition({
-      current: currentTransitionState(),
-      event: { kind: "logout" },
-    });
-    enterTerminal(
-      transition.next.phase === "terminal"
-        ? transition.next.reason
-        : "logged_out",
-    );
+    isLeavingRef.current = false;
   }, [
     currentTransitionState,
     enterTerminal,
@@ -1049,6 +1064,7 @@ export function useGuestSession() {
     uploadingArtefact,
     artefactError,
     logoutError,
+    leaveResult,
     streamStatus,
     webMcpSurface,
     webMcpToolNames,

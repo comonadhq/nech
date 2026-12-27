@@ -294,37 +294,75 @@ describe("[control:guest-form-send] a form knows if an earlier try can be there 
 });
 
 test("[control:guest-leave-words] the question before a guest leaves says only what they lose", () => {
-  const chat = { conversationName: "offers", workspaceName: "Acme" } as const;
+  const chat: Parameters<typeof describeLeaving>[0] = {
+    conversationName: "offers",
+    workspaceName: "Acme",
+    state: "active",
+    historyMode: "none",
+    scopes: ["messages:read", "messages:send"],
+  };
+  const NOTHING = {
+    hasText: false,
+    hasFile: false,
+    isSending: false,
+    isUploading: false,
+  };
+  const STAYS =
+    "You can no longer read or write here. The messages and files that you sent stay in the chat.";
+  const NEW_LINK =
+    "To come back, you need a new link from the person who sent you this one.";
   expect(
-    describeLeaving(
-      { ...chat, state: "active" },
-      { hasText: true, hasFile: true },
-    ),
+    describeLeaving(chat, { ...NOTHING, hasText: true, hasFile: true }),
   ).toEqual({
     title: "Leave #offers of Acme?",
-    text: "You can no longer read or write here. The messages that you sent stay in the chat. Your open questions are cancelled. To come back, you need a new link from the person who sent you this one. The text in the message field goes away. What you put into the file form goes away.",
+    text: `${STAYS} ${NEW_LINK} The text in the message field goes away. What you put into the file form goes away.`,
     button: "Leave the chat",
     look: "danger",
   });
-  expect(
-    describeLeaving(
-      { ...chat, state: "pending_approval" },
-      { hasText: false, hasFile: false },
-    ).text,
-  ).toBe(
-    "After this, nobody can let you in with this link. To come back, you need a new link from the person who sent you this one.",
+  const asker: typeof chat = {
+    ...chat,
+    scopes: [...chat.scopes, "knowledge:write"],
+  };
+  expect(describeLeaving(asker, NOTHING).text).toBe(
+    `${STAYS} Questions that your AI asked here and that have no answer yet end. ${NEW_LINK}`,
   );
+  expect(
+    describeLeaving({ ...asker, historyMode: "thread_only" }, NOTHING).text,
+  ).toBe(`${STAYS} ${NEW_LINK}`);
+  expect(
+    describeLeaving(chat, { ...NOTHING, isSending: true, isUploading: true })
+      .text,
+  ).toBe(
+    `${STAYS} ${NEW_LINK} A message is still on its way. It can arrive or get lost. A file is still on its way. It can arrive or get lost.`,
+  );
+  expect(
+    describeLeaving({ ...asker, state: "pending_approval" }, NOTHING).text,
+  ).toBe(`After this, nobody can let you in with this link. ${NEW_LINK}`);
 });
 
 test("[control:guest-end-page] only a block has the red sign, and only a kept text or a newer link has a second part", () => {
-  const show = (reason: "blocked" | "expired" | "replaced", keptText = "") =>
-    renderToStaticMarkup(React.createElement(GuestEnd, { reason, keptText }));
+  const show = (
+    reason: React.ComponentProps<typeof GuestEnd>["reason"],
+    keptText = "",
+    isStillIn = false,
+  ) =>
+    renderToStaticMarkup(
+      React.createElement(GuestEnd, { reason, keptText, isStillIn }),
+    );
   expect(show("blocked")).toContain("lucide-shield-off");
   for (const page of [show("expired"), show("replaced")])
     expect(page).not.toContain("lucide-shield-off");
   expect(show("expired")).not.toContain("<button");
   expect(show("expired", "The offer")).toContain("The offer</textarea>");
   expect(show("replaced")).toContain("Open the newer chat");
+  expect(show("revoked")).toContain(
+    "This happens when a manager stops or renews your access, or when you leave the chat.",
+  );
+  const STILL_IN =
+    "Your access to this chat still counts. The person who sent you its link can stop it.";
+  expect(show("replaced")).not.toContain(STILL_IN);
+  for (const reason of ["replaced", "missing"] as const)
+    expect(show(reason, "", true)).toContain(STILL_IN);
 });
 
 const SESSION: GuestSessionPublicView = {

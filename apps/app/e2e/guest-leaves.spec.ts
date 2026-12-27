@@ -13,6 +13,7 @@ import { pane } from "./support/work";
 
 const GUEST = "Dana Reed";
 const LEAVE = "**/api/guest/session/leave";
+const UNSENT = "We can deliver on Tuesday.";
 
 const end = (tab: Page) => tab.getByTestId("guest-terminal-state");
 const waitsForYes = (tab: Page) =>
@@ -58,7 +59,7 @@ test("[control:guest-leaves-e2e] after a guest leaves, each tab says so, the key
     await joinChat(tab, link);
     const second = await context.newPage();
     await second.goto(`${webOrigin}/guest`);
-    await expect(second.getByLabel("Post to #General")).toBeVisible();
+    await second.getByLabel("Post to #General").fill(UNSENT);
     await openPeople(page, board, "?show=guests");
     await expect(peopleRow(page, GUEST)).toBeVisible();
 
@@ -69,6 +70,9 @@ test("[control:guest-leaves-e2e] after a guest leaves, each tab says so, the key
 
     for (const one of [tab, second])
       await expect(end(one)).toContainText("You left the chat");
+    await expect(
+      second.getByLabel("The text from your message field"),
+    ).toHaveValue(UNSENT);
     await checkEachView(tab, "guest-left");
     expect(await statusOf(board)).toEqual({
       status: "revoked",

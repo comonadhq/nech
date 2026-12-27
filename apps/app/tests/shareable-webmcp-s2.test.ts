@@ -2039,7 +2039,12 @@ describe("shareable-webmcp-links S2", () => {
         nowMs: NOW_MS,
         webMcpSurface: "document",
         webMcpToolNames: ["nech_get_channel_context", "nech_post_message"],
-        unsent: { hasText: false, hasFile: false },
+        unsent: {
+          hasText: false,
+          hasFile: false,
+          isSending: false,
+          isUploading: false,
+        },
         onLogout: async () => undefined,
       }),
     );

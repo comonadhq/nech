@@ -4946,7 +4946,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     });
   });
 
-  test("[control:guest-leave-tabs] a stream that ends during the leave and a second tab both say that the guest left", async () => {
+  test("[control:guest-leave-tabs] each end of a leave has its true cause in this tab and in a second one", async () => {
     await withMountedDom(async (dom) => {
       const names = [
         "setTimeout",
@@ -4959,6 +4959,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       const contactId = "11111111-1111-4111-8111-111111111111";
       const encoder = new TextEncoder();
       let stream: ReadableStreamDefaultController<Uint8Array> | null = null;
+      let hasAccess = true;
       let answerLeave: (answer: Response) => void = () => undefined;
       dom.setFetch(async (input, init) => {
         const { pathname } = new URL(String(input), "http://127.0.0.1:3700");
@@ -4966,6 +4967,15 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
           return await new Promise<Response>((resolve) => {
             answerLeave = resolve;
           });
+        if (
+          pathname === "/api/guest/session" &&
+          init?.method !== "DELETE" &&
+          !hasAccess
+        )
+          return Response.json(
+            { error: { code: "UNAUTHENTICATED", message: "ended" } },
+            { status: 401, headers: { "x-nech-guest-contact-id": contactId } },
+          );
         if (pathname === "/api/guest/session" && init?.method !== "DELETE")
           return Response.json({
             state: "active",
@@ -5026,6 +5036,27 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         });
         await flushDom();
       };
+      const press = async () => {
+        let end: Promise<void> | undefined;
+        await React.act(async () => {
+          end = guest.now?.logout();
+          await new Promise((done) => setImmediate(done));
+        });
+        return { end };
+      };
+      const answer = async (
+        { end }: Awaited<ReturnType<typeof press>>,
+        status: number,
+        code: string,
+      ) => {
+        await React.act(async () => {
+          answerLeave(
+            Response.json({ error: { code, message: code } }, { status }),
+          );
+          await end;
+          await Bun.sleep(20);
+        });
+      };
       const other = new BroadcastChannel("nech.guest.left");
       const heard: unknown[] = [];
       other.addEventListener("message", ({ data }) => heard.push(data));
@@ -5037,19 +5068,16 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       };
       try {
         const first = await open();
-        let leaving: Promise<void> | undefined;
-        await React.act(async () => {
-          leaving = guest.now?.logout();
-          await new Promise((done) => setImmediate(done));
-        });
+        const leaving = await press();
         await endStream();
         expect(guest.now?.terminal).toBe("logged_out");
         await React.act(async () => {
           answerLeave(Response.json({ ok: true }));
-          await leaving;
+          await leaving.end;
           await Bun.sleep(20);
         });
         expect(guest.now?.terminal).toBe("logged_out");
+        expect(guest.now?.leaveResult).toBe("confirmed");
         expect(heard).toEqual([{ contactId }]);
         await first.unmount();
 
@@ -5060,7 +5088,39 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         expect(guest.now?.terminal).toBe("revoked");
         await tell(contactId);
         expect(guest.now?.terminal).toBe("logged_out");
+        expect(guest.now?.leaveResult).toBeNull();
         await second.unmount();
+
+        const late = await open();
+        const waiting = await press();
+        await tell(contactId);
+        await answer(waiting, 401, "UNAUTHENTICATED");
+        expect(guest.now?.terminal).toBe("logged_out");
+        expect(guest.now?.leaveResult).toBeNull();
+        await late.unmount();
+
+        const older = await open();
+        await answer(await press(), 409, "GUEST_SESSION_REPLACED");
+        expect(guest.now?.terminal).toBe("replaced");
+        expect(guest.now?.leaveResult).toBe("not_sent");
+        await older.unmount();
+
+        const stays = await open();
+        await answer(await press(), 503, "STORAGE_UNAVAILABLE");
+        expect(guest.now?.terminal).toBeNull();
+        expect(guest.now?.logoutError).toContain("could not end your access");
+        await endStream();
+        expect(guest.now?.terminal).toBe("revoked");
+        await stays.unmount();
+
+        heard.length = 0;
+        const lost = await open();
+        hasAccess = false;
+        await answer(await press(), 503, "STORAGE_UNAVAILABLE");
+        expect(guest.now?.terminal).toBe("logged_out");
+        expect(guest.now?.leaveResult).toBeNull();
+        expect(heard).toEqual([{ contactId }]);
+        await lost.unmount();
       } finally {
         other.close();
         names.forEach((name, index) => Reflect.set(window, name, real[index]));
