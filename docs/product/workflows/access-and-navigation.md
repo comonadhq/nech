@@ -290,8 +290,8 @@ Trigger: the person selects Sign out in the account menu of the sidebar, the rai
 
 1. In a Workspace, the client stops the realtime stream and shows "Signing out". The page and its texts stay.
 2. The browser sends `POST /api/auth/logout`.
-3. The route clears the session, pending Workspace Invite and pending OAuth cookies.
-4. After a good answer, the client clears its cached data and opens `/login`.
+3. The route clears the session, pending Workspace Invite, pending OAuth and typed text cookies. It notes the time of the sign-out.
+4. After a good answer, the client clears its cached data and its kept texts, and opens `/login`.
 
 Result: the person is signed out in this browser. A session on a different device stays. When a text or a file did not go out, Nech asks first. The active Workspace cookie and the sidebar mode stay in the browser.
 
@@ -634,14 +634,17 @@ Session rules:
 
 Browser storage:
 
-| Name                                                                      | Content                                | Lifetime                    |
-| ------------------------------------------------------------------------- | -------------------------------------- | --------------------------- |
-| `sb-*` cookies                                                            | Auth session                           | Set by the auth service     |
-| `nech_pending_invite` cookie                                              | Raw Workspace Invite token, HTTP-only  | 15 minutes                  |
-| `__Host-nech_active_workspace` cookie, or `nech_active_workspace` on HTTP | Up to 10 recent Workspaces             | 180 days                    |
-| `nech.sidebar.mode` in local storage                                      | `expanded`, `minimized` or `collapsed` | Until the browser clears it |
+| Name                                                                      | Content                                                                                                  | Lifetime                                               |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `sb-*` cookies                                                            | Auth session                                                                                             | Set by the auth service                                |
+| `nech_pending_invite` cookie                                              | Raw Workspace Invite token, HTTP-only                                                                    | 15 minutes                                             |
+| `__Host-nech_active_workspace` cookie, or `nech_active_workspace` on HTTP | Up to 10 recent Workspaces                                                                               | 180 days                                               |
+| `__Host-nech_text_key` cookie, or `nech_text_key` on HTTP                 | A random value for the lock of typed texts, the person, the session and the last look, signed, HTTP-only | 30 days                                                |
+| `__Host-nech_text_out` cookie, or `nech_text_out` on HTTP                 | Time of the last sign-out, HTTP-only                                                                     | 30 days                                                |
+| `nech.kept-texts` in session storage                                      | Typed texts and unsent messages of the chats, locked                                                     | Until the tab closes, a sign-out or a different person |
+| `nech.sidebar.mode` in local storage                                      | `expanded`, `minimized` or `collapsed`                                                                   | Until the browser clears it                            |
 
-A text field for a message, an answer, a request or a profile shows only what this person typed in this load of the page. The browser can fill in a name, an email and a password.
+A text field for a message, an answer, a request or a profile shows only what this person typed. A text of a chat comes back after a load of the page. The browser can fill in a name, an email and a password.
 
 ## Source map
 

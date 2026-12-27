@@ -59,8 +59,8 @@ On a touch screen `Enter` adds a line, because the screen keyboard has no `Shift
 
 ### D8. Drafts and unsent Messages belong to one Conversation or one Thread
 
-They live in the memory of the page. The key is the Workspace, the Participant, the Conversation and the Thread. A reply therefore stays when the panel of the Thread closes or changes its form. A sign-out, an ended session or a different person on the same browser clears them.
-The app stores no Message text in the browser, so a reload removes them.
+They live in the memory of the page. The key is the Workspace, the Participant, the Conversation and the Thread. A reply therefore stays when the panel of the Thread closes or changes its form. A sign-out, an ended session or a different person on the same browser clears this memory.
+A load of the page brings them back from a locked copy (D12).
 A text field shows only what this person typed in this load of the page. Each field of the UI kit tells the browser to keep no copy, with `autocomplete="off"`. On Back, some browsers bring a text back all the same, and they send no event for it. So each page notes the input events before all other scripts, and a field gives up a text with no such event. It does this from the moment when the HTML of the field arrives, so a typed letter never joins an older text.
 Only a name, an email and a password ask the browser for help, and a test knows each of these fields.
 A person can press "Send" before the scripts of the page are ready. No code takes this press, so the page holds it, and nothing goes out. A form keeps the text only when its field has the rule for an early text. The page does not repeat the press later, because the person can change the text or the page before that.
@@ -103,11 +103,43 @@ The first version kept a mark in the state of the history. Next.js writes this s
 
 ### D11. The page loads its data one time after the other
 
-A change of the members, a new name of a chat and a saved rule ask the router for new page data. Next.js 16.5 loads the complete page when a second such load starts before the first one ends. Each typed text is then lost (D8).
+A change of the members, a new name of a chat and a saved rule ask the router for new page data. Next.js 16.5 loads the complete page when a second such load starts before the first one ends. A typed text of a chat then comes back (D12). A text of each other form is lost.
 
 - One part of the app asks the router: `apps/app/src/components/chrome/page-refresh.tsx`. Each other part asks this one. The test `page-refresh-callers` fails when somebody asks the router directly.
 - A wish during a load becomes one more load after it. So the page always shows the last change.
 - A load that fails still loads the complete page. [Issue 229](https://github.com/comonadhq/nech/issues/229) has this course.
+
+### D12. A typed text comes back after a load of the page
+
+A phone ends the page of a tab in the background, and a person loads a page again. Before this rule, the text of a chat was then lost.
+
+**The copy.** The page locks the drafts and the unsent Messages with AES-GCM and puts them into the session storage of the tab. It does this 0.3 seconds after a change, and when the tab goes into the background. The storage of the tab ends with the tab.
+
+**The key.** No page can read the parts of the key. The server derives it from its own secret, the ID of the person and a random value. The random value stands in the cookie `nech_text_key`, which only the server reads. The server gives the finished key to the page of the signed-in person, in a page that no cache keeps.
+
+- The key uses `NECH_OAUTH_COOKIE_SECRET` with a label of its own. A new setting brings one more thing that somebody can forget. With no secret the app keeps no copy, and `/api/ready` says so.
+- The ID of the person is also in the locked data. So a key of a different person never opens it, and the page then deletes it.
+- A page takes a key only after the check of its person (ADR 0045). This order is the wall against the text of one person under the key of another one.
+
+**How long.** The server decides, and no date in the page counts.
+
+- The same session opens the copy up to 30 days after its last look at the app.
+- A new session of the same person opens it only when the last look is 3 days old or less.
+- A sign-out ends it at once, in each tab. The server writes the time of the sign-out into a second cookie. So a late answer cannot bring an older key back.
+
+**What comes back.**
+
+- A draft stands in its field again. When the person typed before the page was ready, this text keeps the field. The older one waits above it with "Bring back" and "Delete".
+- An unsent Message has Retry and its first key. It says "Not confirmed" when the page had sent it already, and "Not sent" in the other case. Nothing goes out by itself.
+- The content of a new file does not come back. A Message with a file that the server does not have comes back as a draft, and the page names the file to choose again.
+
+**One text arrives one time.** A draft gets the key of its Message with the first letter, and a Message leaves only after a copy that has it. An old copy therefore sends the same key again. When the server knows the key with a different text, the app sends the text one time with a new key. It does not do this for a Message that perhaps arrived.
+
+**The fields.** A type gives each field of a draft and of an unsent Message a decision. A new field with no decision stops the type check. A test has the list of all files that use the storage of the browser.
+
+The page of a guest, a changed Message and each other form do not have this rule. The file `formal/KeptText.tla` has the model.
+
+Rejected: a copy with no lock, because each person at the computer can read the storage. A copy on the server, because the app then stores texts that nobody sent.
 
 ## Domain and effects
 
