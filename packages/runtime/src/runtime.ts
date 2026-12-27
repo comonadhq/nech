@@ -199,7 +199,11 @@ import {
   buildPublishArtefactCommand,
   declaredTypeOfFilename,
   describeUploadAddress,
+  parseCloseUploadCommand,
   parseCreateUploadAddressCommand,
+  parseStartUploadCommand,
+  type CloseUploadResponse,
+  type StartUploadResponse,
   type CreateUploadAddressResponse,
   type UploadAddressPlace,
   type OnUploadPart,
@@ -598,7 +602,9 @@ import {
   listConnectionApprovalsContract,
   listConnectionsContract,
   listWorkspaceInvitesContract,
+  closeUploadContract,
   createUploadAddressContract,
+  startUploadContract,
 } from "./contracts";
 import {
   readTelegramBot,
@@ -2077,6 +2083,16 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<CreateUploadAddressResponse, ArtefactOperationFailure>>;
+  readonly runStartUpload: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<StartUploadResponse, ArtefactOperationFailure>>;
+  readonly runCloseUpload: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<CloseUploadResponse, ArtefactOperationFailure>>;
   readonly runTakeUploadTry: (
     address: OpenedUploadAddress,
     options?: RunInvocationOptions,
@@ -4720,6 +4736,55 @@ export function createProcessRuntime(
       return runTenant(principal, program, COMMIT_OUTCOME_UNKNOWN, options);
     },
 
+    runStartUpload: (principal, rawInput, options) => {
+      const token = uploadAddressTokens.make();
+      const program = startUploadContract.decodeInput(rawInput).pipe(
+        Effect.flatMap(parseStartUploadCommand),
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const artefacts = yield* ArtefactService;
+            const started = yield* artefacts.startUpload(
+              command,
+              token.tokenHash,
+            );
+            return yield* startUploadContract.encodeOutput(
+              started._tag === "Started"
+                ? {
+                    state: "open",
+                    secret: token.rawToken,
+                    uploadUrl: `${publicApiOrigin}/v1/artefacts/upload-address`,
+                    expiresAt: started.expiresAt.toISOString(),
+                  }
+                : {
+                    state: "stored",
+                    artefactId: started.version.artefactId,
+                    versionId: started.version.id,
+                    filename: started.version.filename,
+                    sizeBytes: started.version.sizeBytes,
+                    scanStatus: started.version.scanStatus,
+                  },
+            );
+          }),
+        ),
+      );
+      return runTenant(principal, program, COMMIT_OUTCOME_UNKNOWN, options);
+    },
+
+    runCloseUpload: (principal, rawInput, options) => {
+      const program = closeUploadContract.decodeInput(rawInput).pipe(
+        Effect.flatMap(parseCloseUploadCommand),
+        Effect.flatMap((command) =>
+          Effect.gen(function* () {
+            const artefacts = yield* ArtefactService;
+            return yield* closeUploadContract.encodeOutput({
+              storedArtefactId: yield* artefacts.closeUpload(command),
+            });
+          }),
+        ),
+      );
+      return runTenant(principal, program, COMMIT_OUTCOME_UNKNOWN, options);
+    },
+
     runTakeUploadTry: (address, options) =>
       runTenant(
         address.principal,
@@ -4732,12 +4797,15 @@ export function createProcessRuntime(
       ),
 
     runUploadToAddress: async (address, filename, bytes, options) => {
+      const { appUpload } = address;
       const uploaded = await runUpload(
         address.principal,
         {
           conversationId: address.conversationId,
-          idempotencyKey: `upload-address:${address.addressId}`,
+          idempotencyKey:
+            appUpload?.requestKey ?? `upload-address:${address.addressId}`,
           title: address.title,
+          description: appUpload?.description ?? undefined,
           filename: filename ?? address.filename,
           mimeType:
             filename === null
@@ -4745,7 +4813,11 @@ export function createProcessRuntime(
               : declaredTypeOfFilename(filename),
         },
         bytes,
-        { addressId: address.addressId, artefactId: address.artefactId },
+        {
+          addressId: address.addressId,
+          artefactId: address.artefactId,
+          purpose: appUpload === null ? "link" : "app",
+        },
         options,
       );
       return uploaded.ok || uploaded.error._tag !== "QuotaExceeded"

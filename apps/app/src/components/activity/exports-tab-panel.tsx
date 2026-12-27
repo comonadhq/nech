@@ -3,7 +3,7 @@
 import { EXPORT_REQUESTER_ONLY } from "@nech/contracts";
 import type { ListWorkspaceExportsResponseDto } from "@nech/contracts/schemas";
 import { Button } from "@nech/ui";
-import { exportFailureWords } from "../../lib/export-words";
+import { exportFailureWords, exportGapWords } from "../../lib/export-words";
 import { complianceBase } from "./activity-api";
 
 export function ExportsTabPanel({
@@ -37,34 +37,38 @@ export function ExportsTabPanel({
             : "The list of exports is not available now."}
         </p>
       )}
-      {exportsList?.map((row) => (
-        <section key={row.exportId}>
-          <h2>{row.status}</h2>
-          {row.status === "failed" ? (
-            <p>{exportFailureWords(row.errorCode, exportsList)}</p>
-          ) : null}
-          <p>
-            Created {row.createdAt}. Expires {row.expiresAt ?? "pending"}.
-          </p>
-          <p className="break-all">SHA-256 {row.sha256 ?? "pending"}</p>
-          <p>Binaries truncated: {String(row.binariesTruncated)}</p>
-          {row.status === "ready" &&
-            (row.requestedByParticipantId === viewerParticipantId ? (
-              <Button
-                render={
-                  <a
-                    href={base + "/exports/" + row.exportId + "/download"}
-                    download
-                  />
-                }
-              >
-                Download ZIP
-              </Button>
-            ) : (
-              <p>{EXPORT_REQUESTER_ONLY}</p>
-            ))}
-        </section>
-      ))}
+      {exportsList?.map((row) => {
+        const isOwn = row.requestedByParticipantId === viewerParticipantId;
+        const gap = exportGapWords(row, isOwn);
+        return (
+          <section key={row.exportId}>
+            <h2>{row.status}</h2>
+            {row.status === "failed" ? (
+              <p>{exportFailureWords(row.errorCode, exportsList)}</p>
+            ) : null}
+            <p>
+              Created {row.createdAt}. Expires {row.expiresAt ?? "pending"}.
+            </p>
+            <p className="break-all">SHA-256 {row.sha256 ?? "pending"}</p>
+            {gap === null ? null : <p>{gap}</p>}
+            {row.status === "ready" &&
+              (isOwn ? (
+                <Button
+                  render={
+                    <a
+                      href={base + "/exports/" + row.exportId + "/download"}
+                      download
+                    />
+                  }
+                >
+                  Download ZIP
+                </Button>
+              ) : (
+                <p>{EXPORT_REQUESTER_ONLY}</p>
+              ))}
+          </section>
+        );
+      })}
     </div>
   );
 }

@@ -501,6 +501,11 @@ export const MERGED_PULL_REQUESTS: readonly {
     "title": "feat: the card of a message shows all that goes out with it"
   },
   {
+    "number": 226,
+    "merged": "2026-12-26",
+    "title": "feat: the card says when an AI also wrote somewhere else"
+  },
+  {
     "number": 232,
     "merged": "2026-12-26",
     "title": "feat(runtime): the process that makes small pictures keeps only the calls that it needs"
@@ -524,5 +529,15 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 240,
     "merged": "2026-12-26",
     "title": "feat(app): a text field shows only what this person typed in this load of the page"
+  },
+  {
+    "number": 242,
+    "merged": "2026-12-26",
+    "title": "feat(api): a signed-in person starts and closes the upload of a file of up to 25 MiB"
+  },
+  {
+    "number": 243,
+    "merged": "2026-12-27",
+    "title": "fix(app): the app asks before it removes a text or a file, and an early press loses nothing"
   }
 ];

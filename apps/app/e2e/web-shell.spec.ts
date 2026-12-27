@@ -552,6 +552,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
       `${WEB_ORIGIN}/w/${fixture.wsASlug}/channels/general`,
     );
     await expect(page.getByRole("heading", { name: "#general" })).toBeVisible();
+    await expect(page.getByTestId("realtime-status")).toHaveText("Live");
 
     const capturedBodies: {
       readonly conversationId?: string;
@@ -3998,6 +3999,7 @@ test.describe("B05/S1 Next.js 16 web portal E2E, canonical routes, invites, DMs,
         select id::text as id from public.workspaces where slug = ${makeTestSlug} limit 1`;
       if (ws1Row !== undefined) createdWorkspaceIds.push(ws1Row.id);
 
+      await expect(ownerPage.getByTestId("realtime-status")).toHaveText("Live");
       await ownerPage.getByRole("button", { name: "Create channel" }).click();
       await ownerPage.getByLabel("Channel name").fill("Operations");
       await ownerPage.getByLabel("Channel slug").fill("ops");

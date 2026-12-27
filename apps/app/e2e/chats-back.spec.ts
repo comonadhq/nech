@@ -327,6 +327,7 @@ test("[control:chats-back-behind] a kept text says when somebody changed the mes
   await page.getByRole("button", { name: "Keep my text" }).press("Enter");
   await expect(body).toBeFocused();
   await send.click();
-  await expect(page.getByRole("button", { name: "Publish v4" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Publish v4" })).toBeDisabled();
+  await expect(body).toBeEnabled();
   await expect(body).toHaveValue("Ask Bob or Maya first.");
 });

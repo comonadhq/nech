@@ -503,6 +503,12 @@ export {
   type RevokedArtefactRecord,
 } from "./artefacts";
 export {
+  closeAppUploadInTx,
+  startAppUploadInTx,
+  type StartAppUploadRecord,
+  type StartedAppUpload,
+} from "./app-uploads";
+export {
   beginUploadTryInTx,
   checkStorageLimitInTx,
   closeUploadAddressInTx,

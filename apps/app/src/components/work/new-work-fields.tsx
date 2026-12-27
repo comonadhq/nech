@@ -17,8 +17,9 @@ import {
   Textarea,
 } from "@nech/ui";
 import { Eye } from "lucide-react";
-import type * as React from "react";
+import * as React from "react";
 import { describeReaders, type ChatChoice } from "../../lib/new-work";
+import { useWrittenBefore } from "../use-written-before";
 import { Choice } from "../workspace-chrome";
 import type { PersonChoice, ReadersOfChat } from "./use-new-work-choices";
 
@@ -41,7 +42,12 @@ export function FormText({
   readonly isReadOnly: boolean;
   readonly onChange: (value: string) => void;
 }): React.JSX.Element {
+  const field = React.useRef<HTMLInputElement | HTMLTextAreaElement>(null);
+  useWrittenBefore(field, value, onChange);
   const control = {
+    ref: (node: HTMLInputElement | HTMLTextAreaElement | null) => {
+      field.current = node;
+    },
     name,
     value,
     placeholder,

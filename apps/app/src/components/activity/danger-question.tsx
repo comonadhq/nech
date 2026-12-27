@@ -14,6 +14,12 @@ import { mayDecide } from "../../lib/decision-guard";
 import { useDecisionGuard } from "../use-decision-guard";
 
 const ANSWER = "answer";
+const WAITING_BUTTON_CLASS =
+  "aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:opacity-50";
+
+export function ignoreHeldEnter(event: React.KeyboardEvent): void {
+  if (event.repeat && event.key === "Enter") event.preventDefault();
+}
 
 function DangerButton({
   label,
@@ -29,6 +35,8 @@ function DangerButton({
     <Button
       type="button"
       variant="danger"
+      focusableWhenDisabled
+      className={WAITING_BUTTON_CLASS}
       disabled={isRunning || !mayDecide(guard, ANSWER)}
       onClick={onConfirm}
     >
@@ -45,6 +53,7 @@ export function DangerQuestion({
   keepLabel,
   dangerLabel,
   isRunning,
+  finalFocus,
   onKeep,
   onConfirm,
 }: {
@@ -55,6 +64,7 @@ export function DangerQuestion({
   readonly keepLabel: string;
   readonly dangerLabel: string;
   readonly isRunning: boolean;
+  readonly finalFocus?: (() => HTMLElement | null) | undefined;
   readonly onKeep: () => void;
   readonly onConfirm: () => void;
 }): React.JSX.Element {
@@ -66,7 +76,12 @@ export function DangerQuestion({
       }}
     >
       <AlertDialogBackdrop />
-      <AlertDialogContent className="max-w-lg" data-testid="danger-question">
+      <AlertDialogContent
+        className="max-w-lg"
+        data-testid="danger-question"
+        {...(finalFocus === undefined ? {} : { finalFocus })}
+        onKeyDown={ignoreHeldEnter}
+      >
         <AlertDialogTitle>{title}</AlertDialogTitle>
         <AlertDialogDescription>{text}</AlertDialogDescription>
         <div className="mt-3 grid gap-3 text-sm text-ink">{children}</div>

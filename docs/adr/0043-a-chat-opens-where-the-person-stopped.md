@@ -63,6 +63,7 @@ They live in the memory of the page. The key is the Workspace, the Participant, 
 The app stores no Message text in the browser, so a reload removes them.
 A text field shows only what this person typed in this load of the page. Each field of the UI kit tells the browser to keep no copy, with `autocomplete="off"`. On Back, some browsers bring a text back all the same, and they send no event for it. So each page notes the input events before all other scripts, and a field gives up a text with no such event. It does this from the moment when the HTML of the field arrives, so a typed letter never joins an older text.
 Only a name, an email and a password ask the browser for help, and a test knows each of these fields.
+A person can press "Send" before the scripts of the page are ready. No code takes this press, so the page holds it, and nothing goes out. A form keeps the text only when its field has the rule for an early text. The page does not repeat the press later, because the person can change the text or the page before that.
 
 ### D9. One send runs at a time, in the order written
 

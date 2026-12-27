@@ -217,6 +217,13 @@ export async function openWorkspacePage(
 export async function openAccountMenu(page: Page) {
   await page.getByRole("button", { name: "Account menu" }).click();
 }
+export const waitUntilReady = (control: Locator) =>
+  expect(async () => {
+    const isReady = await control.evaluate((node) =>
+      Object.keys(node).some((key) => key.startsWith("__reactFiber")),
+    );
+    expect(isReady).toBe(true);
+  }).toPass();
 export async function signOut(page: Page) {
   await openAccountMenu(page);
   await page.getByRole("menuitem", { name: "Sign out" }).click();
@@ -297,9 +304,11 @@ async function createWorkspace(
     async function login(page: Page, suffix = "channels/general") {
       const path = "/w/" + slug + "/" + suffix;
       await page.goto(webOrigin + "/login?next=" + encodeURIComponent(path));
+      const signIn = page.getByRole("button", { name: "Sign in" });
+      await waitUntilReady(signIn);
       await page.getByLabel("Email").fill(email);
       await page.getByLabel("Password").fill(password);
-      await page.getByRole("button", { name: "Sign in" }).click();
+      await signIn.click();
       await page.waitForURL((url) => url.pathname === path.split("?")[0]);
       await expect(page.getByTestId("realtime-status")).toHaveText("Live");
     }

@@ -103,12 +103,6 @@ export const parseRedaction = model<Contract.RedactCorrelatedResponseDto>({
   redactedAt: utcTime,
   redactedMessageCount: number,
 });
-export const reasons = [
-  "personal_data",
-  "confidential",
-  "legal_request",
-  "other",
-];
 export function detailFields(event: Contract.GetAuditEventResponseDto) {
   return Object.entries(event).map(([key, value]) => ({
     key,

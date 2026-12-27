@@ -38,14 +38,17 @@ export interface TabPerson {
   readonly enter: (personId: string) => "stays" | "loaded-again" | "leaves";
   readonly confirm: () => void;
   readonly leave: () => void;
+  readonly startSignOut: (isOut: Promise<boolean>) => void;
   readonly signOut: () => void;
   readonly isLeaving: () => boolean;
+  readonly hasSignedOut: () => Promise<boolean>;
 }
 
 export function createTabPerson(page: TabPage): TabPerson {
   let id: string | null = null;
   let isUnconfirmedReload = false;
   let isLeaving = false;
+  let runningSignOut: Promise<boolean> = Promise.resolve(false);
 
   function loadAgain(): void {
     isLeaving = true;
@@ -71,10 +74,14 @@ export function createTabPerson(page: TabPage): TabPerson {
     leave: () => {
       if (!isUnconfirmedReload && page.markReload()) loadAgain();
     },
+    startSignOut: (isOut) => {
+      runningSignOut = isOut;
+    },
     signOut: () => {
       isLeaving = true;
     },
     isLeaving: () => isLeaving,
+    hasSignedOut: async () => isLeaving || (await runningSignOut),
   };
 }
 

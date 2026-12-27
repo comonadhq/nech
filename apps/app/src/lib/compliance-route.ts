@@ -1,6 +1,7 @@
 import type { DownloadedArtefactBinary } from "./api-client";
 import type { NextRequest } from "next/server";
-import { reasons, retentionFields, utcTime } from "./compliance-model";
+import { retentionFields, utcTime } from "./compliance-model";
+import { REDACTION_REASONS } from "./message-redaction";
 import { UUID_PATTERN } from "./return-url";
 import { isRecord } from "./shared";
 import {
@@ -45,8 +46,7 @@ function validBody(kind: Kind, body: Readonly<Record<string, unknown>>) {
   if (kind === "redaction")
     return (
       keys.length === 1 &&
-      typeof body.reason === "string" &&
-      reasons.includes(body.reason)
+      REDACTION_REASONS.some(({ code }) => code === body.reason)
     );
   if (kind === "retention")
     return (

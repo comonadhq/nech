@@ -67,6 +67,12 @@ export interface ChatMemoryEffects {
   readonly leave: () => void;
 }
 
+export interface UnsentCount {
+  readonly notOut: number;
+  readonly unconfirmed: number;
+  readonly hasChosenFiles: boolean;
+}
+
 export interface ChatMemory {
   readonly subscribe: (listener: () => void) => () => void;
   readonly getDraft: (scope: ChatScope) => Draft;
@@ -85,8 +91,9 @@ export interface ChatMemory {
     files: readonly ChosenFile[],
   ) => void;
   readonly remove: (scope: ChatScope, key: string) => void;
+  readonly hasUnsentDraft: () => boolean;
   readonly hasUnsentWork: () => boolean;
-  readonly countUnsent: () => number;
+  readonly countUnsent: () => UnsentCount;
   readonly takeAllFilesBack: () => Promise<void>;
   readonly stayAfterAll: () => void;
   readonly showSentUpTo: (scope: ChatScope, sequence: string) => void;
@@ -154,7 +161,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
   const sending = new Map<string, Sending>();
   const scopes = new Map<string, ChatScope>();
   const refused = new Set<string>();
-  const dropping = new Set<Promise<void>>();
+  const dropping = new Set<Promise<unknown>>();
   let person = 0;
   let isSigningOut = false;
 
@@ -178,7 +185,12 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     scope: ChatScope,
     files: readonly ChosenFile[],
   ): Promise<void> {
-    const drop = effects.dropFiles(scope, files);
+    const drop = Promise.all(
+      files.map(async (file) => {
+        await effects.dropFiles(scope, [file]);
+        effects.nameFiles(scope, [file]);
+      }),
+    );
     dropping.add(drop);
     await drop;
     dropping.delete(drop);
@@ -264,6 +276,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
         current.control.signal,
         () => {
           current.isMessageOut = true;
+          announce();
         },
       );
       if (person !== sender) return;
@@ -284,7 +297,11 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
           else apply(scope, { kind: "stop", key });
           break;
         case "failed":
-          if (outcome.isRefused === true) refused.add(key);
+          if (outcome.isRefused === true) {
+            for (const { submission: one, status } of getOutbox(scope))
+              if (status.kind === "sending" || status.kind === "waiting")
+                refused.add(one.idempotencyKey);
+          }
           apply(scope, {
             kind: "fail",
             key,
@@ -319,6 +336,9 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
       ({ submission }) => submission.idempotencyKey === key,
     );
   }
+
+  const hasChosenFiles = (): boolean =>
+    [...drafts.values()].some(({ files }) => filesToSend(files).length > 0);
 
   return {
     subscribe: (listener) => {
@@ -364,15 +384,31 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
       refused.delete(key);
       void letFilesGo(scope, entry);
     },
+    hasUnsentDraft: () =>
+      [...drafts.values()].some(
+        ({ text, artefactVersionIds }) =>
+          text.trim() !== "" || artefactVersionIds.length > 0,
+      ),
     hasUnsentWork: () =>
-      [...drafts.values()].some(({ files }) => filesToSend(files).length > 0) ||
+      hasChosenFiles() ||
       [...outboxes.values()].some((outbox) =>
         outbox.some(({ status }) => status.kind !== "sent"),
       ),
-    countUnsent: () =>
-      [...outboxes.values()]
+    countUnsent: () => {
+      const unsent = [...outboxes.values()]
         .flat()
-        .filter(({ status }) => status.kind !== "sent").length,
+        .filter(({ status }) => status.kind !== "sent");
+      const unconfirmed = unsent.filter(
+        ({ submission, mayHaveArrived }) =>
+          mayHaveArrived ||
+          sending.get(submission.idempotencyKey)?.isMessageOut === true,
+      ).length;
+      return {
+        notOut: unsent.length - unconfirmed,
+        unconfirmed,
+        hasChosenFiles: hasChosenFiles(),
+      };
+    },
     takeAllFilesBack: async () => {
       isSigningOut = true;
       await Promise.all(
@@ -384,8 +420,13 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
             await running?.ended;
             if (!isSigningOut) return;
             const entry = entryOf(scope, key);
-            if (entry === undefined || entry.status.kind === "sent") return;
-            await letFilesGo(scope, entry);
+            if (
+              entry === undefined ||
+              entry.status.kind === "sent" ||
+              entry.mayHaveArrived
+            )
+              return;
+            await effects.dropFiles(scope, entry.submission.files ?? []);
           }),
         ),
       );

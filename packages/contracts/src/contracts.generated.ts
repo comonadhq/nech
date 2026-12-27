@@ -5328,6 +5328,39 @@ export interface CreateUploadAddressResponseDto {
   readonly title: string;
 }
 
+export interface StartUploadInputDto {
+  readonly conversationId: string;
+  readonly description?: string;
+  readonly filename: string;
+  readonly idempotencyKey: string;
+  readonly mimeType?: string;
+  readonly sizeBytes: number;
+  readonly title: string;
+}
+
+export type StartUploadResponseDto = {
+  readonly expiresAt: string;
+  readonly secret: string;
+  readonly state: "open";
+  readonly uploadUrl: string;
+} | {
+  readonly artefactId: string;
+  readonly filename: string;
+  readonly scanStatus: "pending" | "scanning" | "clean" | "quarantined" | "scan_failed";
+  readonly sizeBytes: number;
+  readonly state: "stored";
+  readonly versionId: string;
+};
+
+export interface CloseUploadInputDto {
+  readonly conversationId: string;
+  readonly idempotencyKey: string;
+}
+
+export interface CloseUploadResponseDto {
+  readonly storedArtefactId: string | null;
+}
+
 export interface ListArtefactsInputDto {
   readonly conversationId?: string;
   readonly cursor?: string;

@@ -100,6 +100,8 @@ export async function fetchWorkspaceApi(
   init?: RequestInit,
 ): Promise<Response> {
   const response = await fetch(input, nameTabIdentity(input, init));
+  if (response.status === 401 && (await tabPerson.hasSignedOut()))
+    return new Promise(() => undefined);
   if (response.ok) tabPerson.confirm();
   else if (
     response.status === 409 &&

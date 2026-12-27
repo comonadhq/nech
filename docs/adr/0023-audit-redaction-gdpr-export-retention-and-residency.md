@@ -36,6 +36,9 @@ The function inserts a row in `private.compliance_operations` for its transactio
 Each redefined guard opens only when `private.compliance_scrub_allowed` finds that row and only scrub columns change. A session setting alone never opens a guard.
 `messages_blocks_live_or_tombstone_check` gains one branch for redacted correlated rows.
 
+The app asks before it redacts. The question says what goes away in all Messages of the entity, what stays, and that nobody can bring it back. The first button works after a moment, so a second quick press redacts nothing.
+After a lost answer or a fault of the server, the app says that it does not know if the text is gone. A repeat is safe. Each later refusal keeps these words, because the first try can have arrived. The CLI has no question.
+
 ### D2. Read audit events only through definer functions owned by nech_audit_reader
 
 `audit.list` and `audit.get` are `workspace-admin` doors with no MCP tool, and they work under the Read-Only Lock.

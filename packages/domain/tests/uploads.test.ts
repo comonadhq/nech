@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { Effect } from "effect";
 import {
+  UPLOAD_ADDRESS_TRIES,
+  APP_UPLOAD_LIMITS,
   describeUploadAddress,
   parseCreateUploadAddressCommand,
   UPLOAD_LIMITS,
@@ -82,4 +84,13 @@ test("the name gives the title and the type when nobody says them", async () => 
   const long = await command({ filename: `${"a".repeat(240)}.pdf` });
   expect(long.title).toHaveLength(200);
   await expect(command({ filename: "a/b.png" })).rejects.toThrow();
+});
+
+test("[control:app-upload-bad-line] a person can start each large file of a full day ten times", () => {
+  const smallestLargeFile = 4_000_000;
+  const files = Math.floor(APP_UPLOAD_LIMITS.bytesInOneDay / smallestLargeFile);
+  expect(files).toBe(78);
+  expect(APP_UPLOAD_LIMITS.filesInOneDay).toBeGreaterThanOrEqual(
+    files * UPLOAD_ADDRESS_TRIES,
+  );
 });

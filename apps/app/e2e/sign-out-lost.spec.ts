@@ -15,6 +15,15 @@ const LOGOUT = "**/api/auth/logout";
 
 const state = (page: Page) => page.getByTestId("sign-out-state");
 
+async function signOutAndLoseTexts(page: Page): Promise<void> {
+  await signOut(page);
+  const question = page.getByTestId("sign-out-question");
+  await expect(question).toContainText(
+    "You did not send or save a message. When you sign out, Nech deletes what you wrote.",
+  );
+  await question.getByRole("button", { name: "Sign out" }).click();
+}
+
 test("[control:sign-out-lost] when the sign-out does not arrive, the page says so and keeps the text, and a new try ends the session", async ({
   page,
   board,
@@ -24,7 +33,7 @@ test("[control:sign-out-lost] when the sign-out does not arrive, the page says s
   await composerOf(page).fill(text);
   const address = page.url();
   await page.route(LOGOUT, (route) => route.abort());
-  await signOut(page);
+  await signOutAndLoseTexts(page);
   await expect(state(page)).toContainText(UNKNOWN);
   await expect(state(page)).toContainText(
     "Your texts stay here until you are signed out.",
@@ -50,7 +59,7 @@ test("[control:sign-out-lost] when the sign-out does not arrive, the page says s
       body: JSON.stringify({ error: { code: "FORBIDDEN", message: "No." } }),
     }),
   );
-  await signOut(page);
+  await signOutAndLoseTexts(page);
   await expect(state(page)).toContainText("You are still signed in");
   await page.unroute(LOGOUT);
   await state(page).getByRole("button", { name: "Try again" }).click();
@@ -90,14 +99,56 @@ test("[control:sign-out-lost-onboarding] the list of workspaces says the same", 
   await page.goto(`${webOrigin}/onboarding`);
   await page.route(LOGOUT, (route) => route.abort());
   await page.getByRole("button", { name: "Sign out" }).click();
-  const alert = page.getByRole("alert").filter({
-    hasText: UNKNOWN,
-  });
-  await expect(alert).toBeVisible();
+  await expect(state(page)).toContainText(UNKNOWN);
   await expect(page).toHaveURL(`${webOrigin}/onboarding`);
   await page.unroute(LOGOUT);
-  await alert.getByRole("button", { name: "Try again" }).click();
+  await state(page).getByRole("button", { name: "Try again" }).click();
   await page.waitForURL((url) => url.pathname === "/login");
+});
+
+test("[control:sign-out-onboarding-texts] the list of workspaces asks before a sign-out deletes a text and a file, and the browser does not ask once more", async ({
+  page,
+  board,
+}) => {
+  await board.alice.login(page);
+  const address = page.url();
+  await composerOf(page).fill("The offer for the fair");
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Attach files" }).click();
+  await page.getByRole("menuitem", { name: "From this device" }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "prices.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("Chair,120"),
+  });
+  await page.getByTestId("workspace-menu-trigger").click();
+  await page.getByTestId("workspace-menu-directory").click();
+  await page.waitForURL(`${webOrigin}/onboarding`);
+  const questions: string[] = [];
+  page.on("dialog", (dialog) => {
+    questions.push(dialog.type());
+    void dialog.accept();
+  });
+  const signOutHere = page.getByRole("button", { name: "Sign out" });
+  await signOutHere.click();
+  const question = page.getByTestId("sign-out-question");
+  await expect(question).toContainText(
+    "Files that you chose for a message did not go out yet. Nech forgets them when you sign out. You did not send or save a message. When you sign out, Nech deletes what you wrote.",
+  );
+  await assertZeroAxeViolations(page, "the question on the list of workspaces");
+  await question.getByRole("button", { name: "Stay here" }).click();
+  await expect(question).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(address);
+  await expect(composerOf(page)).toHaveValue("The offer for the fair");
+  await page.goForward();
+  await signOutHere.click();
+  await question.getByRole("button", { name: "Sign out" }).click();
+  await page.waitForURL((url) => url.pathname === "/login");
+  await expect(page.getByLabel("Password")).toBeVisible();
+  expect(questions).toEqual([]);
 });
 
 test("[control:sign-out-one-load] after a sign-out the chat sends no read position, so the sign-in form opens one time", async ({
@@ -122,3 +173,41 @@ test("[control:sign-out-one-load] after a sign-out the chat sends no read positi
   await page.waitForTimeout(PLACE_IS_STEADY_MS);
   expect(calls.slice(calls.indexOf("logout"))).toEqual(["logout", "login"]);
 });
+
+for (const moment of ["before", "after"] as const)
+  test(`[control:sign-out-late-answer] a refused read position ${moment} the answer to the sign-out opens no second sign-in form`, async ({
+    page,
+    board,
+  }) => {
+    await board.alice.login(page);
+    const isRead = Promise.withResolvers<void>();
+    const isRefused = Promise.withResolvers<void>();
+    await page.route("**/conversations/read", async (route) => {
+      isRead.resolve();
+      await isRefused.promise;
+      await route.fulfill({
+        status: 401,
+        json: { error: { code: "UNAUTHENTICATED", message: "No session" } },
+      });
+    });
+    await page.route("**/api/auth/logout", async (route) => {
+      if (moment === "before") {
+        isRefused.resolve();
+        await page.waitForTimeout(PLACE_IS_STEADY_MS);
+      }
+      await route.continue();
+    });
+    const forms: string[] = [];
+    await page.route("**/login", async (route) => {
+      forms.push(route.request().method());
+      isRefused.resolve();
+      await page.waitForTimeout(PLACE_IS_STEADY_MS);
+      await route.continue();
+    });
+    await board.bob.message("The hall is open.");
+    await isRead.promise;
+    await signOut(page);
+    await expect(page.getByLabel("Password")).toBeVisible();
+    await page.waitForTimeout(PLACE_IS_STEADY_MS);
+    expect(forms).toEqual(["GET"]);
+  });

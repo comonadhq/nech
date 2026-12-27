@@ -5,6 +5,7 @@ import { TYPED_TEXT_SCRIPT } from "@nech/ui";
 import { isValidElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import RootLayout from "../src/app/layout";
+import { EARLY_PRESS_SCRIPT } from "../src/lib/early-press";
 import { isRecord } from "../src/lib/shared";
 
 test("[control:no-copy-exceptions] only a name, an email and a password ask the browser for help", () => {
@@ -36,6 +37,6 @@ test("[control:no-copy-script] each page of the app notes what a person types be
   const parts = isRecord(props) ? props.children : null;
   const [head] = Array.isArray(parts) ? parts : [];
   expect(isValidElement(head) ? renderToStaticMarkup(head) : null).toBe(
-    `<head><script>${TYPED_TEXT_SCRIPT}</script></head>`,
+    `<head><script>${TYPED_TEXT_SCRIPT}</script><script>${EARLY_PRESS_SCRIPT}</script></head>`,
   );
 });

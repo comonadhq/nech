@@ -286,7 +286,8 @@ Failure paths:
 - When the list of exports fails, the page stays open and shows "The list of exports is not available now."
 - An admin sees "Only an owner of the Workspace can export it. An export has the private Conversations of each person." and no buttons.
 - A different owner sees "Only the owner of the Workspace who made this export can download it."
-- An archive above the binary limit shows "Binaries truncated: true".
+- An export holds about 100 MB of files. When some files did not fit, the row says "This export is not complete." The file `manifest.json` in the ZIP names them.
+- An export also leaves out each file whose virus check has not ended, and each text of an AI that waits for a yes. The row does not say this. The question before a deletion says it.
 
 ### Redact a correlated message
 
@@ -294,11 +295,18 @@ Trigger: an admin must remove text from the messages of a Request, Handoff, Know
 
 1. Find the message in a Conversation.
 2. Select **Redact**.
-3. Select a reason: `personal_data`, `confidential`, `legal_request` or `other`. The reason starts the redaction. No second confirmation appears.
+3. Select a reason: **Personal data**, **Confidential**, **Legal request** or **Other reason**. A question opens. It says what goes away in all messages of the entity, and what stays.
+4. Select **Remove the text**, or **Keep the text** to stop. The first button works after a moment, so a second quick press removes nothing.
 
-Result: Correlated Redaction removes the text of all correlated messages of that entity. The message shows "Content redacted". It also clears the text of the entity, for example the title and the body of a Request. For a Handoff, it revokes the exported Artefacts. For an open Knowledge Request, it ends the request as cancelled. It also deletes each text of an AI that waits below the message. The change is permanent and writes an Audit Event.
+Result: Correlated Redaction removes the text of all correlated messages of that entity. The message shows "Content redacted". It also clears the text of the entity, for example the title and the body of a Request. For a Handoff, it also clears the links, and it revokes the exported Artefacts. Their names in the Library still have the title of the Handoff. For an open Knowledge Request, it ends the request as cancelled. It also deletes each text of an AI that waits below the message. The change is permanent and writes an Audit Event.
 
-Failure path: the error appears in the message card, and the message does not change.
+The state of the entity stays. Files in the Library and normal replies in the thread stay too. A fact from a different answer ends when it stands only on these messages, also a confirmed one. Its text stays, and a link still opens it. To remove this text, redact the question of that answer. A fact that somebody wrote in Memory keeps its text too. An Approval that somebody gave still counts. A copy that left the chat stays too, such as a sent email, a Workspace export or the ZIP file of a different Handoff.
+
+Failure paths:
+
+- When no answer comes within 15 seconds, or the server fails, Nech says "Nech does not know if the text is gone." The question stays open, and a second press is safe. The question closes when the text is gone.
+- When the server refuses, the question says why. After an ended session, the page and its typed texts stay.
+- When a different admin removes the text first, the question closes.
 
 ### Delete a Workspace
 
@@ -306,7 +314,7 @@ Trigger: the Workspace owner wants to remove the Workspace and its data.
 
 1. Open Activity and select **Deletion**.
 2. Select **Schedule deletion**.
-3. A question says what goes away, on which day, and that nobody can write from now. Select **Delete in 7 days**, or **Keep workspace** to stop. The first button works after a moment, so a second quick press does nothing.
+3. A question says what goes away, on which day, and that nobody can write from now. Nech then reads your exports again, and the question says what you can download now and if files are missing there. Select **Delete in 7 days**, or **Keep workspace** to stop. The first button works after a moment, so a second quick press does nothing.
 4. During the Deletion Grace, select **Cancel deletion** to keep the Workspace.
 
 Result: the Workspace becomes read-only immediately. The tab shows the due time and the days that remain. After 7 days, a worker deletes storage objects, rows and Audit Events.
@@ -459,15 +467,15 @@ The card has its own save, and it shows below each scope. Only an owner or admin
 
 ### Activity: Exports tab
 
-| Function                                                                                                     | What it does                                                                                                  | Who                        | Route or endpoint                                   |
-| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- | -------------------------- | --------------------------------------------------- |
-| Tab **Exports**                                                                                              | Opens the Workspace Export list                                                                               | Admin                      | `?tab=exports`                                      |
-| Text "Only an owner of the Workspace can export it. An export has the private Conversations of each person." | Replaces the buttons and the list for an admin who is not an owner                                            | Admin                      | None                                                |
-| Button **Create export**                                                                                     | Requests a new export                                                                                         | Owner                      | `POST {base}/compliance/exports`                    |
-| Button **Refresh exports**                                                                                   | Loads the list again                                                                                          | Owner                      | `GET {base}/compliance/exports`                     |
-| Export row                                                                                                   | Shows status, created time, expiry time, SHA-256 and the truncated flag. The list holds the newest 20 exports | Owner                      | Same endpoint                                       |
-| Link **Download ZIP**                                                                                        | Downloads a `ready` export                                                                                    | The owner who requested it | `GET {base}/compliance/exports/{exportId}/download` |
-| Text "Only the owner of the Workspace who made this export can download it."                                 | Replaces the link for other owners                                                                            | Other owners               | None                                                |
+| Function                                                                                                     | What it does                                                                                                                 | Who                        | Route or endpoint                                   |
+| ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------- | --------------------------------------------------- |
+| Tab **Exports**                                                                                              | Opens the Workspace Export list                                                                                              | Admin                      | `?tab=exports`                                      |
+| Text "Only an owner of the Workspace can export it. An export has the private Conversations of each person." | Replaces the buttons and the list for an admin who is not an owner                                                           | Admin                      | None                                                |
+| Button **Create export**                                                                                     | Requests a new export                                                                                                        | Owner                      | `POST {base}/compliance/exports`                    |
+| Button **Refresh exports**                                                                                   | Loads the list again                                                                                                         | Owner                      | `GET {base}/compliance/exports`                     |
+| Export row                                                                                                   | Shows status, created time, expiry time, SHA-256 and a sentence when files are missing. The list holds the newest 20 exports | Owner                      | Same endpoint                                       |
+| Link **Download ZIP**                                                                                        | Downloads a `ready` export                                                                                                   | The owner who requested it | `GET {base}/compliance/exports/{exportId}/download` |
+| Text "Only the owner of the Workspace who made this export can download it."                                 | Replaces the link for other owners                                                                                           | Other owners               | None                                                |
 
 The export statuses are `pending`, `exporting`, `ready`, `failed` and `expired`.
 
@@ -487,13 +495,15 @@ The error and notice alerts of the page appear below the tabs.
 
 ### Message card: Correlated Redaction
 
-| Function               | What it does                                                            | Who   | Route or endpoint                                    |
-| ---------------------- | ----------------------------------------------------------------------- | ----- | ---------------------------------------------------- |
-| Button **Redact**      | Shows or hides the reasons. It appears on live correlated messages only | Admin | None                                                 |
-| Reason `personal_data` | Redacts with this reason                                                | Admin | `POST {base}/compliance/messages/{messageId}/redact` |
-| Reason `confidential`  | Redacts with this reason                                                | Admin | Same endpoint                                        |
-| Reason `legal_request` | Redacts with this reason                                                | Admin | Same endpoint                                        |
-| Reason `other`         | Redacts with this reason                                                | Admin | Same endpoint                                        |
+| Function                   | What it does                                                            | Who   | Route or endpoint                                    |
+| -------------------------- | ----------------------------------------------------------------------- | ----- | ---------------------------------------------------- |
+| Button **Redact**          | Shows or hides the reasons. It appears on live correlated messages only | Admin | None                                                 |
+| Reason **Personal data**   | Opens the question before the redaction                                 | Admin | None                                                 |
+| Reason **Confidential**    | Opens the question before the redaction                                 | Admin | None                                                 |
+| Reason **Legal request**   | Opens the question before the redaction                                 | Admin | None                                                 |
+| Reason **Other reason**    | Opens the question before the redaction                                 | Admin | None                                                 |
+| Button **Remove the text** | Redacts with the selected reason                                        | Admin | `POST {base}/compliance/messages/{messageId}/redact` |
+| Button **Keep the text**   | Closes the question. After a failure, its name is **Close**             | Admin | None                                                 |
 
 ## States
 
@@ -542,7 +552,7 @@ Notes:
 | Activity page               | `src/app/w/[workspaceSlug]/activity/page.tsx`                                                                                                                                                                                                                                                                    |
 | Activity components         | `src/components/activity/activity-view.tsx`, `channel-audit-panel.tsx`, `retention-tab-panel.tsx`, `exports-tab-panel.tsx`, `deletion-tab-panel.tsx`, `activity-api.ts`                                                                                                                                          |
 | Compliance model and routes | `src/lib/compliance-model.ts`, `src/lib/compliance-route.ts`, `src/app/api/workspaces/[workspaceSlug]/compliance/`                                                                                                                                                                                               |
-| Redaction control           | `src/components/feed/message-card.tsx`, `message-card-actions.tsx`, `message-card-api.ts`                                                                                                                                                                                                                        |
+| Redaction control           | `src/components/feed/use-message-redaction.tsx`, `message-card-actions.tsx`, `message-card-api.ts`, `src/lib/message-redaction.ts`                                                                                                                                                                               |
 | Navigation                  | `src/components/quick-switcher.tsx`, `src/components/chrome/sidebar-rail.tsx`, `src/components/chrome/workspace-sidebar.tsx`, `src/components/shell/conversation-header.tsx`, `src/components/work/work-item.tsx`                                                                                                |
 | Access and errors           | `src/lib/workspace-shell.ts`, `src/lib/route-helpers.ts`, `src/lib/contacts-model.ts`, `src/app/forbidden.tsx`, `src/components/workspace-unavailable.tsx`                                                                                                                                                       |
 | Return URLs                 | `src/lib/return-url.ts`                                                                                                                                                                                                                                                                                          |

@@ -15,7 +15,6 @@ import {
 } from "../../lib/message-edit-draft";
 import {
   buildEditedMessageBlocks,
-  canRedactCorrelatedMessage,
   canViewerDeleteMessage,
   type WebConversationMessage,
   type WorkspaceShellView,
@@ -24,19 +23,18 @@ import { useKnownStore } from "../home/decision-store";
 import type { ActiveMemberOption } from "../message-composer";
 import { useItemDraft } from "../use-item-draft";
 import { MessageCardLatestReply } from "./latest-reply-summary-bar";
-import {
-  canEditMessageCard,
-  isMessageRedacted,
-  MessageCardBody,
-} from "./message-block-renderer";
+import { canEditMessageCard, MessageCardBody } from "./message-block-renderer";
 import {
   MessageCardActions,
   MessageRedactControls,
 } from "./message-card-actions";
-import { submitMessageEdit, submitMessageRedaction } from "./message-card-api";
+import { submitMessageEdit } from "./message-card-api";
 import { MessageCardGutter, MessageCardHeader } from "./message-card-header";
 import { MessageEditForm } from "./message-edit-form";
 import { useMessageDeletion } from "./use-message-deletion";
+import { useMessageRedaction } from "./use-message-redaction";
+
+const TAKES_FOCUS = { tabIndex: -1 } as const;
 
 export interface MessageCardProps {
   readonly workspaceSlug: string;
@@ -70,9 +68,15 @@ export function MessageCard({
   const isArchived =
     view.activeChannel !== null && view.activeChannel.archivedAt !== null;
   const isAuthor = message.senderParticipantId === view.viewer.participantId;
-  const [choosingReason, setChoosingReason] = React.useState(false);
-  const [redacted, setRedacted] = React.useState(false);
-  const isRedacted = isMessageRedacted(message.blocks, redacted);
+  const bodyRef = React.useRef<HTMLDivElement>(null);
+  const redaction = useMessageRedaction({
+    workspaceSlug,
+    view,
+    message,
+    placeRef: bodyRef,
+    onMutated,
+  });
+  const { isRedacted } = redaction;
   const canEdit = canEditMessageCard({
     status: message.status,
     kind: message.kind,
@@ -98,7 +102,7 @@ export function MessageCard({
   const openEdit = readMessageEdit(keptEdit, message);
   const edit = sentEdit ?? openEdit;
   const isSaving = edit?.save.kind === "runs";
-  const busy = isDeciding || isSaving;
+  const busy = isDeciding || isSaving || redaction.isRunning;
   const isBehind =
     edit !== null && !isSaving && edit.revision !== message.revisionCount;
   React.useEffect(() => {
@@ -118,32 +122,8 @@ export function MessageCard({
   });
 
   React.useEffect(() => {
-    setChoosingReason(false);
-    setRedacted(false);
     setActionError(null);
   }, [message.id]);
-
-  async function redact(reason: string): Promise<void> {
-    setIsDeciding(true);
-    setActionError(null);
-    try {
-      const result = await submitMessageRedaction({
-        workspaceSlug,
-        expectedWorkspaceId: view.workspace.id,
-        messageId: message.id,
-        reason,
-      });
-      if (!result.ok) {
-        if (!result.unauthorized) setActionError(result.message);
-        return;
-      }
-      setRedacted(true);
-      setChoosingReason(false);
-      await onMutated();
-    } finally {
-      setIsDeciding(false);
-    }
-  }
 
   function startEdit(): void {
     if (!canEdit) return;
@@ -206,7 +186,7 @@ export function MessageCard({
     }
   }
 
-  const problem = actionError ?? readSaveError(edit?.save);
+  const problem = actionError ?? redaction.problem ?? readSaveError(edit?.save);
   const threadTargetId =
     message.threadRootMessageId !== null
       ? message.threadRootMessageId
@@ -222,9 +202,6 @@ export function MessageCard({
     !hasClickableLatestReplyBar &&
     onOpenThread !== undefined &&
     (message.status === "live" || message.replyCount > 0);
-  const canRedact =
-    !isRedacted &&
-    canRedactCorrelatedMessage(view.viewer.canManageWorkspace, message);
   const timestamp = formatMessageTimestamp(message.postedAt, timeContext);
   const stackActionsBelow = inThreadView && grouped;
   const hasHeaderRow = !grouped;
@@ -276,7 +253,11 @@ export function MessageCard({
           </div>
         ) : null}
 
-        <div className={bodyColumnClass}>
+        <div
+          ref={bodyRef}
+          {...(redaction.isAsked ? TAKES_FOCUS : {})}
+          className={bodyColumnClass}
+        >
           {!hasHeaderRow ? (
             <MessageCardHeader
               message={message}
@@ -350,10 +331,10 @@ export function MessageCard({
 
           <MessageRedactControls
             busy={busy}
-            canRedact={canRedact}
-            choosingReason={choosingReason}
-            onToggleRedactReasons={() => setChoosingReason(!choosingReason)}
-            onSelectRedactReason={(reason) => void redact(reason)}
+            canRedact={redaction.canRedact}
+            choosingReason={redaction.isChoosing}
+            onToggleRedactReasons={redaction.toggleReasons}
+            onSelectRedactReason={redaction.ask}
           />
         </div>
 
@@ -361,7 +342,7 @@ export function MessageCard({
           message={message}
           isEditing={edit !== null}
           busy={busy}
-          choosingReason={choosingReason}
+          choosingReason={redaction.isChoosing}
           showThreadButton={showThreadButton}
           threadTargetId={threadTargetId}
           canEdit={canEdit}
@@ -377,6 +358,7 @@ export function MessageCard({
         />
       </div>
       {deletion.dialog}
+      {redaction.question}
     </li>
   );
 }

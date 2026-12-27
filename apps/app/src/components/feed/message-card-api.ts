@@ -3,7 +3,8 @@
 import type { TextBlockDto } from "@nech/contracts";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../../lib/active-workspace";
 import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
-import { complianceRequest, parseRedaction } from "../../lib/compliance-model";
+import { parseRedaction } from "../../lib/compliance-model";
+import type { RedactionReason } from "../../lib/message-redaction";
 import {
   LOOKUP_FAILED_WORDS,
   parseMessageDeletionPreview,
@@ -26,38 +27,38 @@ export type MessageMutationResult =
       readonly message: string;
     };
 
+const REMOVAL_TIMEOUT_MS = 15_000;
+
+export type RedactionResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly status: number | null };
+
 export async function submitMessageRedaction(params: {
   readonly workspaceSlug: string;
-  readonly expectedWorkspaceId?: string | undefined;
+  readonly expectedWorkspaceId: string;
   readonly messageId: string;
-  readonly reason: string;
-}): Promise<MessageMutationResult> {
+  readonly reason: RedactionReason;
+}): Promise<RedactionResult> {
   try {
-    await complianceRequest(
-      "/api/workspaces/" +
-        encodeURIComponent(params.workspaceSlug) +
-        "/compliance/messages/" +
-        params.messageId +
-        "/redact",
-      parseRedaction,
+    const response = await fetchWorkspaceApi(
+      `/api/workspaces/${encodeURIComponent(params.workspaceSlug)}/compliance/messages/${params.messageId}/redact`,
       {
         method: "POST",
+        cache: "no-store",
         headers: {
-          "Content-Type": "application/json",
-          ...(params.expectedWorkspaceId !== undefined
-            ? { [EXPECTED_WORKSPACE_ID_HEADER]: params.expectedWorkspaceId }
-            : {}),
+          "content-type": "application/json",
+          [EXPECTED_WORKSPACE_ID_HEADER]: params.expectedWorkspaceId,
         },
         body: JSON.stringify({ reason: params.reason }),
+        signal: AbortSignal.timeout(REMOVAL_TIMEOUT_MS),
       },
     );
-    return { ok: true };
-  } catch (err) {
-    return {
-      ok: false,
-      unauthorized: false,
-      message: err instanceof Error ? err.message : "Redaction failed",
-    };
+    if (!response.ok) return { ok: false, status: response.status };
+    return parseRedaction(await readJsonSafe(response)) === undefined
+      ? { ok: false, status: null }
+      : { ok: true };
+  } catch {
+    return { ok: false, status: null };
   }
 }
 
@@ -131,7 +132,6 @@ export async function submitMessageEdit(params: {
   }
 }
 
-const DELETE_TIMEOUT_MS = 15_000;
 const NOT_DELETED_WORDS = "Nech could not delete the message. Try again.";
 const NO_ANSWER = {
   ok: false,
@@ -171,7 +171,7 @@ export async function submitMessageDelete(params: {
           ? { [EXPECTED_WORKSPACE_ID_HEADER]: params.expectedWorkspaceId }
           : {}),
       },
-      signal: AbortSignal.timeout(DELETE_TIMEOUT_MS),
+      signal: AbortSignal.timeout(REMOVAL_TIMEOUT_MS),
     });
     if (response.status === 401) {
       return { ok: false, unauthorized: true };

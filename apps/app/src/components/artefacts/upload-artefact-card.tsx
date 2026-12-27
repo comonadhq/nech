@@ -31,6 +31,7 @@ import { Upload } from "lucide-react";
 import * as React from "react";
 import { appUploadRefusal } from "../../lib/file-words";
 import type { M4ConversationOption } from "../../lib/m4-page-context";
+import { useWrittenBefore } from "../use-written-before";
 import type { UploadArtefactSubmission } from "./artefacts-model";
 
 interface UploadArtefactCardProps {
@@ -54,6 +55,10 @@ export function UploadArtefactCard({
   const [uploadDescription, setUploadDescription] = React.useState("");
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
   const [fileInputKey, setFileInputKey] = React.useState(0);
+  const titleRef = React.useRef<HTMLInputElement>(null);
+  const descriptionRef = React.useRef<HTMLTextAreaElement>(null);
+  useWrittenBefore(titleRef, uploadTitle, setUploadTitle);
+  useWrittenBefore(descriptionRef, uploadDescription, setUploadDescription);
 
   async function handleSubmit(
     event: React.FormEvent<HTMLFormElement>,
@@ -178,6 +183,7 @@ export function UploadArtefactCard({
               Title (optional)
             </FieldLabel>
             <Input
+              ref={titleRef}
               id="artefact-title-input"
               value={uploadTitle}
               onChange={(e) => setUploadTitle(e.target.value)}
@@ -192,6 +198,7 @@ export function UploadArtefactCard({
               Description (optional)
             </FieldLabel>
             <Textarea
+              ref={descriptionRef}
               id="artefact-description-input"
               rows={2}
               value={uploadDescription}
