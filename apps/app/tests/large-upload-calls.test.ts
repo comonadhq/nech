@@ -100,7 +100,7 @@ test("[control:large-page-type-rule] the page names a type only when the API tak
 
 test("[control:large-page-first-bytes] a file with the first bytes of a TIFF, a raw photo, a JPEG XL or a GIF stays above 4 MB, whatever its name says", async () => {
   const outcomeOf = (name: string, type: string, start: string, at = 0) => {
-    const bytes = Buffer.alloc(5_200_000);
+    const bytes = Buffer.alloc(5_200_000, "a line of a table\n");
     bytes.write(start, at, "latin1");
     return browserFileEffects.upload(
       office,
@@ -125,16 +125,19 @@ test("[control:large-page-first-bytes] a file with the first bytes of a TIFF, a 
     ["MM\0*", 0],
     ["II+\0", 0],
     ["MM\0+", 0],
-    ["IIRO", 0],
+    ["IIRO\x08\0\0\0", 0],
+    ["IIRS\x08\0\0\0", 0],
+    ["MMOR\0\0\0\x08", 0],
     ["IIU\0", 0],
     ["II\x1a\0\0\0HEAPCCDR", 0],
     ["\0\0\0\x18ftypcrx ", 0],
     ["FUJIFILMCCD-RAW", 0],
     ["\0MRM", 0],
-    ["FOVb", 0],
+    ["FOVb\0\0\x02\0", 0],
     ["\xff\x0a", 0],
     ["\0\0\0\x0cJXL \r\n\x87\n", 0],
-    ["GIF89a", 0],
+    ["GIF89a\xe0\x01\x0e\x01\xf7\0\0", 0],
+    ["GIF87a\x40\x0b\x40\x0b\xf7\0\0", 0],
   ] as const)
     for (const [name, type] of [
       ["offer.pdf", "application/pdf"],
@@ -152,6 +155,12 @@ test("[control:large-page-first-bytes] a file with the first bytes of a TIFF, a 
     "\0\0\0\x18ftypqt  ",
     "8BPS",
     "PK\x03\x04",
+    "IIRS,year,value",
+    "IIRO VIRTANEN",
+    "MMORPG design notes",
+    "GIF89a explained",
+    "GIF89a,\tyear\r\n",
+    "FOVb,year,value",
   ])
     expect([start, await outcomeOf("offer.pdf", "", start)]).toEqual([
       start,

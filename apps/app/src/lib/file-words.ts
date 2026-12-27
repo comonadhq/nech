@@ -6,6 +6,7 @@ export const CHAT_FILE_MAX_BYTES = 26_214_400;
 export const CHAT_FILE_MAX_WORDS = "25 MB";
 export const NO_SPACE_WORDS = "This workspace has no space left for files";
 export const NOT_TAKEN_WORDS = "Nech did not take this file";
+export const ADD_AGAIN_WORDS = `${NOT_TAKEN_WORDS}. Add it again`;
 
 function megabytes(bytes: number): string {
   return `${Math.ceil(bytes / 100_000) / 10} MB`;

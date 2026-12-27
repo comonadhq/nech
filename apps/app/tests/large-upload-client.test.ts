@@ -44,6 +44,9 @@ describe("The answers to a large file", () => {
       }),
     ).toEqual(STORED);
     expect(answerOfStart(401, null)).toEqual({ kind: "signed-out" });
+    expect(
+      answerOfStart(409, refusal("CONFLICT", "somebody took this file back")),
+    ).toEqual({ kind: "gone" });
     for (const status of [403, 404])
       expect(answerOfStart(status, null)).toEqual({ kind: "no-access" });
     for (const status of [429, 503])
@@ -78,7 +81,7 @@ describe("The answers to a large file", () => {
       [
         409,
         "CONFLICT",
-        "somebody took this file back",
+        "request conflict",
         "Nech did not take this file. Add it again",
       ],
       [

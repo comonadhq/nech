@@ -28,6 +28,11 @@ const BROKEN_WORDS = "The connection broke. Send the file again";
 const ENDED_WORDS =
   "This upload ended before the file was there. Send the file again";
 
+const open: StartAnswer = {
+  kind: "open",
+  address: { uploadUrl: "https://api.example/upload", secret: "film.mp4" },
+};
+
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function createPhone({
@@ -36,7 +41,7 @@ function createPhone({
   savesData = false,
   hidesAtStart = false,
 }: {
-  readonly starts?: readonly StartAnswer[];
+  readonly starts?: readonly (StartAnswer | Promise<StartAnswer>)[];
   readonly closes?: readonly CloseAnswer[];
   readonly savesData?: boolean;
   readonly hidesAtStart?: boolean;
@@ -140,6 +145,9 @@ function createPhone({
       useLine().answer(answer);
       await settle();
     },
+    sleep: (seconds: number) => {
+      now += seconds * 1_000;
+    },
     pass: async (seconds: number) => {
       const until = now + seconds * 1_000;
       while (true) {
@@ -147,7 +155,7 @@ function createPhone({
           .filter(({ due }) => due <= until)
           .sort((one, other) => one.due - other.due)[0];
         if (next === undefined) break;
-        now = next.due;
+        now = Math.max(now, next.due);
         next.end();
         await settle();
       }
@@ -233,10 +241,6 @@ describe("A file above 4 MB", () => {
   });
 
   test("[control:large-page-lost-answer] after the last byte it waits, then asks for the file, and sends nothing again", async () => {
-    const open: StartAnswer = {
-      kind: "open",
-      address: { uploadUrl: "https://api.example/upload", secret: "film.mp4" },
-    };
     const phone = createPhone({ starts: [open, STORED] });
     const film = phone.begin();
     await settle();
@@ -482,10 +486,6 @@ describe("A person who leaves the page during a large file", () => {
 
 describe("A start with no answer", () => {
   const LOST: StartAnswer = { kind: "no-answer" };
-  const open: StartAnswer = {
-    kind: "open",
-    address: { uploadUrl: "https://api.example/upload", secret: "film.mp4" },
-  };
 
   test("[control:large-page-lost-starts] after an absence it costs no try, and the file arrives", async () => {
     const phone = createPhone({
@@ -544,6 +544,29 @@ describe("A start with no answer", () => {
     expect(film.outcome()).toEqual({ kind: "refused", reason: BROKEN_WORDS });
   });
 
+  test("[control:large-page-asleep] a phone that stops the page during a wait or a start does not use up the two minutes", async () => {
+    for (const isDuringStart of [false, true]) {
+      const slow = Promise.withResolvers<StartAnswer>();
+      const phone = createPhone({
+        starts: [open, isDuringStart ? slow.promise : LOST, LOST, LOST, open],
+      });
+      const film = phone.begin();
+      await settle();
+      await phone.sent(part(8));
+      await phone.answer({ kind: "broken" });
+      await phone.hide();
+      phone.sleep(600);
+      await phone.show();
+      slow.resolve(LOST);
+      await settle();
+      await phone.pass(15);
+      expect(film.outcome()).toBeNull();
+      expect(phone.calls.at(-1)).toBe("send film.mp4");
+      await phone.answer(STORED);
+      expect(phone.countListeners()).toBe(0);
+    }
+  });
+
   test("[control:large-page-offline-later] a connection that goes while the page waits replaces the old percent", async () => {
     const phone = createPhone();
     phone.begin();
@@ -573,6 +596,26 @@ describe("Stop during a large file", () => {
       await film.stop();
       expect(film.outcome()).toEqual(outcome);
     }
+  });
+
+  test("[control:large-page-gone] a file that somebody took back is no doubt after Stop, and a new try says the next step", async () => {
+    const phone = createPhone({
+      starts: [open, { kind: "gone" }],
+      closes: ["file-is-there"],
+    });
+    const film = phone.begin();
+    await settle();
+    await phone.sent(SIZE);
+    await film.stop();
+    expect(film.outcome()).toEqual({ kind: "stopped", hasNoFile: true });
+
+    const again = createPhone({ starts: [{ kind: "gone" }] });
+    const photo = again.begin();
+    await settle();
+    expect(photo.outcome()).toEqual({
+      kind: "refused",
+      reason: "Nech did not take this file. Add it again",
+    });
   });
 
   test("[control:large-page-late-progress] a browser tells the progress only each 50 ms, so the last 2 MiB count as sent", async () => {
@@ -605,6 +648,7 @@ describe("Stop during a large file", () => {
       [["no-answer"], [], { kind: "unknown" }],
       [["file-is-there"], [STORED], STORED],
       [["file-is-there"], [{ kind: "no-answer" }], { kind: "unknown" }],
+      [["file-is-there"], [{ kind: "gone" }], { kind: "gone" }],
     ] as const)
       expect(
         await createPhone({ closes, starts }).lookFor(large, signal),
@@ -623,10 +667,6 @@ describe("Stop during a large file", () => {
   });
 
   test("[control:large-page-stop-stored] a file that was there already is named, and an unknown end is no clean end", async () => {
-    const open: StartAnswer = {
-      kind: "open",
-      address: { uploadUrl: "https://api.example/upload", secret: "film.mp4" },
-    };
     const phone = createPhone({
       starts: [open, STORED],
       closes: ["file-is-there"],

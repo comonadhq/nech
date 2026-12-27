@@ -6,16 +6,16 @@ LongestSends == 6
 LongestLostStarts == 2
 Ends == {"stored", "ended", "stopped"}
 
-VARIABLES page, app, isOpen, hasArrived, file, sends, breaks, lost, wasAway, canBeThere, claim, sentAgain, leftSince, breaksHere
+VARIABLES page, app, isOpen, hasArrived, file, sends, breaks, lost, wasAway, canBeThere, claim, sentAgain, leftSince, breaksHere, lostHere
 
 code == <<app, sends, breaks, lost, wasAway, canBeThere, claim>>
 server == <<isOpen, hasArrived, file>>
-seen == <<sentAgain, leftSince, breaksHere>>
-vars == <<page, app, isOpen, hasArrived, file, sends, breaks, lost, wasAway, canBeThere, claim, sentAgain, leftSince, breaksHere>>
+seen == <<sentAgain, leftSince, breaksHere, lostHere>>
+vars == <<page, app, isOpen, hasArrived, file, sends, breaks, lost, wasAway, canBeThere, claim, sentAgain, leftSince, breaksHere, lostHere>>
 
 Init ==
   /\ page = "here"
-  /\ app = "asks"
+  /\ app = "waits"
   /\ isOpen = FALSE
   /\ hasArrived = FALSE
   /\ file = FALSE
@@ -28,6 +28,7 @@ Init ==
   /\ sentAgain = FALSE
   /\ leftSince = FALSE
   /\ breaksHere = 0
+  /\ lostHere = 0
 
 IsLast == breaks > NewStarts \/ sends >= LongestSends
 
@@ -46,11 +47,17 @@ SendBytes ==
   /\ canBeThere' = FALSE
   /\ sentAgain' = (sentAgain \/ file)
   /\ leftSince' = (page = "away")
+  /\ lostHere' = 0
   /\ UNCHANGED <<page, file, breaks, claim, breaksHere>>
+
+BeginToAsk ==
+  /\ app = "waits"
+  /\ page = "here" \/ sends = 0
+  /\ app' = "asks"
+  /\ UNCHANGED <<page, sends, breaks, lost, wasAway, canBeThere, claim, server, seen>>
 
 Ask ==
   /\ app = "asks"
-  /\ page = "here" \/ sends = 0
   /\ IF file
      THEN /\ End("stored", "there")
           /\ UNCHANGED <<page, server, seen>>
@@ -62,13 +69,14 @@ Ask ==
 
 AskWithNoAnswer ==
   /\ app = "asks"
-  /\ page = "here"
   /\ sends > 0
   /\ IF lost >= LongestLostStarts
      THEN End("ended", IF canBeThere THEN "unknown" ELSE "not there")
      ELSE /\ lost' = lost + 1
-          /\ UNCHANGED <<app, sends, breaks, wasAway, canBeThere, claim>>
-  /\ UNCHANGED <<page, server, seen>>
+          /\ app' = "waits"
+          /\ UNCHANGED <<sends, breaks, wasAway, canBeThere, claim>>
+  /\ lostHere' = lostHere + 1
+  /\ UNCHANGED <<page, server, sentAgain, leftSince, breaksHere>>
 
 LastByteLeaves ==
   /\ app = "sends"
@@ -97,33 +105,36 @@ Answer ==
 
 Break ==
   /\ app = "sends"
-  /\ app' = "asks"
+  /\ app' = "waits"
   /\ breaks' = IF wasAway THEN breaks ELSE breaks + 1
   /\ breaksHere' = IF leftSince THEN breaksHere ELSE breaksHere + 1
-  /\ UNCHANGED <<page, sends, lost, wasAway, canBeThere, claim, server, sentAgain, leftSince>>
+  /\ UNCHANGED <<page, sends, lost, wasAway, canBeThere, claim, server, sentAgain, leftSince, lostHere>>
 
 Leave ==
   /\ page = "here"
   /\ app \notin Ends
   /\ page' = "away"
   /\ wasAway' = (wasAway \/ app = "sends")
+  /\ lost' = 0
   /\ leftSince' = TRUE
-  /\ UNCHANGED <<app, sends, breaks, lost, canBeThere, claim, server, sentAgain, breaksHere>>
+  /\ lostHere' = 0
+  /\ UNCHANGED <<app, sends, breaks, canBeThere, claim, server, sentAgain, breaksHere>>
 
 Return ==
   /\ page = "away"
   /\ page' = "here"
   /\ lost' = 0
-  /\ UNCHANGED <<app, sends, breaks, wasAway, canBeThere, claim, server, seen>>
+  /\ lostHere' = 0
+  /\ UNCHANGED <<app, sends, breaks, wasAway, canBeThere, claim, server, sentAgain, leftSince, breaksHere>>
 
 Stop ==
-  /\ app \in {"asks", "sends"}
+  /\ app \in {"waits", "asks", "sends"}
   /\ IF file THEN End("stored", "there") ELSE End("stopped", "not there")
   /\ isOpen' = FALSE
   /\ UNCHANGED <<page, hasArrived, file, seen>>
 
 StopWithNoAnswer ==
-  /\ app \in {"asks", "sends"}
+  /\ app \in {"waits", "asks", "sends"}
   /\ End("stopped", IF canBeThere THEN "unknown" ELSE "not there")
   /\ UNCHANGED <<page, server, seen>>
 
@@ -138,6 +149,7 @@ Rest ==
   /\ UNCHANGED vars
 
 Next ==
+  \/ BeginToAsk
   \/ Ask
   \/ AskWithNoAnswer
   \/ LastByteLeaves
@@ -155,13 +167,14 @@ Next ==
 Spec ==
   /\ Init
   /\ [][Next]_vars
-  /\ SF_vars(Ask \/ AskWithNoAnswer)
+  /\ SF_vars(BeginToAsk)
+  /\ WF_vars(Ask \/ AskWithNoAnswer)
   /\ WF_vars(Break)
   /\ WF_vars(Return)
 
 TypeOK ==
   /\ page \in {"here", "away"}
-  /\ app \in {"asks", "sends"} \cup Ends
+  /\ app \in {"waits", "asks", "sends"} \cup Ends
   /\ isOpen \in BOOLEAN
   /\ hasArrived \in BOOLEAN
   /\ file \in BOOLEAN
@@ -174,6 +187,7 @@ TypeOK ==
   /\ sentAgain \in BOOLEAN
   /\ leftSince \in BOOLEAN
   /\ breaksHere \in 0..(LongestSends + 1)
+  /\ lostHere \in 0..(LongestLostStarts + 1)
 
 NoFileCanCome == ~file /\ ~(isOpen /\ hasArrived)
 
@@ -183,7 +197,9 @@ TheWordsAreTrue ==
 
 AStoredFileGoesOutOnce == ~sentAgain
 
-AnAbsenceCostsNoTry == breaks = breaksHere
+AnAbsenceCostsNoTry ==
+  /\ breaks = breaksHere
+  /\ lost <= lostHere
 
 TheSendsHaveAnEnd == sends <= LongestSends
 

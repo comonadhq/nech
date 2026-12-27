@@ -835,6 +835,8 @@ describe("A message with files", () => {
       [true, storedAs("a"), ["take back artefact-a"]],
       [false, storedAs("a"), ["take back artefact-a"]],
       [false, { kind: "none" }, ["still there a.jpg"]],
+      [true, { kind: "gone" }, []],
+      [false, { kind: "gone" }, []],
     ] as const) {
       const run = createHarness({
         upload: lost(isLarge),
@@ -856,6 +858,94 @@ describe("A message with files", () => {
       await settle();
       expect(run.calls.slice(1)).toEqual(["look for a:0", ...calls]);
     }
+  });
+
+  test("[control:large-page-stays] after a sign-out with no answer, the look for a file takes nothing back, and Retry waits for its end", async () => {
+    const look = Promise.withResolvers<void>();
+    const run = createHarness({
+      upload: async () =>
+        run.calls.length === 1 ? { kind: "no-answer" } : stored("a"),
+      findFile: async () => {
+        await look.promise;
+        return storedAs("a");
+      },
+    });
+    run.write("a");
+    await settle();
+    void run.memory.takeAllFilesBack();
+    await settle();
+    run.memory.stayAfterAll();
+    run.memory.retry(office, "key");
+    await settle();
+    expect(run.calls).toEqual(["upload a:0", "look for a:0"]);
+    look.resolve();
+    await settle();
+    expect(run.calls).toEqual([
+      "upload a:0",
+      "look for a:0",
+      "upload a:0",
+      "message",
+    ]);
+    expect(run.listOpenFiles()).toEqual(["a"]);
+  });
+
+  test("[control:large-page-stays-late] an upload that ends with no answer after the person stayed starts no look", async () => {
+    const answer = Promise.withResolvers<void>();
+    const run = createHarness({
+      upload: async () => {
+        await answer.promise;
+        return { kind: "no-answer" };
+      },
+      findFile: async () => storedAs("a"),
+    });
+    run.write("a");
+    await settle();
+    void run.memory.takeAllFilesBack();
+    await settle();
+    run.memory.stayAfterAll();
+    answer.resolve();
+    await settle();
+    expect(run.calls).toEqual(["upload a:0"]);
+  });
+
+  test("[control:large-page-still-unknown] a Retry that reaches nobody does not say that the file is not there", async () => {
+    const outcomes: UploadOutcome[] = [{ kind: "no-answer" }];
+    const run = createHarness({
+      upload: async () => outcomes.shift() ?? { kind: "busy" },
+    });
+    run.write("a");
+    await settle();
+    run.memory.retry(office, "key");
+    await settle();
+    expect(run.files.getProgress("a")).toMatchObject({
+      reason: "Nech does not know if this file arrived. Retry is safe",
+    });
+    expect(run.status()).toMatchObject({
+      reason: "No answer from the server. Check your connection and try again.",
+    });
+  });
+
+  test("[control:large-page-small-again] a photo that went in parts at first and then small keeps its warning", async () => {
+    let tries = 0;
+    const run = createHarness({
+      upload: async (_scope, _file, _key, _person, { stop, tell }) => {
+        tries += 1;
+        if (tries > 1) return { kind: "no-answer" };
+        tell({ kind: "uploading", percent: 8, isAgain: false });
+        await new Promise((resolve) => stop.addEventListener("abort", resolve));
+        return { kind: "stopped" };
+      },
+      findFile: async () => ({ kind: "none" }),
+    });
+    run.write("a");
+    await settle();
+    run.memory.stop(office, "key");
+    await settle();
+    run.memory.retry(office, "key");
+    await settle();
+    run.memory.remove(office, "key");
+    await settle();
+    expect(run.calls.slice(2)).toEqual(["look for a:0", "still there a.jpg"]);
   });
 
   test("[control:large-page-stopped-known] a close that found no file ends an old doubt", async () => {

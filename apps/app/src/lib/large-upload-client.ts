@@ -4,7 +4,7 @@ import {
   TITLE_MAX_CHARACTERS,
   wait,
 } from "./file-calls";
-import { NO_SPACE_WORDS, NOT_TAKEN_WORDS } from "./file-words";
+import { ADD_AGAIN_WORDS, NO_SPACE_WORDS, NOT_TAKEN_WORDS } from "./file-words";
 import type {
   BytesAnswer,
   CloseAnswer,
@@ -22,6 +22,7 @@ const TYPE_OF_THE_API =
   /^[a-z0-9][a-z0-9.+-]{0,63}\/[a-z0-9][a-z0-9.+-]{0,63}$/i;
 const OTHER_FILE_WORDS =
   "Nech has a different file from this upload. Choose the file again";
+const TOOK_BACK = "somebody took this file back";
 const ARCHIVED_WORDS =
   "This channel is archived, so nobody can send a file there";
 const SHORTEST_BUSY_WAIT_MS = 1_000;
@@ -38,7 +39,7 @@ function wordsOfStart(payload: unknown): string {
   if (error?.code === "CONFLICT")
     return error.message.endsWith("archived conversation")
       ? ARCHIVED_WORDS
-      : `${NOT_TAKEN_WORDS}. Add it again`;
+      : ADD_AGAIN_WORDS;
   if (error?.code !== "QUOTA_EXCEEDED") return NOT_TAKEN_WORDS;
   if (error.message.startsWith("workspace storage")) return NO_SPACE_WORDS;
   return error.message.startsWith("workspace ")
@@ -64,6 +65,7 @@ export function answerOfStart(status: number, payload: unknown): StartAnswer {
   if (NO_ACCESS.has(status)) return { kind: "no-access" };
   if (status === 429 || status === 503) return { kind: "busy" };
   if (status >= 500) return { kind: "no-answer" };
+  if (readApiErrorDto(payload)?.message === TOOK_BACK) return { kind: "gone" };
   if (status >= 400) return { kind: "refused", reason: wordsOfStart(payload) };
   if (!isRecord(payload)) return { kind: "no-answer" };
   const { state, secret, uploadUrl } = payload;

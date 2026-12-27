@@ -53,30 +53,33 @@ const STARTS_THAT_KEEP_THE_PLACE: readonly (readonly [string, number])[] = [
   ["MM\0*", 0],
   ["II+\0", 0],
   ["MM\0+", 0],
-  ["IIRO", 0],
-  ["IIRS", 0],
-  ["MMOR", 0],
+  ["IIRO\x08\0\0\0", 0],
+  ["IIRS\x08\0\0\0", 0],
+  ["MMOR\0\0\0\x08", 0],
   ["IIU\0", 0],
   ["II\x1a\0\0\0HEAPCCDR", 0],
   ["ftypcrx ", 4],
   ["FUJIFILMCCD-RAW", 0],
   ["\0MRM", 0],
-  ["FOVb", 0],
   ["\xff\x0a", 0],
   ["JXL \r\n\x87\n", 4],
-  ["GIF8", 0],
 ];
+const STARTS_LIKE_A_TEXT = ["GIF87a", "GIF89a", "FOVb"];
 const LONGEST_START_BYTES = 16;
+
+function isPictureStart(start: string): boolean {
+  const hasSign = STARTS_THAT_KEEP_THE_PLACE.some(([sign, at]) =>
+    start.startsWith(sign, at),
+  );
+  const isLikeAText = STARTS_LIKE_A_TEXT.some((sign) => start.startsWith(sign));
+  return hasSign || (isLikeAText && [...start].some((sign) => sign < "\t"));
+}
 
 export async function refusalOfContent(file: File): Promise<string | null> {
   if (file.size <= APP_UPLOAD_MAX_BYTES) return null;
   const bytes = await file.slice(0, LONGEST_START_BYTES).arrayBuffer();
   const start = String.fromCharCode(...new Uint8Array(bytes));
-  return STARTS_THAT_KEEP_THE_PLACE.some(([sign, at]) =>
-    start.startsWith(sign, at),
-  )
-    ? keptPlaceWords(file.size)
-    : null;
+  return isPictureStart(start) ? keptPlaceWords(file.size) : null;
 }
 
 export function refusalAsItIs(chosen: NamedFile): string | null {

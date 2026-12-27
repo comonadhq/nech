@@ -1,5 +1,6 @@
 import type { ChatScope } from "./chat-memory";
 import type { UploadOutcome } from "./file-sending";
+import { ADD_AGAIN_WORDS } from "./file-words";
 
 export const LARGE_UPLOAD_LIMITS = {
   silentMs: 60_000,
@@ -40,6 +41,7 @@ type Final<Kind extends UploadOutcome["kind"]> = Extract<
 
 export type StartAnswer =
   | { readonly kind: "open"; readonly address: OpenAddress }
+  | { readonly kind: "gone" }
   | Final<
       "stored" | "refused" | "no-access" | "signed-out" | "busy" | "no-answer"
     >;
@@ -84,7 +86,10 @@ export interface EndsOfUpload {
 }
 
 export type FoundFile =
-  Final<"stored"> | { readonly kind: "none" } | { readonly kind: "unknown" };
+  | Final<"stored">
+  | { readonly kind: "none" }
+  | { readonly kind: "gone" }
+  | { readonly kind: "unknown" };
 
 export interface LargeUploads {
   readonly send: (
@@ -228,7 +233,9 @@ export function createLargeUploads({
     if (closed === "no-file") return { kind: "none" };
     if (closed === "no-answer") return { kind: "unknown" };
     const answer = await start(large, person);
-    return answer.kind === "stored" ? answer : { kind: "unknown" };
+    return answer.kind === "stored" || answer.kind === "gone"
+      ? answer
+      : { kind: "unknown" };
   }
 
   async function endAfterStop(
@@ -242,10 +249,32 @@ export function createLargeUploads({
       case "stored":
         return found;
       case "none":
+      case "gone":
         return { kind: "stopped", hasNoFile: true };
       case "unknown":
         return { kind: canBeThere ? "no-answer" : "stopped" };
     }
+  }
+
+  interface Patience {
+    readonly begin: () => void;
+    readonly endWait: () => void;
+    readonly isOver: () => boolean;
+  }
+
+  function createPatience(): Patience {
+    let since: number | null = null;
+    return {
+      begin: () => {
+        since ??= now();
+      },
+      endWait: () => {
+        since = null;
+      },
+      isOver: () =>
+        since !== null &&
+        now() - since >= LARGE_UPLOAD_LIMITS.longestLostStartsMs,
+    };
   }
 
   async function sendUntilStored(
@@ -254,28 +283,27 @@ export function createLargeUploads({
     signal: AbortSignal,
     tell: (step: LargeStep) => void,
     screen: { readonly stayOn: () => void; readonly mayGoDark: () => void },
+    patience: Patience,
   ): Promise<UploadOutcome> {
     let sends = 0;
     let breaks = 0;
     let canBeThere = false;
-    let asksSince: number | null = null;
     let lastWords: string | null = null;
     const isReady = () => page.isOnline() && (sends === 0 || page.isVisible());
     while (true) {
       if (!isReady()) {
         screen.mayGoDark();
-        asksSince = null;
         await untilPage(isReady, signal, () => tell({ kind: "no-connection" }));
       }
       if (signal.aborted && sends === 0) return { kind: "stopped" };
       screen.stayOn();
-      asksSince ??= now();
+      patience.begin();
       const begun = signal.aborted ? null : await start(large, signal);
       if (begun === null || signal.aborted)
         return endAfterStop(large, person, canBeThere);
       if (begun.kind === "busy" || begun.kind === "no-answer") {
         if (sends === 0) return { kind: "busy" };
-        if (now() - asksSince >= LARGE_UPLOAD_LIMITS.longestLostStartsMs)
+        if (patience.isOver())
           return canBeThere
             ? { kind: "no-answer" }
             : { kind: "refused", reason: lastWords ?? wordsAfter(begun) };
@@ -283,7 +311,9 @@ export function createLargeUploads({
         await wait(LARGE_UPLOAD_LIMITS.waitAfterLastByteMs, signal);
         continue;
       }
-      asksSince = null;
+      patience.endWait();
+      if (begun.kind === "gone")
+        return { kind: "refused", reason: ADD_AGAIN_WORDS };
       if (begun.kind !== "open") return begun;
       if (lastWords !== null) {
         await close(large);
@@ -347,9 +377,19 @@ export function createLargeUploads({
         goDark = null;
       },
     };
+    const patience = createPatience();
+    const leavePage = page.subscribe(patience.endWait);
     try {
-      return await sendUntilStored(large, ends.person, signal, tell, screen);
+      return await sendUntilStored(
+        large,
+        ends.person,
+        signal,
+        tell,
+        screen,
+        patience,
+      );
     } finally {
+      leavePage();
       screen.mayGoDark();
       turn.resolve();
     }

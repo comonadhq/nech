@@ -227,6 +227,18 @@ test("[control:large-page-archived] the page has its own words for an archived c
     });
   }));
 
+test("[control:large-page-took-back] the page knows a file that somebody took back, from the real answer of the API", () =>
+  withApi(async (api, f) => {
+    const file = fileOf(f);
+    const stored = await answer(await api.put(await start(api, file), TEXT));
+    await f.tenant(
+      (tx) =>
+        tx`select outcome from private.revoke_artefact_in_tx(${field(stored.body, "artefactId")}, null, 'wrong file')`,
+    );
+    const { status, body } = await api.send(START, file);
+    expect(answerOfStart(status, body)).toEqual({ kind: "gone" });
+  }));
+
 test("[control:large-page-places] a large photo that a browser cannot open arrives without its place and with each pixel", () =>
   withApi(async (api, f) => {
     const pixels = Buffer.alloc(5_000_000, "pixels of the trip ");
