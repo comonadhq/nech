@@ -670,21 +670,30 @@ test("[control:redact-note-of-replacement] the note of a yes to the removed fact
     });
     const other = await factBy(f, codex);
     expect(
-      await change(f, codex, other, "dispute", {
+      await change(f, codex, other, "dispute", { reason: "The plan is new" }),
+    ).toBe("disputed");
+    expect(
+      await change(f, bob, next(other), "resolve", { note: "It is the same" }),
+    ).toBe("active");
+    expect(
+      await change(f, codex, next(other, 2), "dispute", {
         reason: "The plan names a driver",
       }),
     ).toBe("disputed");
     expect(
-      await change(f, bob, next(other), "supersede", {
+      await change(f, bob, next(other, 3), "supersede", {
         related: fact,
         note: "Tom Reed drives since May",
       }),
     ).toBe("superseded");
     expect(await redactAnswer(f, alice, source)).toBe("redacted");
     expect(await storedOf(f, fact)).toMatchObject(EMPTY);
-    const [dispute] = await f.admin`
-      select reason, resolution_note as note from public.memory_conflicts where memory_id = ${other.id}`;
-    expect(dispute).toEqual({ reason: "The plan names a driver", note: null });
+    const disputes = await f.admin`
+      select reason, resolution_note as note from public.memory_conflicts where memory_id = ${other.id} order by opened_version`;
+    expect([...disputes]).toEqual([
+      { reason: "The plan is new", note: "It is the same" },
+      { reason: "The plan names a driver", note: null },
+    ]);
   }));
 
 test("[control:redact-empty-once] a second redaction leaves the note that a person wrote after the first one", () =>
