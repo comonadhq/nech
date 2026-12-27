@@ -123,13 +123,35 @@ const update = async (
   return { ...fact, currentVersion: fact.currentVersion + 1 };
 };
 
+const draftFor = async (
+  f: Fixture,
+  by: Somebody,
+  room: ConversationId,
+  replaced: MemoryDbRecord,
+) => {
+  const [draft] = await f.tenant(
+    async (tx) =>
+      await tx<{ id: string }[]>`
+        select record_json ->> 'id' as id from private.create_memory_in_tx('conversation', ${room}, 'fact', 'proposed', 'The van', null, 'The van is free.', '{}', '{}', '[]', ${replaced.id}, ${key()})`,
+    by.principal,
+  );
+  const found = (await factsFor(f, by, ["proposed"])).find(
+    ({ id }) => id === draft?.id,
+  );
+  if (found === undefined) throw new Error("expected the draft");
+  return found;
+};
+
 test("[control:redact-only-source] a redaction of the only source also empties the fact, and its answer stays in the chat", () =>
   fixture(async (f) => {
     const office = await officeWithRoom(f);
     const { alice, bob, codex, room } = office;
     const source = await sourceIn(f, office, room);
     const { fact, answerId } = await factOn(f, office, room, [source]);
-    await update(f, codex, fact, LORRY.text, { tags: ["tom-reed"] });
+    await update(f, codex, fact, LORRY.text, {
+      tags: ["tom-reed"],
+      note: "The plan names Tom Reed",
+    });
 
     expect(await redactAnswer(f, alice, source)).toBe("redacted");
 
@@ -354,6 +376,25 @@ test("[control:redact-each-order] a fact loses its text in each order of a delet
         await redact(first);
         return fact;
       },
+      "a question as its source, the deletion of a new one and then the question":
+        async (room, plain) => {
+          const asked = await askAndAnswer(f, claude, bob, room, {
+            question: "Who has the keys?",
+            text: "The driver has them.",
+            source: null,
+          });
+          if (asked.messageId === null) throw new Error("expected an answer");
+          const { fact } = await factOn(f, office, room, [
+            await idOf(say(f, bob, room, { text: "Mail of Reed" })),
+          ]);
+          const cited = await update(f, codex, fact, LORRY.text, {
+            questions: [asked.request.id],
+          });
+          await update(f, codex, cited, LORRY.text, { sources: [plain] });
+          await removeMessage(f, bob, room, plain);
+          await redact(asked.messageId);
+          return fact;
+        },
       "no source any more, and then the first one": async (room) => {
         const first = await sourceIn(f, office, room);
         const { fact } = await factOn(f, office, room, [first]);
@@ -585,6 +626,27 @@ test("[control:redact-forgotten-source] a new tag after the redaction does not h
     }
   }));
 
+test("[control:redact-yes-instead] the yes to a fact that replaced the removed one loses its note, and this fact keeps its text", () =>
+  fixture(async (f) => {
+    const office = await officeWithRoom(f);
+    const { alice, bob, room } = office;
+    const source = await sourceIn(f, office, room);
+    const { fact } = await factOn(f, office, room, [source]);
+    const draft = await draftFor(f, bob, room, fact);
+    expect(
+      await change(f, bob, draft, "confirm", {
+        note: "Tom Reed drives no more",
+        replacedVersion: fact.currentVersion,
+      }),
+    ).toBe("active");
+    expect(await redactAnswer(f, alice, source)).toBe("redacted");
+    expect(await storedOf(f, fact)).toMatchObject(EMPTY);
+    expect(await storedOf(f, draft)).toMatchObject({
+      body: "The van is free.",
+      hasEnded: false,
+    });
+  }));
+
 test("[control:redact-third-fact] a yes loses its note only when it settled a dispute with the removed fact", () =>
   fixture(async (f) => {
     const office = await officeWithRoom(f);
@@ -599,26 +661,13 @@ test("[control:redact-third-fact] a yes loses its note only when it settled a di
         source: await idOf(say(f, bob, room, { text: "Mail of Reed" })),
       });
       const other = await factBy(f, codex);
-      const propose = async () => {
-        const [draft] = await f.tenant(
-          async (tx) =>
-            await tx<{ id: string }[]>`
-              select record_json ->> 'id' as id from private.create_memory_in_tx('conversation', ${room}, 'fact', 'proposed', 'The van', null, 'The van is free.', '{}', '{}', '[]', ${other.id}, ${key()})`,
-          bob.principal,
-        );
-        const found = (await factsFor(f, bob, ["proposed"])).find(
-          ({ id }) => id === draft?.id,
-        );
-        if (found === undefined) throw new Error("expected the draft");
-        return found;
-      };
-      const early = isSettledByYes ? await propose() : null;
+      const early = isSettledByYes ? await draftFor(f, bob, room, other) : null;
       expect(await change(f, codex, other, "dispute", { related: fact })).toBe(
         "disputed",
       );
       if (!isSettledByYes)
         expect(await change(f, bob, next(other), "resolve")).toBe("active");
-      const draft = early ?? (await propose());
+      const draft = early ?? (await draftFor(f, bob, room, other));
       expect(
         await change(f, bob, draft, "confirm", {
           note: "The new list starts in May",
@@ -681,7 +730,7 @@ test("[control:redact-settled-now] a dispute that somebody settles at the same m
   fixture(async (f) => {
     const office = await officeWithRoom(f);
     const { alice, bob, claude, codex, chat } = office;
-    for (const removal of ["redact", "delete"] as const) {
+    for (const removal of ["redact", "delete", "yes"] as const) {
       const room = await chat(alice, bob, claude, codex);
       const source = await sourceIn(f, office, room);
       const mail = await idOf(say(f, bob, room, { text: "Mail of Acme" }));
@@ -689,7 +738,7 @@ test("[control:redact-settled-now] a dispute that somebody settles at the same m
         f,
         office,
         room,
-        removal === "redact" ? [source] : [source, mail],
+        removal === "delete" ? [source, mail] : [source],
       );
       if (removal === "delete")
         expect(await redactAnswer(f, alice, source)).toBe("redacted");
@@ -699,6 +748,7 @@ test("[control:redact-settled-now] a dispute that somebody settles at the same m
         source: await idOf(say(f, bob, room, { text: "Mail of Reed" })),
       });
       const other = await factBy(f, codex);
+      const draft = await draftFor(f, bob, room, other);
       expect(
         await change(f, codex, other, "dispute", {
           related: fact,
@@ -709,22 +759,29 @@ test("[control:redact-settled-now] a dispute that somebody settles at the same m
       let removing: Promise<unknown> = Promise.resolve();
       await f.admin.begin(async (tx) => {
         await tx`select id from public.messages where id = ${mail} for update`;
-        settling = change(f, bob, next(other), "resolve", {
-          resolution: "updated",
-          text: "Nobody drives it now.",
-          note: "Tom Reed does not drive it",
-          sources: [mail],
-        });
+        await tx`select id from public.memory_conflicts where memory_id = ${other.id} for update`;
+        settling =
+          removal === "yes"
+            ? change(f, bob, draft, "confirm", {
+                note: "Tom Reed does not drive it",
+                replacedVersion: next(other).currentVersion,
+              })
+            : change(f, bob, next(other), "resolve", {
+                resolution: "updated",
+                text: "Nobody drives it now.",
+                note: "Tom Reed does not drive it",
+                sources: [mail],
+              });
         await untilBlocked(f);
         removing =
-          removal === "redact"
-            ? redactAnswer(f, alice, source)
-            : removeMessage(f, bob, room, mail);
+          removal === "delete"
+            ? removeMessage(f, bob, room, mail)
+            : redactAnswer(f, alice, source);
         await untilBlocked(f, 2);
       });
       expect([removal, await settling]).toEqual([removal, "active"]);
-      if (removal === "redact") expect(await removing).toBe("redacted");
-      else await removing;
+      const removed = await removing;
+      if (removal !== "delete") expect(removed).toBe("redacted");
       expect(await storedOf(f, fact)).toMatchObject({
         body: "[redacted]",
         copies: 0,
