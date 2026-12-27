@@ -84,6 +84,10 @@
       "obligation": "RULES-07"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "RULES-01"
+    },
+    {
       "path": "docs/adr/0021-m7-governance-ui-cli-and-acceptance.md",
       "obligation": "RULES-02"
     },
