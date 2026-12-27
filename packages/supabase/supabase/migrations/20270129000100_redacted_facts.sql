@@ -369,6 +369,219 @@ begin
 end;
 $$;
 
+create or replace function private.lost_its_asker(
+  p_agent_participant_id uuid,
+  p_conversation_id uuid,
+  p_text_hash text
+)
+returns boolean
+language sql
+volatile
+security definer
+set search_path = ''
+as $$
+  with mine as materialized (
+    select private.side_of(p_agent_participant_id) as ids
+  )
+  select exists (
+    select 1
+      from mine
+      join private.pending_answers pa
+        on pa.workspace_id = private.current_workspace_id()
+       and pa.conversation_id = p_conversation_id
+       and pa.agent_participant_id = any(mine.ids)
+       and pa.status in ('ended', 'waiting')
+       and pa.replaced_by_message_id is null
+       and (pa.answer_hash = p_text_hash or p_text_hash = any(pa.other_hashes))
+      left join public.knowledge_requests kr
+        on kr.workspace_id = pa.workspace_id
+       and kr.id = pa.knowledge_request_id
+     cross join lateral (
+       select case pa.status when 'ended' then pa.decided_at else coalesce(kr.expires_at, pa.expires_at) end as ended_at,
+           coalesce(kr.requester_participant_id, pa.reply_to_participant_id) as asker_id
+     ) word
+     where word.ended_at <= pg_catalog.clock_timestamp()
+       and word.ended_at > pg_catalog.clock_timestamp() - interval '7 days'
+       and private.side_in_chat(word.asker_id, pa.conversation_id) = '{}'::uuid[]
+       and not exists (
+         select 1 from private.pending_answers newer
+          where newer.workspace_id = pa.workspace_id
+            and newer.knowledge_request_id = pa.knowledge_request_id
+            and newer.created_at > pa.created_at
+            and newer.answer_hash <> p_text_hash
+       )
+       and not exists (
+         select 1 from public.knowledge_responses r
+          where r.workspace_id = pa.workspace_id
+            and r.knowledge_request_id = pa.knowledge_request_id
+            and r.outcome in ('answered', 'partial')
+            and r.created_at < pg_catalog.transaction_timestamp()
+       )
+       and not exists (
+         select 1 from private.pending_answers later
+          where later.workspace_id = pa.workspace_id
+            and later.conversation_id = pa.conversation_id
+            and later.status in ('sent', 'changed')
+            and later.decided_at > pa.created_at
+            and private.is_decision_of(later, mine.ids)
+            and (private.did_words_go_out(later, p_text_hash)
+              or (p_text_hash = private.hash_message_content('[]'::jsonb, pa.artefact_version_ids)
+                and later.artefact_version_ids @> pa.artefact_version_ids))
+       )
+       and exists (
+         select 1 from public.conversation_members reader
+          where reader.workspace_id = pa.workspace_id
+            and reader.conversation_id = pa.conversation_id
+            and reader.revoked_at is null
+            and not reader.participant_id = any(mine.ids)
+            and private.side_in_chat(reader.participant_id, pa.conversation_id) <> '{}'::uuid[]
+       )
+  )
+$$;
+
+create or replace function private.refuse_message_in_place_of_answer()
+returns trigger
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_message public.messages%rowtype;
+  v_mentioned uuid[];
+  v_scope text;
+  v_files uuid[];
+  v_content_hash text;
+  v_hash text;
+  v_waiting record;
+  v_question record;
+  v_outsider record;
+begin
+  if tg_level = 'STATEMENT' then
+    v_mentioned := array(select added.mentioned_participant_id from added);
+    if v_mentioned = '{}'::uuid[] or private.current_workspace_id() is null then
+      return null;
+    end if;
+    select m.* into strict v_message
+      from (select distinct added.workspace_id, added.message_id from added) place
+      join public.messages m
+        on m.workspace_id = place.workspace_id
+       and m.id = place.message_id;
+    v_scope := 'mention';
+  else
+    v_message := new;
+    v_scope := case when tg_op = 'UPDATE' then 'edit' else 'new' end;
+  end if;
+
+  if v_message.kind = 'knowledge_response'
+     or (v_message.kind = 'event' and private.current_principal_kind() is distinct from 'machine')
+     or v_message.deleted_at is not null or v_message.redacted_at is not null or not exists (
+    select 1 from public.participants p
+     where p.workspace_id = v_message.workspace_id
+       and p.id = v_message.sender_participant_id
+       and p.kind in ('agent', 'service')
+  ) or (private.current_principal_kind() is distinct from 'machine' and exists (
+    select 1 from private.pending_answers pa
+     where pa.workspace_id = v_message.workspace_id
+       and pa.message_id = v_message.id
+       and pa.status in ('sent', 'changed')
+  )) or private.is_share_notice(
+    v_message.conversation_id, v_message.sender_participant_id, v_message.idempotency_key) then
+    return new;
+  end if;
+
+  if v_message.kind <> 'message' and v_scope = 'mention' then
+    return new;
+  end if;
+
+  v_files := array(
+    select (b.value ->> 'versionId')::uuid
+      from pg_catalog.jsonb_array_elements(v_message.blocks) as b
+     where b.value ->> 'type' = 'artefact_ref'
+  );
+  v_content_hash := private.hash_message_content(v_message.blocks, v_files);
+  if v_message.kind <> 'message' then
+    foreach v_hash in array private.hashes_of(private.words_of_card(
+      v_message.kind, v_message.blocks, v_message.request_id, v_message.handoff_id, v_message.approval_id)) loop
+      if private.was_refused(v_message.sender_participant_id, v_message.conversation_id, v_hash, null)
+         or private.has_open_no(v_message.sender_participant_id, v_message.conversation_id, v_hash, null, 'changed') then
+        raise exception 'message_was_refused' using errcode = 'NB403';
+      elsif exists (
+        select 1 from private.find_waiting_words(v_message.sender_participant_id, v_message.conversation_id, v_hash)
+      ) then
+        raise exception 'message_waits_for_person:%:next::same_words', v_message.sender_participant_id using errcode = 'NB403';
+      elsif private.lost_its_asker(v_message.sender_participant_id, v_message.conversation_id, v_hash) then
+        raise exception 'message_waits_for_person:%:next::lost_asker', v_message.sender_participant_id using errcode = 'NB403';
+      end if;
+    end loop;
+    return new;
+  end if;
+
+  if v_scope = 'edit' then
+    v_mentioned := array(
+      select mm.mentioned_participant_id
+        from public.message_mentions mm
+       where mm.workspace_id = v_message.workspace_id
+         and mm.message_id = v_message.id
+      union
+      select pg_catalog.split_part(removed.pair, '/', 2)::uuid
+        from pg_catalog.unnest(pg_catalog.string_to_array(
+          pg_catalog.current_setting('nech.removed_mentions', true), ',')) as removed(pair)
+       where pg_catalog.split_part(removed.pair, '/', 1) = v_message.id::text
+    );
+  end if;
+  v_mentioned := coalesce(v_mentioned, '{}'::uuid[]);
+
+  select * into v_question
+    from private.find_open_question(
+      v_message.sender_participant_id, v_message.conversation_id, v_message.thread_root_message_id,
+      v_message.causation_id, v_mentioned);
+  if found then
+    raise exception 'answer_waits_for_person:%:%', v_question.question_id, v_question.state using errcode = 'NB403';
+  end if;
+
+  if private.was_refused(v_message.sender_participant_id, v_message.conversation_id, v_content_hash, null)
+     and (private.text_of_message(v_message.blocks) <> '' or exists (
+       select 1 from private.find_held_file(v_message.sender_participant_id, v_message.conversation_id, v_files))) then
+    raise exception 'message_was_refused' using errcode = 'NB403';
+  end if;
+
+  select * into v_outsider
+    from private.find_unpermitted_outsider(
+      v_message.id, v_message.conversation_id, v_message.sender_participant_id, v_message.sequence,
+      v_message.thread_root_message_id, v_message.causation_id, v_message.broadcast_to_channel,
+      v_mentioned, v_scope);
+  if found then
+    raise exception 'message_waits_for_person:%:%:%', v_outsider.participant_id, v_outsider.reason,
+      coalesce(v_outsider.message_id::text, '') using errcode = 'NB403';
+  end if;
+
+  if v_scope = 'mention' then
+    return new;
+  end if;
+  select same.reply_to_participant_id, same.reply_reason, same.reply_to_message_id
+    into v_waiting
+    from private.find_waiting_words(
+      v_message.sender_participant_id, v_message.conversation_id, v_content_hash) same;
+  if not found and v_scope = 'new' and v_files <> '{}'::uuid[] then
+    select file.reply_to_participant_id, file.reply_reason, file.reply_to_message_id
+      into v_waiting
+      from private.find_held_file(v_message.sender_participant_id, v_message.conversation_id, v_files) file;
+  end if;
+  if found then
+    raise exception 'message_waits_for_person:%:next::same_words', v_message.sender_participant_id using errcode = 'NB403';
+  end if;
+  if (case when private.text_of_message(v_message.blocks) <> ''
+        then private.was_replaced(v_message.sender_participant_id, v_message.conversation_id, v_content_hash)
+        else private.lost_its_asker(v_message.sender_participant_id, v_message.conversation_id, v_content_hash)
+      end) then
+    raise exception 'message_waits_for_person:%:next:%', v_message.sender_participant_id,
+      case when v_scope = 'new' then ':same_words' end using errcode = 'NB403';
+  end if;
+  return new;
+end;
+$$;
+
 grant create on schema private to nech_compliance_writer, nech_memory_writer;
 alter function private.redact_files_of_handoff() owner to nech_compliance_writer;
 alter function private.empty_facts(uuid, uuid[]) owner to nech_compliance_writer;
