@@ -1,6 +1,7 @@
 import { EXPECTED_WORKSPACE_ID_HEADER } from "./active-workspace";
 import { fetchWorkspaceApi } from "./workspace-fetch";
-import type { ChatScope, SendOutcome } from "./chat-memory";
+import type { SendOutcome } from "./chat-memory";
+import type { ChatScope } from "./chat-scope";
 import { toRetrySendInput, type PendingSubmission } from "./pending-send";
 import { readApiError, readApiErrorDto, readJsonSafe } from "./shared";
 import { parseSendMessageResponse } from "./workspace-shell-model";
@@ -47,8 +48,12 @@ export async function sendChatMessage(
     if (response.status === 401) return { kind: "signed-out" };
     const payload = await readJsonSafe(response);
     if (!response.ok) {
-      if (readApiErrorDto(payload)?.code === "ARTEFACT_UNAVAILABLE")
-        return FILE_GONE;
+      switch (readApiErrorDto(payload)?.code) {
+        case "ARTEFACT_UNAVAILABLE":
+          return FILE_GONE;
+        case "IDEMPOTENCY_CONFLICT":
+          return { kind: "key-used" };
+      }
       const reason = readApiError(payload, UNCONFIRMED.reason);
       return {
         kind: "failed",

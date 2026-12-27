@@ -316,7 +316,7 @@ function LiveWorkspace({
       onUnauthorized: () => {
         if (live) {
           stop();
-          end();
+          end("ended");
         }
       },
     });

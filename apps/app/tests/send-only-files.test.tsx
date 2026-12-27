@@ -24,9 +24,9 @@ import * as api from "../src/lib/api-client";
 import {
   createChatMemory,
   type ChatMemory,
-  type ChatScope,
   type SendOutcome,
 } from "../src/lib/chat-memory";
+import type { ChatScope } from "../src/lib/chat-scope";
 import { createFileSending } from "../src/lib/file-sending";
 import { sendWithFiles } from "../src/lib/file-upload";
 import { createItemMemory } from "../src/lib/item-memory";
@@ -45,6 +45,7 @@ import {
   type WorkspaceShellView,
 } from "../src/lib/workspace-shell-model";
 import { renderPage } from "./render-page";
+import { KEEPS_NOTHING } from "./support/keeps-nothing";
 
 const id = (n: number) =>
   `70000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -343,6 +344,7 @@ describe("a file of the chat that is gone", () => {
       wait: async () => undefined,
     });
     const memory = createChatMemory({
+      ...KEEPS_NOTHING,
       send: sendWithFiles(files, sendChatMessage),
       dropFiles: files.takeBack,
       keepFilesAfterAll: () => undefined,

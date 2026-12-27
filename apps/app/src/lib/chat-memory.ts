@@ -1,31 +1,18 @@
+import { placeOf, type ChatScope } from "./chat-scope";
 import { filesToSend, type ChosenFile } from "./chosen-files";
+import { createDrafts, type Draft } from "./drafts";
+import type { TextsBack, TextsNow } from "./kept-texts";
 import {
   EMPTY_OUTBOX,
   nextToSend,
   reduceOutbox,
+  SIGNED_OUT_REASON,
+  USED_KEY_REASON,
   type Outbox,
   type OutboxEntry,
   type OutboxEvent,
 } from "./outbox";
 import type { PendingSubmission } from "./pending-send";
-
-export interface ChatScope {
-  readonly workspaceId: string;
-  readonly workspaceSlug: string;
-  readonly participantId: string;
-  readonly conversationId: string;
-  readonly threadRootMessageId?: string | undefined;
-  readonly label: string;
-  readonly href: string;
-}
-
-export interface Draft {
-  readonly text: string;
-  readonly artefactVersionIds: readonly string[];
-  readonly files: readonly ChosenFile[];
-  readonly leftOutCount: number;
-  readonly isAlsoForChannel: boolean;
-}
 
 export type SendOutcome =
   | {
@@ -40,6 +27,7 @@ export type SendOutcome =
       readonly isRefused?: true;
       readonly isFileGone?: true;
     }
+  | { readonly kind: "key-used" }
   | { readonly kind: "stopped" }
   | { readonly kind: "signed-out" };
 
@@ -48,7 +36,7 @@ export interface ChatMemoryEffects {
     scope: ChatScope,
     submission: PendingSubmission,
     signal: AbortSignal,
-    tellMessageGoesOut: () => void,
+    tellMessageGoesOut: () => Promise<void>,
   ) => Promise<SendOutcome>;
   readonly keepFilesAfterAll: (files: readonly ChosenFile[]) => void;
   readonly dropFiles: (
@@ -64,6 +52,9 @@ export interface ChatMemoryEffects {
   readonly refreshFeed: (scope: ChatScope) => void;
   readonly tellFailedElsewhere: (scope: ChatScope) => void;
   readonly forgetFailedElsewhere: (scope: ChatScope) => void;
+  readonly readyVersionOf: (file: ChosenFile) => string | null;
+  readonly saveCopy: () => Promise<void>;
+  readonly endSession: () => void;
   readonly leave: () => void;
 }
 
@@ -77,6 +68,12 @@ export interface ChatMemory {
   readonly subscribe: (listener: () => void) => () => void;
   readonly getDraft: (scope: ChatScope) => Draft;
   readonly setDraft: (scope: ChatScope, change: Partial<Draft>) => void;
+  readonly writeEarly: (scope: ChatScope, text: string) => void;
+  readonly getOlderDrafts: (scope: ChatScope) => readonly Draft[];
+  readonly bringBack: (scope: ChatScope) => void;
+  readonly deleteOlder: (scope: ChatScope) => void;
+  readonly listTexts: () => TextsNow;
+  readonly restore: (kept: TextsBack) => void;
   readonly getOutbox: (scope: ChatScope) => Outbox;
   readonly write: (
     scope: ChatScope,
@@ -102,34 +99,6 @@ export interface ChatMemory {
   readonly clear: () => void;
 }
 
-export const EMPTY_DRAFT: Draft = {
-  text: "",
-  artefactVersionIds: [],
-  files: [],
-  leftOutCount: 0,
-  isAlsoForChannel: false,
-};
-
-export function isEmptyDraft(draft: Draft): boolean {
-  return (
-    draft.text === "" &&
-    draft.artefactVersionIds.length === 0 &&
-    draft.files.length === 0
-  );
-}
-
-export function threadScopeOf(
-  scope: ChatScope,
-  threadRootMessageId: string,
-): ChatScope {
-  return {
-    ...scope,
-    threadRootMessageId,
-    label: `a thread in ${scope.label}`,
-    href: `${scope.href}?thread=${encodeURIComponent(threadRootMessageId)}`,
-  };
-}
-
 interface Sending {
   readonly control: AbortController;
   readonly ended: Promise<void>;
@@ -147,13 +116,9 @@ function startSending(): Sending {
   };
 }
 
-function keyOf(scope: ChatScope): string {
-  return `${scope.workspaceId}:${scope.participantId}:${scope.conversationId}:${scope.threadRootMessageId ?? ""}`;
-}
-
 export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
   const listeners = new Set<() => void>();
-  let drafts: ReadonlyMap<string, Draft> = new Map();
+  const drafts = createDrafts(() => crypto.randomUUID());
   let outboxes: ReadonlyMap<string, Outbox> = new Map();
   const openChats = new Set<string>();
   const told = new Map<string, ChatScope>();
@@ -161,6 +126,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
   const sending = new Map<string, Sending>();
   const scopes = new Map<string, ChatScope>();
   const refused = new Set<string>();
+  const newKeys = new Set<string>();
   const dropping = new Set<Promise<unknown>>();
   let person = 0;
   let isSigningOut = false;
@@ -170,12 +136,12 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
   }
 
   function getOutbox(scope: ChatScope): Outbox {
-    return outboxes.get(keyOf(scope)) ?? EMPTY_OUTBOX;
+    return outboxes.get(placeOf(scope)) ?? EMPTY_OUTBOX;
   }
 
   function apply(scope: ChatScope, event: OutboxEvent): void {
     outboxes = new Map(outboxes).set(
-      keyOf(scope),
+      placeOf(scope),
       reduceOutbox(getOutbox(scope), event),
     );
     announce();
@@ -225,19 +191,20 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     refused.clear();
     dropping.clear();
     effects.forgetFiles();
-    drafts = new Map();
+    newKeys.clear();
+    drafts.clear();
     outboxes = new Map();
     announce();
   }
 
   function tellUnlessOpen(scope: ChatScope): void {
-    if (openChats.has(keyOf(scope))) return;
-    told.set(keyOf(scope), scope);
+    if (openChats.has(placeOf(scope))) return;
+    told.set(placeOf(scope), scope);
     effects.tellFailedElsewhere(scope);
   }
 
   function stopForSignOut(scope: ChatScope, key: string): void {
-    heldBack.set(keyOf(scope), scope);
+    heldBack.set(placeOf(scope), scope);
     apply(scope, {
       kind: "fail",
       key,
@@ -247,7 +214,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
   }
 
   function moveRefusedIntoToast(scope: ChatScope): void {
-    if (openChats.has(keyOf(scope))) return;
+    if (openChats.has(placeOf(scope))) return;
     for (const entry of getOutbox(scope)) {
       const { idempotencyKey: key } = entry.submission;
       if (entry.status.kind !== "failed" || !refused.delete(key)) continue;
@@ -255,6 +222,22 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
       void letFilesGo(scope, entry);
       effects.tellRefused(scope, entry.submission);
     }
+  }
+
+  function sendWithNewKey(scope: ChatScope, key: string): void {
+    if (entryOf(scope, key)?.mayHaveArrived === true || newKeys.has(key)) {
+      apply(scope, {
+        kind: "fail",
+        key,
+        reason: USED_KEY_REASON,
+        mayHaveArrived: false,
+      });
+      tellUnlessOpen(scope);
+      return;
+    }
+    const newKey = crypto.randomUUID();
+    newKeys.add(newKey);
+    apply(scope, { kind: "new-key", key, newKey });
   }
 
   async function sendWaiting(scope: ChatScope): Promise<void> {
@@ -274,9 +257,10 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
         scope,
         submission,
         current.control.signal,
-        () => {
+        async () => {
           current.isMessageOut = true;
           announce();
+          await effects.saveCopy();
         },
       );
       if (person !== sender) return;
@@ -291,6 +275,9 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
             sequence: outcome.sequence,
           });
           effects.refreshFeed(scope);
+          break;
+        case "key-used":
+          sendWithNewKey(scope, key);
           break;
         case "stopped":
           if (isSigningOut) stopForSignOut(scope, key);
@@ -313,6 +300,13 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
           if (outcome.isRefused !== true) tellUnlessOpen(scope);
           break;
         case "signed-out":
+          apply(scope, {
+            kind: "fail",
+            key,
+            reason: SIGNED_OUT_REASON,
+            mayHaveArrived: false,
+          });
+          effects.endSession();
           clear();
           effects.leave();
           return;
@@ -337,24 +331,70 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     );
   }
 
+  const listDrafts = (): readonly Draft[] =>
+    drafts.list().flatMap(([, { field, older }]) => [field, ...older]);
+
   const hasChosenFiles = (): boolean =>
-    [...drafts.values()].some(({ files }) => filesToSend(files).length > 0);
+    listDrafts().some(({ files }) => filesToSend(files).length > 0);
+
+  function restoreUnsent({ scope, unsent }: TextsBack["chats"][number]): void {
+    scopes.set(placeOf(scope), scope);
+    for (const { entry, isRefused } of unsent)
+      if (isRefused) refused.add(entry.submission.idempotencyKey);
+    outboxes = new Map(outboxes).set(placeOf(scope), [
+      ...unsent.map(({ entry }) => entry),
+      ...getOutbox(scope),
+    ]);
+    moveRefusedIntoToast(scope);
+    if (getOutbox(scope).length > 0) tellUnlessOpen(scope);
+  }
 
   return {
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    getDraft: (scope) => drafts.get(keyOf(scope)) ?? EMPTY_DRAFT,
+    getDraft: (scope) => drafts.get(placeOf(scope)).field,
     setDraft: (scope, change) => {
-      const key = keyOf(scope);
-      const draft = drafts.get(key) ?? EMPTY_DRAFT;
-      drafts = new Map(drafts).set(key, { ...draft, ...change });
+      drafts.change(placeOf(scope), change);
+      announce();
+    },
+    writeEarly: (scope, text) => {
+      drafts.writeEarly(placeOf(scope), text);
+      announce();
+    },
+    getOlderDrafts: (scope) => drafts.get(placeOf(scope)).older,
+    bringBack: (scope) => {
+      drafts.bringBack(placeOf(scope));
+      announce();
+    },
+    deleteOlder: (scope) => {
+      drafts.deleteOlder(placeOf(scope));
+      announce();
+    },
+    listTexts: () => ({
+      places: drafts.list(),
+      chats: [...scopes.values()].map((scope) => ({
+        scope,
+        unsent: getOutbox(scope).map((entry) => {
+          const key = entry.submission.idempotencyKey;
+          return {
+            entry,
+            isMessageOut: sending.get(key)?.isMessageOut === true,
+            isRefused: refused.has(key),
+          };
+        }),
+      })),
+      readyVersionOf: effects.readyVersionOf,
+    }),
+    restore: ({ places, chats }) => {
+      for (const { place, drafts: kept } of places) drafts.restore(place, kept);
+      for (const chat of chats) restoreUnsent(chat);
       announce();
     },
     getOutbox,
     write: (scope, submission, afterSequence) => {
-      scopes.set(keyOf(scope), scope);
+      scopes.set(placeOf(scope), scope);
       apply(scope, { kind: "write", submission, afterSequence });
       void sendWaiting(scope);
     },
@@ -385,7 +425,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
       void letFilesGo(scope, entry);
     },
     hasUnsentDraft: () =>
-      [...drafts.values()].some(
+      listDrafts().some(
         ({ text, artefactVersionIds }) =>
           text.trim() !== "" || artefactVersionIds.length > 0,
       ),
@@ -453,10 +493,10 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
         if (status.kind === "sent") showSentUpTo(scope, status.sequence);
     },
     openChat: (scope) => {
-      openChats.add(keyOf(scope));
-      forgetTold(keyOf(scope));
+      openChats.add(placeOf(scope));
+      forgetTold(placeOf(scope));
       return () => {
-        openChats.delete(keyOf(scope));
+        openChats.delete(placeOf(scope));
         setTimeout(() => moveRefusedIntoToast(scope), 0);
       };
     },

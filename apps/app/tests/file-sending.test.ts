@@ -1,12 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import {
-  createChatMemory,
-  EMPTY_DRAFT,
-  threadScopeOf,
-  type ChatScope,
-  type SendOutcome,
-} from "../src/lib/chat-memory";
+import { createChatMemory, type SendOutcome } from "../src/lib/chat-memory";
+import { threadScopeOf, type ChatScope } from "../src/lib/chat-scope";
 import type { ChosenFile } from "../src/lib/chosen-files";
+import { EMPTY_DRAFT } from "../src/lib/drafts";
 import {
   createFileSending,
   type FileSendingEffects,
@@ -20,6 +16,7 @@ import {
   createPendingSubmission,
   type PendingSubmission,
 } from "../src/lib/pending-send";
+import { KEEPS_NOTHING } from "./support/keeps-nothing";
 
 const office: ChatScope = {
   workspaceId: "w1",
@@ -132,6 +129,7 @@ function createHarness({
     },
   });
   const memory = createChatMemory({
+    ...KEEPS_NOTHING,
     send: sendWithFiles(files, async (_scope, submission) => {
       messages.push(submission);
       calls.push("message");
@@ -506,6 +504,7 @@ describe("A message with files", () => {
       wait: async () => undefined,
     });
     const memory = createChatMemory({
+      ...KEEPS_NOTHING,
       send: sendWithFiles(files, async (scope, submission) => {
         sent.push(
           `${submission.text} to ${placeOf(scope)}, ${submission.conversationId}, ${submission.threadRootMessageId ?? "no thread"}, ${submission.artefactVersionIds?.join()}`,

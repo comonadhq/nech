@@ -499,7 +499,7 @@ function PeoplePage({ shown }: { readonly shown: Shown }) {
 function SignOut() {
   const clearUnsent = useClearUnsent();
   return (
-    <button type="button" onClick={clearUnsent}>
+    <button type="button" onClick={() => clearUnsent("signed-out")}>
       Sign out
     </button>
   );

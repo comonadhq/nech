@@ -3,12 +3,16 @@
 import { announce, CompactButton } from "@nech/ui";
 import { X } from "lucide-react";
 import * as React from "react";
-import type { Draft } from "../../lib/chat-memory";
-import { leftOutWords, refuseUnreadable } from "../../lib/chosen-files";
+import {
+  chooseAgainWords,
+  leftOutWords,
+  refuseUnreadable,
+} from "../../lib/chosen-files";
+import type { Draft } from "../../lib/drafts";
 import { FileTile } from "../files/file-tile";
 
 export function FieldFiles({
-  draft: { files, leftOutCount },
+  draft: { files, missingFiles, leftOutCount },
   onChange,
   onEmptied,
 }: {
@@ -29,7 +33,26 @@ export function FieldFiles({
     });
   }
 
-  if (files.length === 0 && leftOutCount === 0) return null;
+  const notes = [
+    ...(missingFiles.length === 0
+      ? []
+      : [
+          {
+            words: chooseAgainWords(missingFiles),
+            onClose: () => onChange({ missingFiles: [] }),
+          },
+        ]),
+    ...(leftOutCount === 0
+      ? []
+      : [
+          {
+            words: leftOutWords(leftOutCount),
+            onClose: () => onChange({ leftOutCount: 0 }),
+          },
+        ]),
+  ];
+
+  if (files.length === 0 && notes.length === 0) return null;
   return (
     <>
       {files.length > 0 ? (
@@ -55,23 +78,26 @@ export function FieldFiles({
           ))}
         </ul>
       ) : null}
-      {leftOutCount > 0 ? (
-        <div className="flex items-center justify-between gap-2 pr-1.5 pl-3 text-xs/4 text-danger">
-          <p>{leftOutWords(leftOutCount)}</p>
+      {notes.map(({ words, onClose }) => (
+        <div
+          key={words}
+          className="flex items-center justify-between gap-2 pr-1.5 pl-3 text-xs/4 text-danger"
+        >
+          <p>{words}</p>
           <CompactButton
             type="button"
             size="bar-icon"
             variant="ghost"
             aria-label="Close this note"
             onClick={() => {
-              onChange({ leftOutCount: 0 });
+              onClose();
               onEmptied();
             }}
           >
             <X className="size-4" aria-hidden="true" />
           </CompactButton>
         </div>
-      ) : null}
+      ))}
     </>
   );
 }

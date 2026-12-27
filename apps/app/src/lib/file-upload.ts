@@ -1,5 +1,6 @@
 import { EXPECTED_WORKSPACE_ID_HEADER } from "./active-workspace";
-import type { ChatScope, SendOutcome } from "./chat-memory";
+import type { SendOutcome } from "./chat-memory";
+import type { ChatScope } from "./chat-scope";
 import type { ChosenFile } from "./chosen-files";
 import type {
   FileSending,
@@ -247,11 +248,11 @@ export function sendWithFiles(
     scope: ChatScope,
     submission: PendingSubmission,
     signal: AbortSignal,
-    tellMessageGoesOut: () => void,
+    tellMessageGoesOut: () => Promise<void>,
   ): Promise<SendOutcome> => {
     const chosen = submission.files ?? [];
     if (chosen.length === 0) {
-      tellMessageGoesOut();
+      await tellMessageGoesOut();
       return sendMessage(scope, submission);
     }
     const prepared = await files.prepare(scope, chosen, signal);
@@ -270,7 +271,7 @@ export function sendWithFiles(
         return { ...prepared, mayHaveArrived: false };
       case "ready": {
         if (signal.aborted) return { kind: "stopped" };
-        tellMessageGoesOut();
+        await tellMessageGoesOut();
         const outcome = await sendMessage(scope, {
           ...submission,
           artefactVersionIds: [

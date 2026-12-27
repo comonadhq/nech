@@ -1,4 +1,4 @@
-import type { ChatScope } from "./chat-memory";
+import type { ChatScope } from "./chat-scope";
 import type { ChosenFile } from "./chosen-files";
 import { refusedFileSentence, stateOfScan, type FileScan } from "./file-words";
 

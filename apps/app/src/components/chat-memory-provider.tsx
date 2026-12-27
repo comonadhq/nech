@@ -4,29 +4,36 @@ import { toast } from "@nech/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import * as React from "react";
-import {
-  createChatMemory,
-  type ChatMemory,
-  type ChatScope,
-  type Draft,
-} from "../lib/chat-memory";
+import { createChatMemory, type ChatMemory } from "../lib/chat-memory";
+import type { ChatScope } from "../lib/chat-scope";
 import type { ChosenFile } from "../lib/chosen-files";
+import type { Draft } from "../lib/drafts";
 import {
   createFileSending,
   type FileProgress,
   type FileSending,
 } from "../lib/file-sending";
 import { browserFileEffects, sendWithFiles } from "../lib/file-upload";
+import { readKeptTexts, writeTexts } from "../lib/kept-texts";
 import type { Outbox } from "../lib/outbox";
 import type { PendingSubmission } from "../lib/pending-send";
 import { sendChatMessage } from "../lib/send-message";
+import {
+  askForTextKey,
+  browserKeptStore,
+  createTextKeeper,
+  type TextKeeper,
+} from "../lib/text-keeper";
+import { createTextLock } from "../lib/text-lock";
 import type { AttachableArtefactOption } from "../lib/m4-client-model";
 import type { WorkspaceShellView } from "../lib/workspace-shell-model";
 import { useAskBeforeLoss } from "./use-ask-before-loss";
+import { useKeepTexts } from "./use-keep-texts";
 
 interface ChatStores {
   readonly memory: ChatMemory;
   readonly files: FileSending;
+  readonly keeper: TextKeeper;
 }
 
 function describeRefused({ text, files = [] }: PendingSubmission): string {
@@ -78,7 +85,7 @@ export function ChatMemoryProvider({
         });
       },
     });
-    const memory = createChatMemory({
+    const memory: ChatMemory = createChatMemory({
       send: sendWithFiles(files, sendChatMessage),
       dropFiles: files.takeBack,
       keepFilesAfterAll: files.keepAfterAll,
@@ -119,13 +126,30 @@ export function ChatMemoryProvider({
       forgetFailedElsewhere: ({ href }) => {
         toast.dismiss(`unsent:${href}`);
       },
+      readyVersionOf: ({ id }) => {
+        const progress = files.getProgress(id);
+        return progress.kind === "ready" ? progress.stored.versionId : null;
+      },
+      saveCopy: () => keeper.save(),
+      endSession: () => keeper.endSession(),
       leave: () => {
         queryClient.clear();
         window.location.assign("/login");
       },
     });
-    return { memory, files };
+    const keeper = createTextKeeper({
+      store: browserKeptStore,
+      createLock: createTextLock,
+      askForKey: askForTextKey,
+      takeCopy: () => writeTexts(memory.listTexts()),
+      restore: (copy) => {
+        const kept = readKeptTexts(copy);
+        if (kept !== null) memory.restore(kept);
+      },
+    });
+    return { memory, files, keeper };
   });
+  useKeepTexts(stores);
   useAskBeforeLoss(stores.memory.hasUnsentWork);
   return (
     <ChatMemoryContext.Provider value={stores}>
@@ -142,6 +166,10 @@ function useChatStores(): ChatStores {
 
 export function useChatMemory(): ChatMemory {
   return useChatStores().memory;
+}
+
+export function useTextKeeper(): TextKeeper {
+  return useChatStores().keeper;
 }
 
 export function useFreeArtefacts(
@@ -180,6 +208,12 @@ export function useFilesProgress(
 export function useDraft(scope: ChatScope): Draft {
   const memory = useChatMemory();
   const read = () => memory.getDraft(scope);
+  return React.useSyncExternalStore(memory.subscribe, read, read);
+}
+
+export function useOlderDrafts(scope: ChatScope): readonly Draft[] {
+  const memory = useChatMemory();
+  const read = () => memory.getOlderDrafts(scope);
   return React.useSyncExternalStore(memory.subscribe, read, read);
 }
 

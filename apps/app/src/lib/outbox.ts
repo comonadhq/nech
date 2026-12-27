@@ -48,6 +48,11 @@ export type OutboxEvent =
   | { readonly kind: "stop"; readonly key: string }
   | { readonly kind: "retry"; readonly key: string }
   | {
+      readonly kind: "new-key";
+      readonly key: string;
+      readonly newKey: string;
+    }
+  | {
       readonly kind: "send-without";
       readonly key: string;
       readonly fileIds: readonly string[];
@@ -58,6 +63,10 @@ export type OutboxEvent =
 export const EMPTY_OUTBOX: Outbox = [];
 
 export const STOPPED_REASON = "You stopped it.";
+export const SIGNED_OUT_REASON =
+  "You were signed out, so Nech did not send it.";
+export const USED_KEY_REASON =
+  "Nech already has an earlier form of this message. Look in the chat before you write it again.";
 export const STOPPED_BEHIND_REASON =
   "It waits, because the Message before it was not sent.";
 
@@ -170,6 +179,16 @@ export function reduceOutbox(outbox: Outbox, event: OutboxEvent): Outbox {
           : entry,
       );
     }
+    case "new-key":
+      return outbox.map((entry) =>
+        keyOf(entry) === event.key
+          ? {
+              ...entry,
+              status: { kind: "waiting" },
+              submission: { ...entry.submission, idempotencyKey: event.newKey },
+            }
+          : entry,
+      );
     case "send-without":
       return outbox.map((entry) =>
         keyOf(entry) === event.key && entry.status.kind === "failed"

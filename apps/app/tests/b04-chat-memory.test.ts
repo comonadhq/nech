@@ -1,10 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import {
-  createChatMemory,
-  EMPTY_DRAFT,
-  type ChatScope,
-  type SendOutcome,
-} from "../src/lib/chat-memory";
+import { createChatMemory, type SendOutcome } from "../src/lib/chat-memory";
+import type { ChatScope } from "../src/lib/chat-scope";
+import { EMPTY_DRAFT } from "../src/lib/drafts";
 import { reloadFeedHistoryPages } from "../src/lib/list-sync";
 import {
   placeNewLine,
@@ -18,6 +15,7 @@ import {
   parseWorkspaceShellResponse,
   type WebConversationMessage,
 } from "../src/lib/workspace-shell-model";
+import { KEEPS_NOTHING } from "./support/keeps-nothing";
 
 const scope = (
   workspaceId: string,
@@ -52,6 +50,7 @@ function createHarness(outcomes: readonly SendOutcome[]) {
   const queue = [...outcomes];
   let left = 0;
   const memory = createChatMemory({
+    ...KEEPS_NOTHING,
     send: async (target, item) => {
       sent.push(`${target.workspaceSlug}/${item.idempotencyKey}`);
       return (
@@ -102,8 +101,10 @@ describe("Chat memory", () => {
     expect(memory.getDraft({ ...general, workspaceSlug: "renamed" })).toEqual({
       ...draft,
       files: [],
+      missingFiles: [],
       leftOutCount: 0,
       isAlsoForChannel: false,
+      messageKey: expect.any(String),
     });
     memory.clear();
     expect(memory.getDraft(general)).toBe(EMPTY_DRAFT);

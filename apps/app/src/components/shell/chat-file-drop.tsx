@@ -7,7 +7,7 @@ import {
   type createFileInputController,
 } from "@nech/ui";
 import * as React from "react";
-import type { ChatScope } from "../../lib/chat-memory";
+import type { ChatScope } from "../../lib/chat-scope";
 import { addedWords, addFiles } from "../../lib/chosen-files";
 import { whoSeesFiles, type Readers } from "../../lib/readers";
 import { useChatMemory } from "../chat-memory-provider";

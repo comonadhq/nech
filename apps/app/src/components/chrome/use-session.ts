@@ -5,7 +5,7 @@ import * as React from "react";
 import type { RealtimeStreamLoopHandle } from "../../lib/realtime-client";
 import { tabPerson } from "../../lib/tab-person";
 import { submitSignOut, type SignOutOutcome } from "../auth/auth-api";
-import { useClearUnsent } from "../providers";
+import { useClearUnsent, type SessionEnd } from "../providers";
 
 export type Session = "open" | "ending" | "ended";
 
@@ -14,7 +14,7 @@ export function useSession(
 ): {
   readonly session: Session;
   readonly streamTurn: number;
-  readonly end: () => void;
+  readonly end: (how: SessionEnd) => void;
   readonly signOut: () => Promise<SignOutOutcome>;
 } {
   const queryClient = useQueryClient();
@@ -23,13 +23,16 @@ export function useSession(
   clearRef.current = clearUnsent;
   const [session, setSession] = React.useState<Session>("open");
   const [streamTurn, setStreamTurn] = React.useState(0);
-  const end = React.useCallback(() => {
-    tabPerson.signOut();
-    setSession("ended");
-    clearRef.current();
-    queryClient.clear();
-    window.location.assign("/login");
-  }, [queryClient]);
+  const end = React.useCallback(
+    (how: SessionEnd) => {
+      tabPerson.signOut();
+      setSession("ended");
+      clearRef.current(how);
+      queryClient.clear();
+      window.location.assign("/login");
+    },
+    [queryClient],
+  );
   return {
     session,
     streamTurn,
@@ -42,7 +45,7 @@ export function useSession(
       tabPerson.startSignOut(running.then((outcome) => outcome === "out"));
       const outcome = await running;
       if (outcome === "out") {
-        end();
+        end("signed-out");
         return outcome;
       }
       setSession("open");

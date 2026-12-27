@@ -29,7 +29,11 @@ import {
   useForgetAiTopicsDrafts,
   type AiTopicsDraft,
 } from "./ai-topics/ai-topics-draft";
-import { ChatMemoryProvider, useChatMemory } from "./chat-memory-provider";
+import {
+  ChatMemoryProvider,
+  useChatMemory,
+  useTextKeeper,
+} from "./chat-memory-provider";
 import {
   DecisionStoresProvider,
   useDecisionStores,
@@ -61,17 +65,25 @@ export function useOptionalWorkspaceId(): string | undefined {
   return React.useContext(WorkspaceIdentityContext);
 }
 
-export function useClearUnsent(): () => void {
+export type SessionEnd = "signed-out" | "ended";
+
+export function useClearUnsent(): (end: SessionEnd) => void {
   const { clearAll } = React.useContext(PendingSendContext);
   const memory = useChatMemory();
+  const keeper = useTextKeeper();
   const decisions = useDecisionStores();
   const forgetAiTopics = useForgetAiTopicsDrafts();
-  return React.useCallback(() => {
-    clearAll();
-    memory.clear();
-    decisions.clear();
-    forgetAiTopics();
-  }, [clearAll, memory, decisions, forgetAiTopics]);
+  return React.useCallback(
+    (end) => {
+      if (end === "signed-out") keeper.forget();
+      else keeper.endSession();
+      clearAll();
+      memory.clear();
+      decisions.clear();
+      forgetAiTopics();
+    },
+    [clearAll, memory, keeper, decisions, forgetAiTopics],
+  );
 }
 
 export function usePendingThreadReply(

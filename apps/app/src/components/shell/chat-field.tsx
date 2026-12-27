@@ -12,8 +12,9 @@ import {
 } from "@nech/ui";
 import { ArrowUp } from "lucide-react";
 import * as React from "react";
-import { EMPTY_DRAFT, type ChatScope, type Draft } from "../../lib/chat-memory";
+import type { ChatScope } from "../../lib/chat-scope";
 import { filesToSend, tooManyFilesWords } from "../../lib/chosen-files";
+import { EMPTY_DRAFT, type Draft } from "../../lib/drafts";
 import type { AttachableArtefactOption } from "../../lib/m4-client-model";
 import { createPendingSubmission } from "../../lib/pending-send";
 import { whoGetsFiles, type Readers } from "../../lib/readers";
@@ -32,6 +33,7 @@ import { MessageComposer } from "../message-composer";
 import { ArtefactAttachmentPicker } from "../message-feed";
 import { AddFilesButton, TakePhotoButton } from "./composer-file-buttons";
 import { FieldFiles } from "./field-files";
+import { OlderText } from "./older-text";
 
 const subscribeNever = (): (() => void) => () => undefined;
 
@@ -122,7 +124,7 @@ export function ChatField({
     const composed = composeShellMessage(
       view,
       draft.text,
-      crypto.randomUUID(),
+      draft.messageKey ?? crypto.randomUUID(),
       {
         conversationId: scope.conversationId,
         artefactVersionIds: draft.artefactVersionIds,
@@ -176,6 +178,7 @@ export function ChatField({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
+      <OlderText scope={scope} onChosen={focusField} />
       <Label htmlFor={inputId} className="sr-only">
         {label}
       </Label>
@@ -261,6 +264,7 @@ export function ChatField({
             memory.setDraft(scope, { text });
             setError(null);
           }}
+          onWrittenBefore={(text) => memory.writeEarly(scope, text)}
           disabled={isDisabled}
         />
       </MessageField>

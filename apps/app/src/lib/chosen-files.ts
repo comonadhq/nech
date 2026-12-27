@@ -121,6 +121,10 @@ export function leftOutWords(count: number): string {
   } not here.`;
 }
 
+export function chooseAgainWords(names: readonly string[]): string {
+  return `Choose ${names.join(", ")} again, because the page was closed.`;
+}
+
 export function addedWords(
   before: readonly ChosenFile[],
   { files, leftOutCount }: AddedFiles,

@@ -25,7 +25,7 @@ import { useRouter } from "next/navigation";
 import { parseAsString, useQueryStates } from "nuqs";
 import * as React from "react";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../lib/active-workspace";
-import { isEmptyDraft } from "../lib/chat-memory";
+import { isEmptyDraft } from "../lib/drafts";
 import { formatDirectMessageLabel } from "../lib/chats-model";
 import type { OpenChat } from "../lib/conversation-head";
 import { firstPlaceOf } from "../lib/first-place";
@@ -59,6 +59,7 @@ import { COMPOSER_INPUT_ID } from "./message-composer";
 import { MessageFeed } from "./message-feed";
 import { MessageRevisionsDialog } from "./message-revisions-dialog";
 import { useChatMemory, useOutbox } from "./chat-memory-provider";
+import { useClearUnsent } from "./providers";
 import { FirstPlaceScript } from "./feed/first-place-script";
 import { UnreadNoticeBar } from "./feed/unread-notice-bar";
 import { useReading } from "./feed/use-reading";
@@ -346,6 +347,7 @@ export function WorkspaceShellClient({
     ],
   );
   const outbox = useOutbox(scope);
+  const clearUnsent = useClearUnsent();
   const [fileController] = React.useState(createFileInputController);
   const isFeedShown = activeTab === "threads";
   React.useEffect(
@@ -448,7 +450,7 @@ export function WorkspaceShellClient({
     },
     isLive: chrome.status === "ready" && chrome.realtimeStatus === "connected",
     onSignedOut: () => {
-      memory.clear();
+      clearUnsent("ended");
       queryClient.clear();
       window.location.assign("/login");
     },

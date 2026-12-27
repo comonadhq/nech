@@ -44,12 +44,8 @@ import { useMessageScroll } from "./feed/use-message-scroll";
 import type { Reading } from "./feed/use-reading";
 import { MessageCard } from "./message-feed";
 import { fetchThreadPage } from "./thread-page";
-import {
-  EMPTY_DRAFT,
-  isEmptyDraft,
-  threadScopeOf,
-  type ChatScope,
-} from "../lib/chat-memory";
+import { threadScopeOf, type ChatScope } from "../lib/chat-scope";
+import { EMPTY_DRAFT, isEmptyDraft } from "../lib/drafts";
 import type { AttachableArtefactOption } from "../lib/m4-client-model";
 import {
   countRetried,

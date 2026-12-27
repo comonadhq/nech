@@ -37,6 +37,7 @@ interface ComposerProps {
   readonly members: readonly ActiveMemberOption[];
   readonly value: string;
   readonly onChange: (text: string) => void;
+  readonly onWrittenBefore?: (text: string) => void;
   readonly id: string;
   readonly disabled: boolean;
   readonly placeholder?: string;
@@ -147,6 +148,7 @@ export function MessageComposer({
   members,
   value,
   onChange,
+  onWrittenBefore = onChange,
   id,
   disabled,
   placeholder,
@@ -159,7 +161,7 @@ export function MessageComposer({
   const [sendKey] = useSendKey();
   const isTouch = useIsTouchScreen();
   const inputRef = React.useRef<HTMLTextAreaElement>(null);
-  useWrittenBefore(inputRef, value, onChange);
+  useWrittenBefore(inputRef, value, onWrittenBefore);
   const matches = members.filter((member) =>
     [member.handle, member.displayName].some((label) =>
       label.toLowerCase().includes(query.toLowerCase()),

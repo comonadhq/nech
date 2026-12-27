@@ -140,10 +140,11 @@ Send(tab) ==
 BringBack(tab) ==
   LET here == page[tab] IN
   /\ here.kind = "page"
-  /\ here.written = None
   /\ \E one \in here.aside :
        page' = [page EXCEPT ![tab] =
-         [here EXCEPT !.written = one, !.aside = here.aside \ {one}]]
+         [here EXCEPT !.written = one,
+                      !.aside = (here.aside \ {one})
+                                  \cup ({here.written} \ {None})]]
   /\ UNCHANGED <<signedIn, cookie, late, outs, nextSeed, nextText, copy, arrived, promised>>
 
 AskForALayout(tab) ==

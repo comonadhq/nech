@@ -12,7 +12,7 @@ import {
 } from "@nech/ui";
 import { Camera, Plus } from "lucide-react";
 import type * as React from "react";
-import type { ChatScope } from "../../lib/chat-memory";
+import type { ChatScope } from "../../lib/chat-scope";
 import { sayNothing, useTakeFiles } from "./chat-file-drop";
 
 const NO_FILES: File[] = [];
