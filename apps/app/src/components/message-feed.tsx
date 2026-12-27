@@ -18,6 +18,7 @@ import {
 } from "../lib/outbox";
 import { firstPlaceOf } from "../lib/first-place";
 import { isInFeed, type UnreadMessage } from "../lib/read-position";
+import { whoReads, type Readers } from "../lib/readers";
 import type { WorkspaceShellView } from "../lib/workspace-shell-model";
 import { ArtefactAttachmentPicker } from "./feed/artefact-attachment-picker";
 import { MessageCard } from "./feed/message-card";
@@ -29,7 +30,7 @@ import { useMessageScroll } from "./feed/use-message-scroll";
 import type { Reading } from "./feed/use-reading";
 import { useIsTouchScreen } from "./feed/use-touch-screen";
 import { PictureGallery } from "./files/picture-gallery";
-import { COMPOSER_INPUT_ID, type ActiveMemberOption } from "./message-composer";
+import { COMPOSER_INPUT_ID } from "./message-composer";
 
 export { ArtefactAttachmentPicker, MessageCard };
 
@@ -47,8 +48,8 @@ type FeedPlace =
 export interface MessageFeedProps {
   readonly workspaceSlug: string;
   readonly view: WorkspaceShellView;
-  readonly activeLabel: string;
-  readonly members: readonly ActiveMemberOption[];
+  readonly readers: Readers;
+  readonly canWrite: boolean;
   readonly reading: Reading;
   readonly outbox?: Outbox | undefined;
   readonly activeThreadRootId?: string | null;
@@ -66,8 +67,8 @@ export interface MessageFeedProps {
 export function MessageFeed({
   workspaceSlug,
   view,
-  activeLabel,
-  members,
+  readers,
+  canWrite,
   reading,
   outbox = EMPTY_OUTBOX,
   activeThreadRootId = null,
@@ -189,13 +190,12 @@ export function MessageFeed({
     return (
       <div ref={contentRef} className="w-full max-w-4xl">
         <div className="mx-auto w-full rounded-xl border border-dashed border-edge-strong bg-surface p-8 text-center">
-          <h2 className="text-base font-semibold text-ink">
-            Start the conversation in {activeLabel}
-          </h2>
-          <p className="mt-1 text-sm text-ink-muted">
-            Messages posted here are persisted atomically through the Nech API
-            with monotonic sequence numbers.
-          </p>
+          <h2 className="text-base font-semibold text-ink">No messages yet</h2>
+          {canWrite ? (
+            <p className="mt-1 text-sm text-ink-muted">
+              Write the first one. {whoReads(readers)}
+            </p>
+          ) : null}
         </div>
       </div>
     );
@@ -267,7 +267,7 @@ export function MessageFeed({
                     workspaceSlug={workspaceSlug}
                     view={view}
                     message={row.message}
-                    members={members}
+                    members={readers.members}
                     activeThreadRootId={activeThreadRootId}
                     grouped={row.grouped}
                     timeContext={timeContext}

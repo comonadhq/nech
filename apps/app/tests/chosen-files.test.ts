@@ -8,7 +8,12 @@ import {
   tooManyFilesWords,
   type ChosenFile,
 } from "../src/lib/chosen-files";
-import { whoGetsFiles, whoSeesFiles, type Readers } from "../src/lib/readers";
+import {
+  whoGetsFiles,
+  whoReads,
+  whoSeesFiles,
+  type Readers,
+} from "../src/lib/readers";
 
 const NOW = new Date(2026, 11, 25, 9, 5, 7);
 
@@ -172,6 +177,43 @@ describe("Who gets the files", () => {
     channelLabel,
     isPrivate: channelLabel !== "#office",
   });
+
+  test.each([
+    [
+      "a public channel",
+      readersOf("#office", member("a", "human"), member("c", "agent")),
+      "1 person and 1 AI in #office can read it. Everybody in the workspace can join.",
+    ],
+    [
+      "a public channel with nobody else",
+      readersOf("#office"),
+      "Nobody else is here yet. Everybody in the workspace can join.",
+    ],
+    [
+      "a private channel",
+      readersOf(
+        "#money",
+        member("c", "agent"),
+        member("d", "external_contact"),
+      ),
+      "1 AI with its person and 1 guest in #money can read it.",
+    ],
+    [
+      "a private channel with nobody else",
+      readersOf("#money"),
+      "Nobody else is here yet.",
+    ],
+    [
+      "a direct chat",
+      readersOf(null, member("a", "human")),
+      "1 person can read it.",
+    ],
+  ])(
+    "[control:empty-chat-readers] %s says who can read a message",
+    (_name, readers, words) => {
+      expect(whoReads(readers)).toBe(words);
+    },
+  );
 
   test("[control:chat-files-readers] the line counts the other people, AIs and guests, and never the sender", () => {
     const all = readersOf(
