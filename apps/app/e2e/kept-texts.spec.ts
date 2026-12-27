@@ -145,9 +145,9 @@ for (const [end, endSession] of Object.entries(WAYS_TO_END))
       await expect(
         oldTab.getByRole("button", { name: "Account menu" }),
       ).toContainText("Bob Member");
+      await expect.poll(() => readKept(oldTab)).toBeNull();
       await expect(composerOf(oldTab)).toHaveValue("");
       await expect(olderOf(oldTab)).toHaveCount(0);
-      await expect.poll(() => readKept(oldTab)).toBeNull();
       const openedByAlice: (string | null)[] = [];
       for (const value of written) {
         expect(value).not.toContain(text);
@@ -336,31 +336,38 @@ test("[control:kept-in-background] a text is safe when the tab goes into the bac
 });
 
 const LOGOUT = "**/api/auth/logout";
+const EACH_CALL = "**/api/**";
 const LOST_ANSWERS: Readonly<
   Record<
     string,
     {
       readonly reachesServer: boolean;
+      readonly pageLearnsIt: boolean;
       readonly next: (page: Page) => Promise<unknown>;
     }
   >
 > = {
-  "arrives, and the person loads the page": {
+  "arrives, and the page gets no other answer before a load": {
     reachesServer: true,
+    pageLearnsIt: false,
     next: (page) => page.reload(),
   },
   "arrives, and a different call is refused first": {
     reachesServer: true,
+    pageLearnsIt: true,
     next: (page) =>
       page.evaluate(() => window.dispatchEvent(new Event("online"))),
   },
   "never arrives, and the person loads the page": {
     reachesServer: false,
+    pageLearnsIt: false,
     next: (page) => page.reload(),
   },
 };
 
-for (const [name, { reachesServer, next }] of Object.entries(LOST_ANSWERS))
+for (const [name, { reachesServer, pageLearnsIt, next }] of Object.entries(
+  LOST_ANSWERS,
+))
   test(`[control:kept-lost-answer] when a sign-out has no answer but ${name}, the text ${reachesServer ? "is gone in the next session" : "stays, because the session goes on"}`, async ({
     page,
     board,
@@ -371,6 +378,8 @@ for (const [name, { reachesServer, next }] of Object.entries(LOST_ANSWERS))
     await waitForKept(page);
     await page.route(LOGOUT, async (route) => {
       if (reachesServer) await route.fetch();
+      if (reachesServer && !pageLearnsIt)
+        await page.route(EACH_CALL, (call) => call.abort());
       await route.abort();
     });
     await signOut(page);
@@ -384,14 +393,15 @@ for (const [name, { reachesServer, next }] of Object.entries(LOST_ANSWERS))
     await Promise.allSettled([next(page)]);
     if (reachesServer) {
       await page.waitForURL((url) => url.pathname === "/login");
-      await page.unroute(LOGOUT);
+      if (!pageLearnsIt) expect(await readKept(page)).not.toBeNull();
+      await page.unrouteAll({ behavior: "ignoreErrors" });
       await signInAs(page, board.alice);
       await page.goto(`${board.url}channels/general`);
     }
+    if (reachesServer) await expect.poll(() => readKept(page)).toBeNull();
     await expect(composerOf(page)).toHaveValue(
       reachesServer ? "" : "Before the sign-out",
     );
-    if (reachesServer) await expect.poll(() => readKept(page)).toBeNull();
   });
 
 test("[control:kept-two-tabs] a sign-out in one tab ends the text of a second tab too", async ({
@@ -407,8 +417,8 @@ test("[control:kept-two-tabs] a sign-out in one tab ends the text of a second ta
   await firstTab.waitForURL((url) => url.pathname === "/login");
   await signInAs(firstTab, board.alice);
   await secondTab.goto(`${board.url}channels/general`);
-  await expect(composerOf(secondTab)).toHaveValue("");
   await expect.poll(() => readKept(secondTab)).toBeNull();
+  await expect(composerOf(secondTab)).toHaveValue("");
 });
 
 test("[control:kept-early] a text that a person types before the page is ready keeps its field, and the older one waits above it", async ({
