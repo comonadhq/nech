@@ -1052,6 +1052,7 @@ export interface ListContactsResponseDto {
     readonly hardExpiresAt: string | null;
     readonly historyMode: "none" | "selected" | "authorised" | "thread_only";
     readonly id: string;
+    readonly leftAt?: string | null;
     readonly participantId: string;
     readonly pinnedThreadRootId: string | null;
     readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write" | "invitations:write")[];
@@ -1075,6 +1076,7 @@ export interface ApproveContactResponseDto {
     readonly hardExpiresAt: string | null;
     readonly historyMode: "none" | "selected" | "authorised" | "thread_only";
     readonly id: string;
+    readonly leftAt?: string | null;
     readonly participantId: string;
     readonly pinnedThreadRootId: string | null;
     readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write" | "invitations:write")[];
@@ -1099,6 +1101,7 @@ export interface BlockContactResponseDto {
     readonly hardExpiresAt: string | null;
     readonly historyMode: "none" | "selected" | "authorised" | "thread_only";
     readonly id: string;
+    readonly leftAt?: string | null;
     readonly participantId: string;
     readonly pinnedThreadRootId: string | null;
     readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write" | "invitations:write")[];
@@ -1122,6 +1125,7 @@ export interface UnblockContactResponseDto {
     readonly hardExpiresAt: string | null;
     readonly historyMode: "none" | "selected" | "authorised" | "thread_only";
     readonly id: string;
+    readonly leftAt?: string | null;
     readonly participantId: string;
     readonly pinnedThreadRootId: string | null;
     readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write" | "invitations:write")[];
@@ -1146,6 +1150,7 @@ export interface RevokeContactResponseDto {
     readonly hardExpiresAt: string | null;
     readonly historyMode: "none" | "selected" | "authorised" | "thread_only";
     readonly id: string;
+    readonly leftAt?: string | null;
     readonly participantId: string;
     readonly pinnedThreadRootId: string | null;
     readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write" | "invitations:write")[];

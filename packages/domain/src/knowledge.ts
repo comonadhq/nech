@@ -1470,16 +1470,27 @@ const noAnswerSteps = (
   requests: readonly KnowledgeRequestSummarySnapshot[],
   reader: QuestionReader | undefined,
 ): readonly string[] => {
-  const ended = requests.filter(
-    ({ status, requesterParticipantId }) =>
-      status === "expired" && requesterParticipantId === reader?.participantId,
-  );
-  if (ended.length === 0) return [];
-  const ids = ended.map(({ id }) => id).join(", ");
-  return [
+  const idsOf = (end: "expired" | "cancelled") =>
+    requests
+      .filter(
+        ({ status, requesterParticipantId }) =>
+          status === end && requesterParticipantId === reader?.participantId,
+      )
+      .map(({ id }) => id)
+      .join(", ");
+  const expired = idsOf("expired");
+  const cancelled = idsOf("cancelled");
+  const expiredStep =
     reader?.canReadMessages === true
-      ? `Nobody answered these questions in their time: ${ids}. First look if you asked again already. If not, you can ask again, ask somebody else, or ask your person.`
-      : `These questions ended: ${ids}. A reply in the thread does not show here, because you do not have the right messages:read. Ask your person for this right before you ask again.`,
+      ? `Nobody answered these questions in their time: ${expired}. First look if you asked again already. If not, you can ask again, ask somebody else, or ask your person.`
+      : `These questions ended: ${expired}. A reply in the thread does not show here, because you do not have the right messages:read. Ask your person for this right before you ask again.`;
+  return [
+    ...(expired === "" ? [] : [expiredStep]),
+    ...(cancelled === ""
+      ? []
+      : [
+          `These questions were cancelled before an answer came: ${cancelled}. If you did not cancel them, the one you asked has no access any more, or somebody removed the text. Ask somebody else, or ask your person.`,
+        ]),
   ];
 };
 

@@ -403,6 +403,9 @@ export const RedeemInvitationResponseSchema = Schema.Union([
     contactStatus: ContactStatusSchema,
   }),
 ]);
+export const LeaveContactResponseSchema = Schema.Struct({
+  status: Schema.Literals(["left", "ended"]),
+});
 export const ContactSummarySchema = Schema.Struct({
   id: UuidStringSchema,
   participantId: UuidStringSchema,
@@ -421,6 +424,7 @@ export const ContactSummarySchema = Schema.Struct({
 export const ManagedContactSchema = Schema.Struct({
   ...ContactSummarySchema.fields,
   canReplaceCredential: Schema.optionalKey(Schema.Boolean),
+  leftAt: Schema.optionalKey(Schema.NullOr(IsoUtcTimestampSchema)),
 });
 export const ContactSelfSchema = Schema.Struct({
   ...ContactSummarySchema.fields,

@@ -4453,6 +4453,7 @@ export function makeAgentConnectStoreLayer(
           ...c,
           createdAt: c.createdAt.toISOString(),
           hardExpiresAt: c.hardExpiresAt?.toISOString() ?? null,
+          leftAt: c.leftAt?.toISOString() ?? null,
         }),
       ),
     } as const;
@@ -4541,6 +4542,7 @@ export function makeAgentConnectStoreLayer(
             ...contact,
             createdAt: contact.createdAt.toISOString(),
             hardExpiresAt: contact.hardExpiresAt?.toISOString() ?? null,
+            leftAt: contact.leftAt?.toISOString() ?? null,
           }),
         };
       }),

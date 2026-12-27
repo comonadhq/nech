@@ -720,8 +720,34 @@ test("[control:guest-token-answers] each answer about a contact says if the call
         id: guest.id,
         status: "revoked",
         canReplaceCredential: true,
+        leftAt: null,
       },
     });
+  }));
+
+test("[control:guest-left-at] a manager reads when a guest left, and the end by a manager has no such time", () =>
+  withConnect(async (f) => {
+    const [guest, stays] = [await f.join(), await f.join()];
+    const listed = async () => {
+      const list = await f.request("/v1/contacts");
+      expect(list.status).toBe(200);
+      return record(await list.json()).contacts;
+    };
+    const before = Date.now();
+    const leave = await f.request("/v1/contact/leave", guest.token, "POST");
+    expect(leave.status).toBe(200);
+    const contacts = await listed();
+    if (!Array.isArray(contacts)) throw new Error("expected a list");
+    const [first, second] = contacts.map(record);
+    expect([first?.id, first?.status, first?.leftAt]).toEqual([
+      stays.id,
+      "active",
+      null,
+    ]);
+    expect([second?.id, second?.status]).toEqual([guest.id, "revoked"]);
+    const leftAt = Date.parse(field(second, "leftAt"));
+    expect(leftAt).toBeGreaterThan(before - 60_000);
+    expect(leftAt).toBeLessThan(Date.now() + 60_000);
   }));
 
 test("[control:guest-token-own-profile] the profile of a guest keeps its fields", () =>

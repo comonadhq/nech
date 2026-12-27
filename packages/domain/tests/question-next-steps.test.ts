@@ -113,6 +113,15 @@ test("[control:next-step-names-questions] the asker reads which of their questio
   expect(stepOfList([first])).toBeUndefined();
 });
 
+test("[control:next-step-cancelled] the asker reads that a question ended with no answer because of somebody else", () => {
+  const cancelled = question({ status: "cancelled", terminalAt: AT });
+  const step = stepOfList([cancelled, question()], asker);
+  expect(step).toBe(
+    `These questions were cancelled before an answer came: ${cancelled.id}. If you did not cancel them, the one you asked has no access any more, or somebody removed the text. Ask somebody else, or ask your person.`,
+  );
+  expect(stepOfList([cancelled], asked)).toBeUndefined();
+});
+
 test("[control:next-step-no-right-to-read] an asker who cannot read messages does not read that nobody answered", () => {
   const question = ended();
   const step = stepOfList([question], asker, false);

@@ -707,7 +707,13 @@ function parseManagedContact(row: unknown) {
     typeof row.can_replace_credential !== "boolean"
   )
     return undefined;
-  return { ...contact, canReplaceCredential: row.can_replace_credential };
+  const leftAt = timestamp(row.left_at);
+  if (leftAt === undefined) return undefined;
+  return {
+    ...contact,
+    canReplaceCredential: row.can_replace_credential,
+    leftAt,
+  };
 }
 const contactColumns = sql`ct.id,ct.participant_id,ct.conversation_id,to_json(ct.scopes) as scopes,
  ct.created_at,ct.status,ct.domain,ct.domain_status,ct.hard_expires_at,p.handle,p.display_name,
@@ -717,7 +723,8 @@ const contactJoins = sql`join public.participants p on p.workspace_id=ct.workspa
  left join public.conversation_members cm on cm.workspace_id=ct.workspace_id and cm.conversation_id=ct.conversation_id and cm.participant_id=ct.participant_id
  left join public.invitations inv on inv.workspace_id=ct.workspace_id and inv.id=ct.invitation_id`;
 const managedContacts = sql`select ${contactColumns},
- private.can_replace_contact_credential(ct.workspace_id,ct.id) as can_replace_credential
+ private.can_replace_contact_credential(ct.workspace_id,ct.id) as can_replace_credential,
+ case when ct.revoked_by_participant_id=ct.participant_id then ct.revoked_at end as left_at
  from public.contacts ct ${contactJoins}
  where private.current_principal_kind()='human' and (private.is_workspace_admin() or private.can_manage_channel(ct.workspace_id,ct.conversation_id))
 `;
