@@ -1,7 +1,7 @@
 {
   "version": 1,
   "change": "one-row-of-buttons",
-  "base": "28845a8610ae1697a1d48c376b97e4faff41adfe",
+  "base": "124295b506762f47ff2034f2330071942ebe603d",
   "scope": [
     {
       "path": ".astack/archive/a-used-key-asks-again.json",
@@ -30,6 +30,10 @@
     {
       "path": "apps/app/e2e/kept-texts.spec.ts",
       "obligation": "ONE-ROW-05"
+    },
+    {
+      "path": "apps/app/e2e/library-files.spec.ts",
+      "obligation": "ONE-ROW-01"
     },
     {
       "path": "apps/app/e2e/people-changes.spec.ts",
