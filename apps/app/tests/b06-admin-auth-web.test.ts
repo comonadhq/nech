@@ -4440,9 +4440,10 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         expect(leaveAttempts).toBe(1);
         expect(guestRef.current?.terminal).toBeNull();
         expect(guestRef.current?.session).not.toBeNull();
-        expect(guestRef.current?.logoutError).toBe(
-          "Nech could not end your access, so this browser can still open the chat. Try again.",
-        );
+        expect(guestRef.current?.logoutError).toBe({
+          title: "You did not leave the chat yet",
+          text: "Nech could not end your access, so this browser can still open the chat. Try again.",
+        });
 
         await React.act(async () => {
           await guestRef.current?.logout();
@@ -4962,9 +4963,12 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       );
       let stream: ReadableStreamDefaultController<Uint8Array> | null = null;
       let hasAccess = true;
+      let isOnline = true;
       let answerLeave: (answer: Response) => void = () => undefined;
       dom.setFetch(async (input, init) => {
         const { pathname } = new URL(String(input), "http://127.0.0.1:3700");
+        if (!isOnline && pathname !== "/api/guest/session/leave")
+          throw new TypeError("network");
         if (pathname === "/api/guest/session/leave")
           return await new Promise<Response>((resolve) => {
             answerLeave = resolve;
@@ -5116,10 +5120,35 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         const stays = await open();
         await answer(await press(), 503, "STORAGE_UNAVAILABLE");
         expect(guest.now?.terminal).toBeNull();
-        expect(guest.now?.logoutError).toContain("could not end your access");
+        expect(guest.now?.logoutError?.title).toBe(
+          "You did not leave the chat yet",
+        );
         await endStream();
         expect(guest.now?.terminal).toBe("revoked");
         await stays.unmount();
+
+        const gone = await open();
+        await answer(await press(), 401, "UNAUTHENTICATED");
+        expect(guest.now?.terminal).toBe("missing");
+        expect(guest.now?.leaveResult).toBeNull();
+        await gone.unmount();
+
+        const blocked = await open();
+        const refused = await press();
+        await endStream();
+        await answer(refused, 403, "CONTACT_BLOCKED");
+        expect(guest.now?.terminal).toBe("blocked");
+        await blocked.unmount();
+
+        const offline = await open();
+        isOnline = false;
+        await answer(await press(), 503, "STORAGE_UNAVAILABLE");
+        expect(guest.now?.terminal).toBeNull();
+        expect(guest.now?.logoutError?.title).toBe(
+          "Nech does not know if you left",
+        );
+        isOnline = true;
+        await offline.unmount();
 
         heard.length = 0;
         const lost = await open();

@@ -77,8 +77,19 @@ const isClosedCopy = ({
     version.scanStatus === "scan_failed" ||
     version.scanStatus === "quarantined");
 
-const NOT_ENDED =
-  "Nech could not end your access, so this browser can still open the chat. Try again.";
+export interface LeaveFailure {
+  readonly title: string;
+  readonly text: string;
+}
+
+const NOT_ENDED: LeaveFailure = {
+  title: "You did not leave the chat yet",
+  text: "Nech could not end your access, so this browser can still open the chat. Try again.",
+};
+const NOT_KNOWN: LeaveFailure = {
+  title: "Nech does not know if you left",
+  text: "No answer came from the server. Check your connection, and then press “Leave the chat” again.",
+};
 
 const NO_SESSION: FormSendResult = {
   ok: false,
@@ -119,7 +130,9 @@ export function useGuestSession() {
   const [loadingArtefacts, setLoadingArtefacts] = React.useState(false);
   const [uploadingArtefact, setUploadingArtefact] = React.useState(false);
   const [artefactError, setArtefactError] = React.useState<string | null>(null);
-  const [logoutError, setLogoutError] = React.useState<string | null>(null);
+  const [logoutError, setLogoutError] = React.useState<LeaveFailure | null>(
+    null,
+  );
   const [leaveResult, setLeaveResult] = React.useState<GuestLeaveResult | null>(
     null,
   );
@@ -991,6 +1004,7 @@ export function useGuestSession() {
     setLogoutError(null);
     isLeavingRef.current = true;
     const res = await leaveGuestChat(contactId);
+    if (!res.ok && res.code === "CONTACT_BLOCKED") endRef.current = null;
     if (res.ok) {
       tabsRef.current?.tellLeft(contactId);
       setLeaveResult("confirmed");
@@ -1005,14 +1019,14 @@ export function useGuestSession() {
       );
     } else if (endRef.current === null) {
       if (res.status === 401 && res.code !== "GUEST_SESSION_EXPIRED") {
-        setLeaveResult("not_sent");
         enterTerminal("missing");
       } else if (res.status === 0 || res.status >= 500) {
         const look = await fetchGuestSession(contactId);
         if (!look.ok && look.status === 401 && look.contactId === contactId)
           tabsRef.current?.tellLeft(contactId);
-        if (look.ok || !handleApiFailure(look.status, look.code))
-          setLogoutError(NOT_ENDED);
+        if (look.ok) setLogoutError(NOT_ENDED);
+        else if (!handleApiFailure(look.status, look.code))
+          setLogoutError(NOT_KNOWN);
       } else if (handleApiFailure(res.status, res.code)) {
         if (res.status === 409) setLeaveResult("not_sent");
       } else setLogoutError(NOT_ENDED);
