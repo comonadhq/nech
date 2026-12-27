@@ -96,6 +96,7 @@ async function answeredCopies(
           'idempotency_key', c.question::text))).*
         from copy c join private.pending_answers pa on pa.knowledge_request_id = ${id}`;
   });
+  await f.admin`analyze public.knowledge_requests, public.knowledge_responses, private.pending_answers`;
 }
 
 async function answeredQuestion(
