@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Dialog, type Page } from "@playwright/test";
+import { READY_AFTER_MS } from "../src/lib/decision-guard";
 import {
   assertZeroAxeViolations,
   signOut,
@@ -442,6 +443,38 @@ test("[control:kept-early] a text that a person types before the page is ready k
   await olderOf(page).getByRole("button", { name: "Delete" }).click();
   await expect(olderOf(page)).toHaveCount(0);
   await expect(composerOf(page)).toHaveValue("The older text");
+});
+
+test("[control:kept-double-press] a double press moves or deletes one waiting text only", async ({
+  page,
+  board,
+}) => {
+  await board.alice.login(page);
+  await page.route("**/api/workspaces/*/messages", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ status: 400, json: {} })
+      : route.continue(),
+  );
+  for (const text of ["The first", "The second"]) {
+    await composerOf(page).fill(text);
+    await send(page);
+    await expect(unsentOf(page).filter({ hasText: text })).toHaveAttribute(
+      "data-status",
+      "failed",
+    );
+  }
+  await composerOf(page).fill("In the field");
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  await loadAgain(page);
+  await expect(olderOf(page)).toContainText("2 other texts wait here");
+  const press = (name: string) => olderOf(page).getByRole("button", { name });
+  await press("Delete").dblclick();
+  await expect(olderOf(page)).toContainText("Another text waits here");
+  await expect(olderOf(page)).toContainText("The second");
+  await page.waitForTimeout(READY_AFTER_MS + 100);
+  await press("Bring back").dblclick();
+  await expect(composerOf(page)).toHaveValue("The second");
+  await expect(olderOf(page)).toContainText("In the field");
 });
 
 test("[control:kept-only-texts] the storage has a locked text, and no password and no secret of a connection", async ({

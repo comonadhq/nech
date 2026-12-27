@@ -3,6 +3,7 @@
 import { announce, CompactButton } from "@nech/ui";
 import type * as React from "react";
 import type { ChatScope } from "../../lib/chat-memory";
+import { closeWithOnePress } from "../list-page/late-clicks";
 import {
   useChatMemory,
   useDraft,
@@ -42,22 +43,26 @@ export function FieldNotes({
             <CompactButton
               type="button"
               variant="secondary"
-              onClick={() => {
-                memory.bringBack(scope);
-                announce("The other text is in the field.");
-                focusAfter();
-              }}
+              onClick={(event) =>
+                closeWithOnePress(event, () => {
+                  memory.bringBack(scope);
+                  announce("The other text is in the field.");
+                  focusAfter();
+                })
+              }
             >
               Bring back
             </CompactButton>
             <CompactButton
               type="button"
               variant="ghost"
-              onClick={() => {
-                memory.deleteOlder(scope);
-                announce("You deleted the other text.");
-                focusAfter();
-              }}
+              onClick={(event) =>
+                closeWithOnePress(event, () => {
+                  memory.deleteOlder(scope);
+                  announce("You deleted the other text.");
+                  focusAfter();
+                })
+              }
             >
               Delete
             </CompactButton>
