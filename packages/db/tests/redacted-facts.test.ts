@@ -683,6 +683,30 @@ test("[control:redact-third-fact] a yes loses its note only when it settled a di
     }
   }));
 
+test("[control:redact-last-source] a fact of an answer with 20 sources loses its text also when an admin redacts only the last one", () =>
+  fixture(async (f) => {
+    const office = await officeWithRoom(f);
+    const { alice, bob, claude, codex, chat } = office;
+    for (const way of ["delete first", "redact first", "change"] as const) {
+      const room = await chat(alice, bob, claude, codex);
+      const plain = await idOf(say(f, bob, room, { text: "Mail of Acme" }));
+      const last = await sourceIn(f, office, room);
+      const { fact } = await factOn(f, office, room, [
+        ...Array.from({ length: 19 }, () => plain),
+        last,
+      ]);
+      if (way === "delete first") await removeMessage(f, bob, room, plain);
+      expect(await redactAnswer(f, alice, last)).toBe("redacted");
+      if (way === "redact first") await removeMessage(f, bob, room, plain);
+      if (way === "change")
+        await update(f, codex, fact, LORRY.text, { sources: [] });
+      expect([way, await storedOf(f, fact)]).toMatchObject([
+        way,
+        { title: "[redacted]", body: "[redacted]", hasEnded: true },
+      ]);
+    }
+  }));
+
 test("[control:redact-lock-order] an AI that saves a memory and the removal of this AI at the same moment both end well", () =>
   fixture(async (f) => {
     const office = await officeWithRoom(f);

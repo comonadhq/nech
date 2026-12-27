@@ -121,22 +121,34 @@ stable
 security definer
 set search_path = ''
 as $$
+  with named as materialized (
+    select pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('messageId', m.id)) as source
+      from public.messages m
+     where m.workspace_id = p_workspace_id
+       and m.id = any(p_message_ids)
+    union
+    select pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('knowledgeRequestId', m.knowledge_request_id))
+      from public.messages m
+     where m.workspace_id = p_workspace_id
+       and m.id = any(p_message_ids)
+       and m.knowledge_request_id is not null
+  )
   select r.id
     from public.memory_records r
    where r.workspace_id = p_workspace_id
      and r.stands_on_message_ids is not null
      and (r.stands_on_message_ids && p_message_ids or r.id in (
        select v.memory_id
-         from public.messages m
-        cross join lateral (
-          values (pg_catalog.jsonb_build_object('messageId', m.id)),
-              (pg_catalog.jsonb_build_object('knowledgeRequestId', m.knowledge_request_id))
-        ) as named(source)
+         from named n
          join public.memory_versions v
-           on v.workspace_id = m.workspace_id
-          and v.sources @> pg_catalog.jsonb_build_array(named.source)
-        where m.workspace_id = p_workspace_id
-          and m.id = any(p_message_ids)
+           on v.workspace_id = p_workspace_id
+          and v.sources @> n.source
+     ) or r.answer_message_id in (
+       select a.message_id
+         from named n
+         join public.knowledge_responses a
+           on a.workspace_id = p_workspace_id
+          and a.sources @> n.source
      ))
 $$;
 
@@ -318,15 +330,23 @@ declare
        and private.lost_its_sources(r.workspace_id, r.stands_on_message_ids)
        and exists (
          select 1
-           from public.memory_versions v
-          cross join lateral pg_catalog.jsonb_array_elements(v.sources) as source(value)
+           from (
+             select v.sources
+               from public.memory_versions v
+              where v.workspace_id = r.workspace_id
+                and v.memory_id = r.id
+             union all
+             select a.sources
+               from public.knowledge_responses a
+              where a.workspace_id = r.workspace_id
+                and a.message_id = r.answer_message_id
+           ) named
+          cross join lateral pg_catalog.jsonb_array_elements(named.sources) as source(value)
            join public.messages m
-             on m.workspace_id = v.workspace_id
+             on m.workspace_id = r.workspace_id
             and m.redacted_at is not null
             and (m.id = (source.value ->> 'messageId')::uuid
               or m.knowledge_request_id = (source.value ->> 'knowledgeRequestId')::uuid)
-          where v.workspace_id = r.workspace_id
-            and v.memory_id = r.id
        )
      order by r.id::text
   );
