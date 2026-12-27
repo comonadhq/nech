@@ -46,6 +46,7 @@ interface DecisionStores {
   readonly clear: () => void;
   readonly hasTextToKeep: () => boolean;
   readonly listTextsToLose: () => readonly LostText[];
+  readonly subscribe: (listener: () => void) => () => void;
   readonly tellNotDecided: (item: NotDecidedItem) => void;
   readonly tellOnHome: (home: OpenHome) => () => void;
   readonly forgetNotDecided: (place: ItemPlace) => void;
@@ -116,6 +117,14 @@ export function DecisionStoresProvider({
       clear: () => byPerson.clear(),
       hasTextToKeep: () => [...byPerson.values()].some(hasTextToKeep),
       listTextsToLose: () => [...byPerson.values()].flatMap(listTextsToLose),
+      subscribe: (listener) => {
+        const ends = [...byPerson.values()]
+          .flatMap((store) => Object.values(store))
+          .map((memory) => memory.subscribe(listener));
+        return () => {
+          for (const end of ends) end();
+        };
+      },
       tellNotDecided: (item) => {
         const key = keyOf(item);
         if (shownItems.has(key)) return;

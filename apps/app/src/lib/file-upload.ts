@@ -132,6 +132,7 @@ async function upload(
 
 type ScanAnswer =
   | { readonly kind: "scan"; readonly scan: FileScan }
+  | { readonly kind: "no-access" }
   | { readonly kind: "no-answer" }
   | { readonly kind: "signed-out" };
 
@@ -148,6 +149,7 @@ async function readScan(
       READ_TIMEOUT_MS,
     );
     if (response.status === 401) return { kind: "signed-out" };
+    if (NO_ACCESS.has(response.status)) return { kind: "no-access" };
     const found = parseGetArtefactResponse(response.payload);
     const version = found?.versions.find(({ id }) => id === versionId);
     if (!response.ok || found === undefined || version === undefined)
@@ -184,7 +186,10 @@ async function readScans(
       answer.kind === "scan" ? [[versionId, answer.scan] as const] : [],
     ),
   );
-  return scans.size === 0 ? { kind: "no-answer" } : { kind: "read", scans };
+  if (scans.size > 0) return { kind: "read", scans };
+  return answers.some(({ answer }) => answer.kind === "no-access")
+    ? { kind: "no-access" }
+    : { kind: "no-answer" };
 }
 
 async function takeBack(

@@ -91,8 +91,8 @@ test("[control:save-time-limit] a save that gets no answer ends, and the text is
       await submitPublishChannelInstructions({ ...place, body: "Ask Bob." }),
     ).toEqual({
       ok: false,
-      message:
-        "Nech does not know if your text is published. Check your connection and try again.",
+      message: "Check your connection and try again.",
+      isUnknown: true,
     });
   } finally {
     limit.mockRestore();

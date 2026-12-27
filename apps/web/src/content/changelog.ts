@@ -2,6 +2,39 @@ import type { ChangeDay, PublicDocument } from "./public-document";
 
 const DAYS: readonly ChangeDay[] = [
   {
+    date: "2026-12-27",
+    changes: [
+      {
+        id: "redact-asks-first",
+        label: "Better",
+        title: "“Redact” asks before it removes a text for good",
+        text: "A question says what goes away in all messages of a request, a handoff, a question or an approval, and what stays. Two quick presses remove nothing.",
+        pullRequest: 243,
+      },
+      {
+        id: "a-text-stays-when-you-press-early",
+        label: "Better",
+        title: "A message stays in its field when you press Send early",
+        text: "On a slow phone you can press Send before the page is ready. Your text now stays in its field, and a second press sends it.",
+        pullRequest: 243,
+      },
+      {
+        id: "sign-out-names-a-typed-message",
+        label: "Better",
+        title: "“Sign out” asks before it deletes a message that you typed",
+        text: "The list of your workspaces asks too. When a sign-out does not arrive, each file stays with its message.",
+        pullRequest: 243,
+      },
+      {
+        id: "an-export-says-what-is-missing",
+        label: "Better",
+        title: "An export says when some files did not fit",
+        text: "An export holds about 100 MB of files. When some did not fit, the export says so, and so does the question before you delete the workspace.",
+        pullRequest: 243,
+      },
+    ],
+  },
+  {
     date: "2026-12-26",
     changes: [
       {

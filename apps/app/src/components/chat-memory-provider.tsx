@@ -73,7 +73,7 @@ export function ChatMemoryProvider({
       tellNotTakenBack: ({ label }, name) => {
         toast.error(`${name} can still be in ${label}`, {
           description:
-            "Nech could not take it back. Look in the Library, and revoke it there.",
+            "Nech could not take it back. A member of the chat can revoke it in the Library.",
           duration: Infinity,
         });
       },

@@ -418,3 +418,35 @@ describe("the person of a tab", () => {
     }
   });
 });
+
+describe("[control:late-refusal-after-sign-out] a refused call beside a sign-out", () => {
+  test.each([
+    ["no sign-out runs", null, 401],
+    ["the sign-out fails", false, 401],
+    ["the sign-out succeeds", true, "says nothing"],
+  ] as const)("when %s", async (_name, isOut, expected) => {
+    const fetchBefore = globalThis.fetch;
+    const answer = Promise.withResolvers<boolean>();
+    globalThis.fetch = Object.assign(
+      async () => new Response(null, { status: 401 }),
+      { preconnect: fetchBefore.preconnect },
+    );
+    try {
+      if (isOut !== null) tabPerson.startSignOut(answer.promise);
+      const call = fetchWorkspaceApi("/api/workspaces");
+      const listen = () =>
+        Promise.race([
+          call.then(({ status }) => status),
+          Bun.sleep(20).then(() => "says nothing" as const),
+        ]);
+      if (isOut !== null) {
+        expect(await listen()).toBe("says nothing");
+        answer.resolve(isOut);
+      }
+      expect(await listen()).toBe(expected);
+    } finally {
+      tabPerson.startSignOut(Promise.resolve(false));
+      globalThis.fetch = fetchBefore;
+    }
+  });
+});

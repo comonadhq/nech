@@ -9,6 +9,7 @@ import { TYPED_TEXT_SCRIPT } from "@nech/ui";
 import type { Metadata } from "next";
 import type * as React from "react";
 import { Providers } from "../components/providers";
+import { EARLY_PRESS_SCRIPT } from "../lib/early-press";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -32,6 +33,7 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: TYPED_TEXT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: EARLY_PRESS_SCRIPT }} />
       </head>
       <body className="min-h-screen bg-canvas text-ink antialiased">
         <Providers>{children}</Providers>

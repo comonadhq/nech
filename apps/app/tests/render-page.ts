@@ -3,6 +3,8 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import { NuqsTestingAdapter } from "nuqs/adapters/testing";
 import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { ChatMemoryProvider } from "../src/components/chat-memory-provider";
+import { DecisionStoresProvider } from "../src/components/home/decision-store";
 
 const ROUTER = {
   back: () => {},
@@ -23,7 +25,15 @@ export function renderPage(
       AppRouterContext.Provider,
       { value: ROUTER },
       createElement(NuqsTestingAdapter, {
-        children: createElement(QueryClientProvider, { client }, page),
+        children: createElement(
+          QueryClientProvider,
+          { client },
+          createElement(
+            ChatMemoryProvider,
+            null,
+            createElement(DecisionStoresProvider, null, page),
+          ),
+        ),
       }),
     ),
   );

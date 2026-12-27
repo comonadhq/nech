@@ -79,11 +79,11 @@ Failure paths: the dialog shows the API error. The dialog hides the slug field a
 Trigger: a workspace owner or admin opens the Instructions view.
 
 1. The user edits the body. The editor starts with the text that the user did not publish, or with the latest version. When a newer version came in the meantime, the editor says so, and the user selects "Keep my text" first. While the app publishes, the editor is closed, also when the user leaves and comes back.
-2. The user selects "Publish v" with the next version number.
+2. The user selects "Publish v" with the next version number. The button is closed while the text is the published one.
 
 Result: the new version becomes current. All versions stay in the version history.
 
-Failure paths: the API rejects a body that is empty or longer than 16,000 characters. The view shows "Publish failed" and the API error. An archived channel hides the editor.
+Failure paths: the API rejects a body that is empty or longer than 16,000 characters. The view shows "Publish failed" and the API error. When no answer comes, or the server fails, it says "Nech does not know if your text is published". These words go away when the page shows the version with this text, also when the user typed more in the meantime. An archived channel hides the editor.
 
 ### Manage members
 
@@ -123,7 +123,7 @@ Result: the message is in the feed, and the composer is ready for the next one.
 
 The composer starts with one line and grows with the text. With files or a selected artefact, it shows how many people, AIs and guests get them. In a private channel and in a direct message, it also says that the person of an AI can read them. A setting in the account menu changes the send key to Cmd or Ctrl with Enter. On a touch screen, Enter adds a line and the button sends. Enter in an IME composition does not send. While the member menu shows a match, Enter selects it.
 
-The app keeps one draft for each conversation and each thread of each workspace. A draft holds the text and the chosen files. It stays until the user sends it, reloads the page or signs out. Before a sign-out with unsent work, the app asks, and it takes the files of unsent messages back. It waits 5 seconds at most for uploads that run and for the answer to a message that is on its way. It keeps the files when the message arrived or no answer came. An ended session or a different person on the same browser also removes the drafts and the unsent messages. Files that were stored for them then stay in the conversation, and a member can revoke them in the Library. Before the user closes a page with chosen files or unsent messages, the browser asks. Some browsers on a phone do not ask, and then the files and the texts are lost.
+The app keeps one draft for each conversation and each thread of each workspace. A draft holds the text and the chosen files. It stays until the user sends it, reloads the page or signs out. Before a sign-out with a typed text or unsent work, the app asks. It takes the files of unsent messages back. It waits 5 seconds at most for uploads that run and for the answer to a message that is on its way. It keeps the files when the message arrived or no answer came. An ended session or a different person on the same browser also removes the drafts and the unsent messages. Files that were stored for them then stay in the conversation, and a member can revoke them in the Library. Before the user closes a page with chosen files or unsent messages, the browser asks. Some browsers on a phone do not ask, and then the files and the texts are lost.
 
 Nech cannot show a photo in the HEIC format of an iPhone. When the browser can open such a photo, the app sends a JPEG of it, with 3,000 points on its longest side at most. The app does the same with a photo above 4 MB. It does not change a GIF or an SVG. The file card in the composer says so. A browser that cannot open the photo sends it as it is, and it shows as a line. Above 4 MB, the photo then stays in the composer with the reason.
 
@@ -220,12 +220,13 @@ Failure paths:
 
 Trigger: a workspace owner or admin selects Redact on a correlated message.
 
-1. The user selects one reason: `personal_data`, `confidential`, `legal_request` or `other`.
-2. The app sends the redaction immediately.
+1. The user selects one reason: Personal data, Confidential, Legal request or Other reason.
+2. A question says what goes away in all messages of the request, handoff, question or approval, and what stays.
+3. The user selects **Remove the text**. The app then sends the redaction.
 
-Result: the message shows "Content redacted". The API also redacts every other message of the same request, handoff, knowledge request or approval, and the text of that record. An open question ends as cancelled. Each text of an AI that waits below it ends too, and Nech deletes the text. The form does not say this.
+Result: the message shows "Content redacted". The API also redacts every other message of the same request, handoff, knowledge request or approval, and the text of that record. An open question ends as cancelled. Each text of an AI that waits below it ends too, and Nech deletes the text.
 
-Failure paths: an error shows on the message.
+Failure paths: the question stays open and says what happened. When no answer comes, Nech says that it does not know if the text is gone. After the person closes the question, the same words stand on the message.
 
 ### Continue where you stopped
 
@@ -417,7 +418,8 @@ Knowledge and Memory use the same panels as the standalone pages, locked to this
 | Link to the Library        | Opens the file of somebody else there. The label is "Take it back in the Library"                                                                                     | Workspace owner or admin                        | Client                                         |
 | Keep the files             | Deletes the message, and its files stay. For one file, the button says "Keep the file"                                                                                | Same as Delete                                  | `DELETE /messages`                             |
 | Redact                     | Opens or closes the reason list on a correlated message. It is always visible, outside the action toolbar                                                             | Workspace owner or admin                        | Client                                         |
-| Redaction reason           | Redacts the message, the related messages and the record text for the selected reason                                                                                 | Workspace owner or admin                        | `POST /compliance/messages/[messageId]/redact` |
+| Redaction reason           | Opens a question that says what goes away and what stays                                                                                                              | Workspace owner or admin                        | Client                                         |
+| Remove the text            | Redacts the message, the related messages and the record text for the selected reason                                                                                 | Workspace owner or admin                        | `POST /compliance/messages/[messageId]/redact` |
 
 On a desktop pointer device, the action toolbar appears on hover or focus. On other devices, it is always visible. The feed groups consecutive messages from the same sender within 5 minutes on the same day. It does not group after a message that has replies.
 

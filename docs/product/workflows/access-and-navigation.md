@@ -36,7 +36,8 @@ Failure paths:
 - An auth service failure shows "Authentication service is temporarily unavailable."
 - A network failure shows "Network error while contacting authentication service."
 - An unsafe or unknown `next` path becomes `/`.
-- When the person selects Sign in before the scripts of the page are ready, the same page opens again with empty fields. This is true for each form.
+- When the person selects Sign in before the scripts of the page are ready, nothing goes out, and the page does not load again. This is true for each form. The person selects it again when the page is ready.
+- Such an early text stays in the sign-in, a new account, a new Workspace, an invite and a chat. It also stays in a new request, a new handoff, a new connection and the upload of a file.
 - `/login` keeps only `next`, `error` and `mode` in its address when a field of the form is there.
 - The page has no password recovery link.
 
@@ -295,7 +296,7 @@ Result: the person is signed out in this browser. A session on a different devic
 
 Failure paths:
 
-- When no answer comes within 15 seconds, the client says "Nech does not know if you are signed out" with **Try again** and **Stay here**. The texts stay. A message that did not go out has Retry, and nothing goes out by itself.
+- When no answer comes within 15 seconds, the client says "Nech does not know if you are signed out" with **Try again** and **Stay here**. The texts stay. A message that did not go out has Retry, and nothing goes out by itself. The files stay with their message. Retry uses a file that Nech still has, and it uploads a file again that Nech took back.
 - When the server refuses the sign-out, the client says "You are still signed in".
 - When only the answer got lost, a new try or the live connection leads to `/login`.
 - When the auth service cannot revoke the session, the route returns `503` and still clears the cookies. The client opens `/login` and shows no message.

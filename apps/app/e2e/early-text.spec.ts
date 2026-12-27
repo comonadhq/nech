@@ -4,6 +4,7 @@ import {
   closeContext,
   field,
   test,
+  waitUntilReady,
   webOrigin,
   type Board,
 } from "./support/harness";
@@ -16,15 +17,6 @@ async function holdScripts(page: Page): Promise<() => void> {
   });
   return scripts.resolve;
 }
-
-const waitUntilReady = (control: Locator) =>
-  expect
-    .poll(() =>
-      control.evaluate((node) =>
-        Object.keys(node).some((key) => key.startsWith("__reactFiber")),
-      ),
-    )
-    .toBe(true);
 
 const addButtonOfPasswordManager = (beside: Locator) =>
   beside.evaluate((node) =>
@@ -134,4 +126,89 @@ test("[control:invite-early-text] an early display name stays on the page of an 
   await page.keyboard.type(" 2");
   await expect(name).toHaveValue("Bob of the shop 2");
   await closeContext(context);
+});
+
+for (const [kind, label, next] of [
+  ["request", "Task", "Details"],
+  ["handoff", "Name of the work", "What is done, and what is still open"],
+  ["handoff", "What is done, and what is still open", "Name of the work"],
+] as const)
+  test(`[control:new-work-early-text] an early text in "${label}" of a new ${kind} stays, and the person goes on in the same field`, async ({
+    board,
+    page,
+  }) => {
+    await board.alice.login(page);
+    const release = await holdScripts(page);
+    await page.goto(`${board.url}work?new=${kind}`, { waitUntil: "commit" });
+    const text = page.getByLabel(label, { exact: true });
+    const other = page.getByLabel(next, { exact: true });
+    await other.pressSequentially("Twelve tables");
+    await text.pressSequentially("The fair");
+    release();
+    await waitUntilReady(text);
+    await expect(page.getByTestId("realtime-status")).toHaveText("Live");
+    await page.keyboard.type(" in May");
+    await expect(text).toHaveValue("The fair in May");
+    await expect(other).toHaveValue("Twelve tables");
+  });
+
+for (const { form, path, texts } of [
+  {
+    form: "Upload artefact",
+    path: "artefacts",
+    texts: {
+      "Title (optional)": "Prices of the fair",
+      "Description (optional)": "All prices for May",
+    },
+  },
+  {
+    form: "Create connection",
+    path: "connections",
+    texts: {
+      "Display name": "Fair assistant",
+      "Outbound destination URL (optional, HTTPS required)":
+        "https://fair.example.com/hook",
+    },
+  },
+])
+  test(`[control:settings-early-text] "${form}" keeps its texts after a press that comes before the scripts`, async ({
+    board,
+    page,
+  }) => {
+    await board.alice.login(page);
+    const release = await holdScripts(page);
+    await page.goto(board.url + path, { waitUntil: "commit" });
+    for (const [label, text] of Object.entries(texts))
+      await page.getByLabel(label, { exact: true }).fill(text);
+    await page.getByRole("button", { name: form, exact: true }).click();
+    release();
+    await expect(page.getByTestId("realtime-status")).toHaveText("Live");
+    for (const [label, text] of Object.entries(texts)) {
+      const field = page.getByLabel(label, { exact: true });
+      await expect(field).toHaveValue(text);
+      await field.press("End");
+      await page.keyboard.type("x");
+      await expect(field).toHaveValue(`${text}x`);
+    }
+  });
+
+test("[control:early-press-focus] the focus stays on the button after an early press with the keyboard", async ({
+  board,
+  page,
+}) => {
+  await board.alice.login(page);
+  const release = await holdScripts(page);
+  await page.goto(`${board.url}work?new=request`, { waitUntil: "commit" });
+  const send = page.getByRole("button", { name: "Send request", exact: true });
+  await page.getByLabel("Task", { exact: true }).fill("The fair");
+  await send.press("Enter");
+  release();
+  await waitUntilReady(send);
+  await expect(page.getByTestId("realtime-status")).toHaveText("Live");
+  await expect(send).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Details", { exact: true })).toHaveValue("");
+  await expect(page.locator("[data-slot=side-pane]")).toContainText(
+    "Choose who does it.",
+  );
 });

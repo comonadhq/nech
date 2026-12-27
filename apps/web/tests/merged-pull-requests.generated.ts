@@ -529,5 +529,10 @@ export const MERGED_PULL_REQUESTS: readonly {
     "number": 240,
     "merged": "2026-12-26",
     "title": "feat(app): a text field shows only what this person typed in this load of the page"
+  },
+  {
+    "number": 242,
+    "merged": "2026-12-26",
+    "title": "feat(api): a signed-in person starts and closes the upload of a file of up to 25 MiB"
   }
 ];

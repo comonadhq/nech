@@ -38,7 +38,9 @@ export function useSession(
       stream.current?.stop();
       setSession("ending");
       await queryClient.cancelQueries();
-      const outcome = await submitSignOut();
+      const running = submitSignOut();
+      tabPerson.startSignOut(running.then((outcome) => outcome === "out"));
+      const outcome = await running;
       if (outcome === "out") {
         end();
         return outcome;

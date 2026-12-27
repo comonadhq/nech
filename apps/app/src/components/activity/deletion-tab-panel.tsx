@@ -2,9 +2,13 @@
 
 import { Button } from "@nech/ui";
 import * as React from "react";
+import {
+  exportsBeforeDeletionWords,
+  type KnownExports,
+} from "../../lib/export-words";
 import { formatUtcDateTime } from "../../lib/shared";
 import { closeWithOnePress } from "../list-page/late-clicks";
-import { DangerQuestion } from "./danger-question";
+import { DangerQuestion, ignoreHeldEnter } from "./danger-question";
 
 const DAY_MS = 86_400_000;
 const GRACE_DAYS = 7;
@@ -24,16 +28,22 @@ export function DeletionTabPanel({
   workspaceName,
   deletionDueAt,
   viewerIsOwner,
+  viewerParticipantId,
+  exports,
   isUnknown,
   busy,
+  onAsk,
   onChangeDeletion,
   onLookAgain,
 }: {
   readonly workspaceName: string;
   readonly deletionDueAt: string | null;
   readonly viewerIsOwner: boolean;
+  readonly viewerParticipantId: string;
+  readonly exports: KnownExports;
   readonly isUnknown: boolean;
   readonly busy: boolean;
+  readonly onAsk: () => void;
   readonly onChangeDeletion: (cancel: boolean) => Promise<void>;
   readonly onLookAgain: () => void;
 }) {
@@ -62,7 +72,11 @@ export function DeletionTabPanel({
       ) : deletionDueAt === null ? (
         <Button
           disabled={busy}
-          onClick={() => setDueMs(Date.now() + GRACE_DAYS * DAY_MS)}
+          onKeyDown={ignoreHeldEnter}
+          onClick={() => {
+            setDueMs(Date.now() + GRACE_DAYS * DAY_MS);
+            onAsk();
+          }}
         >
           Schedule deletion
         </Button>
@@ -88,8 +102,15 @@ export function DeletionTabPanel({
           work. You can stop the deletion on this page until that day.
         </p>
         <p>
-          An export keeps a copy, but not of everything. It leaves out facts and
-          files that only other people can see, and files above 100 MB in total.
+          An export keeps a copy, also of the private chats and files of all
+          people. It leaves out the personal facts and the handoff ZIP files of
+          other people and of all AIs, also of your own. It also leaves out
+          files that Nech did not check yet, and texts of AIs that wait for a
+          yes. It holds about 100 MB of files. Nech keeps an export for 7 days
+          at most, and it deletes the exports with the workspace.
+        </p>
+        <p>
+          {exportsBeforeDeletionWords(exports, viewerParticipantId, Date.now())}
         </p>
       </DangerQuestion>
     </div>

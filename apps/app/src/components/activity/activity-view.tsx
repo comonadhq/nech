@@ -75,6 +75,7 @@ export function ActivityClient({
     initialData:
       typeof initialExports === "string" ? undefined : initialExports,
     enabled: initialExports !== "owner_only",
+    networkMode: "always",
     queryFn: ({ signal }) => fetchComplianceExports(workspaceSlug, signal),
   });
 
@@ -224,6 +225,15 @@ export function ActivityClient({
             workspaceName={workspaceName}
             deletionDueAt={retention.deletionDueAt}
             viewerIsOwner={retention.viewerIsOwner}
+            viewerParticipantId={viewerParticipantId}
+            exports={
+              exportsQuery.isFetching
+                ? "loads"
+                : exportsQuery.isError
+                  ? "unknown"
+                  : (exportsQuery.data?.exports ?? "unknown")
+            }
+            onAsk={() => void exportsQuery.refetch()}
             isUnknown={retentionQuery.isRefetchError}
             busy={deletionMutation.isPending || retentionQuery.isFetching}
             onChangeDeletion={handleChangeDeletion}

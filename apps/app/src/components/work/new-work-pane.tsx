@@ -64,6 +64,8 @@ export function NewWorkPane<Field extends string>({
   if (problems.length < shown.length) setShown(problems);
   const [problem] = problems;
   React.useEffect(() => {
+    const pane = formRef.current?.closest("[data-slot=side-pane]");
+    if (pane?.contains(document.activeElement)) return;
     const fields = [
       ...(formRef.current?.querySelectorAll<HTMLInputElement>(FIELDS) ?? []),
     ];

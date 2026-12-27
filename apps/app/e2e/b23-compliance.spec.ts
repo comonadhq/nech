@@ -72,7 +72,11 @@ test.describe("[control:b23-e2e-compliance]", () => {
       .first()
       .click();
     await page
-      .getByRole("button", { name: "personal_data", exact: true })
+      .getByRole("button", { name: "Personal data", exact: true })
+      .click();
+    await page
+      .getByTestId("danger-question")
+      .getByRole("button", { name: "Remove the text" })
       .click();
     await expect(
       page.getByText("Content redacted", { exact: true }).first(),
