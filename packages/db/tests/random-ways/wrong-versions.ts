@@ -136,6 +136,56 @@ export const WRONG_VERSIONS = [
     right: "or said.kind = 'message')\n",
     wrong: "or said.kind in ('message', 'knowledge_response'))\n",
   },
+  {
+    name: "an answer beside a reply stays when its guest leaves",
+    ways: "guests",
+    foundFrom: 66,
+    in: "end_questions_of_guest",
+    right: "and asked.status = 'open'",
+    wrong:
+      "and asked.status = 'open' and private.early_reply_at(asked.id) is null",
+  },
+  {
+    name: "words are free before the next look of the worker",
+    ways: "guests",
+    foundFrom: 22,
+    in: "lost_its_asker",
+    right: "and pa.status in ('ended', 'waiting')",
+    wrong: "and pa.status = 'ended'",
+  },
+  {
+    name: "words are free when their asker is gone",
+    ways: "guests",
+    foundFrom: 19,
+    in: "was_replaced",
+    right:
+      "or private.lost_its_asker(p_agent_participant_id, p_conversation_id, p_text_hash)",
+    wrong: "",
+  },
+  {
+    name: "an answer frees its own words",
+    ways: "guests",
+    foundFrom: 79,
+    in: "lost_its_asker",
+    right: "and r.created_at < pg_catalog.transaction_timestamp()",
+    wrong: "",
+  },
+  {
+    name: "a yes does not free the words of an asker who is gone",
+    ways: "guests",
+    foundFrom: 28,
+    in: "lost_its_asker",
+    right: "and later.status in ('sent', 'changed')",
+    wrong: "and false",
+  },
+  {
+    name: "words that the AI took back still wait",
+    ways: "guests",
+    foundFrom: 79,
+    in: "lost_its_asker",
+    right: "and newer.answer_hash <> p_text_hash",
+    wrong: "and false",
+  },
 ] as const;
 
 export async function breakRule(

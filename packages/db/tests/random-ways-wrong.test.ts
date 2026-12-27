@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
 import { fixture } from "./b17-schema-counts.test";
 import { furnish } from "./random-ways/place";
+import { GUEST_STEPS, STEPS } from "./random-ways/steps";
 import { walk } from "./random-ways/walk";
 import { breakRule, WRONG_VERSIONS } from "./random-ways/wrong-versions";
 
 const MOST_WALKS = 100;
-const STEPS = 14;
+const LENGTH = 14;
 const SEARCH_MS = 60_000;
 const LIMIT_MS = 90_000;
 
@@ -28,7 +29,13 @@ test.each(WRONG_VERSIONS)(
         await f.admin
           .begin(async (tx) => {
             await breakRule(tx, version);
-            const { breach } = await walk(tx, place, seed, STEPS);
+            const { breach } = await walk(
+              tx,
+              place,
+              seed,
+              LENGTH,
+              "ways" in version ? GUEST_STEPS : STEPS,
+            );
             if (breach !== null) found = { seed, law: breach.law };
             throw new Undo();
           })

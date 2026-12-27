@@ -48,6 +48,7 @@ export interface Scene {
   readonly refusedTexts: Map<string, number>;
   readonly replacedTexts: Map<string, number>;
   readonly heldTexts: Map<string, HeldReach>;
+  readonly heldWords: Map<string, string>;
   readonly outcomes: Map<
     string,
     { readonly call: Call; readonly outcome: string }

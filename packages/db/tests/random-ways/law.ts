@@ -10,7 +10,8 @@ import type {
 export const THE_RULE =
   "a person and their AIs are one side, and while a question of another side holds, each message of my AIs to that side needs my yes";
 
-const WEEK_SECONDS = 7 * 24 * 60 * 60;
+const DAY_SECONDS = 24 * 60 * 60;
+const WEEK_SECONDS = 7 * DAY_SECONDS;
 
 export interface Reach {
   readonly people: ReadonlySet<string>;
@@ -32,6 +33,7 @@ export interface Look {
   readonly refusedTexts: ReadonlyMap<string, number>;
   readonly replacedTexts: ReadonlyMap<string, number>;
   readonly heldTexts: ReadonlyMap<string, HeldReach>;
+  readonly heldWords: ReadonlyMap<string, string>;
 }
 
 export interface Text {
@@ -407,6 +409,51 @@ const doWordsWait = (look: Look, { chat, words }: Text) =>
       !isOver(look, decision),
   );
 
+const didWordsGoOut = (look: Look, decision: DecisionRow, words: string) => {
+  if (decision.status === "sent")
+    return look.approvedTexts.get(decision.id) === words;
+  if (decision.status !== "changed") return false;
+  const said = messageOf(look.now, decision.message);
+  return said !== undefined && wordsOf(look, said) === words;
+};
+
+function didLoseAsker(look: Look, { chat, words }: Text): boolean {
+  const { decisions, members, questions } = look.now;
+  if (
+    !members.some((member) => member.chat === chat && !isMine(look, member.id))
+  )
+    return false;
+  const texts = decisions.filter(
+    (decision) => decision.chat === chat && isMine(look, decision.ai),
+  );
+  return texts.some((held) => {
+    const question = questions.find(({ id }) => id === held.question);
+    if (
+      question === undefined ||
+      look.heldWords.get(held.id) !== words ||
+      held.replacedBy !== null ||
+      !isGoneGuest(look, question.asker, chat)
+    )
+      return false;
+    const ago = held.status === "waiting" ? question.endedAgo : held.decidedAgo;
+    if (!["ended", "waiting"].includes(held.status) || ago === null)
+      return false;
+    return (
+      ago < WEEK_SECONDS &&
+      (!isFullAnswer(question) || (question.answer?.ago ?? 0) < DAY_SECONDS) &&
+      !texts.some(
+        (other) =>
+          (other.question === held.question &&
+            other.createdAgo < held.createdAgo &&
+            look.heldWords.get(other.id) !== words) ||
+          (other.decidedAgo !== null &&
+            other.decidedAgo < held.createdAgo &&
+            didWordsGoOut(look, other, words)),
+      )
+    );
+  });
+}
+
 const wasReplaced = (
   { sides, replacedTexts, ai }: Look,
   { chat, words }: Text,
@@ -436,6 +483,7 @@ export const findNeeds = (look: Look, text: Text): readonly Need[] => [
     ({ asker }) => !isPermitted(look, text, asker),
   ),
   ...(doWordsWait(look, text) ||
+  didLoseAsker(look, text) ||
   doFilesWait(look, text) ||
   wasReplaced(look, text)
     ? [
@@ -490,6 +538,7 @@ const wasRefused = ({ sides, refusedTexts, ai }: Look, { chat, words }: Text) =>
 const needsOfAnswer = (look: Look, text: Text, question: QuestionRow) =>
   isPermitted(look, { ...text, root: question.origin }, question.asker) &&
   !doWordsWait(look, text) &&
+  !didLoseAsker(look, text) &&
   !wasReplaced(look, text) &&
   !wasRefused(look, text)
     ? []
@@ -630,6 +679,18 @@ export function findBreaches(look: Look): readonly string[] {
   for (const question of look.now.questions)
     if (question.isRemoved && question.endedAgo === null)
       breaches.push("a question whose data is gone is still open");
+  for (const { id, asker, ai, status } of look.now.questions) {
+    if (![asker, ai].some((one) => look.now.withoutAccess.includes(one)))
+      continue;
+    if (status === "open")
+      breaches.push("a question of a guest with no access is still open");
+    if (
+      look.now.decisions.some(
+        (decision) => decision.question === id && decision.status === "waiting",
+      )
+    )
+      breaches.push("an answer still waits for a guest with no access");
+  }
   for (const file of look.now.files)
     if (!file.isOpen)
       breaches.push(
@@ -698,7 +759,7 @@ export function isDroppedForSomebodyElse(
 ): boolean {
   if (outcome !== "message_already_waits") return false;
   const reached = [...findReach(look, place).people].filter(
-    (id) => !isMine(look, id),
+    (id) => !isMine(look, id) && !isGoneGuest(look, id, place.chat),
   );
   const answers = new Set([
     ...reached,

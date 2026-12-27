@@ -22,7 +22,7 @@ import {
   type Place,
   type Scene,
 } from "./scene";
-import { STEPS, startScene } from "./steps";
+import { STEPS, startScene, type Step } from "./steps";
 
 export interface Breach {
   readonly seed: number;
@@ -61,6 +61,7 @@ export async function walk(
   place: Place,
   seed: number,
   length: number,
+  ways: readonly Step[] = STEPS,
 ): Promise<Walked> {
   const scene: Scene = {
     tx,
@@ -71,6 +72,7 @@ export async function walk(
     refusedTexts: new Map(),
     replacedTexts: new Map(),
     heldTexts: new Map(),
+    heldWords: new Map(),
     outcomes: new Map(),
     calls: [],
     plan: [],
@@ -90,9 +92,10 @@ export async function walk(
     refusedTexts: scene.refusedTexts,
     replacedTexts: scene.replacedTexts,
     heldTexts: scene.heldTexts,
+    heldWords: scene.heldWords,
   });
   const reports = { whileAQuestionHolds: 0, stoppedForTheSide: 0 };
-  const whole = STEPS.reduce((sum, { weight }) => sum + weight, 0);
+  const whole = ways.reduce((sum, { weight }) => sum + weight, 0);
   const steps: string[] = await startScene(scene);
   scene.rows = await readRows(tx, place.workspaceId);
   const keptBy: string[] = [];
@@ -116,7 +119,7 @@ export async function walk(
     let point = scene.random.next() * whole;
     const take =
       scene.plan.shift() ??
-      STEPS.find(({ weight }) => (point -= weight) < 0)?.take;
+      ways.find(({ weight }) => (point -= weight) < 0)?.take;
     scene.told.length = 0;
     const told = await take?.(scene);
     if (told === undefined || told === null) continue;
@@ -124,6 +127,9 @@ export async function walk(
     await takeChanceAway(scene);
     const before = scene.rows;
     scene.rows = await readRows(tx, place.workspaceId);
+    for (const { id, text, files } of scene.rows.decisions)
+      if (text !== null && !scene.heldWords.has(id))
+        scene.heldWords.set(id, contentOf({ text, files }));
     keptBy.push(...findOnlyUses(before, scene));
     const comeBacks: string[] = [];
     for (const one of scene.told) {

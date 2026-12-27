@@ -86,6 +86,7 @@ export interface Rows {
   readonly members: readonly MemberRow[];
   readonly files: readonly FileRow[];
   readonly removed: readonly string[];
+  readonly withoutAccess: readonly string[];
 }
 
 export async function readRows(tx: TransactionSql, workspaceId: string) {
@@ -156,6 +157,8 @@ export async function readRows(tx: TransactionSql, workspaceId: string) {
           join public.conversations c on c.workspace_id = cm.workspace_id and c.id = cm.conversation_id
           join public.participants p on p.workspace_id = cm.workspace_id and p.id = cm.participant_id
          where cm.workspace_id = ${workspaceId} and cm.revoked_at is null and p.revoked_at is null),
+      'withoutAccess', array(select ct.participant_id from public.contacts ct
+         where ct.workspace_id = ${workspaceId} and ct.status = 'revoked' order by ct.participant_id),
       'removed', array(select p.id from public.participants p
         where p.workspace_id = ${workspaceId} and p.revoked_at is not null),
       'files', (
