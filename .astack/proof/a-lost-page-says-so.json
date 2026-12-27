@@ -1,0 +1,470 @@
+{
+  "version": 1,
+  "change": "a-lost-page-says-so",
+  "base": "777c7f388576e1173facdf27b05e2f3aceb4a2dd",
+  "scope": [
+    {
+      "path": ".agents/skills/nech-app-ui/references/data-and-address.md",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": ".agents/skills/nech-app-ui/references/parts-and-tokens.md",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": ".astack/a-lost-page-says-so-links.json",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": ".astack/archive/app-upload.json",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": ".astack/archive/nothing-goes-away-unasked.json",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": ".astack/nothing-goes-away-unasked-links.json",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": ".astack/proof/a-lost-page-says-so.json",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": ".astack/proof/app-upload.json",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/b23-compliance.spec.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/chat-files.spec.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/chats-back.spec.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/deleted-for-good.spec.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/early-text.spec.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/form-body.spec.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/lost-page.spec.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/no-copy-of-a-text.spec.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/redact-question.spec.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/sign-out-lost.spec.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/support/harness.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/e2e/web-shell.spec.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/app/layout.tsx",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/activity/activity-api.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/activity/activity-view.tsx",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/activity/danger-question.tsx",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/activity/deletion-tab-panel.tsx",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/activity/exports-tab-panel.tsx",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-topics/ai-topics-draft.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/artefacts/upload-artefact-card.tsx",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/auth/onboarding-view.tsx",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/chat-memory-provider.tsx",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/sign-out-question.tsx",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/use-session.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/create-connection-card.tsx",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/conversations/channel-instructions-panel.tsx",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/conversations/conversation-panels-api.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-card-actions.tsx",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-card-api.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-card.tsx",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/use-message-redaction.tsx",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/decision-store.tsx",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/home/texts-to-lose.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/message-composer.tsx",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/providers.tsx",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/use-written-before.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/work/new-work-fields.tsx",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/work/new-work-pane.tsx",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/chat-memory.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/compliance-model.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/compliance-route.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/draft-save.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/early-press.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/export-words.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/file-sending.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/file-upload.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/lost-page.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/message-redaction.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/tab-person.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-fetch.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/activity-exports.test.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/file-sending.test.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/message-edit-draft.test.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/message-redaction.test.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/no-copy-of-a-text.test.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/people-questions.test.tsx",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/publish-instructions.test.tsx",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/render-page.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/send-only-files.test.tsx",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/tab-person.test.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/app/tests/workspace-menu.test.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "apps/web/tests/merged-pull-requests.generated.ts",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "docs/adr/0023-audit-redaction-gdpr-export-retention-and-residency.md",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "docs/adr/0061-files-that-people-and-ais-share.md",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "docs/plans/a-lost-page-says-so.md",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "docs/plans/nothing-goes-away-unasked.md",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "docs/product/workflows/access-and-navigation.md",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "docs/product/workflows/governance-and-admin.md",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "formal/FilesAfterSignOut.cfg",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "formal/FilesAfterSignOut.tla",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "formal/LostPage.cfg",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "formal/LostPage.tla",
+      "obligation": "LOST-PAGE-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "LOST-PAGE-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/a-lost-page-says-so.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/lost-page.ts",
+      "symbol": "LostPage"
+    },
+    "terms": ["Workspace", "Conversation", "Channel", "Message"],
+    "invariants": [
+      {
+        "name": "A page that is live shows no line",
+        "modelRef": "ALivePageHasNoLine"
+      },
+      {
+        "name": "A page that lost a script shows the line",
+        "modelRef": "ALostPageSaysSo"
+      },
+      {
+        "name": "A held press on a page that hangs gets a word",
+        "modelRef": "AHeldPressGetsAWord"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/a-lost-page-says-so-links.json",
+      "criteria": ["LOST-PAGE-01", "LOST-PAGE-02", "LOST-PAGE-03"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+        "decision": "D8"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "How a page notices that its scripts do not come, and how it shows a line with no other script and no style file.",
+    "callersKnow": [
+      "The root of the app calls tellPageIsLive one time when it is live."
+    ],
+    "deletionTest": "Without the script, a page with a lost script looks complete and says nothing.",
+    "alternatives": [
+      {
+        "name": "A notice of the app",
+        "rejectedBecause": "No code of the app runs on such a page."
+      },
+      {
+        "name": "A new load by the page itself",
+        "rejectedBecause": "It removes a typed text with no question."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/lost-page.ts",
+          "symbol": "tellPageIsLive"
+        },
+        "modelAction": "GoLive"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/lost-page.ts",
+          "symbol": "LOST_PAGE_SCRIPT"
+        },
+        "modelAction": "Wait"
+      }
+    ],
+    "omitted": [
+      "The words and the look of the line. The browser test reads them.",
+      "The exact times of 2 and 10 seconds. The model has steps."
+    ]
+  },
+  "model": {
+    "module": "formal/LostPage.tla",
+    "config": "formal/LostPage.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Three steps of waiting, and each order of a lost script, a held press, a wait and the start of the page."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "ALivePageHasNoLine",
+      "ALostPageSaysSo",
+      "AHeldPressGetsAWord"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/LostPage.tla",
+      "action": "GoLive",
+      "original": "line' = FALSE\n  /\\ UNCHANGED <<isScriptLost",
+      "replacement": "line' = line\n  /\\ UNCHANGED <<isScriptLost",
+      "defect": "N01: The line stays when the page starts late",
+      "expect": {
+        "kind": "invariant",
+        "name": "ALivePageHasNoLine"
+      }
+    },
+    {
+      "file": "formal/LostPage.tla",
+      "action": "Wait",
+      "original": " \\/ sincePress' = Patience",
+      "replacement": "",
+      "defect": "N02: A press on a page that hangs shows nothing",
+      "expect": {
+        "kind": "invariant",
+        "name": "AHeldPressGetsAWord"
+      }
+    },
+    {
+      "file": "formal/LostPage.tla",
+      "action": "Wait",
+      "original": "sinceLost' \\in AfterLoss..Patience \\/ ",
+      "replacement": "",
+      "defect": "N03: A lost script shows nothing",
+      "expect": {
+        "kind": "invariant",
+        "name": "ALostPageSaysSo"
+      }
+    }
+  ],
+  "limits": ["The CI runs the browser tests in Chromium only."]
+}

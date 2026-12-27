@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/a-lost-page-says-so.md"],
+  "tests": [
+    "apps/app/e2e/lost-page.spec.ts",
+    "apps/app/tests/no-copy-of-a-text.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "LOST-PAGE-01",
+      "controls": ["lost-page-script", "no-copy-script"]
+    },
+    {
+      "criterion": "LOST-PAGE-02",
+      "controls": ["lost-page-hangs"]
+    },
+    {
+      "criterion": "LOST-PAGE-03",
+      "controls": ["lost-page-later"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "no-copy-exceptions",
+      "kind": "regression",
+      "reason": "Preserves existing regression control in shared test file apps/app/tests/no-copy-of-a-text.test.ts."
+    }
+  ]
+}
