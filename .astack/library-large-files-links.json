@@ -14,13 +14,16 @@
         "library-file-refused",
         "library-file-refused-choice",
         "library-file-texts",
-        "library-file-reasons",
         "library-file-workspaces",
+        "library-file-answers",
+        "library-file-first-end",
         "library-e2e-send",
         "library-e2e-row",
         "library-e2e-return",
         "library-e2e-broken",
-        "library-e2e-keyboard"
+        "library-e2e-keyboard",
+        "library-e2e-open-phone",
+        "library-e2e-elsewhere"
       ]
     },
     {
@@ -41,6 +44,7 @@
       "controls": [
         "library-file-unknown",
         "library-file-remove",
+        "library-file-doubt",
         "library-e2e-unknown",
         "library-e2e-closed",
         "library-e2e-gone-chat"

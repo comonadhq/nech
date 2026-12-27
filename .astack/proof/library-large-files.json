@@ -48,6 +48,10 @@
       "obligation": "LIBRARY-FILE-WAY-01"
     },
     {
+      "path": "apps/app/src/components/artefacts/artefact-detail-card.tsx",
+      "obligation": "LIBRARY-FILE-WAY-01"
+    },
+    {
       "path": "apps/app/src/components/artefacts/artefacts-api.ts",
       "obligation": "LIBRARY-FILE-WAY-01"
     },
@@ -146,6 +150,10 @@
     {
       "path": "apps/app/tests/file-sending.test.ts",
       "obligation": "LIBRARY-FILE-ONCE-01"
+    },
+    {
+      "path": "apps/app/tests/large-upload-calls.test.ts",
+      "obligation": "LIBRARY-FILE-WAY-01"
     },
     {
       "path": "apps/app/tests/large-upload-client.test.ts",
@@ -293,7 +301,8 @@
     "omitted": [
       "The rules of one large file. A different model has them.",
       "Two Workspaces in one tab. One test starts a file in each of them.",
-      "The virus check. The list of files shows it."
+      "The virus check. The list of files shows it.",
+      "The start that gives an address and ends the doubt. A table of all ends has it."
     ]
   },
   "model": {
@@ -341,6 +350,17 @@
       "original": "  /\\ This \\notin files \\cup coming\n  /\\ form' = \"open\"",
       "replacement": "  /\\ form' = \"open\"",
       "defect": "N03: A refusal stands for a file that is there",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheWordsAreTrue"
+      }
+    },
+    {
+      "file": "formal/LibraryUpload.tla",
+      "action": "StopWithNoAnswer",
+      "original": "  /\\ IF This \\in doubted\n     THEN /\\ form' = \"unknown\"\n          /\\ claim' = \"unknown\"\n     ELSE /\\ This \\notin files \\cup coming\n          /\\ form' = \"open\"\n          /\\ claim' = \"not there\"",
+      "replacement": "  /\\ form' = \"open\"\n  /\\ claim' = \"not there\"",
+      "defect": "N06: Stop ends the doubt with no question to the API",
       "expect": {
         "kind": "invariant",
         "name": "TheWordsAreTrue"
