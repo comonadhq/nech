@@ -131,6 +131,10 @@ import {
   type ProvideRequestInputInputDto,
   type PublishArtefactInputDto,
   type PublishArtefactResponseDto,
+  type StartUploadInputDto,
+  type StartUploadResponseDto,
+  type CloseUploadInputDto,
+  type CloseUploadResponseDto,
   type PublishChannelInstructionsInputDto,
   type PublishChannelInstructionsResponseDto,
   type RedeemWorkspaceInviteResponseDto,
@@ -191,7 +195,9 @@ import {
   parseListArtefactsResponse,
   parseListHandoffsResponse,
   parseListRequestsResponse,
+  parseCloseUploadResponse,
   parsePublishArtefactResponse,
+  parseStartUploadResponse,
   parseRevokeArtefactResponse,
   parseTransitionHandoffResponse,
   parseTransitionRequestResponse,
@@ -235,6 +241,8 @@ export type ApiCallResult<T> =
       readonly retryAfter?: string | undefined;
     };
 
+const NO_ERROR_BODY = "not found";
+
 function parseErrorPayload(raw: unknown, fallbackStatus: number): ApiErrorView {
   const parsed = readApiErrorDto(raw);
   if (parsed !== null) return parsed;
@@ -248,7 +256,7 @@ function parseErrorPayload(raw: unknown, fallbackStatus: number): ApiErrorView {
     return { code: "FORBIDDEN", message: "access denied" };
   }
   if (fallbackStatus === 404) {
-    return { code: "CONVERSATION_UNAVAILABLE", message: "not found" };
+    return { code: "CONVERSATION_UNAVAILABLE", message: NO_ERROR_BODY };
   }
   if (fallbackStatus === 409) {
     return { code: "CONFLICT", message: "request conflict" };
@@ -2205,6 +2213,50 @@ export async function publishArtefact(
     parse: parsePublishArtefactResponse,
     malformedMessage: "malformed publish artefact response",
     signal: options?.signal,
+  });
+}
+
+export async function startUpload(
+  accessToken: string,
+  workspaceId: string,
+  input: StartUploadInputDto,
+  options?: { readonly signal?: AbortSignal | undefined },
+): Promise<ApiCallResult<StartUploadResponseDto>> {
+  const result = await callApi({
+    method: "POST",
+    path: "/v1/artefacts/uploads",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseStartUploadResponse,
+    malformedMessage: "malformed start upload response",
+    signal: options?.signal,
+  });
+  const hasNoDoor =
+    !result.ok && result.status === 404 && result.message === NO_ERROR_BODY;
+  return hasNoDoor
+    ? {
+        ok: false,
+        status: 503,
+        code: "STORAGE_UNAVAILABLE",
+        message: "the API has no door for a large file",
+      }
+    : result;
+}
+
+export async function closeUpload(
+  accessToken: string,
+  workspaceId: string,
+  input: CloseUploadInputDto,
+): Promise<ApiCallResult<CloseUploadResponseDto>> {
+  return callApi({
+    method: "POST",
+    path: "/v1/artefacts/uploads/close",
+    accessToken,
+    workspaceId,
+    body: input,
+    parse: parseCloseUploadResponse,
+    malformedMessage: "malformed close upload response",
   });
 }
 

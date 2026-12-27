@@ -1,4 +1,3 @@
-import { EXPECTED_WORKSPACE_ID_HEADER } from "./active-workspace";
 import type { ChatScope, SendOutcome } from "./chat-memory";
 import type { ChosenFile } from "./chosen-files";
 import type {
@@ -6,72 +5,53 @@ import type {
   FileSendingEffects,
   ScansOutcome,
   StoredFile,
+  UploadInParts,
   UploadOutcome,
 } from "./file-sending";
-import { APP_UPLOAD_MAX_BYTES, limitWords, type FileScan } from "./file-words";
+import {
+  fetchInTime,
+  headersOf,
+  NO_ACCESS,
+  pathOf,
+  postInTime,
+  READ_TIMEOUT_MS,
+  TITLE_MAX_CHARACTERS,
+  wait,
+} from "./file-calls";
+import {
+  APP_UPLOAD_MAX_BYTES,
+  NO_SPACE_WORDS,
+  NOT_TAKEN_WORDS,
+  type FileScan,
+} from "./file-words";
+import { createLargeUploads, type FoundFile } from "./large-upload";
+import { browserLargeUploadEffects } from "./large-upload-client";
 import {
   parseGetArtefactResponse,
   parsePublishArtefactResponse,
 } from "./m4-client-model";
 import type { PendingSubmission } from "./pending-send";
-import { readApiErrorDto, readJsonSafe } from "./shared";
-import { toShownPicture } from "./shown-picture";
-import { fetchWorkspaceApi } from "./workspace-fetch";
+import { readApiErrorDto } from "./shared";
+import {
+  refusalAsItIs,
+  refusalOfContent,
+  toShownPicture,
+  type NamedFile,
+} from "./shown-picture";
 
 const UPLOAD_TIMEOUT_MS = 120_000;
-const READ_TIMEOUT_MS = 15_000;
-const TITLE_MAX_CHARACTERS = 200;
-const NO_ACCESS: ReadonlySet<number> = new Set([403, 404]);
 
 function refusalWords(payload: unknown): string {
-  switch (readApiErrorDto(payload)?.code) {
-    case "QUOTA_EXCEEDED":
-      return "This workspace has no space left for files";
-    default:
-      return "Nech did not take this file";
-  }
+  return readApiErrorDto(payload)?.code === "QUOTA_EXCEEDED"
+    ? NO_SPACE_WORDS
+    : NOT_TAKEN_WORDS;
 }
 
-function pathOf({ workspaceSlug }: ChatScope): string {
-  return `/api/workspaces/${encodeURIComponent(workspaceSlug)}/artefacts`;
-}
-
-function headersOf({ workspaceId }: ChatScope): Record<string, string> {
-  return {
-    accept: "application/json",
-    [EXPECTED_WORKSPACE_ID_HEADER]: workspaceId,
-  };
-}
-
-interface FullAnswer {
-  readonly status: number;
-  readonly ok: boolean;
-  readonly payload: unknown;
-}
-
-async function fetchInTime(
-  path: string,
-  init: RequestInit,
-  signal: AbortSignal,
-  timeoutMs: number,
-): Promise<FullAnswer> {
-  const control = new AbortController();
-  const stop = () => control.abort();
-  const timer = setTimeout(stop, timeoutMs);
-  signal.addEventListener("abort", stop, { once: true });
-  if (signal.aborted) stop();
-  try {
-    const response = await fetchWorkspaceApi(path, {
-      ...init,
-      signal: control.signal,
-    });
-    const payload = await readJsonSafe(response);
-    return { status: response.status, ok: response.ok, payload };
-  } finally {
-    clearTimeout(timer);
-    signal.removeEventListener("abort", stop);
-  }
-}
+const largeUploads = createLargeUploads(browserLargeUploadEffects);
+const CHANGED_FILE: UploadOutcome = {
+  kind: "refused",
+  reason: "This file changed after you chose it. Add it again",
+};
 
 async function isReadable(file: File): Promise<boolean> {
   try {
@@ -82,20 +62,37 @@ async function isReadable(file: File): Promise<boolean> {
   }
 }
 
+async function prepare(
+  chosen: ChosenFile,
+): Promise<UploadOutcome | { readonly kind: "goes-out"; shown: NamedFile }> {
+  if (!(await isReadable(chosen.file))) return CHANGED_FILE;
+  try {
+    const shown = await toShownPicture(chosen);
+    const reason = refusalAsItIs(shown) ?? (await refusalOfContent(shown.file));
+    return reason === null
+      ? { kind: "goes-out", shown }
+      : { kind: "refused", reason };
+  } catch {
+    return CHANGED_FILE;
+  }
+}
+
 async function upload(
   scope: ChatScope,
   chosen: ChosenFile,
   idempotencyKey: string,
-  signal: AbortSignal,
+  person: AbortSignal,
+  { stop, tell }: UploadInParts,
 ): Promise<UploadOutcome> {
-  if (!(await isReadable(chosen.file)))
-    return {
-      kind: "refused",
-      reason: "This file changed after you chose it. Add it again",
-    };
-  const { file, name } = await toShownPicture(chosen);
+  const prepared = await prepare(chosen);
+  if (prepared.kind !== "goes-out") return prepared;
+  const { file, name } = prepared.shown;
   if (file.size > APP_UPLOAD_MAX_BYTES)
-    return { kind: "refused", reason: limitWords(file.size) };
+    return largeUploads.send(
+      { scope, file, name, key: idempotencyKey },
+      { stop, person },
+      tell,
+    );
   const form = new FormData();
   form.append("file", file, name);
   form.append("title", [...name].slice(0, TITLE_MAX_CHARACTERS).join(""));
@@ -105,7 +102,7 @@ async function upload(
     const response = await fetchInTime(
       pathOf(scope),
       { method: "POST", headers: headersOf(scope), body: form },
-      signal,
+      person,
       UPLOAD_TIMEOUT_MS,
     );
     if (response.status === 401) return { kind: "signed-out" };
@@ -128,6 +125,15 @@ async function upload(
   } catch {
     return { kind: "no-answer" };
   }
+}
+
+function findFile(
+  scope: ChatScope,
+  { file, name }: ChosenFile,
+  key: string,
+  person: AbortSignal,
+): Promise<FoundFile> {
+  return largeUploads.find({ scope, file, name, key }, person);
 }
 
 type ScanAnswer =
@@ -197,15 +203,11 @@ async function takeBack(
   { artefactId }: StoredFile,
 ): Promise<boolean> {
   try {
-    const response = await fetchInTime(
-      `${pathOf(scope)}/${encodeURIComponent(artefactId)}`,
-      {
-        method: "POST",
-        headers: { ...headersOf(scope), "content-type": "application/json" },
-        body: JSON.stringify({ action: "revoke" }),
-      },
+    const response = await postInTime(
+      scope,
+      `/${encodeURIComponent(artefactId)}`,
+      { action: "revoke" },
       new AbortController().signal,
-      READ_TIMEOUT_MS,
     );
     return response.ok;
   } catch {
@@ -213,24 +215,9 @@ async function takeBack(
   }
 }
 
-function wait(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal.aborted) {
-      resolve();
-      return;
-    }
-    const end = () => {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", end);
-      resolve();
-    };
-    const timer = setTimeout(end, ms);
-    signal.addEventListener("abort", end, { once: true });
-  });
-}
-
 export const browserFileEffects = {
   upload,
+  findFile,
   readScans,
   takeBack,
   wait,

@@ -11,6 +11,7 @@ import {
   createFileSending,
   type FileSendingEffects,
   type StoredFile,
+  type UploadInParts,
   type UploadOutcome,
 } from "../src/lib/file-sending";
 import { browserFileEffects, sendWithFiles } from "../src/lib/file-upload";
@@ -40,10 +41,9 @@ const storedOf = (id: string): StoredFile => ({
   artefactId: `artefact-${id}`,
   versionId: `version-${id}`,
 });
-const stored = (id: string): UploadOutcome => ({
-  kind: "stored",
-  stored: storedOf(id),
-});
+const storedAs = (id: string) =>
+  ({ kind: "stored", stored: storedOf(id) }) as const;
+const stored = (id: string): UploadOutcome => storedAs(id);
 const CLEAN: FileScan = {
   scanStatus: "clean",
   scanVerdict: null,
@@ -72,6 +72,10 @@ const STOPPED = {
 } as const;
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const neverStops = (): UploadInParts => ({
+  stop: new AbortController().signal,
+  tell: () => undefined,
+});
 
 type Upload = FileSendingEffects["upload"];
 
@@ -80,6 +84,7 @@ function createHarness({
   scanOf = () => CLEAN,
   answers = [],
   takeBack = () => true,
+  findFile = async () => ({ kind: "unknown" }),
   look = () => "read",
   onLook = () => undefined,
   waitsUntilStopped = false,
@@ -88,6 +93,7 @@ function createHarness({
   readonly scanOf?: (versionId: string, read: number) => FileScan;
   readonly answers?: readonly (SendOutcome | Promise<SendOutcome>)[];
   readonly takeBack?: () => boolean | Promise<boolean>;
+  readonly findFile?: FileSendingEffects["findFile"];
   readonly look?: () => "read" | "no-answer" | "no-access";
   readonly onLook?: (files: readonly StoredFile[]) => void;
   readonly waitsUntilStopped?: boolean;
@@ -100,11 +106,15 @@ function createHarness({
   let reads = 0;
   let waited = 0;
   const files = createFileSending({
-    upload: async (scope, file, key, signal) => {
+    upload: async (scope, file, key, person, inParts) => {
       calls.push(`upload ${key}`);
-      const outcome = await upload(scope, file, key, signal);
+      const outcome = await upload(scope, file, key, person, inParts);
       if (outcome.kind === "stored") uploaded.add(outcome.stored.versionId);
       return outcome;
+    },
+    findFile: async (scope, file, key, person) => {
+      calls.push(`look for ${key}`);
+      return findFile(scope, file, key, person);
     },
     readScans: async (_scope, waiting) => {
       reads += 1;
@@ -278,7 +288,7 @@ describe("A message with files", () => {
     expect(run.messages).toEqual([]);
     expect(run.status()).toEqual({
       kind: "failed",
-      reason: "Nech cannot send one of the files.",
+      reason: "One of the files did not go out. The reason stands at the file.",
     });
     expect(run.memory.getOutbox(office)[0]?.submission.text).toBe(
       "The window of today",
@@ -306,8 +316,7 @@ describe("A message with files", () => {
     await settle();
     expect(run.status()).toEqual({
       kind: "failed",
-      reason:
-        "Nech did not get the files. Check your connection and try again.",
+      reason: "No answer from the server. Check your connection and try again.",
     });
     expect(run.kinds("a", "b", "c")).toEqual(["checking", "failed", "waiting"]);
     isOnline = true;
@@ -495,6 +504,7 @@ describe("A message with files", () => {
         uploads.push(`${file.id} to ${placeOf(scope)}`);
         return stored(file.id);
       },
+      findFile: async () => ({ kind: "unknown" }),
       readScans: async () => ({
         kind: "read",
         scans: new Map(
@@ -573,7 +583,11 @@ describe("A message with files", () => {
     await settle();
     run.memory.remove(office, "key");
     await settle();
-    expect(run.calls).toEqual(["upload a:0", "still there a.jpg"]);
+    expect(run.calls).toEqual([
+      "upload a:0",
+      "look for a:0",
+      "still there a.jpg",
+    ]);
 
     const refused = createHarness({
       upload: async () => ({ kind: "refused", reason: "Too large" }),
@@ -587,8 +601,11 @@ describe("A message with files", () => {
 
   test("[control:chat-files-still-unknown] a file with a lost answer stays unknown after a refusal, and only a stored file ends this", async () => {
     const nextTry: readonly (readonly [UploadOutcome, readonly string[]])[] = [
-      [{ kind: "no-access" }, ["still there a.jpg"]],
-      [{ kind: "refused", reason: "Too large" }, ["still there a.jpg"]],
+      [{ kind: "no-access" }, ["look for a:0", "still there a.jpg"]],
+      [
+        { kind: "refused", reason: "Too large" },
+        ["look for a:0", "still there a.jpg"],
+      ],
       [stored("a"), ["take back artefact-a"]],
     ];
     for (const [second, callsAfter] of nextTry) {
@@ -657,7 +674,11 @@ describe("A message with files", () => {
       await settle();
       if (!isDeletedFirst) run.memory.remove(office, "key");
       await settle();
-      expect(run.calls).toEqual(["upload a:0", "still there a.jpg"]);
+      expect(run.calls).toEqual([
+        "upload a:0",
+        "look for a:0",
+        "still there a.jpg",
+      ]);
     }
   });
 
@@ -687,8 +708,9 @@ describe("A message with files", () => {
       "upload a:0",
       "upload b:0",
       "upload a:0",
-      "still there b.jpg",
+      "look for b:0",
       "take back artefact-a",
+      "still there b.jpg",
     ]);
   });
 
@@ -711,6 +733,307 @@ describe("A message with files", () => {
     gate.resolve();
     await settle();
     expect(run.calls).toEqual(["upload a:0", "upload a:0", "message"]);
+  });
+
+  test("[control:chat-files-busy-after-delete] a second try that waited for a busy server sends nothing after Stop and Delete", async () => {
+    const gate = Promise.withResolvers<void>();
+    let isFirst = true;
+    const run = createHarness({
+      upload: async (_scope, file) => {
+        if (!isFirst) return stored(file.id);
+        isFirst = false;
+        await gate.promise;
+        return { kind: "busy" };
+      },
+    });
+    run.write("a");
+    await settle();
+    run.memory.stop(office, "key");
+    await settle();
+    run.memory.retry(office, "key");
+    await settle();
+    run.memory.stop(office, "key");
+    await settle();
+    run.memory.remove(office, "key");
+    await settle();
+    gate.resolve();
+    await settle();
+    expect(run.calls).toEqual(["upload a:0"]);
+    expect(run.listOpenFiles()).toEqual([]);
+  });
+
+  test("[control:large-page-tile] a message shows the steps of a large file, and Stop ends the bytes at once", async () => {
+    const steps: UploadInParts[] = [];
+    const run = createHarness({
+      upload: (_scope, file, _key, _person, inParts) => {
+        steps.push(inParts);
+        if (steps.length > 1) return Promise.resolve(stored(file.id));
+        return new Promise((resolve) => {
+          inParts.stop.addEventListener("abort", () =>
+            resolve({ kind: "stopped" }),
+          );
+        });
+      },
+    });
+    run.write("a");
+    await settle();
+    const [first] = steps;
+    for (const step of [
+      { kind: "waiting" },
+      { kind: "uploading", percent: 43, isAgain: false },
+      { kind: "no-connection" },
+      { kind: "uploading", percent: 8, isAgain: true },
+      { kind: "saving" },
+    ] as const) {
+      first?.tell(step);
+      expect(run.files.getProgress("a")).toEqual(step);
+    }
+    run.memory.stop(office, "key");
+    await settle();
+    expect(run.kinds("a")).toEqual(["waiting"]);
+    first?.tell({ kind: "saving" });
+    expect(run.kinds("a")).toEqual(["waiting"]);
+    run.memory.retry(office, "key");
+    await settle();
+    expect(run.calls).toEqual(["upload a:0", "upload a:0", "message"]);
+  });
+
+  test("[control:large-page-soon-again] Retry right after Stop waits until the upload is closed, and then sends the file again", async () => {
+    const closed = Promise.withResolvers<void>();
+    let isFirst = true;
+    const run = createHarness({
+      upload: async (_scope, file, _key, _person, { stop }) => {
+        if (!isFirst) return stored(file.id);
+        isFirst = false;
+        await new Promise((resolve) => stop.addEventListener("abort", resolve));
+        await closed.promise;
+        return { kind: "stopped" };
+      },
+    });
+    run.write("a");
+    await settle();
+    run.memory.stop(office, "key");
+    await settle();
+    run.memory.retry(office, "key");
+    await settle();
+    expect(run.calls).toEqual(["upload a:0"]);
+    closed.resolve();
+    await settle();
+    expect(run.calls).toEqual(["upload a:0", "upload a:0", "message"]);
+  });
+
+  test("[control:large-page-asks-again] Delete of a file with an unknown end asks for it again, and warns only when nobody knows", async () => {
+    const lost =
+      (isLarge: boolean): Upload =>
+      async (_scope, _file, _key, _person, { tell }) => {
+        if (isLarge) tell({ kind: "saving" });
+        return { kind: "no-answer" };
+      };
+    for (const [isLarge, found, calls] of [
+      [true, { kind: "none" }, []],
+      [true, { kind: "unknown" }, ["still there a.jpg"]],
+      [true, storedAs("a"), ["take back artefact-a"]],
+      [false, storedAs("a"), ["take back artefact-a"]],
+      [false, { kind: "none" }, ["still there a.jpg"]],
+      [true, { kind: "gone" }, []],
+      [false, { kind: "gone" }, []],
+    ] as const) {
+      const run = createHarness({
+        upload: lost(isLarge),
+        findFile: async () => found,
+      });
+      run.write("a");
+      await settle();
+      expect(run.files.getProgress("a")).toEqual({
+        kind: "failed",
+        reason: "Nech does not know if this file arrived. Retry is safe",
+        stored: null,
+      });
+      expect(run.status()).toMatchObject({
+        kind: "failed",
+        reason:
+          "No answer from the server. Check your connection and try again.",
+      });
+      run.memory.remove(office, "key");
+      await settle();
+      expect(run.calls.slice(1)).toEqual(["look for a:0", ...calls]);
+    }
+  });
+
+  test("[control:large-page-stays] after a sign-out with no answer, the look for a file takes nothing back, and Retry waits for its end", async () => {
+    const look = Promise.withResolvers<void>();
+    const run = createHarness({
+      upload: async () =>
+        run.calls.length === 1 ? { kind: "no-answer" } : stored("a"),
+      findFile: async () => {
+        await look.promise;
+        return storedAs("a");
+      },
+    });
+    run.write("a");
+    await settle();
+    void run.memory.takeAllFilesBack();
+    await settle();
+    run.memory.stayAfterAll();
+    run.memory.retry(office, "key");
+    await settle();
+    expect(run.calls).toEqual(["upload a:0", "look for a:0"]);
+    look.resolve();
+    await settle();
+    expect(run.calls).toEqual([
+      "upload a:0",
+      "look for a:0",
+      "upload a:0",
+      "message",
+    ]);
+    expect(run.listOpenFiles()).toEqual(["a"]);
+  });
+
+  test("[control:large-page-stays-late] an upload that ends with no answer after the person stayed starts no look", async () => {
+    const answer = Promise.withResolvers<void>();
+    const run = createHarness({
+      upload: async () => {
+        await answer.promise;
+        return { kind: "no-answer" };
+      },
+      findFile: async () => storedAs("a"),
+    });
+    run.write("a");
+    await settle();
+    void run.memory.takeAllFilesBack();
+    await settle();
+    run.memory.stayAfterAll();
+    answer.resolve();
+    await settle();
+    expect(run.calls).toEqual(["upload a:0"]);
+  });
+
+  test("[control:large-page-still-unknown] a Retry that reaches nobody does not say that the file is not there", async () => {
+    const outcomes: UploadOutcome[] = [{ kind: "no-answer" }];
+    const run = createHarness({
+      upload: async () => outcomes.shift() ?? { kind: "busy" },
+    });
+    run.write("a");
+    await settle();
+    run.memory.retry(office, "key");
+    await settle();
+    expect(run.files.getProgress("a")).toMatchObject({
+      reason: "Nech does not know if this file arrived. Retry is safe",
+    });
+    expect(run.status()).toMatchObject({
+      reason: "No answer from the server. Check your connection and try again.",
+    });
+  });
+
+  test("[control:large-page-small-again] a photo that went in parts at first and then small keeps its warning", async () => {
+    let tries = 0;
+    const run = createHarness({
+      upload: async (_scope, _file, _key, _person, { stop, tell }) => {
+        tries += 1;
+        if (tries > 1) return { kind: "no-answer" };
+        tell({ kind: "uploading", percent: 8, isAgain: false });
+        await new Promise((resolve) => stop.addEventListener("abort", resolve));
+        return { kind: "stopped" };
+      },
+      findFile: async () => ({ kind: "none" }),
+    });
+    run.write("a");
+    await settle();
+    run.memory.stop(office, "key");
+    await settle();
+    run.memory.retry(office, "key");
+    await settle();
+    run.memory.remove(office, "key");
+    await settle();
+    expect(run.calls.slice(2)).toEqual(["look for a:0", "still there a.jpg"]);
+  });
+
+  test("[control:large-page-stopped-known] a close that found no file ends an old doubt", async () => {
+    let tries = 0;
+    const run = createHarness({
+      upload: async (_scope, _file, _key, _person, { stop }) => {
+        tries += 1;
+        if (tries === 1) return { kind: "no-answer" };
+        await new Promise((resolve) => stop.addEventListener("abort", resolve));
+        return { kind: "stopped", hasNoFile: true };
+      },
+    });
+    run.write("a");
+    await settle();
+    run.memory.retry(office, "key");
+    await settle();
+    run.memory.stop(office, "key");
+    await settle();
+    run.memory.remove(office, "key");
+    await settle();
+    expect(run.calls).toEqual(["upload a:0", "upload a:0"]);
+  });
+
+  test("[control:large-page-throws] an upload that throws ends the message, and the next one goes out", async () => {
+    let isFirst = true;
+    const run = createHarness({
+      upload: async (_scope, file) => {
+        if (!isFirst) return stored(file.id);
+        isFirst = false;
+        throw new Error("the disk went away");
+      },
+    });
+    run.write("a");
+    await settle();
+    expect(run.status()).toMatchObject({ kind: "failed" });
+    run.writeAs("next", "The next one", "b");
+    await settle();
+    expect(run.calls.at(-1)).toBe("message");
+  });
+
+  test("[control:large-page-known-again] a new start that found no file ends the doubt about it, and Delete names nothing", async () => {
+    let tries = 0;
+    const run = createHarness({
+      upload: async (_scope, _file, _key, _person, { stop, tell }) => {
+        tries += 1;
+        if (tries > 1) tell({ kind: "uploading", percent: 0, isAgain: false });
+        await new Promise((resolve) => stop.addEventListener("abort", resolve));
+        return { kind: tries > 1 ? "stopped" : "no-answer" };
+      },
+    });
+    run.write("a");
+    await settle();
+    run.memory.stop(office, "key");
+    await settle();
+    run.memory.retry(office, "key");
+    await settle();
+    run.memory.stop(office, "key");
+    await settle();
+    run.memory.remove(office, "key");
+    await settle();
+    expect(run.calls).toEqual(["upload a:0", "upload a:0"]);
+  });
+
+  test("[control:large-page-delete] Delete after Stop takes back a large file that was there already, and names one with an unknown end", async () => {
+    const untilStop =
+      (outcome: UploadOutcome): Upload =>
+      (_scope, _file, _key, _person, { stop }) =>
+        new Promise((resolve) => {
+          stop.addEventListener("abort", () => resolve(outcome));
+        });
+    for (const [outcome, calls] of [
+      [{ kind: "stopped" }, ["upload a:0"]],
+      [stored("a"), ["upload a:0", "take back artefact-a"]],
+      [
+        { kind: "no-answer" },
+        ["upload a:0", "look for a:0", "still there a.jpg"],
+      ],
+    ] as const) {
+      const run = createHarness({ upload: untilStop(outcome) });
+      run.write("a");
+      await settle();
+      run.memory.stop(office, "key");
+      run.memory.remove(office, "key");
+      await settle();
+      run.memory.remove(office, "key");
+      await settle();
+      expect(run.calls).toEqual([...calls]);
+    }
   });
 
   test("[control:chat-files-held] a file of an unsent message is held for it, and it is free after the message arrived", async () => {
@@ -1183,11 +1506,16 @@ describe("A message with files", () => {
       run.write("a");
       await settle();
       await run.memory.takeAllFilesBack();
-      expect(run.calls).toEqual(["upload a:0"]);
+      expect(run.calls).toEqual(["upload a:0", "look for a:0"]);
       run.memory.stayAfterAll();
       run.memory.remove(office, "key");
       await settle();
-      expect(run.calls).toEqual(["upload a:0", "still there a.jpg"]);
+      expect(run.calls).toEqual([
+        "upload a:0",
+        "look for a:0",
+        "look for a:0",
+        "still there a.jpg",
+      ]);
     });
 
     test("two chats at the same time: each one by its own rule", async () => {
@@ -1709,7 +2037,13 @@ describe("A message with files", () => {
     try {
       for (const ask of [
         (signal: AbortSignal) =>
-          browserFileEffects.upload(office, fileOf("a"), "a:0", signal),
+          browserFileEffects.upload(
+            office,
+            fileOf("a"),
+            "a:0",
+            signal,
+            neverStops(),
+          ),
         (signal: AbortSignal) =>
           browserFileEffects.readScans(office, [storedOf("a")], signal),
       ]) {
@@ -1739,6 +2073,7 @@ describe("A message with files", () => {
         { id: "a", file: changed, name: "plan.csv", refusal: null },
         "a:0",
         new AbortController().signal,
+        neverStops(),
       ),
     ).toEqual({
       kind: "refused",

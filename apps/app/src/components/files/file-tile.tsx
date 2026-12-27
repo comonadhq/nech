@@ -26,8 +26,15 @@ function wordsOf(state: FileTileState, size: string): string {
       return state.reason;
     case "waiting":
       return `${size}, waits`;
+    case "no-connection":
+      return "Waits for your connection";
     case "uploading":
-      return `${size}, goes to Nech`;
+      if (state.percent === null) return `${size}, goes to Nech`;
+      return state.isAgain
+        ? `Starts again, ${state.percent} %`
+        : `${size}, ${state.percent} %`;
+    case "saving":
+      return "Nech saves it";
     case "checking":
       return "Nech checks it for viruses";
     case "ready":
@@ -93,7 +100,11 @@ export function FileTile({
 }): React.JSX.Element {
   const [canShow, setCanShow] = React.useState(MAY_SHOW.test(file.type));
   const isBad = state.kind === "refused" || state.kind === "failed";
-  const isMoving = state.kind === "uploading" || state.kind === "checking";
+  const percent = state.kind === "uploading" ? state.percent : null;
+  const isMoving =
+    state.kind === "saving" ||
+    state.kind === "checking" ||
+    (state.kind === "uploading" && percent === null);
   const sizeWords = `${fileSizeWords(file.size)}${
     canShow ? jpegWords({ file, name }) : ""
   }`;
@@ -151,6 +162,18 @@ export function FileTile({
         >
           <X className="size-4" aria-hidden="true" />
         </CompactButton>
+      )}
+      {percent === null ? null : (
+        <span
+          role="progressbar"
+          aria-label={name}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+          data-testid="file-tile-percent"
+          className="absolute bottom-0 left-0 h-0.75 rounded-full bg-state-moving"
+          style={{ width: `${percent}%` }}
+        />
       )}
       {isMoving ? (
         <span

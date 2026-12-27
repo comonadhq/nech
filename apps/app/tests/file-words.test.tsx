@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { GetArtefactResponseDto } from "@nech/contracts";
 import { ArtefactDetailCard } from "../src/components/artefacts/artefact-detail-card";
 import {
-  appUploadRefusal,
+  guestFileRefusal,
   fileStateWords,
   refusedFileSentence,
 } from "../src/lib/file-words";
@@ -136,19 +136,19 @@ describe("[control:files-state-words] Words for the state of a file", () => {
 
 describe("[control:files-app-limit] The limit of an upload in the app", () => {
   test("a file at the limit goes through, and one byte more does not", () => {
-    expect(appUploadRefusal({ name: "a.jpg", size: 0 })).toBe(
+    expect(guestFileRefusal({ name: "a.jpg", size: 0 })).toBe(
       "a.jpg is empty. Choose a different file.",
     );
-    expect(appUploadRefusal({ name: "a.jpg", size: 1 })).toBeNull();
-    expect(appUploadRefusal({ name: "a.jpg", size: 4_000_000 })).toBeNull();
-    expect(appUploadRefusal({ name: "a.jpg", size: 4_000_001 })).toBe(
-      "a.jpg has 4.1 MB. The app takes files of up to 4 MB. Choose a smaller file.",
+    expect(guestFileRefusal({ name: "a.jpg", size: 1 })).toBeNull();
+    expect(guestFileRefusal({ name: "a.jpg", size: 4_000_000 })).toBeNull();
+    expect(guestFileRefusal({ name: "a.jpg", size: 4_000_001 })).toBe(
+      "a.jpg has 4.1 MB. This page takes files of up to 4 MB. Choose a smaller file.",
     );
   });
 
   test("the text names the size of the file", () => {
-    expect(appUploadRefusal({ name: "IMG_4182.jpg", size: 6_240_000 })).toBe(
-      "IMG_4182.jpg has 6.3 MB. The app takes files of up to 4 MB. Choose a smaller file.",
+    expect(guestFileRefusal({ name: "IMG_4182.jpg", size: 6_240_000 })).toBe(
+      "IMG_4182.jpg has 6.3 MB. This page takes files of up to 4 MB. Choose a smaller file.",
     );
   });
 });

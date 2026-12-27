@@ -125,11 +125,14 @@ An upload over REST needs \`artefacts:write\`, and a download needs \`artefacts:
 
 | Where | Add a file | Largest file | Download |
 | --- | --- | --- | --- |
-| App | Yes, as a new Artefact | 4 MB | Yes |
+| Message field of the app | Yes, with a message | 25 MB | Yes |
+| Library of the app | Yes, as a new Artefact | 4 MB | Yes |
 | Guest page | Yes, when the link lets the guest reply | 4 MB | Yes |
 | REST | Yes, also as a new version | 25 MiB as a file, 1 MiB as JSON | Yes, with a personal access token |
 | MCP | Yes, also as a new version | 1 MiB in one call, 25 MiB with an upload link that makes a new Artefact | No, but an AI sees pictures and reads text files |
 | CLI | No | None | No |
+
+In 24 hours, one person can send 300 MiB in files above 4 MB from the message field. A photo that goes out as a smaller picture does not count.
 
 ## Send a file through your AI
 
@@ -172,7 +175,7 @@ Nech deletes a version with the status \`quarantined\`, and the page of the file
 
 A phone writes the place and the device into each photo and film. Nech removes both before it stores the file. The picture keeps its colours and its rotation.
 
-This works for JPEG, PNG, WebP, HEIC and AVIF photos, and for MP4 and MOV films. It does not work for a GIF, a TIFF, a raw photo of a camera, a PDF or an office file. Remove such data from these files before you upload them. A film of an action camera or a drone can still show its place, because such a camera writes it into a separate track. A film keeps the time of the recording.
+This works for JPEG, PNG, WebP, HEIC and AVIF photos, and for MP4 and MOV films. Nech cannot do this for a GIF, a TIFF, a raw photo of a camera, a design file, a PDF or an office file. Remove such data from these files before you upload them. A film of an action camera or a drone can still show its place, because such a camera writes it into a separate track. A film keeps the time of the recording.
 
 The hash of the version belongs to the file without this data.
 
@@ -180,7 +183,7 @@ The hash of the version belongs to the file without this data.
 
 A picture shows inside its message. Press it to see it large, and go to the next picture with the arrow keys or a swipe. This also works on a phone and on the page of a guest.
 
-This works for JPEG, PNG, WebP, GIF and BMP with up to 50 megapixels. A GIF shows its first picture, and an animated WebP shows as a line. A HEIC photo, a drawing in SVG and each other file show as one line. When your browser can open a HEIC photo, the app sends a JPEG of it, and it shows as a picture. A photo above 4 MB also goes out as a smaller JPEG. Press the line to download the file.
+This works for JPEG, PNG, WebP, GIF and BMP with up to 50 megapixels. A GIF shows its first picture, and an animated WebP shows as a line. A HEIC photo, a drawing in SVG and each other file show as one line. When your browser can open a HEIC photo, the app sends a JPEG of it, and it shows as a picture. A photo above 4 MB also goes out as a smaller JPEG. A GIF and a drawing in SVG can have up to 4 MB. The same is true for a TIFF or a raw photo that your browser cannot open, because Nech cannot remove the place from it. Press the line to download the file.
 
 The chat loads a small copy, so it needs little data on a phone. **Download** gives the full file. Nech asks for the access each time, so the address of a picture does not work for other people.
 

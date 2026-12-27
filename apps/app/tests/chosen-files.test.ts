@@ -3,6 +3,7 @@ import {
   addedWords,
   addFiles,
   filesToSend,
+  libraryFileRefusal,
   leftOutWords,
   refuseUnreadable,
   tooManyFilesWords,
@@ -64,16 +65,16 @@ describe("Files for one message", () => {
 
   test("[control:chat-files-refused] a file that is too large or empty says why, takes no place, and does not go out", () => {
     const { files, leftOutCount } = add([
-      fileOf("workshop.mov", 4_000_001),
+      fileOf("workshop.mov", 26_214_401),
       fileOf("empty.txt", 0),
       ...Array.from({ length: 10 }, (_, index) => fileOf(`photo-${index}.jpg`)),
       fileOf("limit.jpg", 4_000_000),
     ]);
-    expect(files[0]?.refusal).toBe("4.1 MB. The limit is 4 MB");
+    expect(files[0]?.refusal).toBe("26.3 MB. The limit is 25 MB");
     expect(files[1]?.refusal).toBe("This file is empty");
     expect(filesToSend(files)).toHaveLength(10);
     expect(leftOutCount).toBe(1);
-    expect(add([fileOf("limit.jpg", 4_000_000)]).files[0]?.refusal).toBeNull();
+    expect(add([fileOf("limit.mov", 26_214_400)]).files[0]?.refusal).toBeNull();
   });
 
   test("[control:chat-files-large-photo] a photo above the limit joins, and it is refused only when the browser cannot open it", () => {
@@ -84,27 +85,106 @@ describe("Files for one message", () => {
       type: "image/gif",
     });
     const { files } = add([photo, moving, fileOf("small.jpg")]);
-    expect(files.map(({ refusal }) => refusal)).toEqual([
-      null,
-      "5.2 MB. The limit is 4 MB",
-      null,
-    ]);
+    const gifWords =
+      "5.2 MB. This type of picture can have up to 4 MB, because Nech cannot remove the place where it was made";
+    expect(files.map(({ refusal }) => refusal)).toEqual([null, gifWords, null]);
     const after = refuseUnreadable(refuseUnreadable(files, "f1"), "f3");
-    expect(after.map(({ refusal }) => refusal)).toEqual([
-      "5.2 MB. The limit is 4 MB",
-      "5.2 MB. The limit is 4 MB",
-      null,
-    ]);
+    expect(after.map(({ refusal }) => refusal)).toEqual([null, gifWords, null]);
+  });
+
+  test("[control:large-page-kept-place] a large picture that the browser cannot open goes out only when Nech removes its place", () => {
+    const refusalOf = (name: string, type: string, size = 5_200_000) => {
+      const file = new File([new Uint8Array(size)], name, { type });
+      const { files } = add([file]);
+      return refuseUnreadable(files, "f1")[0]?.refusal ?? "goes out";
+    };
+    for (const [name, type] of [
+      ["IMG_1.HEIC", "image/heic"],
+      ["IMG_1.HEIC", ""],
+      ["IMG_1.heif", "image/heif"],
+      ["window.avif", "image/avif"],
+      ["damaged.jpg", "image/jpeg"],
+      ["damaged.png", "image/png"],
+      ["damaged.webp", "image/webp"],
+      ["workshop.mov", "video/quicktime"],
+      ["offer.pdf", "application/pdf"],
+      ["notes", ""],
+      ["poster.psd", "image/vnd.adobe.photoshop"],
+      ["poster.psd", ""],
+      ["map.jp2", "image/jp2"],
+      ["map.jp2", ""],
+    ] as const)
+      expect([name, refusalOf(name, type)]).toEqual([name, "goes out"]);
+    for (const [name, type] of [
+      ["run.gif", "image/gif"],
+      ["run.gif", ""],
+      ["scan.tiff", "image/tiff"],
+      ["scan.TIF", ""],
+      ["paint.bmp", "image/bmp"],
+      ["new.jxl", "image/jxl"],
+      ["new.jxl", ""],
+      ["DSC_1.NEF", ""],
+      ["DSC_1.dng", "image/x-adobe-dng"],
+      ["DSC_1.CR3", "application/octet-stream"],
+      ["DSC_1.NEF", "image/x-nikon-nef"],
+      ["photo", "image/x-canon-cr2"],
+      ["paint.bmp", "image/x-ms-bmp"],
+      ["P1010001.ORI", ""],
+      ["DSC_1.arw", ""],
+      ["GOPR0123.GPR", ""],
+      ["studio.fff", ""],
+    ] as const)
+      expect([name, refusalOf(name, type)]).toEqual([
+        name,
+        "5.2 MB. This type of picture can have up to 4 MB, because Nech cannot remove the place where it was made",
+      ]);
+    for (const type of ["image/svg+xml", ""])
+      expect(refusalOf("plan.svg", type)).toBe(
+        "5.2 MB. The limit for an SVG is 4 MB",
+      );
+    expect(refusalOf("run.gif", "image/gif", 4_000_000)).toBe("goes out");
+    expect(refusalOf("IMG_1.HEIC", "image/heic", 26_214_401)).toBe(
+      "26.3 MB. The limit is 25 MB",
+    );
+  });
+
+  test("[control:large-page-library-words] the Library says its own limit, and names the chat only for a file that goes out there", () => {
+    const wordsFor = (name: string, type: string, size: number) =>
+      libraryFileRefusal(new File([new Uint8Array(size)], name, { type }));
+    expect(wordsFor("film.mov", "video/quicktime", 4_000_000)).toBeNull();
+    expect(wordsFor("empty.txt", "text/plain", 0)).toBe(
+      "empty.txt is empty. Choose a different file.",
+    );
+    expect(wordsFor("film.mov", "video/quicktime", 18_000_000)).toBe(
+      "film.mov has 18 MB. The Library takes files of up to 4 MB. Send it in a chat, which takes up to 25 MB.",
+    );
+    expect(wordsFor("IMG_1.jpg", "image/jpeg", 30_000_000)).toBe(
+      "IMG_1.jpg has 30 MB. The Library takes files of up to 4 MB. Send it in a chat, which takes up to 25 MB.",
+    );
+    for (const [name, type, size, words] of [
+      ["film.mov", "video/quicktime", 31_000_000, "film.mov has 31 MB."],
+      ["run.gif", "image/gif", 6_000_000, "run.gif has 6 MB."],
+    ] as const)
+      expect(wordsFor(name, type, size)).toBe(
+        `${words} The Library takes files of up to 4 MB. Choose a smaller file.`,
+      );
+  });
+
+  test("[control:large-page-drawn] a BMP above 4 MB joins, because the browser makes a JPEG of it", () => {
+    const paint = new File([new Uint8Array(5_200_000)], "paint.bmp", {
+      type: "image/bmp",
+    });
+    expect(add([paint]).files[0]?.refusal).toBeNull();
   });
 
   test("[control:chat-files-said] a screen reader hears which files joined, and the reason for each one that did not", () => {
     const first = add([
       fileOf("one.csv"),
       fileOf("two.csv"),
-      fileOf("big.mov", 5_000_000),
+      fileOf("big.mov", 31_000_000),
     ]);
     expect(addedWords([], first)).toBe(
-      "2 files added. big.mov is not added. 5 MB. The limit is 4 MB.",
+      "2 files added. big.mov is not added. 31 MB. The limit is 25 MB.",
     );
     const more = add(
       Array.from({ length: 9 }, (_, index) => fileOf(`p${index}.jpg`)),

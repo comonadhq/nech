@@ -6,6 +6,7 @@ import type * as React from "react";
 import type { ChosenFile } from "../../lib/chosen-files";
 import type { OutboxEntry } from "../../lib/outbox";
 import {
+  KeepAppOpen,
   SendWithoutFiles,
   SendWithoutStoredFiles,
   StopSend,
@@ -60,6 +61,9 @@ export function UnsentMessage({
           </p>
         ) : null}
         {files.length > 0 ? <UnsentFiles files={files} /> : null}
+        {status.kind === "sending" || status.kind === "waiting" ? (
+          <KeepAppOpen files={files} />
+        ) : null}
         {isFailed ? (
           <Alert
             tone="danger"
