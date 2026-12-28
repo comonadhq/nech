@@ -1009,6 +1009,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 51,
   },
   {
+    id: "sign-out-names-a-library-draft",
+    date: "2026-12-28",
+    label: "Fixed",
+    title: "Sign out asks before you lose a Library draft",
+    text: "Nech lists the files and workspaces with unfinished uploads, even after you leave the Library. It also warns you about unsent text and files that may already be in a chat.",
+    pullRequest: 279,
+  },
+  {
     id: "sign-out-names-a-typed-message",
     date: "2026-12-27",
     label: "Better",

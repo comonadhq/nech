@@ -60,6 +60,10 @@
       "obligation": "LEAVE-01"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "LEAVE-01"
+    },
+    {
       "path": "apps/web/src/content/page-dates.generated.ts",
       "obligation": "LEAVE-01"
     },
