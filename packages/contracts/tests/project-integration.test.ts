@@ -33,8 +33,16 @@ test("[control:integration-remotes] remote formats agree without exposing creden
     "ssh://git@github.com/Owner/repo.git",
     " https://user:pass@GitHub.com/Owner/repo.git/?token=secret#fragment ",
     "github.com/Owner/repo///",
+    "GitHub.com/Owner/repo",
   ])
     expect(canonicalizeRepository(raw)).toBe("github.com/Owner/repo");
+  expect(canonicalizeRepository("Git.Example.org:2222/Owner/repo.git")).toBe(
+    "git.example.org:2222/Owner/repo",
+  );
+  expect(canonicalizeRepository("LOCALHOST/Repo")).toBe("localhost/Repo");
+  expect(canonicalizeRepository("Git:2222/Repo")).toBe("git:2222/Repo");
+  expect(canonicalizeRepository("Team:Name/Repo")).toBe("Team:Name/Repo");
+  expect(canonicalizeRepository("Owner/Repo")).toBe("Owner/Repo");
   expect(canonicalizeRepository("  owner/a   b.git ")).toBe("owner/a b");
   expect(canonicalizeRepository("ssh://git@host:2222/team/repo.git")).toBe(
     "host:2222/team/repo",
@@ -285,6 +293,20 @@ test("[control:integration-routing] private routing uses one exact remote and ID
       buildMultiProjectRoutingFile({ ...multi, projects }),
     ).toThrow();
   }
+});
+
+test("a scheme-less host and its HTTPS URL share one channel route", () => {
+  const bare = { ...project, repository: "GitHub.com/Owner/repo" };
+  const url = { ...project, repository: "https://github.com/Owner/repo.git" };
+  expect(() =>
+    buildMultiProjectRoutingFile({
+      ...multi,
+      projects: [bare, { ...url, conversationId: second.conversationId }],
+    }),
+  ).toThrow("Choose one channel for each repository.");
+  expect(
+    buildMultiProjectRoutingFile({ ...multi, projects: [bare, url] }),
+  ).toBe(buildMultiProjectRoutingFile({ ...multi, projects: [url] }));
 });
 
 test("[control:integration-scopes] request just the missing rights for each mode and option", () => {

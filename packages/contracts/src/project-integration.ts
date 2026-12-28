@@ -156,6 +156,8 @@ export interface ProjectIntegrationInput
   readonly fileStyle?: IntegrationFileStyle | undefined;
 }
 
+const repositoryHost = /^[\w.-]+(?::\d+)?$/;
+
 export function canonicalizeRepository(raw: string): string {
   if (/\p{Cc}|\\/u.test(raw)) return "";
   const value =
@@ -168,11 +170,20 @@ export function canonicalizeRepository(raw: string): string {
   const match = url ?? scp;
   if (!match && (value.includes("://") || value.includes("@"))) return "";
   const host = match?.[1]?.split("@").at(-1)?.toLowerCase();
-  if (match && (!host || !/^[\w.-]+(?::\d+)?$/.test(host))) return "";
+  if (match && (!host || !repositoryHost.test(host))) return "";
   const path = (match?.[2] ?? value).replace(/\/+$/, "").replace(/\.git$/, "");
-  if (path.split("/").some((part) => !part || part === "." || part === ".."))
-    return "";
-  return host ? host + "/" + path : path;
+  const parts = path.split("/");
+  if (parts.some((part) => !part || part === "." || part === "..")) return "";
+  if (host) return host + "/" + path;
+  const first = parts[0];
+  if (
+    first &&
+    parts.length > 1 &&
+    (/[.:]/.test(first) || first.toLowerCase() === "localhost") &&
+    repositoryHost.test(first)
+  )
+    parts[0] = first.toLowerCase();
+  return parts.join("/");
 }
 
 function jsonData(value: unknown) {
