@@ -188,6 +188,10 @@
       "obligation": "PANE-SETUP-01"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "PANE-SETUP-01"
+    },
+    {
       "path": "docs/plans/ai-pane-integrations.md",
       "obligation": "PANE-READ-01"
     },

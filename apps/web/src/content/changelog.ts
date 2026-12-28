@@ -286,6 +286,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 52,
   },
   {
+    id: "ai-project-instructions",
+    date: "2026-12-28",
+    label: "Better",
+    title: "Copy instructions for several projects from your AI’s profile",
+    text: "In People and AI, choose your AI and select Update instructions to copy a prompt or a private file that matches each project to its channel. Connections and keys now shows your existing connections first.",
+    pullRequest: 283,
+  },
+  {
     id: "an-ai-names-its-own-step",
     date: "2026-12-25",
     label: "New",
