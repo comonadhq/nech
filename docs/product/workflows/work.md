@@ -151,7 +151,8 @@ Failure paths:
 - When nobody knows if a file arrived, the form is closed. **Try again** sends the same file, chat and texts, and no file is saved two times. **Stop** does not open the form when nobody knows it. **Remove** does.
 - When an upload fails while the user is on a different page, a note there names the reason. **Open** leads to the form.
 - A large file waits while a different large file of the same tab goes out. **Stop** works during this time.
-- A sign-out asks first when a file is on its way. It then stops the file.
+- The file, title and description stay in this tab when you open another page. **Sign out** names each workspace with unfinished Library work and each selected file. If a file may already be in the chat, the question says so. **Stay here** keeps the form as it is.
+- Before a reload or a tab close, the app asks the browser to warn you about the same drafts. A chat choice alone and an upload that finished need no warning. A confirmed sign-out tries to stop uploads that are still running.
 - The scan ends as `quarantined` or, after a maximum of 5 attempts, as `scan_failed`. The app has no action to scan again.
 - A badge then says `virus found`, `program file`, `wrong file type` or `check failed`. The detail card says the reason. For a wrong type or a failed check, it also says the next step.
 - The API refuses a photo or a film with private data when it cannot read the structure. The answer says to save the file again.

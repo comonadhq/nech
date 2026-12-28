@@ -37,7 +37,7 @@ export function OnboardingView({
   discoveryError,
 }: OnboardingViewProps): React.JSX.Element {
   const { signOut: endSession } = useSession(React.useRef(null));
-  const signOut = useSignOutQuestion(endSession);
+  const signOut = useSignOutQuestion(endSession, workspaces);
 
   return (
     <div className="min-h-screen bg-canvas">

@@ -1,0 +1,230 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/library-sign-out.md"],
+  "tests": [
+    "apps/app/tests/library-upload.test.ts",
+    "apps/app/e2e/library-sign-out.spec.ts",
+    "apps/app/e2e/library-files.spec.ts",
+    "apps/app/tests/people-questions.test.tsx"
+  ],
+  "links": [
+    {
+      "criterion": "LEAVE-01",
+      "controls": [
+        "library-leave-text",
+        "library-leave-draft",
+        "library-leave-workspaces",
+        "library-leave-names",
+        "library-file-workspaces",
+        "library-file-texts",
+        "library-file-refused",
+        "library-file-refused-choice",
+        "library-e2e-elsewhere",
+        "library-leave-mixed",
+        "sign-out-knows-each-text",
+        "sign-out-knowledge-answer",
+        "sign-out-late-store",
+        "sign-out-true-words"
+      ]
+    },
+    {
+      "criterion": "LEAVE-02",
+      "controls": [
+        "library-leave-draft",
+        "library-leave-outcomes",
+        "library-leave-progress",
+        "library-leave-retry",
+        "library-leave-live",
+        "library-file-unknown",
+        "library-file-doubt",
+        "library-file-no-doubt",
+        "library-file-first-end",
+        "library-file-answers",
+        "library-file-remove",
+        "library-e2e-gone-chat",
+        "library-e2e-unknown",
+        "library-e2e-broken",
+        "small-file-nothing-saved"
+      ]
+    },
+    {
+      "criterion": "LEAVE-03",
+      "controls": [
+        "library-leave-draft",
+        "library-leave-clear",
+        "library-leave-live",
+        "library-leave-workspaces",
+        "library-leave-names",
+        "library-file-arrives",
+        "library-file-stop",
+        "library-file-stop-late",
+        "library-file-small",
+        "library-file-sign-out",
+        "library-file-signed-out",
+        "library-file-person",
+        "library-e2e-sign-out",
+        "library-e2e-return",
+        "library-e2e-stop",
+        "library-e2e-stop-late",
+        "sign-out-without-text"
+      ]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "library-e2e-original",
+      "kind": "regression",
+      "reason": "The photo test checks the stored bytes and location data."
+    },
+    {
+      "control": "library-e2e-closed",
+      "kind": "regression",
+      "reason": "The form test checks when the upload button is available."
+    },
+    {
+      "control": "library-e2e-keyboard",
+      "kind": "regression",
+      "reason": "This test checks keyboard access while a transfer is running."
+    },
+    {
+      "control": "library-e2e-open-phone",
+      "kind": "regression",
+      "reason": "The phone test checks navigation to the uploaded file."
+    },
+    {
+      "control": "library-e2e-row",
+      "kind": "regression",
+      "reason": "The queue test checks how two large files share a connection."
+    },
+    {
+      "control": "library-e2e-send",
+      "kind": "regression",
+      "reason": "The progress test measures the transfer and opens the saved file."
+    },
+    {
+      "control": "library-original",
+      "kind": "regression",
+      "reason": "This test checks format and size limits for original photos."
+    },
+    {
+      "control": "question-dialog-stays",
+      "kind": "regression",
+      "reason": "This existing test covers question forms and delivery outside the Library."
+    },
+    {
+      "control": "question-fact-switch-channel",
+      "kind": "regression",
+      "reason": "This existing test covers question forms and delivery outside the Library."
+    },
+    {
+      "control": "question-fact-switch-stays",
+      "kind": "regression",
+      "reason": "This existing test covers question forms and delivery outside the Library."
+    },
+    {
+      "control": "question-field-emptied",
+      "kind": "regression",
+      "reason": "This existing test covers question forms and delivery outside the Library."
+    },
+    {
+      "control": "question-field-stays",
+      "kind": "regression",
+      "reason": "This existing test covers question forms and delivery outside the Library."
+    },
+    {
+      "control": "question-field-stays-unknown",
+      "kind": "regression",
+      "reason": "This existing test covers question forms and delivery outside the Library."
+    },
+    {
+      "control": "question-key-stays-dialog",
+      "kind": "regression",
+      "reason": "This existing test covers question forms and delivery outside the Library."
+    },
+    {
+      "control": "question-key-stays-field",
+      "kind": "regression",
+      "reason": "This existing test covers question forms and delivery outside the Library."
+    },
+    {
+      "control": "question-key-stays-new-person",
+      "kind": "regression",
+      "reason": "This existing test covers question forms and delivery outside the Library."
+    },
+    {
+      "control": "question-key-stays-work",
+      "kind": "regression",
+      "reason": "This existing test covers question forms and delivery outside the Library."
+    },
+    {
+      "control": "question-notice-elsewhere",
+      "kind": "regression",
+      "reason": "This existing test covers question forms and delivery outside the Library."
+    },
+    {
+      "control": "question-notice-home",
+      "kind": "regression",
+      "reason": "This existing test covers question forms and delivery outside the Library."
+    },
+    {
+      "control": "question-notice-knowledge",
+      "kind": "regression",
+      "reason": "This existing test covers question forms and delivery outside the Library."
+    },
+    {
+      "control": "question-notice-of-other",
+      "kind": "regression",
+      "reason": "This existing test covers question forms and delivery outside the Library."
+    },
+    {
+      "control": "question-notice-two-workspaces",
+      "kind": "regression",
+      "reason": "This existing test covers question forms and delivery outside the Library."
+    },
+    {
+      "control": "question-notice-work",
+      "kind": "regression",
+      "reason": "This existing test covers question forms and delivery outside the Library."
+    },
+    {
+      "control": "question-person-in-list",
+      "kind": "regression",
+      "reason": "This existing test covers question forms and delivery outside the Library."
+    },
+    {
+      "control": "question-person-not-read",
+      "kind": "regression",
+      "reason": "This existing test covers question forms and delivery outside the Library."
+    },
+    {
+      "control": "question-person-of-chosen",
+      "kind": "regression",
+      "reason": "This existing test covers question forms and delivery outside the Library."
+    },
+    {
+      "control": "question-person-of-dialog",
+      "kind": "regression",
+      "reason": "This existing test covers question forms and delivery outside the Library."
+    },
+    {
+      "control": "question-person-of-other-ai",
+      "kind": "regression",
+      "reason": "This existing test covers question forms and delivery outside the Library."
+    },
+    {
+      "control": "question-person-of-request",
+      "kind": "regression",
+      "reason": "This existing test covers question forms and delivery outside the Library."
+    },
+    {
+      "control": "question-refused-for-good-dialog",
+      "kind": "regression",
+      "reason": "This existing test covers question forms and delivery outside the Library."
+    },
+    {
+      "control": "question-refused-for-good-field",
+      "kind": "regression",
+      "reason": "This existing test covers question forms and delivery outside the Library."
+    }
+  ]
+}

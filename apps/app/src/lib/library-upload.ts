@@ -32,7 +32,11 @@ export type LibraryUpload =
       readonly isStopping: boolean;
     }
   | { readonly kind: "stopped" }
-  | { readonly kind: "refused"; readonly reason: string }
+  | {
+      readonly kind: "refused";
+      readonly reason: string;
+      readonly canBeThere?: true;
+    }
   | {
       readonly kind: "unknown";
       readonly reason: string;
@@ -52,6 +56,51 @@ export interface LibraryState {
   readonly arrived: ArrivedFile | null;
 }
 
+export type UnsentLibraryWork =
+  | { readonly workspaceId: string; readonly kind: "text" }
+  | {
+      readonly workspaceId: string;
+      readonly kind: "file" | "running" | "uncertain";
+      readonly name: string;
+    };
+
+function unsentWork(
+  workspaceId: string,
+  { draft, upload }: LibraryState,
+): UnsentLibraryWork[] {
+  if (draft.chosen === null) {
+    return draft.title.trim() || draft.description.trim()
+      ? [{ workspaceId, kind: "text" }]
+      : [];
+  }
+  const name = draft.chosen.name;
+  switch (upload.kind) {
+    case "running":
+    case "unknown":
+      if (upload.sending.canBeThere)
+        return [{ workspaceId, kind: "uncertain", name }];
+      return [
+        {
+          workspaceId,
+          kind: upload.kind === "running" ? "running" : "file",
+          name,
+        },
+      ];
+    case "refused": {
+      return [
+        { workspaceId, kind: upload.canBeThere ? "uncertain" : "file", name },
+      ];
+    }
+    case "stopped":
+    case "none":
+      return [{ workspaceId, kind: "file", name }];
+    default: {
+      const unhandled: never = upload;
+      return unhandled;
+    }
+  }
+}
+
 export interface LibraryUploadEffects {
   readonly upload: FileSendingEffects["upload"];
   readonly newKey: () => string;
@@ -67,7 +116,7 @@ export interface LibraryUploads {
   readonly tryAgain: (workspaceId: string) => Promise<void>;
   readonly stop: (workspaceId: string) => void;
   readonly stopAll: () => Promise<void>;
-  readonly countRunning: () => number;
+  readonly listUnsent: () => readonly UnsentLibraryWork[];
   readonly clear: () => void;
 }
 
@@ -137,8 +186,10 @@ export function createLibraryUploads({
   const listeners = new Set<() => void>();
   const runs = new Map<string, Run>();
   let states: ReadonlyMap<string, LibraryState> = new Map();
+  let unsent: readonly UnsentLibraryWork[] | undefined;
 
   function announce(): void {
+    unsent = undefined;
     for (const listener of listeners) listener();
   }
 
@@ -182,9 +233,9 @@ export function createLibraryUploads({
     if (upload.kind === "unknown") await sendOut(upload.sending);
   }
 
-  async function sendOut(sending: Sending): Promise<void> {
-    const { scope, file, key } = sending;
-    let { canBeThere } = sending;
+  async function sendOut(initial: Sending): Promise<void> {
+    const { scope, file, key } = initial;
+    let sending = initial;
     const { workspaceId } = scope;
     const run: Run = {
       stop: new AbortController(),
@@ -195,8 +246,12 @@ export function createLibraryUploads({
     const { signal: stop } = run.stop;
     const tell = (progress: FileProgress): void => {
       if (runs.get(workspaceId) !== run) return;
-      if (progress.kind === "uploading" && progress.percent !== null)
-        canBeThere = false;
+      if (
+        sending.canBeThere &&
+        progress.kind === "uploading" &&
+        progress.percent !== null
+      )
+        sending = { ...sending, canBeThere: false };
       if (stop.aborted) return;
       put(workspaceId, {
         upload: { kind: "running", sending, progress, isStopping: false },
@@ -217,7 +272,7 @@ export function createLibraryUploads({
     }).catch((): UploadOutcome => ({ kind: "no-answer" }));
     if (runs.get(workspaceId) !== run) return;
     const outcome: UploadOutcome =
-      canBeThere && !isClearAnswer(end) ? { kind: "no-answer" } : end;
+      sending.canBeThere && !isClearAnswer(end) ? { kind: "no-answer" } : end;
     runs.delete(workspaceId);
     const show = (upload: LibraryUpload) => {
       put(workspaceId, { upload });
@@ -249,13 +304,15 @@ export function createLibraryUploads({
         show({ kind: "refused", reason: outcome.reason });
         break;
       case "no-access":
-        show({
-          kind: "refused",
-          reason:
-            canBeThere || outcome.canBeThere === true
-              ? NO_ACCESS_IN_DOUBT_WORDS
-              : NO_ACCESS_WORDS,
-        });
+        show(
+          sending.canBeThere || outcome.canBeThere === true
+            ? {
+                kind: "refused",
+                reason: NO_ACCESS_IN_DOUBT_WORDS,
+                canBeThere: true,
+              }
+            : { kind: "refused", reason: NO_ACCESS_WORDS },
+        );
         break;
       case "busy":
         show(
@@ -315,7 +372,8 @@ export function createLibraryUploads({
         (canStop ? stop : person).abort();
       await Promise.all(all.map(({ ended }) => ended.promise));
     },
-    countRunning: () => runs.size,
+    listUnsent: () =>
+      (unsent ??= [...states].flatMap(([id, state]) => unsentWork(id, state))),
     clear,
   };
 }

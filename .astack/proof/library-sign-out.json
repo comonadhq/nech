@@ -1,0 +1,273 @@
+{
+  "version": 1,
+  "change": "library-sign-out",
+  "base": "1bb700473d2cd3e9b5792baddc308aa7a9180470",
+  "scope": [
+    {
+      "path": ".astack/archive/library-picture.json",
+      "obligation": "LEAVE-01"
+    },
+    {
+      "path": ".astack/library-sign-out-links.json",
+      "obligation": "LEAVE-01"
+    },
+    {
+      "path": ".astack/proof/library-picture.json",
+      "obligation": "LEAVE-01"
+    },
+    {
+      "path": ".astack/proof/library-sign-out.json",
+      "obligation": "LEAVE-01"
+    },
+    {
+      "path": "apps/app/e2e/library-files.spec.ts",
+      "obligation": "LEAVE-03"
+    },
+    {
+      "path": "apps/app/e2e/library-sign-out.spec.ts",
+      "obligation": "LEAVE-01"
+    },
+    {
+      "path": "apps/app/src/components/auth/onboarding-view.tsx",
+      "obligation": "LEAVE-01"
+    },
+    {
+      "path": "apps/app/src/components/chat-memory-provider.tsx",
+      "obligation": "LEAVE-03"
+    },
+    {
+      "path": "apps/app/src/components/chrome/sign-out-question.tsx",
+      "obligation": "LEAVE-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-chrome.tsx",
+      "obligation": "LEAVE-01"
+    },
+    {
+      "path": "apps/app/src/lib/library-upload.ts",
+      "obligation": "LEAVE-02"
+    },
+    {
+      "path": "apps/app/tests/library-upload.test.ts",
+      "obligation": "LEAVE-02"
+    },
+    {
+      "path": "apps/app/tests/people-questions.test.tsx",
+      "obligation": "LEAVE-01"
+    },
+    {
+      "path": "apps/web/src/content/artefacts.ts",
+      "obligation": "LEAVE-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "LEAVE-01"
+    },
+    {
+      "path": "docs/adr/0078-a-large-file-goes-directly-to-the-api.md",
+      "obligation": "LEAVE-02"
+    },
+    {
+      "path": "docs/plans/library-sign-out.md",
+      "obligation": "LEAVE-01"
+    },
+    {
+      "path": "docs/product/workflows/access-and-navigation.md",
+      "obligation": "LEAVE-03"
+    },
+    {
+      "path": "docs/product/workflows/work.md",
+      "obligation": "LEAVE-01"
+    },
+    {
+      "path": "formal/LibrarySignOut.cfg",
+      "obligation": "LEAVE-02"
+    },
+    {
+      "path": "formal/LibrarySignOut.tla",
+      "obligation": "LEAVE-02"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/library-sign-out.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/library-upload.ts",
+      "symbol": "LibraryUploads"
+    },
+    "terms": ["Workspace", "Conversation", "Artefact"],
+    "invariants": [
+      {
+        "name": "A person with unfinished work must confirm sign-out before the app starts to discard it.",
+        "modelRef": "BeforeLeaving"
+      },
+      {
+        "name": "A file or nonblank text in either workspace needs a browser warning. A completed upload or chat choice alone must stay quiet.",
+        "modelRef": "ReloadWarning"
+      },
+      {
+        "name": "Every unfinished form appears in the open question under its own workspace. Text alone has no filename.",
+        "modelRef": "NamedDrafts"
+      },
+      {
+        "name": "A lost reply, a retry without a fresh address and lost access after an uncertain upload all need a possible arrival warning.",
+        "modelRef": "PossibleArrival"
+      },
+      {
+        "name": "After a successful sign-out, the next person cannot inherit a Library draft.",
+        "modelRef": "Cleared"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/library-sign-out-links.json",
+      "criteria": ["LEAVE-01", "LEAVE-02", "LEAVE-03"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0078-a-large-file-goes-directly-to-the-api.md",
+        "decision": "D8"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The Library combines the current form and upload result in each workspace. It exposes a stable list of warnings without the draft text or file contents.",
+    "callersKnow": [
+      "Before leaving the page, check whether the list contains any entries.",
+      "When signing out, show the list with current workspace names. Keep reading it until the question closes."
+    ],
+    "deletionTest": "Without this list, both sign-out and reload would have to interpret every upload result and find drafts outside the current page.",
+    "alternatives": [
+      {
+        "name": "Count transfers",
+        "rejectedBecause": "A stopped or failed upload has no active transfer. A person can also leave a title or a file before pressing Upload."
+      },
+      {
+        "name": "Read the form on screen",
+        "rejectedBecause": "A draft survives navigation to another page or workspace. The form may have unmounted."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/library-upload.ts",
+          "symbol": "createLibraryUploads"
+        },
+        "modelAction": "Update"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/library-upload.ts",
+          "symbol": "unsentWork"
+        },
+        "modelAction": "Update"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/chrome/sign-out-question.tsx",
+          "symbol": "useSignOutQuestion"
+        },
+        "modelAction": "SignOut"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/chrome/sign-out-question.tsx",
+          "symbol": "SignOutQuestion"
+        },
+        "modelAction": "Confirm"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/chrome/use-session.ts",
+          "symbol": "useSession"
+        },
+        "modelAction": "Finish"
+      }
+    ],
+    "omitted": [
+      "One state represents all selected files in a given form, which holds one file at a time. Text includes a title or description. Browser tests check the display names and the matching file.",
+      "The model considers only Library work. The other forms can independently require confirmation. A browser decides whether it shows a native warning.",
+      "A retry without an answer can become a regular upload once the server confirms a fresh address. The upload tests exercise the actual progress and error signals."
+    ]
+  },
+  "model": {
+    "module": "formal/LibrarySignOut.tla",
+    "config": "formal/LibrarySignOut.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two workspaces per tab, one form per workspace and at most one open sign-out dialog. Updates in either workspace can arrive while the question is open."
+    ],
+    "fairness": [
+      "A sign-out that starts eventually returns an outcome. A failed attempt keeps the person in the app."
+    ],
+    "invariants": [
+      "BeforeLeaving",
+      "ReloadWarning",
+      "NamedDrafts",
+      "PossibleArrival",
+      "Cleared"
+    ],
+    "properties": ["Answer"]
+  },
+  "negative": [
+    {
+      "file": "formal/LibrarySignOut.tla",
+      "action": "SignOut",
+      "original": "IF HasDraft(form) THEN \"ask\"",
+      "replacement": "IF FALSE THEN \"ask\"",
+      "defect": "N01: Skip the sign-out question when there is a draft.",
+      "expect": {
+        "kind": "invariant",
+        "name": "BeforeLeaving"
+      }
+    },
+    {
+      "file": "formal/LibrarySignOut.tla",
+      "action": "SignOut",
+      "original": "shown' = List(form)",
+      "replacement": "shown' = [List(form) EXCEPT ![2] = \"none\"]",
+      "defect": "N02: Leave out the second workspace.",
+      "expect": {
+        "kind": "invariant",
+        "name": "NamedDrafts"
+      }
+    },
+    {
+      "file": "formal/LibrarySignOut.tla",
+      "action": "Update",
+      "original": "THEN List(form') ELSE Empty",
+      "replacement": "THEN List(form) ELSE Empty",
+      "defect": "N03: An arrival leaves a stale filename in the dialog.",
+      "expect": {
+        "kind": "invariant",
+        "name": "NamedDrafts"
+      }
+    },
+    {
+      "file": "formal/LibrarySignOut.tla",
+      "action": "SignOut",
+      "original": "shown' = List(form)",
+      "replacement": "shown' = [w \\in Spaces |-> IF form[w] = \"lost\" THEN \"file\" ELSE List(form)[w]]",
+      "defect": "N04: A lost response looks like a refusal.",
+      "expect": {
+        "kind": "invariant",
+        "name": "PossibleArrival"
+      }
+    },
+    {
+      "file": "formal/LibrarySignOut.tla",
+      "action": "Finish",
+      "original": "THEN Blank ELSE form",
+      "replacement": "THEN form ELSE form",
+      "defect": "N05: A confirmed sign-out leaves drafts for the next person.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Cleared"
+      }
+    }
+  ],
+  "limits": [
+    "The warning covers this tab. A closed browser can discard a draft without showing a question. The app writes no persistent copy of the draft.",
+    "Current memberships supply display names. A missing membership gives a generic workspace label. A file may already be in the chat even when the response is lost."
+  ]
+}

@@ -14,6 +14,7 @@ import {
 import {
   ChatMemoryProvider,
   useChatMemory,
+  useLibraryUploads,
 } from "../src/components/chat-memory-provider";
 import { useSignOutQuestion } from "../src/components/chrome/sign-out-question";
 import {
@@ -1047,6 +1048,7 @@ type Write = (
   store: DecisionStore,
   topics: AiTopicsDrafts,
   chats: ChatMemory,
+  library: ReturnType<typeof useLibraryUploads>,
 ) => void;
 
 const OFFICE_CHAT: ChatScope = {
@@ -1067,10 +1069,14 @@ function SignOutPage({
 }) {
   const store = useDecisionStores().find(WORKSPACE, ALICE);
   const chats = useChatMemory();
+  const library = useLibraryUploads();
   const [topics] = React.useState(createItemMemory<AiTopicsDraft | null>);
   return (
     <AiTopicsDraftsProvider value={topics}>
-      <button type="button" onClick={() => write(store, topics, chats)}>
+      <button
+        type="button"
+        onClick={() => write(store, topics, chats, library)}
+      >
         Write it
       </button>
       <SignOutButton onSignOut={onSignOut} />
@@ -1109,7 +1115,7 @@ function SignOutButton({ onSignOut }: { readonly onSignOut: () => void }) {
   const { ask, question } = useSignOutQuestion(async () => {
     onSignOut();
     return "out";
-  });
+  }, []);
   return (
     <>
       <button type="button" onClick={() => void ask()}>
@@ -1303,6 +1309,20 @@ describe("a sign-out", () => {
     expect(app.textOf("sign-out-question")).toContain(
       "You did not send or save an answer.",
     );
+  });
+
+  test("[control:library-leave-mixed] a missing workspace name hides neither a Library draft nor a message", async () => {
+    const { app, isOut } = await lossOf((_, __, chats, library) => {
+      chats.setDraft(OFFICE_CHAT, { text: TEXT });
+      library.write(WORKSPACE, { description: TEXT });
+    });
+    const warning = app.textOf("sign-out-question");
+    expect(warning).toContain("You did not send or save a message.");
+    expect(warning).toContain("Library in another workspace");
+    expect(warning).toContain("You will lose the text you wrote.");
+    expect(warning).not.toContain(TEXT);
+    expect(warning).not.toContain(WORKSPACE);
+    expect(isOut()).toBe(false);
   });
 
   test("[control:sign-out-true-words] the open question says at each moment what a sign-out deletes", async () => {

@@ -192,7 +192,8 @@ The Library uses the way of the chat, with the same tile, the same words and the
 - Such a doubt ends only with a clear answer about this key: the file is there, no file is there, or the API refuses it. A start that gives an address also says that no file is there. Stop, a busy API, no answer and a file that changed on the device keep the doubt. A file that never left the device makes no doubt.
 - The API tells a person who lost the chat nothing about it. So the form opens then, and its words keep the doubt.
 - When an upload fails while the person is on a different page, a note there names the reason and leads to the form.
-- A sign-out names a file on its way and ends it.
+- Sign-out and the browser's warning before a reload or tab close use the same list of unfinished Library drafts. Counting running uploads misses a chosen file, a title or description, a stopped upload and a failed one. A chat choice alone and a confirmed arrival leave no draft.
+- Sign-out names each file and looks up the workspace by ID in the current list. It omits the person's text. A lost answer can mean the file is already in the chat, even when a later retry loses access. The warning keeps this distinction. The list updates while the question is open. Confirming sign-out tries to stop running uploads.
 
 ## The attack cases
 

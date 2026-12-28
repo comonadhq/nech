@@ -185,7 +185,8 @@ export function ChatMemoryProvider({
     };
   }, [stores]);
   useAskBeforeLoss(
-    () => stores.memory.hasUnsentWork() || stores.library.countRunning() > 0,
+    () =>
+      stores.memory.hasUnsentWork() || stores.library.listUnsent().length > 0,
   );
   return (
     <ChatMemoryContext.Provider value={stores}>
