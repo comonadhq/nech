@@ -1,5 +1,6 @@
 "use client";
 
+import type { HumanWorkspaceMembershipDto } from "@nech/contracts";
 import {
   Alert,
   AlertDialog,
@@ -9,6 +10,7 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
   Button,
+  buttonVariants,
 } from "@nech/ui";
 import * as React from "react";
 import {
@@ -17,6 +19,8 @@ import {
 } from "../ai-topics/ai-topics-draft";
 import { NOT_SIGNED_OUT, type SignOutOutcome } from "../auth/auth-api";
 import type { UnsentCount } from "../../lib/chat-memory";
+import { fileNameWords } from "../../lib/file-words";
+import type { UnsentLibraryWork } from "../../lib/library-upload";
 import { useChatMemory, useLibraryUploads } from "../chat-memory-provider";
 import { useDecisionStores } from "../home/decision-store";
 import { describeLostTexts, type LostText } from "../home/texts-to-lose";
@@ -26,9 +30,24 @@ const MESSAGE: LostText = "a message";
 const TOPICS: LostText = "the topics of an AI";
 const CHOSEN_FILES =
   "Files that you chose for a message did not go out yet. Nech forgets them when you sign out.";
-const LIBRARY_FILE =
-  "A file for the Library is still on its way. When you sign out, Nech stops it if it is not there yet.";
 const NOTHING_LEFT = "Nothing waits to go out any more. You can sign out now.";
+
+function libraryWords(item: UnsentLibraryWork): string {
+  if (item.kind === "text") return "You will lose the text you wrote.";
+  const name = fileNameWords(item.name);
+  switch (item.kind) {
+    case "file":
+      return `You will lose your draft for “${name}”.`;
+    case "running":
+      return `“${name}” is still on its way. Nech will try to stop the upload.`;
+    case "uncertain":
+      return `“${name}” may already be in the chat. Signing out deletes this draft.`;
+    default: {
+      const unhandled: never = item;
+      return unhandled;
+    }
+  }
+}
 
 function endOfWait(): Promise<void> {
   return new Promise((resolve) => {
@@ -62,11 +81,11 @@ export function lossWords({
 
 type Step = "closed" | "asks" | "leaves" | Exclude<SignOutOutcome, "out">;
 
-const readTitle = (step: Exclude<Step, "closed">, lost: string): string =>
+const readTitle = (step: Exclude<Step, "closed">, hasLoss: boolean): string =>
   step === "asks"
-    ? lost === ""
-      ? "Sign out?"
-      : "Sign out and lose unsent work?"
+    ? hasLoss
+      ? "Sign out and lose unsent work?"
+      : "Sign out?"
     : step === "leaves"
       ? "Signing out"
       : NOT_SIGNED_OUT[step].title;
@@ -78,7 +97,7 @@ function SignOutQuestion({
   onSignOut,
 }: {
   readonly step: Step;
-  readonly lost: string;
+  readonly lost: React.ReactNode;
   readonly onStay: () => void;
   readonly onSignOut: () => void;
 }): React.JSX.Element {
@@ -99,8 +118,8 @@ function SignOutQuestion({
         <AlertDialogContent
           data-testid={step === "asks" ? "sign-out-question" : "sign-out-state"}
         >
-          <AlertDialogTitle>{readTitle(step, lost)}</AlertDialogTitle>
-          <AlertDialogDescription>
+          <AlertDialogTitle>{readTitle(step, Boolean(lost))}</AlertDialogTitle>
+          <AlertDialogDescription className="[overflow-wrap:anywhere]">
             {step === "asks"
               ? lost || NOTHING_LEFT
               : step === "leaves"
@@ -114,10 +133,15 @@ function SignOutQuestion({
           ) : null}
           {step === "leaves" ? null : (
             <div className="mt-4 flex flex-wrap justify-end gap-2">
-              <AlertDialogClose>Stay here</AlertDialogClose>
+              <AlertDialogClose
+                className={buttonVariants({ variant: "secondary", size: "lg" })}
+              >
+                Stay here
+              </AlertDialogClose>
               <Button
                 ref={againRef}
                 type="button"
+                size="lg"
                 variant="danger"
                 onClick={onSignOut}
               >
@@ -131,7 +155,10 @@ function SignOutQuestion({
   );
 }
 
-export function useSignOutQuestion(signOut: () => Promise<SignOutOutcome>): {
+export function useSignOutQuestion(
+  signOut: () => Promise<SignOutOutcome>,
+  workspaces: readonly HumanWorkspaceMembershipDto[],
+): {
   readonly ask: () => Promise<void>;
   readonly question: React.JSX.Element;
 } {
@@ -144,14 +171,14 @@ export function useSignOutQuestion(signOut: () => Promise<SignOutOutcome>): {
   const subscribe = React.useCallback(
     (listener: () => void) => {
       if (!isAsking) return () => undefined;
-      const ends = [memory, library, stores, topics].map((one) =>
+      const ends = [memory, stores, topics].map((one) =>
         one?.subscribe(listener),
       );
       return () => {
         for (const end of ends) end?.();
       };
     },
-    [isAsking, library, memory, stores, topics],
+    [isAsking, memory, stores, topics],
   );
   const readLost = (): string => {
     const texts = [
@@ -161,15 +188,48 @@ export function useSignOutQuestion(signOut: () => Promise<SignOutOutcome>): {
     ];
     return [
       ...lossWords(memory.countUnsent()),
-      ...(library.countRunning() > 0 ? [LIBRARY_FILE] : []),
       ...(texts.length > 0 ? [describeLostTexts(texts)] : []),
     ].join(" ");
   };
   const readWhileAsking = () => (isAsking ? readLost() : "");
-  const lost = React.useSyncExternalStore(
+  const messages = React.useSyncExternalStore(
     subscribe,
     readWhileAsking,
     readWhileAsking,
+  );
+  const readLibrary = () => (isAsking ? library.listUnsent() : null);
+  const drafts = React.useSyncExternalStore(
+    library.subscribe,
+    readLibrary,
+    readLibrary,
+  );
+  const lost = !drafts?.length ? (
+    messages
+  ) : (
+    <>
+      {messages}
+      {drafts.map((item) => {
+        const workspace = workspaces.find(
+          (w) => w.workspaceId === item.workspaceId,
+        );
+        const name = workspace?.workspaceName ?? "another workspace";
+        const sameName =
+          workspace &&
+          workspaces.some(
+            (w) =>
+              w.workspaceId !== item.workspaceId && w.workspaceName === name,
+          );
+        return (
+          <span key={item.workspaceId} className="mt-3 block">
+            <strong className="block font-medium text-ink">
+              Library in <bdi>{name}</bdi>
+              {sameName ? ` /w/${workspace.workspaceSlug}` : null}
+            </strong>{" "}
+            {libraryWords(item)}
+          </span>
+        );
+      })}
+    </>
   );
 
   async function leave(): Promise<void> {
@@ -186,7 +246,7 @@ export function useSignOutQuestion(signOut: () => Promise<SignOutOutcome>): {
 
   return {
     ask: async () => {
-      if (readLost() !== "") setStep("asks");
+      if (readLost() !== "" || library.listUnsent().length > 0) setStep("asks");
       else await leave();
     },
     question: (

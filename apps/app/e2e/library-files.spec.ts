@@ -464,7 +464,7 @@ test("[control:library-e2e-sign-out] a sign-out names the film on its way and en
   await signOut(page);
   const question = page.getByTestId("sign-out-question");
   await expect(question).toContainText(
-    "A file for the Library is still on its way. When you sign out, Nech stops it if it is not there yet.",
+    "Library in Board “workshop.mp4” is still on its way. Nech will try to stop the upload.",
   );
   await question.getByRole("button", { name: "Sign out" }).click();
   await page.waitForURL(/\/login/, { timeout: 10_000 });

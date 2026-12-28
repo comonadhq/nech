@@ -291,6 +291,10 @@ Result: the choice applies to each composer in this browser. On a touch screen, 
 
 Trigger: the person selects Sign out in the account menu of the sidebar, the rail or the drawer, or on `/onboarding`.
 
+Before signing out, Nech lists unfinished Library work from every workspace in this tab. Each entry names the workspace and the file, when there is one. The title and description stay private. If two workspaces have the same name, their addresses distinguish them. If the workspace list is unavailable, the warning still appears.
+
+The question explains when a file may already be in the chat. An upload that finishes while the question is open leaves the list. **Stay here** keeps the drafts. A confirmed sign-out dismisses them without a second browser question.
+
 1. In a Workspace, the client stops the realtime stream and shows "Signing out". The page and its texts stay.
 2. The browser sends `POST /api/auth/logout`.
 3. The route clears the session, pending Workspace Invite and pending OAuth cookies.

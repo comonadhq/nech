@@ -353,7 +353,7 @@ function LiveWorkspace({
     end,
   ]);
 
-  const signOut = useSignOutQuestion(endSession);
+  const signOut = useSignOutQuestion(endSession, view.memberships);
 
   if (session === "ended") return <main>Signing out…</main>;
   return (

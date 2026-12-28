@@ -79,6 +79,10 @@ To send a file again that is already in the conversation, press the plus and sel
 
 You can also upload a file with a title in **Library** under **Artefacts**. The members of the chat can open it after the virus check. With no title, the file has its own name.
 
+Your file, title and description stay in this tab while you visit other pages in Nech. If you sign out with an unfinished upload or draft, Nech asks first. Choose **Stay here** to keep working. If a file may already be in the chat, the question says so. When the form offers **Try again**, you can use it without sending a second copy.
+
+Your browser may also warn you before you reload or close the tab. If you leave, you lose the draft.
+
 ## Share a file with an agent
 
 Paste this prompt in your AI. Change the names first.`,

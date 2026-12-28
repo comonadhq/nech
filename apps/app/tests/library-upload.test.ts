@@ -106,13 +106,106 @@ const press = (
 const wordsOf = (library: LibraryUploads) => endWords(library.getState("w1"));
 const kindOf = (library: LibraryUploads, workspaceId = "w1") =>
   library.getState(workspaceId).upload.kind;
+const running = (library: LibraryUploads) =>
+  library.listUnsent().filter((item) => item.kind === "running");
 
 describe("the upload of one file into the Library", () => {
+  test("[control:library-leave-text] a draft belongs to its workspace until the person removes it", () => {
+    const { library } = createHarness();
+    expect(library.listUnsent()).toEqual([]);
+    library.write("w1", {
+      conversationId: "office",
+      title: " ",
+      description: "\n",
+    });
+    expect(library.listUnsent()).toEqual([]);
+    library.write("w1", { title: "Hire" });
+    library.write("w2", { description: "Price of the tables" });
+    expect(library.listUnsent()).toEqual([
+      { workspaceId: "w1", kind: "text" },
+      { workspaceId: "w2", kind: "text" },
+    ]);
+    library.write("w2", { chosen: OFFER });
+    library.write("w1", { title: "" });
+    expect(library.listUnsent()).toEqual([
+      { workspaceId: "w2", kind: "file", name: "offer.txt" },
+    ]);
+    library.write("w2", { chosen: null });
+    expect(library.listUnsent()).toEqual([{ workspaceId: "w2", kind: "text" }]);
+    library.clear();
+    expect(library.listUnsent()).toEqual([]);
+  });
+
+  test("[control:library-leave-outcomes] only an arrival clears the draft and a missing answer keeps its warning", async () => {
+    const ends: readonly [UploadOutcome, "file" | "uncertain" | "clear"][] = [
+      [NO_FILE, "file"],
+      [{ kind: "refused", reason: "No space" }, "file"],
+      [{ kind: "busy" }, "file"],
+      [{ kind: "busy", why: "no-line" }, "file"],
+      [{ kind: "no-access" }, "file"],
+      [{ kind: "no-access", canBeThere: true }, "uncertain"],
+      [{ kind: "busy", why: "can-be-there" }, "uncertain"],
+      [NO_ANSWER, "uncertain"],
+      [FILM_IS_THERE, "clear"],
+    ];
+    for (const [end, kind] of ends) {
+      const { library, answer } = createHarness();
+      const run = press(library, office, FILM, "Lisbon");
+      const file = { workspaceId: "w1", name: "film.mov" };
+      expect(library.listUnsent()).toEqual([{ ...file, kind: "running" }]);
+      answer(end);
+      await run;
+      expect(library.listUnsent(), JSON.stringify(end)).toEqual(
+        kind === "clear" ? [] : [{ ...file, kind }],
+      );
+      if (kind === "clear") {
+        library.write("w1", { title: "Next film" });
+        expect(library.listUnsent()).toEqual([
+          { workspaceId: "w1", kind: "text" },
+        ]);
+      }
+    }
+  });
+
+  test("[control:library-leave-retry] a retry that loses the chat keeps the doubt until the file is removed", async () => {
+    const { library, answer } = createHarness();
+    const first = press(library, office, OFFER);
+    answer(NO_ANSWER);
+    await first;
+    const retry = library.tryAgain("w1");
+    expect(library.listUnsent()).toEqual([
+      { workspaceId: "w1", kind: "uncertain", name: "offer.txt" },
+    ]);
+    answer({ kind: "no-access" });
+    await retry;
+    expect(library.listUnsent()).toEqual([
+      { workspaceId: "w1", kind: "uncertain", name: "offer.txt" },
+    ]);
+    library.write("w1", { chosen: null });
+    expect(library.listUnsent()).toEqual([]);
+  });
+
+  test("[control:library-leave-progress] a fresh upload address ends the doubt about the previous attempt", async () => {
+    const { library, answer, calls } = createHarness();
+    const first = press(library, office, FILM);
+    answer(NO_ANSWER);
+    await first;
+    const retry = library.tryAgain("w1");
+    const file = { workspaceId: "w1", name: "film.mov" };
+    calls[1]?.[4].tell({ kind: "waiting" });
+    expect(library.listUnsent()).toEqual([{ ...file, kind: "uncertain" }]);
+    calls[1]?.[4].tell({ kind: "uploading", percent: 0, isAgain: false });
+    expect(library.listUnsent()).toEqual([{ ...file, kind: "running" }]);
+    answer(FILM_IS_THERE);
+    await retry;
+    expect(library.listUnsent()).toEqual([]);
+  });
+
   test("[control:library-file-arrives] a file that arrived is named with its chat, and the form is empty and has no chat", async () => {
     const { library, calls, sent, answer } = createHarness();
     library.write("w1", { description: "Day 2" });
     const run = press(library, office, FILM, "Workshop");
-    expect(library.countRunning()).toBe(1);
+    expect(running(library)).toHaveLength(1);
     expect(library.getState("w1").draft.conversationId).toBe("office");
     calls[0]?.[4].tell({ kind: "uploading", percent: 43, isAgain: false });
     expect(library.getState("w1").upload).toMatchObject({
@@ -134,7 +227,7 @@ describe("the upload of one file into the Library", () => {
       },
     });
     expect(wordsOf(library)).toBe("film.mov arrived in #office.");
-    expect(library.countRunning()).toBe(0);
+    expect(library.listUnsent()).toHaveLength(0);
     expect(sent()).toEqual(["#office, film.mov, Workshop, key 1"]);
     expect(calls[0]?.[1].library?.description).toBe("Day 2");
   });
@@ -437,7 +530,7 @@ describe("the upload of one file into the Library", () => {
     await next;
     expect(kindOf(library, "w2")).toBe("unknown");
     expect(told).toEqual([]);
-    expect(library.countRunning()).toBe(0);
+    expect(running(library)).toHaveLength(0);
   });
 
   test("[control:library-file-person] the next person at this screen finds no file and no text of the person before, also after a late answer", async () => {
@@ -452,7 +545,7 @@ describe("the upload of one file into the Library", () => {
       await run;
       expect(library.getState("w1")).toEqual(NOTHING_LEFT);
       expect(countLeft()).toBe(0);
-      expect(library.countRunning()).toBe(0);
+      expect(library.listUnsent()).toHaveLength(0);
     }
   });
 
@@ -460,7 +553,7 @@ describe("the upload of one file into the Library", () => {
     const { library, sent } = createHarness();
     void press(library, office, FILM, "Workshop");
     void press(library, elsewhere, OFFER, "Offer");
-    expect(library.countRunning()).toBe(2);
+    expect(running(library)).toHaveLength(2);
     library.stop("w1");
     expect(library.getState("w1").upload).toMatchObject({ isStopping: true });
     expect(library.getState("w2").upload).toMatchObject({ isStopping: false });
