@@ -440,6 +440,7 @@ export {
   type InlineMentionScan,
 } from "./mentions";
 export * from "./project-steering";
+export * from "./project-integration";
 export * from "./connect-guide";
 export * from "./mcp-instructions";
 export * from "./mcp-prompts";

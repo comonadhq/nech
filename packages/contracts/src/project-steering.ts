@@ -29,15 +29,16 @@ export interface ProjectInstructionsInput {
 function label(value: string) {
   return JSON.stringify(value.trim()).replaceAll("`", "\\u0060");
 }
+export function projectFrontmatter(target: ProjectTarget): string {
+  return target === "cursor-mdc"
+    ? "---\ndescription: Coordinate project tasks with the Nech channel\nalwaysApply: true\n---\n"
+    : "";
+}
 export function buildProjectInstructions(
   input: ProjectInstructionsInput,
 ): string {
-  const frontmatter =
-    input.target === "cursor-mdc"
-      ? "---\ndescription: Coordinate project tasks with the Nech channel\nalwaysApply: true\n---\n"
-      : "";
   return (
-    frontmatter +
+    projectFrontmatter(input.target) +
     [
       "## Nech project channel",
       "",
