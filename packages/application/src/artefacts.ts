@@ -801,6 +801,10 @@ export const ArtefactServiceLive: Layer.Layer<
             contentTruncated: false,
             contentVersionNumber: targetVersion.versionNumber,
             previewUnavailableReason: reason,
+            ...((reason === "not_ready" || reason === "unsupported_mime") &&
+            targetVersion.picture !== undefined
+              ? { picture: targetVersion.picture }
+              : {}),
           });
 
           if (

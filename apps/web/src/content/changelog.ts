@@ -188,6 +188,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 149,
   },
   {
+    id: "a-picture-shows-in-the-library",
+    date: "2026-12-27",
+    label: "New",
+    title: "See a photo before you download it",
+    text: "Select a photo in the Library to see a small copy. Press the picture to enlarge it, or choose Download to save the full file.",
+    pullRequest: 278,
+  },
+  {
     id: "a-question-keeps-its-text",
     date: "2026-12-26",
     label: "Better",

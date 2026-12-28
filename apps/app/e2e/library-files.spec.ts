@@ -539,6 +539,41 @@ test("[control:library-e2e-original] a large photo stays the original without it
   expect(original.length).toBe(stored?.bytes ?? 0);
   expect(original.includes(PLACE_MARK)).toBe(false);
 
+  const start = Promise.withResolvers<void>();
+  await page.route("**/picture?*size=chat", async (route) => {
+    await start.promise;
+    await route.continue();
+  });
+  const detail = detailOf(page);
+  const preview = detail.getByRole("button", { name: "Open harbour.jpg" });
+  const thumb = preview.locator("img");
+  await page.goto(`${board.url}artefacts?artefactId=${stored?.id}`, {
+    waitUntil: "domcontentloaded",
+  });
+  try {
+    await expect(preview).toBeVisible();
+    await preview.scrollIntoViewIfNeeded();
+    const before = await preview.boundingBox();
+    expect(before?.height).toBeGreaterThan(200);
+    await expect(thumb).toHaveJSProperty("naturalWidth", 0);
+    start.resolve();
+    await expect(thumb).toHaveJSProperty("naturalWidth", 683);
+    await expect(thumb).toHaveJSProperty("naturalHeight", 1024);
+    expect(await preview.boundingBox()).toEqual(before);
+  } finally {
+    start.resolve();
+  }
+  await preview.click();
+  const dialog = page.getByRole("dialog", { name: "harbour.jpg" });
+  await expect(dialog.getByTestId("large-picture")).toHaveJSProperty(
+    "naturalHeight",
+    2048,
+  );
+  await expect(dialog.getByText("Inspect")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(preview).toBeFocused();
+
   await page.goto(`${board.url}channels/general`);
   await page.getByRole("button", { name: "Attach files" }).click();
   await page.getByRole("menuitem", { name: "From this chat" }).click();

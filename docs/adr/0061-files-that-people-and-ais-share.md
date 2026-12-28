@@ -83,6 +83,10 @@ Nech reads the width and the height from the first bytes at the upload, and the 
 Each message then says the state and the size of its files. So a page holds a place of the right shape before the picture arrives.
 A version from before this decision has no size. It shows as a card with a download, and a new upload shows as a picture.
 
+The Library uses the same copies and checks. With `includeContent`, `get_artefact` can return the stored `picture.width` and `picture.height` for `contentVersionNumber`. These dimensions let the page reserve space during the virus check. Only a clean version can supply picture bytes. A refusal or revocation removes the dimensions from the reply.
+
+The Library matches the dimensions to the latest version of the selected file. A different version never takes its place. A change of membership or of the file cancels an unfinished detail read and starts a new one. Otherwise an old reply can put a file back on the page after the person has lost access.
+
 The small copy is not in the storage. The restore, the retention, the quota and the export count one object for each version (`ADR 0012`), and a second object breaks that rule.
 
 ### D5. A child process makes the small copy, with limits

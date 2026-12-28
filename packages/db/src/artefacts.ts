@@ -23,6 +23,7 @@ import {
 import {
   MAX_ARTEFACT_TITLE_CODE_POINTS,
   UPLOAD_SENDER_KINDS,
+  type PictureShape,
   type UploadAddressOwner,
 } from "@nech/domain";
 import { and, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
@@ -56,6 +57,7 @@ export type ArtefactScanResultStatus =
   "clean" | "quarantined" | "scan_failed" | "retry";
 
 export interface ArtefactVersionRecord {
+  readonly picture?: PictureShape;
   readonly id: ArtefactVersionId;
   readonly artefactId: ArtefactId;
   readonly versionNumber: number;
@@ -1359,6 +1361,8 @@ export async function getArtefactInTx(
     const verRows = await tx
       .select({
         ...PUBLIC_ARTEFACT_VERSION_COLUMNS,
+        width: artefactVersions.pictureWidth,
+        height: artefactVersions.pictureHeight,
         uploadAddressOwner: UPLOAD_ADDRESS_OWNER,
       })
       .from(artefactVersions)
@@ -1370,7 +1374,12 @@ export async function getArtefactInTx(
     for (const verRow of verRows) {
       const parsedVer = parseSelectedVersionRow(verRow);
       if (!parsedVer.ok) return parsedVer;
-      versions.push(parsedVer.value);
+      const { width, height } = verRow;
+      versions.push(
+        width === null || height === null
+          ? parsedVer.value
+          : { ...parsedVer.value, picture: { width, height } },
+      );
     }
 
     const newest = versions[0];

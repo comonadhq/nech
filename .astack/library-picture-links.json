@@ -1,0 +1,152 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/library-picture.md"],
+  "tests": [
+    "apps/api/tests/pictures.test.ts",
+    "apps/app/tests/b04-workflow-feed-web.test.ts",
+    "apps/app/e2e/library-picture.spec.ts",
+    "apps/app/e2e/library-files.spec.ts",
+    "apps/app/tests/return-url.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "PICTURE-01",
+      "controls": [
+        "library-picture-size",
+        "library-picture-state",
+        "library-picture-open",
+        "library-picture-check",
+        "library-picture-versions",
+        "library-e2e-original"
+      ]
+    },
+    {
+      "criterion": "PICTURE-02",
+      "controls": [
+        "library-picture-open",
+        "library-e2e-original",
+        "library-picture-return",
+        "files-picture-door",
+        "b04-artefacts-model"
+      ]
+    },
+    {
+      "criterion": "PICTURE-03",
+      "controls": [
+        "library-picture-access",
+        "library-picture-late",
+        "library-picture-versions",
+        "library-picture-state",
+        "files-picture-door",
+        "files-picture-refusal"
+      ]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b04-feed-model",
+      "kind": "regression",
+      "reason": "The existing workflow test covers the feed or module size outside the preview."
+    },
+    {
+      "control": "b04-module-size",
+      "kind": "regression",
+      "reason": "The existing workflow test covers the feed or module size outside the preview."
+    },
+    {
+      "control": "b11-web-scopes",
+      "kind": "regression",
+      "reason": "The existing sign-in test covers OAuth or pictures attached to a waiting text."
+    },
+    {
+      "control": "cimd-cookie-bounds",
+      "kind": "regression",
+      "reason": "The existing sign-in test covers OAuth or pictures attached to a waiting text."
+    },
+    {
+      "control": "files-ai-door",
+      "kind": "regression",
+      "reason": "The API test checks an AI tool or an existing wait limit that the Library does not change."
+    },
+    {
+      "control": "files-ai-refusal",
+      "kind": "regression",
+      "reason": "The API test checks an AI tool or an existing wait limit that the Library does not change."
+    },
+    {
+      "control": "files-picture-wait",
+      "kind": "regression",
+      "reason": "The API test checks an AI tool or an existing wait limit that the Library does not change."
+    },
+    {
+      "control": "held-picture-sign-in",
+      "kind": "regression",
+      "reason": "The existing sign-in test covers OAuth or pictures attached to a waiting text."
+    },
+    {
+      "control": "library-e2e-broken",
+      "kind": "regression",
+      "reason": "The existing Library upload test checks transfer, interruption or navigation before a file is selected for preview."
+    },
+    {
+      "control": "library-e2e-closed",
+      "kind": "regression",
+      "reason": "The existing Library upload test checks transfer, interruption or navigation before a file is selected for preview."
+    },
+    {
+      "control": "library-e2e-elsewhere",
+      "kind": "regression",
+      "reason": "The existing Library upload test checks transfer, interruption or navigation before a file is selected for preview."
+    },
+    {
+      "control": "library-e2e-gone-chat",
+      "kind": "regression",
+      "reason": "The existing Library upload test checks transfer, interruption or navigation before a file is selected for preview."
+    },
+    {
+      "control": "library-e2e-keyboard",
+      "kind": "regression",
+      "reason": "The existing Library upload test checks transfer, interruption or navigation before a file is selected for preview."
+    },
+    {
+      "control": "library-e2e-open-phone",
+      "kind": "regression",
+      "reason": "The existing Library upload test checks transfer, interruption or navigation before a file is selected for preview."
+    },
+    {
+      "control": "library-e2e-return",
+      "kind": "regression",
+      "reason": "The existing Library upload test checks transfer, interruption or navigation before a file is selected for preview."
+    },
+    {
+      "control": "library-e2e-row",
+      "kind": "regression",
+      "reason": "The existing Library upload test checks transfer, interruption or navigation before a file is selected for preview."
+    },
+    {
+      "control": "library-e2e-send",
+      "kind": "regression",
+      "reason": "The existing Library upload test checks transfer, interruption or navigation before a file is selected for preview."
+    },
+    {
+      "control": "library-e2e-sign-out",
+      "kind": "regression",
+      "reason": "The existing Library upload test checks transfer, interruption or navigation before a file is selected for preview."
+    },
+    {
+      "control": "library-e2e-stop",
+      "kind": "regression",
+      "reason": "The existing Library upload test checks transfer, interruption or navigation before a file is selected for preview."
+    },
+    {
+      "control": "library-e2e-stop-late",
+      "kind": "regression",
+      "reason": "The existing Library upload test checks transfer, interruption or navigation before a file is selected for preview."
+    },
+    {
+      "control": "library-e2e-unknown",
+      "kind": "regression",
+      "reason": "The existing Library upload test checks transfer, interruption or navigation before a file is selected for preview."
+    }
+  ]
+}

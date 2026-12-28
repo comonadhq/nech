@@ -19,6 +19,7 @@ import {
   type FileSurface,
   type PictureBox,
   type PictureShape,
+  type SentPicture,
 } from "../../lib/shared-files";
 import { FileCard } from "./file-card";
 import { PICTURE_EDGE_CLASS } from "./picture-edge";
@@ -241,6 +242,35 @@ function MessagePicture({
         }}
       />
     </Button>
+  );
+}
+
+export function SinglePicture({
+  picture,
+  surface,
+}: {
+  readonly picture: SentPicture;
+  readonly surface: FileSurface;
+}): React.JSX.Element | null {
+  const { file, shape, key } = picture;
+  if (file.state !== "ready" && file.state !== "checking") return null;
+  const box = pictureBox(shape, 1);
+  return (
+    <div className="flex min-w-0 justify-center">
+      {file.state === "checking" ? (
+        <PictureInCheck file={file} box={box} />
+      ) : (
+        <MessagePicture
+          key={key}
+          pictureKey={key}
+          file={file}
+          shape={shape}
+          box={box}
+          addresses={fileAddressesOf(file, surface)}
+          onSettled={undefined}
+        />
+      )}
+    </div>
   );
 }
 

@@ -200,6 +200,7 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
       }
       if (view === "billing") keepEnum("checkout", ["success", "cancel"]);
       if (key) keepId(key);
+      if (view === "artefacts") keepId("picture");
       if (view === "knowledge") keepPicture("heldPicture");
       if (view === "approvals") {
         keepId("conversationId");

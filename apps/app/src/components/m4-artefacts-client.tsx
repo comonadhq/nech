@@ -3,8 +3,12 @@
 import type { ArtefactListItemDto } from "@nech/contracts";
 import { parseAsString, useQueryState } from "nuqs";
 import * as React from "react";
+import { libraryPictureOf } from "../lib/library-picture";
 import type { M4ConversationOption } from "../lib/m4-page-context";
+import { useClientTimeContext } from "../lib/message-feed-model";
 import { UUID_PATTERN } from "../lib/return-url";
+import { SinglePicture } from "./files/message-files";
+import { PictureLayer } from "./files/picture-gallery";
 import { ArtefactDetailCard } from "./artefacts/artefact-detail-card";
 import { ArtefactsListCard } from "./artefacts/artefacts-list-card";
 import { UploadFileCard } from "./artefacts/upload-file-card";
@@ -73,6 +77,17 @@ export function M4ArtefactsClient({
     onSelectArtefact: handleSelect,
   });
 
+  const picture = libraryPictureOf(data.activeDetail);
+  const listPictures = () => {
+    if (data.loadingDetail && data.activeDetail === null) return null;
+    return picture?.file.state === "ready" ? [picture] : [];
+  };
+  const surface = { kind: "library", workspaceSlug } as const;
+  const timeContext = useClientTimeContext();
+  const openArtefact = (artefactId: string) => {
+    data.selectArtefact(artefactId);
+    setOpened({ artefactId });
+  };
   const isOpenedLoaded =
     opened?.artefactId === selectedId && !data.loadingDetail;
   React.useEffect(() => {
@@ -92,11 +107,8 @@ export function M4ArtefactsClient({
           viewerParticipantId={viewerParticipantId}
           chats={activeConversations}
           askedChatId={initialConversationId}
-          onArrived={() => void data.refreshList()}
-          onOpen={(artefactId) => {
-            data.selectArtefact(artefactId);
-            setOpened({ artefactId });
-          }}
+          onArrived={data.refreshAll}
+          onOpen={openArtefact}
         />
 
         <div className="grid gap-6 lg:grid-cols-12">
@@ -110,27 +122,41 @@ export function M4ArtefactsClient({
             hasMore={data.hasMore}
             listError={data.listError}
             onApplyFilter={data.applyFilter}
-            onRefresh={() => void data.refreshList()}
-            onSelect={data.selectArtefact}
+            onRefresh={data.refreshAll}
+            onSelect={openArtefact}
             onLoadMore={() => void data.loadMore()}
           />
 
-          <ArtefactDetailCard
-            ref={detailRef}
-            workspaceSlug={workspaceSlug}
-            viewerParticipantId={viewerParticipantId}
-            canManageWorkspace={canManageWorkspace}
-            activeDetail={data.activeDetail}
-            loadingDetail={data.loadingDetail}
-            actionError={data.actionError}
-            actionNotice={data.actionNotice}
-            busyAction={data.busyAction}
-            revokeReason={data.revokeReason}
-            onRevokeReasonChange={data.setRevokeReason}
-            onRevoke={(id, action, version) =>
-              void data.revokeArtefact(id, action, version)
-            }
-          />
+          <PictureLayer
+            addressName="picture"
+            surface={surface}
+            timeContext={timeContext}
+            goneWords="This picture is no longer available."
+            hasMorePictures={false}
+            listPictures={listPictures}
+          >
+            <ArtefactDetailCard
+              ref={detailRef}
+              picture={
+                picture === null ? null : (
+                  <SinglePicture picture={picture} surface={surface} />
+                )
+              }
+              workspaceSlug={workspaceSlug}
+              viewerParticipantId={viewerParticipantId}
+              canManageWorkspace={canManageWorkspace}
+              activeDetail={data.activeDetail}
+              loadingDetail={data.loadingDetail}
+              actionError={data.actionError}
+              actionNotice={data.actionNotice}
+              busyAction={data.busyAction}
+              revokeReason={data.revokeReason}
+              onRevokeReasonChange={data.setRevokeReason}
+              onRevoke={(id, action, version) =>
+                void data.revokeArtefact(id, action, version)
+              }
+            />
+          </PictureLayer>
         </div>
       </div>
     </main>

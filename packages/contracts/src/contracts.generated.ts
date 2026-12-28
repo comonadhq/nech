@@ -5447,6 +5447,10 @@ export interface GetArtefactResponseDto {
   readonly contentEncoding: "utf8" | null;
   readonly contentTruncated: boolean;
   readonly contentVersionNumber: number | null;
+  readonly picture?: {
+    readonly height: number;
+    readonly width: number;
+  };
   readonly previewUnavailableReason: "not_ready" | "quarantined" | "scan_failed" | "revoked" | "unsupported_mime" | "invalid_utf8" | "integrity_mismatch" | "storage_unavailable" | null;
   readonly versions: readonly ({
     readonly artefactId: string;

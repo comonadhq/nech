@@ -33,7 +33,7 @@ import type {
 } from "@nech/contracts";
 import { isRecord } from "./shared";
 import { readUploadAddressOwner } from "./upload-address";
-import { parseStrictStoredBlocks } from "./workspace-shell-model";
+import { parseStrictStoredBlocks, readPicture } from "./workspace-shell-model";
 
 export type BadgeTone = "neutral" | "accent" | "success" | "warning" | "danger";
 
@@ -760,6 +760,7 @@ export function parseGetArtefactResponse(
     contentTruncated: raw.contentTruncated,
     contentVersionNumber: raw.contentVersionNumber,
     previewUnavailableReason: raw.previewUnavailableReason,
+    ...readPicture(raw.picture),
   };
 }
 

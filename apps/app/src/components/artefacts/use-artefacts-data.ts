@@ -12,6 +12,7 @@ import {
 } from "@tanstack/react-query";
 import * as React from "react";
 import { mergePaginatedItems, resolveActiveDetail } from "../../lib/list-sync";
+import { restartQueries } from "../../lib/restart-queries";
 import { useOptionalWorkspaceId } from "../providers";
 import { useWorkspaceEvent } from "../workspace-chrome";
 import {
@@ -97,8 +98,9 @@ export function useArtefactsData({
         : undefined,
   });
 
+  const detailKey = ["artefact-detail", workspaceScope, selectedId] as const;
   const detailQuery = useQuery<GetArtefactResponseDto, Error>({
-    queryKey: ["artefact-detail", workspaceScope, selectedId] as const,
+    queryKey: detailKey,
     enabled: selectedId !== null,
     gcTime: 0,
     retry: false,
@@ -152,12 +154,10 @@ export function useArtefactsData({
     [queryClient, workspaceScope],
   );
 
-  const refreshAll = React.useCallback(() => {
+  const refreshAll = () => {
     void listQuery.refetch();
-    if (selectedIdRef.current !== null) {
-      void detailQuery.refetch();
-    }
-  }, [listQuery, detailQuery]);
+    if (selectedId !== null) void restartQueries(queryClient, detailKey);
+  };
 
   useWorkspaceEvent(["artefacts"], refreshAll);
 
@@ -217,7 +217,7 @@ export function useArtefactsData({
     setRevokeReason,
     selectArtefact,
     applyFilter,
-    refreshList: () => listQuery.refetch(),
+    refreshAll,
     loadMore: () => listQuery.fetchNextPage(),
     revokeArtefact: (
       targetArtefactId: string,

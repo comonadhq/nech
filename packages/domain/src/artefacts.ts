@@ -20,6 +20,7 @@ import {
 import { photoLocation, photoLocationProblem } from "@nech/contracts";
 import { Data, Effect, Schema } from "effect";
 import {
+  ArtefactRefBlockSchema,
   Conflict,
   ConversationUnavailable,
   Forbidden,
@@ -1450,6 +1451,7 @@ export const GetArtefactInputSchema = Schema.Struct({
 export const GetArtefactResponseSchema = Schema.Struct({
   artefact: ArtefactSummaryWireSchema,
   versions: Schema.Array(ArtefactVersionWireSchema),
+  picture: ArtefactRefBlockSchema.fields.picture,
   content: Schema.NullOr(Schema.String),
   contentEncoding: Schema.NullOr(Schema.Literal("utf8")),
   contentTruncated: Schema.Boolean,
@@ -1789,6 +1791,7 @@ export interface AdminRevokeArtefactCommand {
 }
 
 export interface ArtefactVersionSnapshot {
+  readonly picture?: PictureShape;
   readonly id: ArtefactVersionId;
   readonly artefactId: ArtefactId;
   readonly versionNumber: number;
@@ -1845,6 +1848,7 @@ export interface ListArtefactsSnapshot {
 }
 
 export interface GetArtefactSnapshot {
+  readonly picture?: PictureShape;
   readonly artefact: ArtefactSummarySnapshot;
   readonly versions: readonly ArtefactVersionSnapshot[];
   readonly content: string | null;
@@ -2416,6 +2420,7 @@ export function toGetArtefactWireRecord(
   return {
     artefact: toArtefactSummaryWireRecord(snapshot.artefact),
     versions: snapshot.versions.map(toArtefactVersionWireRecord),
+    ...(snapshot.picture === undefined ? {} : { picture: snapshot.picture }),
     content: snapshot.content,
     contentEncoding: snapshot.contentEncoding,
     contentTruncated: snapshot.contentTruncated,

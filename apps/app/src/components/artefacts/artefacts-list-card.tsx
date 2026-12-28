@@ -60,7 +60,7 @@ export function ArtefactsListCard({
   return (
     <section
       aria-label="Workspace artefacts list"
-      className="space-y-4 lg:col-span-5"
+      className="min-w-0 space-y-4 lg:col-span-5"
     >
       <Card>
         <CardHeader>
@@ -172,7 +172,7 @@ export function ArtefactsListCard({
                           </Badge>
                         </span>
                         {item.latestVersion !== null ? (
-                          <span className="text-xs opacity-80">
+                          <span className="max-w-full truncate text-xs opacity-80">
                             {item.latestVersion.filename} · v
                             {item.latestVersion.versionNumber} ·{" "}
                             {formatByteSize(item.latestVersion.sizeBytes)}

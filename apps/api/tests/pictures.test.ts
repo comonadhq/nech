@@ -63,6 +63,38 @@ const endScan = (f: Fixture, versionId: string) =>
     set scan_status = 'clean', scan_verdict = 'clean', scan_engine = 'test', scan_attempt = 1, scanned_at = now()
     where id = ${versionId}`;
 
+test("[control:library-picture-size] the file detail reserves the same space during and after the scan", () =>
+  fixture(async (f) => {
+    const api = complianceApi(f);
+    try {
+      const { artefactId, versionId } = await sharePhoto(f, api);
+      const path = `/v1/artefacts/detail?artefactId=${artefactId}`;
+      const read = async (includeContent: boolean) => {
+        const reply = await api.request(
+          `${path}&includeContent=${includeContent}`,
+        );
+        expect(reply.status).toBe(200);
+        return reply.json();
+      };
+      const picture = { width: 3000, height: 2000 };
+      expect(await read(false)).not.toHaveProperty("picture");
+      expect(await read(true)).toMatchObject({
+        contentVersionNumber: 1,
+        previewUnavailableReason: "not_ready",
+        picture,
+      });
+      await endScan(f, versionId);
+      expect(await read(true)).toMatchObject({
+        contentVersionNumber: 1,
+        picture,
+      });
+      await f.admin`update public.artefact_versions set revoked_at = now(), revoked_by_participant_id = ${f.owner} where id = ${versionId}`;
+      expect(await read(true)).not.toHaveProperty("picture");
+    } finally {
+      await api.runtime.dispose();
+    }
+  }));
+
 test("[control:files-picture-door] a member gets a small picture with no place, and each view asks for the access again", () =>
   fixture(async (f) => {
     const api = complianceApi(f);
