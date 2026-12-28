@@ -48,6 +48,10 @@
       "obligation": "PROJECT-GUIDE-01"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "PROJECT-LINK-01"
+    },
+    {
       "path": "apps/web/src/content/communication.ts",
       "obligation": "PROJECT-GUIDE-01"
     },

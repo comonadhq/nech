@@ -1025,6 +1025,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 220,
   },
   {
+    id: "set-up-projects-after-your-ai-answers",
+    date: "2026-12-28",
+    label: "Better",
+    title: "Go from adding your AI to setting up its projects",
+    text: "When your AI answers the question in Add your AI, choose Set up projects to open its profile in People and AI. You can use the same connection for several projects.",
+    pullRequest: 284,
+  },
+  {
     id: "share-links-from-an-agent",
     date: "2026-12-20",
     label: "New",
