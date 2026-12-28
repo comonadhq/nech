@@ -9,7 +9,7 @@ import {
   type WorkspaceShellChannelDto,
   type WorkspaceShellParticipantDto,
 } from "@nech/contracts";
-import { Alert, Button } from "@nech/ui";
+import { Button } from "@nech/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useReducer, useState } from "react";
 import {
@@ -19,7 +19,6 @@ import {
   integrationConnection,
   integrationOutputs,
   integrationRules,
-  knownScopes,
   type ChannelMembers,
   type IntegrationClient,
   type PromptAction,
@@ -27,24 +26,24 @@ import {
 import type { ItemMemory } from "../../lib/item-memory";
 import { peopleDirectoryQuery } from "../agents/use-people-directory";
 import { Choice, TextField } from "../chrome/workspace-controls";
-import {
-  fetchAdminConnections,
-  fetchConnectionCredentials,
-} from "../connections/connections-api";
+import { fetchAdminConnections } from "../connections/connections-api";
 import {
   ChannelInstructionsPanel,
   type DraftEditor,
   type InstructionsDraft,
 } from "./channel-instructions-panel";
+import { useConnectionScopes } from "./use-connection-scopes";
 import { ProjectRows } from "./integration-builder-projects";
 import { Advanced, Outputs } from "./integration-builder-outputs";
 import {
+  MissingPermissions,
   Participation,
   Segments,
   Switchboard,
 } from "./integration-builder-switchboard";
 
 interface Context {
+  readonly initialClientId?: string | null;
   readonly workspaceId: string;
   readonly workspaceSlug: string;
   readonly channel: WorkspaceShellChannelDto;
@@ -86,6 +85,7 @@ export function ProjectAgentConnectPanel(
       builder={(editor) =>
         !isArchived && apiOrigin ? (
           <ChannelIntegrationBuilder
+            key={props.initialClientId}
             {...props}
             apiOrigin={apiOrigin}
             editor={editor}
@@ -111,26 +111,11 @@ function useGrantedScopes(
     enabled && !connections.isError
       ? integrationConnection(connections.data ?? [], client)
       : undefined;
-  const credentials = useQuery({
-    queryKey: [
-      "admin-connection-credentials",
-      workspaceId,
-      connection?.connectionId,
-    ],
-    enabled: !!connection,
-    retry: false,
-    gcTime: 0,
-    queryFn: ({ signal }) =>
-      connection
-        ? fetchConnectionCredentials(
-            workspaceSlug,
-            connection.connectionId,
-            signal,
-          )
-        : Promise.resolve([]),
-  });
-  if (!connection || !credentials.data || credentials.isError) return undefined;
-  return knownScopes(credentials.data, credentials.dataUpdatedAt);
+  return useConnectionScopes(
+    workspaceSlug,
+    workspaceId,
+    connection?.connectionId,
+  );
 }
 
 function ChannelIntegrationBuilder(
@@ -154,7 +139,12 @@ function ChannelIntegrationBuilder(
     directory.isError ? undefined : directory.data,
   );
   const [selection, setSelection] = useState(
-    () => clients.find((c) => c.membership !== "preset")?.id ?? "claude-code",
+    () =>
+      clients.find(
+        (c) => c.membership !== "preset" && c.id === props.initialClientId,
+      )?.id ??
+      clients.find((c) => c.membership !== "preset")?.id ??
+      "claude-code",
   );
   const client =
     clients.find((c) => c.id === selection) ??
@@ -300,12 +290,7 @@ function BuilderControls(
       {output.error ? (
         <p className="text-sm text-warning">{output.error}</p>
       ) : null}
-      {output.missing.length ? (
-        <Alert tone="warning">
-          This connection needs permission to{" "}
-          {new Intl.ListFormat("en-GB").format(output.missing)}.
-        </Alert>
-      ) : null}
+      <MissingPermissions missing={output.missing} />
       <Advanced
         preset={client.preset}
         target={fileTarget}

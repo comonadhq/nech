@@ -1,4 +1,4 @@
-import { WORKFLOW_STATUS_TAGS } from "@nech/contracts";
+import { AGENT_PRESET_SLUGS, WORKFLOW_STATUS_TAGS } from "@nech/contracts";
 import { statuses } from "./approvals-model";
 import { buildWorkHref } from "./old-work-addresses";
 import { buildPeopleHref, readPeopleAddress } from "./people-address";
@@ -215,6 +215,8 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
       }
       if (view === "connections") {
         keepEnum("tab", ["connections", "deliveries", "held"]);
+        keepEnum("new", ["1"]);
+        keepEnum("preset", AGENT_PRESET_SLUGS);
         keepId("agent");
       }
       if (view === "communications") {
@@ -242,6 +244,7 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
       "view",
       dm ? conversationViews.filter((v) => v !== "audit") : conversationViews,
     );
+    if (!dm && kept.get("view") === "instructions") keepId("ai");
     keepPicture("picture");
     keepId("thread");
     if (kept.has("thread")) {

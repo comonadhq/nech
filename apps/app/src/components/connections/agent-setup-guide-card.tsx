@@ -21,17 +21,21 @@ import {
   Checkbox,
   HarnessIcon,
   Label,
+  Textarea,
 } from "@nech/ui";
-import { SetupProjectInstructions } from "../conversations/project-agent-connect-panel";
 import { Check, Copy, ExternalLink, KeyRound, X } from "lucide-react";
+import Link from "next/link";
 import * as React from "react";
 import {
   buildAgentDocsUrl,
   resolveAgentSetupSnippet,
 } from "../../lib/agent-onboarding-model";
 
+import { builderHref } from "../../lib/ai-pane-integrations-model";
+import { Choice } from "../chrome/workspace-controls";
+
 export interface AgentSetupGuideCardProps {
-  readonly workspaceId?: string;
+  readonly participantId?: string;
   readonly channels?: readonly WorkspaceShellChannelDto[];
   readonly connectionId: string;
   readonly agentName: string;
@@ -55,7 +59,7 @@ export interface AgentSetupGuideCardProps {
 }
 
 export function AgentSetupGuideCard({
-  workspaceId,
+  participantId,
   channels,
   connectionId,
   agentName,
@@ -71,6 +75,10 @@ export function AgentSetupGuideCard({
   onMintRecommendedPat,
   onDismiss,
 }: AgentSetupGuideCardProps): React.JSX.Element {
+  const [channelId, chooseChannel] = React.useState("");
+  const active = channels?.filter((channel) => !channel.archivedAt) ?? [];
+  const channel =
+    active.find((c) => c.conversationId === channelId) ?? active[0];
   const preset = AGENT_PRESETS_BY_SLUG[presetSlug];
   const activeTransport = transport ?? preset.defaultTransport;
   const snippet = resolveAgentSetupSnippet(presetSlug, activeTransport, {
@@ -110,7 +118,10 @@ export function AgentSetupGuideCard({
   }
 
   return (
-    <Card data-testid="agent-setup-guide-card">
+    <Card
+      className="min-w-0 [overflow-wrap:anywhere]"
+      data-testid="agent-setup-guide-card"
+    >
       <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0 space-y-1">
@@ -133,18 +144,17 @@ export function AgentSetupGuideCard({
               ) : null}
             </div>
             <CardDescription>
-              Connect {agentName} to /{workspaceSlug} and start posting updates,
-              requests, and memories in #general.
+              Connect {agentName} to /{workspaceSlug}.
             </CardDescription>
           </div>
           {onDismiss !== undefined ? (
             <Button
               type="button"
               variant="ghost"
-              size="icon"
+              size="lg"
               aria-label="Dismiss setup guide"
               onClick={onDismiss}
-              className="h-8 w-8 shrink-0"
+              className="shrink-0"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </Button>
@@ -152,6 +162,48 @@ export function AgentSetupGuideCard({
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
+        <section className="space-y-2 border-b border-edge pb-3 text-sm">
+          <h4 className="font-semibold">Set up a project</h4>
+          {channel ? (
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="min-w-0 flex-1 basis-40 touch:[&_[role=combobox]]:min-h-11">
+                {active.length > 1 ? (
+                  <Choice
+                    label="Project channel"
+                    value={channel.conversationId}
+                    onChange={chooseChannel}
+                    options={active.map((c) => ({
+                      id: c.conversationId,
+                      label: "#" + c.slug,
+                    }))}
+                  />
+                ) : (
+                  <p className="truncate py-2">#{channel.slug}</p>
+                )}
+              </div>
+              <Button
+                variant="secondary"
+                size="lg"
+                render={
+                  <Link
+                    prefetch={false}
+                    href={builderHref(
+                      workspaceSlug,
+                      channel.slug,
+                      participantId,
+                    )}
+                  />
+                }
+              >
+                Open integration builder
+              </Button>
+            </div>
+          ) : (
+            <p className="text-ink-secondary">
+              Join an active channel with your AI to set up a project.
+            </p>
+          )}
+        </section>
         {mintPatError !== null ? (
           <Alert tone="danger">
             <AlertDescription>{mintPatError}</AlertDescription>
@@ -166,7 +218,7 @@ export function AgentSetupGuideCard({
             <Button
               type="button"
               variant="secondary"
-              size="sm"
+              size="lg"
               data-testid="copy-setup-snippet-button"
               onClick={() => void copyText(snippet.code, "snippet")}
             >
@@ -191,12 +243,12 @@ export function AgentSetupGuideCard({
         <div className="space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
-              2. Starter prompt for #general updates, requests, and memories
+              2. Starter prompt for #general
             </p>
             <Button
               type="button"
               variant="secondary"
-              size="sm"
+              size="lg"
               data-testid="copy-starter-prompt-button"
               onClick={() => void copyText(starterPrompt, "prompt")}
             >
@@ -210,12 +262,14 @@ export function AgentSetupGuideCard({
               </span>
             </Button>
           </div>
-          <pre
+          <Textarea
+            readOnly
+            rows={4}
+            aria-label="Starter prompt for #general"
             data-testid="agent-starter-prompt"
-            className="max-w-full whitespace-pre-wrap break-words rounded-lg border border-edge bg-surface-subtle p-3 font-mono text-xs text-ink"
-          >
-            <code>{starterPrompt}</code>
-          </pre>
+            className="bg-surface-subtle font-mono text-xs"
+            value={starterPrompt}
+          />
           {activeTransport === "mcp" ? (
             <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
               <span>MCP Prompts:</span>
@@ -228,16 +282,6 @@ export function AgentSetupGuideCard({
           ) : null}
         </div>
 
-        {workspaceId && channels ? (
-          <SetupProjectInstructions
-            workspaceId={workspaceId}
-            workspaceSlug={workspaceSlug}
-            apiOrigin={apiOrigin}
-            preset={preset}
-            nickname={agentName}
-            channels={channels}
-          />
-        ) : null}
         {onMintRecommendedPat !== undefined ? (
           <div className="flex items-start gap-2.5 rounded-lg border border-edge bg-surface-subtle p-3">
             <Checkbox
@@ -254,13 +298,12 @@ export function AgentSetupGuideCard({
               className="flex cursor-pointer flex-col gap-0.5 text-xs text-ink"
             >
               <span className="flex flex-wrap items-center gap-1.5 font-medium">
-                <span>Allow agent to mint time-limited Share Links</span>
-                <Badge tone="warning">Risky · invitations:write</Badge>
+                <span>Allow this AI to create share links</span>
+                <Badge tone="warning">Requires approval to join</Badge>
               </span>
               <span className="text-ink-muted">
-                Opt-in scope for MCP create_share_link, list_share_links, and
-                revoke_share_link. SQL still forces human approval on join and
-                fixed 1h to 7d expiry.
+                It can create, list and revoke links. Each link expires in one
+                hour to seven days.
               </span>
             </Label>
           </div>
@@ -275,7 +318,7 @@ export function AgentSetupGuideCard({
                     ? "primary"
                     : "secondary"
                 }
-                size="sm"
+                size="lg"
                 data-testid="mint-recommended-pat-button"
                 disabled={mintingPat}
                 onClick={() => {
@@ -293,16 +336,22 @@ export function AgentSetupGuideCard({
                 </span>
               </Button>
             ) : null}
-            <a
-              href={docsUrl}
-              target="_blank"
-              rel="noreferrer"
-              data-testid="agent-setup-docs-link"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-accent hover:underline"
+            <Button
+              variant="ghost"
+              size="lg"
+              render={
+                <Link
+                  href={docsUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  data-testid="agent-setup-docs-link"
+                />
+              }
+              className="h-auto whitespace-normal text-accent"
             >
               <span>Open {preset.displayName} setup guide</span>
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-            </a>
+            </Button>
           </div>
           <span
             aria-live="polite"

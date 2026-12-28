@@ -285,6 +285,7 @@ export function startSmallDom() {
       HTMLTextAreaElement: DomNode,
       ...OTHER_ELEMENTS,
       MutationObserver: NoObserver,
+      MouseEvent: class extends Event {},
       ResizeObserver: NoObserver,
       requestAnimationFrame: (run: () => void) => {
         run();

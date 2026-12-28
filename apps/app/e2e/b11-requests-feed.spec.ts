@@ -226,6 +226,9 @@ test.describe("B11/S1 request feed badges, immutability controls, and 10-scope P
     );
 
     await page.goto(`${WEB_ORIGIN}/w/${wsSlug}/connections`);
+    await expect(
+      page.getByRole("heading", { name: "Create connection" }),
+    ).toBeVisible();
     await page.getByLabel("Display name").fill("B11 Scope Check Agent");
     await page.getByRole("button", { name: "Create connection" }).click();
     await expect(

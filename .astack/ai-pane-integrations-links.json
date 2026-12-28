@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/ai-pane-integrations.md"],
+  "tests": [
+    "apps/app/tests/ai-pane-integrations.test.ts",
+    "apps/app/tests/ai-update-dialog.test.tsx"
+  ],
+  "links": [
+    {
+      "criterion": "PANE-READ-01",
+      "controls": ["ai-project-visibility", "ai-pane-rows"]
+    },
+    {
+      "criterion": "PANE-SETUP-01",
+      "controls": [
+        "ai-bot-copy",
+        "ai-upgrade",
+        "ai-builder-address",
+        "ai-builder-choice",
+        "connections-list-first",
+        "connections-project"
+      ]
+    }
+  ],
+  "exemptions": []
+}

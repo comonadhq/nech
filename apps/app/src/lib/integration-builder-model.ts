@@ -58,6 +58,12 @@ function presetClient(preset: AgentPreset): IntegrationClient {
   };
 }
 
+export function integrationPreset(provider: string) {
+  return (
+    getAgentPreset(provider) ??
+    AGENT_PRESETS_BY_SLUG[resolveAgentHarness(provider)?.presetSlug ?? "custom"]
+  );
+}
 export function integrationClients(
   members: ChannelMembers,
   participants: readonly WorkspaceShellParticipantDto[],
@@ -87,11 +93,7 @@ export function integrationClients(
     const name = party.name + party.person;
     const provider =
       participant?.primaryProvider ?? person.primaryProvider ?? "custom";
-    const preset =
-      getAgentPreset(provider) ??
-      AGENT_PRESETS_BY_SLUG[
-        resolveAgentHarness(provider)?.presetSlug ?? "custom"
-      ];
+    const preset = integrationPreset(provider);
     clients.set(id, {
       id,
       name,
@@ -322,14 +324,23 @@ function projectOutputs(input: OutputInput) {
   }
 }
 
-export function integrationOutputs(input: OutputInput) {
-  const { client, config, scopes } = input;
-  const rules = buildChannelIntegrationRules(config);
-  const summary = describeIntegrationSummary(config, client.name);
+export function integrationSummary(
+  config: IntegrationConfig,
+  name: string,
+  scopes?: readonly ParticipantScopeDto[],
+) {
+  const summary = describeIntegrationSummary(config, name);
   const missing = scopes
     ? listMissingIntegrationScopes(config, scopes).map(permissionName)
     : [];
-  const shared = { rules, summary, missing };
+  return { summary, missing };
+}
+
+export function integrationOutputs(input: OutputInput) {
+  const shared = {
+    rules: buildChannelIntegrationRules(input.config),
+    ...integrationSummary(input.config, input.client.name, input.scopes),
+  };
   try {
     return { ...shared, ...projectOutputs(input), error: null };
   } catch (error) {

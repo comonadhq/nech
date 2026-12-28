@@ -63,7 +63,7 @@ export function AskField({
   }
 
   return (
-    <div className="grid min-w-0 basis-full gap-1 py-1">
+    <div className="grid min-w-0 grid-cols-1 basis-full gap-1 py-1">
       <form
         method="post"
         noValidate
@@ -84,7 +84,9 @@ export function AskField({
           readOnly={ask.state !== "typing"}
           aria-label={`Ask ${name} a question`}
           aria-describedby={readersId}
-          placeholder={`Ask ${name} a question`}
+          placeholder={
+            name.length > 32 ? "Ask a question" : `Ask ${name} a question`
+          }
           className="field-sizing-content max-h-18 min-h-(--nech-size-form) min-w-0 flex-1 resize-none px-2.5 py-1.25 touch:max-h-24 touch:py-2.5 touch:text-base"
           onChange={(event) => change(event.currentTarget.value)}
           onKeyDown={(event) => {

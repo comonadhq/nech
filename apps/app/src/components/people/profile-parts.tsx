@@ -74,17 +74,20 @@ export function Chips({
 export function SeeAll({
   href,
   what,
+  label = "All",
 }: {
   readonly href: string;
   readonly what: string;
+  readonly label?: "All" | "See all";
 }): React.JSX.Element {
   return (
     <CompactButton
       variant="ghost"
-      aria-label={`All ${what}`}
+      className="touch:min-h-11"
+      aria-label={`${label} ${what}`}
       render={<Link href={href} prefetch={false} />}
     >
-      All
+      {label}
     </CompactButton>
   );
 }

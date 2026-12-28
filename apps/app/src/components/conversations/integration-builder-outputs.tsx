@@ -171,6 +171,27 @@ export function Advanced({
   );
 }
 
+export function PromptChoice({
+  action,
+  change,
+}: {
+  action: PromptAction;
+  change: (v: PromptAction) => void;
+}) {
+  return (
+    <Segments<PromptAction>
+      label="Prompt"
+      value={action}
+      change={change}
+      options={[
+        { value: "setup", label: "Set up" },
+        { value: "upgrade", label: "Upgrade existing" },
+        { value: "bot", label: "Bot prompt" },
+      ]}
+    />
+  );
+}
+
 export function Outputs({
   multi,
   action,
@@ -178,14 +199,23 @@ export function Outputs({
   prompt,
   file,
   promptError,
+  promptOnly = false,
 }: {
+  promptOnly?: boolean;
   multi: boolean;
   action: PromptAction;
-  change: (v: PromptAction) => void;
+  change?: (v: PromptAction) => void;
   prompt: string | null;
   file: string | null;
   promptError: string | null;
 }) {
+  const preview = (
+    <>
+      {promptError ? <Alert tone="warning">{promptError}</Alert> : null}
+      <CopyText label="Prompt" value={prompt} />
+    </>
+  );
+  if (promptOnly) return preview;
   return (
     <Tabs defaultValue="prompt">
       <TabsList look="line" aria-label="Integration output">
@@ -202,20 +232,12 @@ export function Outputs({
         </p>
       ) : null}
       <TabsPanel value="prompt" className="space-y-3">
-        <div className="max-w-sm">
-          <Segments<PromptAction>
-            label="Prompt"
-            value={action}
-            change={change}
-            options={[
-              { value: "setup", label: "Set up" },
-              { value: "upgrade", label: "Upgrade existing" },
-              { value: "bot", label: "Bot prompt" },
-            ]}
-          />
-        </div>
-        {promptError ? <Alert tone="warning">{promptError}</Alert> : null}
-        <CopyText label="Prompt" value={prompt} />
+        {change ? (
+          <div className="max-w-sm">
+            <PromptChoice action={action} change={change} />
+          </div>
+        ) : null}
+        {preview}
       </TabsPanel>
       <TabsPanel value="file">
         <CopyText label="File" value={file} />

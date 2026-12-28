@@ -1,13 +1,22 @@
 "use client";
 
-import type { ListWorkChatsResponseDto } from "@nech/contracts";
-import { PaneSection, ParticipantAvatar } from "@nech/ui";
+import type {
+  ConnectionSummaryDto,
+  ParticipantProfileDto,
+  ListWorkChatsResponseDto,
+} from "@nech/contracts";
+import { Badge, CompactButton, PaneSection, ParticipantAvatar } from "@nech/ui";
 import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import type * as React from "react";
 import {
-  parseOversightListConversationsResponse,
-  type OversightConversationSummary,
-} from "../../lib/oversight-model";
+  listReadChats,
+  nameTalk,
+  othersIn,
+  pickTalks,
+  type AiChannel,
+} from "../../lib/ai-pane-integrations-model";
+import type { OversightConversationSummary } from "../../lib/oversight-model";
 import { parseListWorkChatsResponse } from "../../lib/work-doors";
 import { formatWorkParty, type NamedParty } from "../../lib/work-row";
 import { formatShortTime } from "../../lib/work-words";
@@ -16,6 +25,8 @@ import { formatConversationName } from "../list-page/conversation-name";
 import { readWorkspace } from "../list-page/read-workspace";
 import { useOptionalWorkspaceId } from "../providers";
 import { useKnownParties } from "../work/use-parties";
+import { readAiChats } from "./read-ai-chats";
+import { AiUpdateInstructionsDialog } from "./ai-update-instructions-dialog";
 import {
   Chips,
   PaneRow,
@@ -25,75 +36,20 @@ import {
 } from "./profile-parts";
 
 const NEWEST_TALKS = 3;
-const MAX_CHIPS = 8;
-const CHATS_IN_ONE_READ = 50;
+const MAX_PER_GROUP = 8;
 
 type Chat = OversightConversationSummary;
 type Member = Chat["members"][number];
-type NameOf = (member: Member) => string;
 
 const countChats = (count: number, hasMore = false): string =>
   `${count}${hasMore ? " or more" : ""} ${count === 1 && !hasMore ? "chat" : "chats"}`;
-
-const othersIn = ({ members }: Chat, aiId: string): readonly Member[] =>
-  members.filter(({ participantId }) => participantId !== aiId);
-
-export function pickTalks(
-  chats: readonly Chat[],
-  aiId: string,
-): readonly Chat[] {
-  return chats.filter(
-    (chat) =>
-      chat.accessScope === "agent_owner" &&
-      (chat.kind === "dm" || chat.kind === "group_dm") &&
-      othersIn(chat, aiId).some(({ kind }) => kind !== "human"),
-  );
-}
-
-export function nameTalk(chat: Chat, aiId: string, nameOf: NameOf): string {
-  const [first, second, ...more] = othersIn(chat, aiId).map(nameOf);
-  if (first === undefined) return "Somebody who left";
-  if (second === undefined) return first;
-  return more.length === 0
-    ? `${first} and ${second}`
-    : `${first}, ${second} and ${more.length} more`;
-}
-
-export function listReadChats(
-  chats: readonly Chat[],
-  aiId: string,
-  workspaceSlug: string,
-  nameOf: NameOf,
-): { readonly chips: readonly PaneChip[]; readonly hiddenCount: number } {
-  const base = `/w/${workspaceSlug}`;
-  const chips = chats.flatMap((chat): readonly PaneChip[] => {
-    const { conversationId: id, kind, accessScope, slug } = chat;
-    const isMember = accessScope === "member";
-    if (kind === "private_channel" && !isMember) return [];
-    const [label, href] =
-      slug === null
-        ? [nameTalk(chat, aiId, nameOf), `${base}/dm/${id}`]
-        : [`#${slug}`, `${base}/channels/${slug}`];
-    return [
-      { id, label, href: isMember ? href : `${base}/communications/${id}` },
-    ];
-  });
-  return { chips, hiddenCount: chats.length - chips.length };
-}
 
 function useAiChats(workspaceSlug: string, participantId: string) {
   const scope = useOptionalWorkspaceId() ?? workspaceSlug;
   return useQuery({
     queryKey: ["oversight", scope, "of-one-ai", participantId],
     retry: false,
-    queryFn: ({ signal }) =>
-      readWorkspace({
-        workspaceSlug,
-        path: `oversight/conversations?agentParticipantId=${participantId}&includeMemberConversations=true&limit=${CHATS_IN_ONE_READ}`,
-        parse: parseOversightListConversationsResponse,
-        failure: "Unable to read the chats of this AI.",
-        signal,
-      }),
+    queryFn: ({ signal }) => readAiChats(workspaceSlug, participantId, signal),
   });
 }
 
@@ -113,17 +69,63 @@ function TalkSign({
   );
 }
 
+function ProjectChannels({
+  channels,
+  isStopped,
+}: {
+  channels: readonly AiChannel[];
+  isStopped: boolean;
+}) {
+  return (
+    <ul className="divide-y divide-edge">
+      {channels.map(({ id, label, href, badge, setup }) => (
+        <li
+          key={id}
+          className="flex min-h-9 min-w-0 items-center gap-2 hover:bg-row-hover touch:min-h-12"
+        >
+          <CompactButton
+            size="form"
+            variant="ghost"
+            className="min-w-0 flex-1 shrink justify-start"
+            render={<Link href={href} prefetch={false} />}
+          >
+            <span className="truncate">{label}</span>
+          </CompactButton>
+          {badge ? (
+            <Badge tone={badge === "Unset" ? "neutral" : "accent"}>
+              {badge}
+            </Badge>
+          ) : null}
+          {!isStopped && setup ? (
+            <CompactButton
+              size="form"
+              variant="ghost"
+              aria-label={"Set up " + label}
+              render={<Link href={setup} prefetch={false} />}
+            >
+              Set up
+            </CompactButton>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function OwnAiChats({
   view,
-  participantId,
+  profile,
+  connections,
   isStopped,
   nowMs,
 }: {
   readonly view: WorkspaceShellView;
-  readonly participantId: string;
+  readonly profile: ParticipantProfileDto;
+  readonly connections: readonly ConnectionSummaryDto[];
   readonly isStopped: boolean;
   readonly nowMs: number;
 }): React.JSX.Element | null {
+  const { participantId } = profile;
   const slug = view.workspace.slug;
   const viewerId = view.viewer.participantId;
   const { data, isError, refetch } = useAiChats(slug, participantId);
@@ -148,13 +150,15 @@ export function OwnAiChats({
   const { conversations: chats, hasMore } = data;
   const allHref = `/w/${slug}/communications?agent=${participantId}`;
   const talks = pickTalks(chats, participantId);
-  const { chips, hiddenCount } = listReadChats(
+  const { channels, direct, projects, hiddenCount } = listReadChats(
     chats,
     participantId,
     slug,
     nameOf,
+    view.channels,
   );
-  const more = Math.max(0, chips.length - MAX_CHIPS);
+  const more =
+    hasMore || channels.length > MAX_PER_GROUP || direct.length > MAX_PER_GROUP;
   return (
     <>
       {talks.length === 0 ? null : (
@@ -194,8 +198,12 @@ export function OwnAiChats({
           chats.length === 0 ? undefined : countChats(chats.length, hasMore)
         }
         end={
-          more === 0 ? null : (
-            <SeeAll href={`${allHref}&includeMine=true`} what="its chats" />
+          !more ? null : (
+            <SeeAll
+              href={`${allHref}&includeMine=true`}
+              label="See all"
+              what="its chats"
+            />
           )
         }
       >
@@ -204,7 +212,15 @@ export function OwnAiChats({
             {isStopped ? "It was in no chat." : "It is in no chat yet."}
           </p>
         ) : (
-          <Chips chips={chips.slice(0, MAX_CHIPS)} />
+          <div className="space-y-2">
+            {channels.length ? (
+              <ProjectChannels
+                channels={channels.slice(0, MAX_PER_GROUP)}
+                isStopped={isStopped}
+              />
+            ) : null}
+            <Chips chips={direct.slice(0, MAX_PER_GROUP)} />
+          </div>
         )}
         {hiddenCount === 0 ? null : (
           <p className="mt-2 text-ink-secondary">
@@ -213,6 +229,24 @@ export function OwnAiChats({
               : `${hiddenCount} of them are private channels that you are not in.`}
           </p>
         )}
+        {!isStopped &&
+        profile.active &&
+        !isError &&
+        (projects.length > 0 ||
+          (hasMore &&
+            data.nextCursor &&
+            view.channels.some((c) => !c.archivedAt))) &&
+        connections.some(
+          (c) => c.status === "active" && c.participantId === participantId,
+        ) ? (
+          <AiUpdateInstructionsDialog
+            view={view}
+            profile={profile}
+            channels={projects}
+            cursor={hasMore ? data.nextCursor : null}
+            connections={connections}
+          />
+        ) : null}
       </PaneSection>
     </>
   );
