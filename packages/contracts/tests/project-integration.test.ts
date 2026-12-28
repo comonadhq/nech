@@ -384,6 +384,39 @@ test("[control:integration-setup] one paste installs or upgrades only the intend
   }
 });
 
+test("bot updates follow the selected reporting detail in every mode", () => {
+  const briefRule = "Report each change in one sentence.";
+  const structuredRule = `Open with [START]. Report evidence and the next action. Close with [DONE]. ${STEP_NAME_RULE}`;
+  for (const mode of INTEGRATION_MODES) {
+    const input = { appName: "ChatGPT", channelSlugs: ["launch", "#travel"] };
+    const brief = buildBotUpdatePrompt({
+      ...input,
+      config: { ...defaults, mode, detail: "brief" },
+    });
+    const structured = buildBotUpdatePrompt({
+      ...input,
+      config: { ...defaults, mode, detail: "structured" },
+    });
+    expect(brief).not.toBe(structured);
+    expect(brief).toContain(briefRule);
+    expect(brief).not.toContain(STEP_NAME_RULE);
+    expect(structured).toContain(structuredRule);
+    expect(structured).not.toContain(briefRule);
+    expect(brief.length).toBeLessThanOrEqual(2000);
+    expect(structured.length).toBeLessThanOrEqual(2000);
+  }
+});
+
+test("bot updates reject labels that would push reporting rules or permissions past the prompt limit", () => {
+  const input = { appName: "Claude", config: defaults };
+  const room = 2000 - buildBotUpdatePrompt(input).length;
+  const appName = input.appName + "x".repeat(room);
+  expect(buildBotUpdatePrompt({ ...input, appName })).toHaveLength(2000);
+  expect(() =>
+    buildBotUpdatePrompt({ ...input, appName: appName + "x" }),
+  ).toThrow("2,000 characters");
+});
+
 test("[control:integration-bot] replacement instructions respect local limits before a hosted app posts", () => {
   for (const appName of ["ChatGPT", "Grok", "Claude", "Muse"]) {
     const prompt = buildBotUpdatePrompt({
