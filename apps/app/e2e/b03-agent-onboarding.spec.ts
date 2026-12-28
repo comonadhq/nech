@@ -185,21 +185,56 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
     await expect(humanMessage.getByTestId("sender-badge")).toHaveCount(0);
     await assertZeroAxeViolations(page, "general-feed-with-sender-badge");
 
+    const lookups: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes("/connections")) lookups.push(request.url());
+    });
     await page.getByRole("tab", { name: "Instructions" }).click();
-    await expect(
-      page.getByRole("heading", { name: "Connect agents to this project" }),
-    ).toBeVisible();
-    await page
-      .getByRole("combobox", { name: "Connected agent or client preset" })
-      .click();
+    const builder = page.getByRole("region", {
+      name: "Channel integration builder",
+    });
+    await builder.getByRole("combobox", { name: "AI or client" }).click();
     await page.getByRole("option", { name: /Claude Code macbook.*@/ }).click();
-    await page.getByLabel("Repository (optional)").fill("acme/release");
-    await expect(page.getByLabel("Project instructions preview")).toHaveValue(
-      /acme\/release[\s\S]*threadRootMessageId/,
+    await expect(builder.getByText("In #general")).toBeVisible();
+    await expect(builder.getByText(/Only a workspace owner/)).toBeVisible();
+    await builder.getByLabel("Repository (optional)").fill("acme/release");
+    const prompt = builder.getByLabel("Prompt preview");
+    await expect(prompt).toHaveValue(/^Set up Nech in my project CLAUDE.md/);
+    await builder.getByRole("radio", { name: "Upgrade existing" }).click();
+    await builder.getByRole("radio", { name: "Updates only" }).click();
+    await builder
+      .getByRole("switch", { name: "Screenshots and images" })
+      .click();
+    await expect(prompt).toHaveValue(
+      /^Upgrade Nech[\s\S]*updates only, no screenshots/,
+    );
+    await builder.getByRole("radio", { name: "Full workflow" }).click();
+    await builder
+      .getByRole("switch", { name: "Structured reports for Home" })
+      .click();
+    await expect(builder.getByText("Brief", { exact: true })).toBeVisible();
+    await expect(builder.locator("pre")).toHaveCount(0);
+    await builder.getByRole("button", { name: "Advanced" }).click();
+    await expect(builder.locator("pre")).toContainText(board.general);
+    await builder.getByRole("radio", { name: "Self contained" }).click();
+    await expect(prompt).toHaveValue(/Mode: Full workflow\nDetail: Brief/);
+    await builder.getByRole("radio", { name: "Several projects" }).click();
+    await builder.getByRole("button", { name: "Add project" }).click();
+    await expect(
+      builder.getByRole("button", { name: "Copy prompt" }),
+    ).toBeDisabled();
+    await builder.getByLabel("Repository 2").fill("acme/offers");
+    await expect(prompt).toHaveValue(/^Upgrade Nech in my private global/);
+    await builder.getByRole("tab", { name: "Private routing file" }).click();
+    await expect(builder.getByLabel("File preview")).toHaveValue(
+      /acme\/release[\s\S]*acme\/offers/,
     );
     await expect(
-      page.locator("pre").filter({ hasText: "nech watch" }),
-    ).toContainText(board.general);
+      builder.getByText("Keep this map private. Never commit or post it.", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    expect(lookups).toEqual([]);
     await page.evaluate(() => {
       const store: string[] = [];
       Object.defineProperty(window, "__copiedValues", {
@@ -215,14 +250,10 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
         configurable: true,
       });
     });
-    await page.getByRole("button", { name: "Copy instructions" }).click();
-    await expect(
-      page.getByRole("button", { name: "Instructions copied" }),
-    ).toBeVisible();
+    await builder.getByRole("button", { name: "Copy file" }).click();
+    await expect(builder.getByText("Copied", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Copy nech watch command" }).click();
-    await expect(
-      page.getByRole("button", { name: "Command copied" }),
-    ).toBeVisible();
+    await expect(builder.getByText("Copied", { exact: true })).toHaveCount(2);
     const copied = await page.evaluate(() => {
       const store = Reflect.get(window, "__copiedValues");
       return Array.isArray(store) ? store.map(String) : [];
@@ -242,7 +273,8 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
         configurable: true,
       });
     });
-    await page.getByRole("button", { name: "Copy instructions" }).click();
+    await builder.getByRole("tab", { name: "Paste prompt" }).click();
+    await builder.getByRole("button", { name: "Copy prompt" }).click();
     await expect(
       page.getByText(
         "Clipboard access failed. Select the text and copy it manually.",

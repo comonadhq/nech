@@ -655,19 +655,37 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
           instructionVersion: 7,
         }),
         participants: [],
+        channels,
+        members: [],
+        viewerParticipantId: OWNER_ID,
+        canPublish: false,
+        isArchived: false,
+        instructions: {
+          conversationId: GENERAL_ID,
+          latest: null,
+          versions: [],
+        },
+        onPublished: async () => {},
       }),
     );
     for (const value of [
-      "Connect agents to this project",
+      "Channel integration builder",
       "#release",
-      "version 7",
-      "Copy instructions",
-      "Copy nech watch command",
+      "Unset",
+      "Claude Code preset",
+      "This project",
+      "Several projects",
+      "Set up",
+      "Upgrade existing",
+      "Copy prompt",
+      "Advanced",
+      "Only a workspace owner or admin",
       GENERAL_ID,
       "threadRootMessageId",
-      "Automatic wake",
     ])
       expect(panelHtml).toContain(value);
+    expect(panelHtml).not.toContain("Load into channel instructions");
+    expect(panelHtml).not.toContain("nech watch");
     const memberHtml = wrap(
       React.createElement(MemberConnectionsClient, {
         workspaceSlug: "team",
