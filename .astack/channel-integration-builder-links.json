@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/channel-integration-builder.md"],
+  "tests": [
+    "apps/app/tests/integration-builder-model.test.ts",
+    "apps/app/tests/integration-builder.test.tsx",
+    "apps/app/e2e/integration-builder.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "BUILD-DRAFT-01",
+      "controls": [
+        "builder-rules",
+        "builder-draft",
+        "builder-custom",
+        "builder-managed",
+        "builder-publish"
+      ]
+    },
+    {
+      "criterion": "BUILD-OUTPUT-01",
+      "controls": [
+        "builder-clients",
+        "builder-files",
+        "builder-projects",
+        "builder-bot",
+        "builder-scopes",
+        "builder-rights",
+        "builder-member",
+        "builder-routing"
+      ]
+    }
+  ],
+  "exemptions": []
+}

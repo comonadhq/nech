@@ -49,10 +49,7 @@ import {
 import { DESKTOP_MEDIA_QUERY } from "./chrome/mobile-shell-model";
 import { usePageRefresh } from "./chrome/page-refresh";
 import { ChannelAuditPanel } from "./channel-audit-panel";
-import {
-  ChannelInstructionsPanel,
-  ConversationMembersPanel,
-} from "./conversation-panels";
+import { ConversationMembersPanel } from "./conversation-panels";
 import { KnowledgePanel } from "./knowledge-client";
 import { MemoryPanel } from "./memory-client";
 import { COMPOSER_INPUT_ID } from "./message-composer";
@@ -777,19 +774,16 @@ export function WorkspaceShellClient({
               value="instructions"
               className="mt-0 min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5"
             >
-              {!activeIsArchived && apiOrigin ? (
-                <ProjectAgentConnectPanel
-                  key={activeConversation.channel.conversationId}
-                  apiOrigin={apiOrigin}
-                  workspaceId={view.workspace.id}
-                  workspaceSlug={workspaceSlug}
-                  channel={activeConversation.channel}
-                  participants={view.participants}
-                />
-              ) : null}
-              <ChannelInstructionsPanel
+              <ProjectAgentConnectPanel
+                key={activeConversation.channel.conversationId}
+                apiOrigin={apiOrigin}
+                workspaceId={view.workspace.id}
                 workspaceSlug={workspaceSlug}
-                conversationId={activeConversation.channel.conversationId}
+                channel={activeConversation.channel}
+                channels={view.channels}
+                participants={view.participants}
+                members={activeConversation.members}
+                viewerParticipantId={view.viewer.participantId}
                 instructions={activeConversation.instructions}
                 canPublish={view.viewer.canManageWorkspace}
                 isArchived={activeIsArchived}

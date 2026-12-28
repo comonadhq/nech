@@ -19,6 +19,7 @@ import { useMutation } from "@tanstack/react-query";
 import { BookOpen } from "lucide-react";
 import * as React from "react";
 import { NOT_SENT, readSaveError, type DraftSave } from "../../lib/draft-save";
+import { integrationRules } from "../../lib/integration-builder-model";
 import { formatUtcDateTime } from "../../lib/shared";
 import type { ItemMemory } from "../../lib/item-memory";
 import { useItemDraft } from "../use-item-draft";
@@ -58,6 +59,13 @@ function settleDraft(
   }
 }
 
+export interface DraftEditor {
+  readonly body: string;
+  readonly hasDraft: boolean;
+  readonly disabled: boolean;
+  readonly load: (body: string) => void;
+}
+
 export function ChannelInstructionsPanel({
   workspaceSlug,
   conversationId,
@@ -66,6 +74,7 @@ export function ChannelInstructionsPanel({
   isArchived,
   memory,
   onPublished,
+  builder,
 }: {
   readonly workspaceSlug: string;
   readonly conversationId: string;
@@ -73,6 +82,7 @@ export function ChannelInstructionsPanel({
   readonly canPublish: boolean;
   readonly isArchived: boolean;
   readonly memory?: ItemMemory<InstructionsDraft | null> | undefined;
+  readonly builder?: (editor: DraftEditor) => React.ReactNode;
   readonly onPublished: () => Promise<void>;
 }): React.JSX.Element {
   const {
@@ -81,6 +91,8 @@ export function ChannelInstructionsPanel({
     write: writeDraft,
     forget: forgetDraft,
   } = useItemDraft<InstructionsDraft | null>(memory, conversationId, null);
+  const editor = React.useRef<HTMLTextAreaElement>(null);
+  const live = integrationRules(instructions.latest);
   const published = instructions.latest?.body ?? "";
   const version = instructions.latest?.version ?? 0;
   const draft = settleDraft(stored, instructions);
@@ -142,7 +154,18 @@ export function ChannelInstructionsPanel({
   }
 
   return (
-    <div className="space-y-5">
+    <div className="mx-auto min-w-0 max-w-4xl space-y-4 [overflow-wrap:anywhere]">
+      {builder?.({
+        body: draftBody,
+        hasDraft: draft !== null,
+        disabled: isBehind || isPublishing,
+        load(body) {
+          if (!canPublish || isArchived || isBehind || isPublishing) return;
+          if (body === published) forgetDraft();
+          else writeDraft({ body, version, save: draft?.save ?? NOT_SENT });
+          editor.current?.focus();
+        },
+      })}
       {problem !== null ? (
         <Alert tone="danger">
           <AlertTitle>
@@ -158,49 +181,38 @@ export function ChannelInstructionsPanel({
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
-              <CardTitle>Current channel instructions</CardTitle>
+              <CardTitle className="text-base">Channel instructions</CardTitle>
               <CardDescription>
-                Readable by active human and agent channel members across tRPC,
-                REST, and MCP.
+                People and AI in this channel can read the latest version.
               </CardDescription>
             </div>
             <Badge tone={instructions.latest !== null ? "accent" : "neutral"}>
-              {instructions.latest !== null
-                ? `v${instructions.latest.version}`
-                : "Unset"}
+              {live.badge}
             </Badge>
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-3">
           {instructions.latest === null ? (
             <p className="text-sm text-ink-muted">
               No instructions published for this channel yet.
             </p>
           ) : (
             <div className="space-y-2">
-              <p className="whitespace-pre-wrap break-words rounded-lg border border-edge bg-surface-subtle p-4 text-sm leading-relaxed text-ink">
-                {instructions.latest.body}
-              </p>
+              {!canPublish ||
+              isArchived ||
+              isBehind ||
+              draftBody !== published ? (
+                <p className="whitespace-pre-wrap rounded-lg border border-edge bg-surface-subtle p-3 text-sm text-ink">
+                  {published}
+                </p>
+              ) : null}
               <p className="text-xs text-ink-muted">
-                Published by {instructions.latest.authorDisplayName} ·{" "}
+                Published by {instructions.latest.authorDisplayName},{" "}
                 {formatUtcDateTime(instructions.latest.createdAt)} UTC
               </p>
             </div>
           )}
-        </CardContent>
-      </Card>
-
-      {canPublish && !isArchived ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Publish new instruction version</CardTitle>
-            <CardDescription>
-              Each publish makes a new version, and the older ones stay in the
-              list below. An AI that reads the instructions gets the newest
-              version first.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
+          {canPublish && !isArchived ? (
             <form method="post" onSubmit={handlePublish} className="space-y-3">
               {isBehind ? (
                 <Alert tone="warning">
@@ -228,6 +240,7 @@ export function ChannelInstructionsPanel({
                 Instruction body
               </Label>
               <Textarea
+                ref={editor}
                 id="channel-instructions-editor"
                 rows={5}
                 value={draftBody}
@@ -240,11 +253,16 @@ export function ChannelInstructionsPanel({
                         save: draft?.save ?? NOT_SENT,
                       })
                 }
-                placeholder="Define goals, escalation rules, and tool boundaries for this channel..."
+                placeholder="What should your AI do in this channel?"
                 disabled={isPublishing}
               />
               <div className="flex justify-end">
-                <Button type="submit" variant="primary" disabled={!mayPublish}>
+                <Button
+                  type="submit"
+                  size="lg"
+                  variant="primary"
+                  disabled={!mayPublish}
+                >
                   <BookOpen className="h-4 w-4" aria-hidden="true" />
                   <span>
                     {isPublishing ? "Publishing..." : `Publish v${version + 1}`}
@@ -252,18 +270,18 @@ export function ChannelInstructionsPanel({
                 </Button>
               </div>
             </form>
-          </CardContent>
-        </Card>
-      ) : null}
+          ) : null}
+        </CardContent>
+      </Card>
 
       {instructions.versions.length > 0 ? (
         <Card>
           <CardHeader>
-            <CardTitle>
+            <CardTitle className="text-base">
               Version history ({instructions.versions.length})
             </CardTitle>
             <CardDescription>
-              Append-only audit trail of all published instruction versions.
+              Earlier versions stay here after you publish.
             </CardDescription>
           </CardHeader>
           <CardContent>

@@ -657,7 +657,7 @@ The status update prompt tells the AI to upload a redacted screenshot only when 
 
 ### Project instructions
 
-This block is part of the quick setup guide. The Instructions view of an active Channel shows the same block in the card "Connect agents to this project". See [Conversations](./conversations.md).
+This block is part of the quick setup guide in Connections and keys. For setup from a Channel, see [Channel integration builder](#channel-integration-builder).
 
 | Function                       | What it does                                                              | Who            | Route or endpoint |
 | ------------------------------ | ------------------------------------------------------------------------- | -------------- | ----------------- |
@@ -670,6 +670,19 @@ This block is part of the quick setup guide. The Instructions view of an active 
 | Live updates and wake text     | Shows the wake support of the preset                                      | Access manager | Local             |
 | "Copy nech watch command"      | Copies the watcher command                                                | Access manager | Clipboard         |
 | "Test two-way communication"   | Lists the check steps                                                     | Access manager | Local             |
+
+### Channel integration builder
+
+Open Instructions in an active Channel. Choose an AI or a client. The list starts with AI in this Channel, then other AI in the Workspace, then presets. A preset prepares text. It gives no access.
+
+1. Choose "This project" for one repository. You can leave its address empty. For "Several projects", pair each repository with a Channel. Two addresses for the same repository must lead to the same Channel.
+2. Choose "Updates only", "Two way" for questions and answers, or "Full workflow" to pass work on too. Choose whether to share screenshots, structured reports for Home and shared facts.
+3. Under Advanced, choose the instruction file. A compact file reads the latest Channel Instructions. A self contained file also includes the selected rules. Advanced has the `nech watch` command for the open Channel and steps to check the Connection.
+4. Use "Paste prompt" to set up a file or upgrade an existing one. "Bot prompt" gives replacement instructions for a chat app. The limit is 2,000 characters. You can also copy a project file or a private routing file. Keep the map private. Never commit or post it.
+
+"Live" means that the latest Channel Instructions match the builder format. "Custom" means that somebody wrote or changed them. "Unset" means there are no instructions. Only "Live" sets the controls from the published version.
+
+A Workspace owner or admin can see missing permissions when Nech knows what the selected Connection allows. "Load into channel instructions" puts the rules into the draft for the open Channel. It leaves repository addresses and the private map out. Review the draft before you publish. Earlier versions stay in the history.
 
 ### Connections and keys: header and list
 
@@ -944,7 +957,7 @@ An open row of People and AI has one history entry, so "Back" closes it. Each ot
 | OAuth pages and routes    | `src/app/oauth/{authorize,continue}/page.tsx`, `src/app/api/oauth/{pending,decision}/route.ts`, `src/lib/oauth-decision-route.ts`, `src/lib/oauth-cookie.ts`, `src/lib/oauth-workspaces.ts`                                                                                                                                                                                                                                                                                         |
 | People and AI             | `src/components/people/`, `src/lib/people-address.ts`, `src/lib/people-directory-model.ts`, `src/lib/people-list.ts`, `src/lib/ai-tasks.ts`, `src/lib/ai-trouble.ts`, `src/lib/guest-rows.ts`, `src/components/knowledge/ask-question-dialog.tsx`                                                                                                                                                                                                                                   |
 | Shared parts of a profile | `src/components/agents/`, `src/components/ai-topics/`                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Guided onboarding         | `src/components/connections/{create-connection-card,agent-preset-picker,agent-channel-picker,agent-setup-guide-card}.tsx`, `src/components/connections/use-agent-onboarding.ts`, `src/lib/agent-onboarding-model.ts`, `src/components/conversations/project-agent-connect-panel.tsx`, `packages/contracts/src/agent-presets.ts`                                                                                                                                                     |
+| Guided onboarding         | `src/components/connections/{create-connection-card,agent-preset-picker,agent-channel-picker,agent-setup-guide-card}.tsx`, `src/components/connections/use-agent-onboarding.ts`, `src/lib/agent-onboarding-model.ts`, `src/components/conversations/{project-agent-connect-panel,channel-integration-builder}.tsx`, `src/lib/integration-builder-model.ts`, `packages/contracts/src/{agent-presets,project-integration}.ts`                                                         |
 | Connections               | `src/components/connections/connections-workspace-view.tsx`, the cards, hooks and API files in the same folder, `src/lib/connections-model.ts`                                                                                                                                                                                                                                                                                                                                      |
 | Held wakes                | `src/components/connections/held-wakes-panel.tsx`, `src/lib/held-wakes-model.ts`                                                                                                                                                                                                                                                                                                                                                                                                    |
 | Sharing and invitations   | `src/components/contacts/share-dialog.tsx` and the `share-*` files beside it, `src/lib/contacts-model.ts`                                                                                                                                                                                                                                                                                                                                                                           |

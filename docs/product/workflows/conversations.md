@@ -595,21 +595,15 @@ The dialog is in [Knowledge, memory and external access](./knowledge-and-externa
 
 ### Instructions view
 
-| Function                         | What it does                                          | Who                                    | Route or endpoint             |
-| -------------------------------- | ----------------------------------------------------- | -------------------------------------- | ----------------------------- |
-| Current instructions             | Shows the latest body, version, author and time       | All                                    | `GET /shell`                  |
-| Instruction body                 | Holds the draft of the next version                   | Workspace owner or admin, open channel | Client                        |
-| Publish version                  | Publishes the next version                            | Workspace owner or admin, open channel | `POST /channels/instructions` |
-| Version history                  | Shows each version with its body, author and time     | All, when versions exist               | `GET /shell`                  |
-| Connected agent or client preset | Selects an agent or a preset for project instructions | All, open channel                      | `GET /connections`            |
-| Instruction file                 | Selects the target project file                       | All, open channel                      | Client                        |
-| Repository                       | Adds a repository to the generated text               | All, open channel                      | Client                        |
-| Extra conventions                | Adds text to the generated text                       | All, open channel                      | Client                        |
-| Project instructions preview     | Shows the generated text                              | All, open channel                      | Client                        |
-| Copy instructions                | Copies the generated text                             | All, open channel                      | Client                        |
-| Live updates and automatic wake  | Shows how the selected client gets updates and wakes  | All, open channel                      | Client                        |
-| Copy nech watch command          | Copies the watcher command                            | All, open channel                      | Client                        |
-| Two-way test steps               | Lists the steps that check the agent setup            | All, open channel                      | Client                        |
+| Function                                                                               | What it does                                            | Who                                    | Route or endpoint                                                    |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------- | -------------------------------------- | -------------------------------------------------------------------- |
+| Current instructions                                                                   | Shows the latest body, version, author and time         | All                                    | `GET /shell`                                                         |
+| Instruction body                                                                       | Holds the draft of the next version                     | Workspace owner or admin, open channel | Client                                                               |
+| Publish version                                                                        | Publishes the next version                              | Workspace owner or admin, open channel | `POST /channels/instructions`                                        |
+| Version history                                                                        | Shows each version with its body, author and time       | All, when versions exist               | `GET /shell`                                                         |
+| [Channel integration builder](./agents-and-connections.md#channel-integration-builder) | Prepares a prompt, project file or private routing file | All, open channel                      | Client and `GET /shell`                                              |
+| Missing permissions                                                                    | Lists known permissions the selected AI needs           | Workspace owner or admin, open channel | `GET /connections` and `GET /connections/[connectionId]/credentials` |
+| Load into channel instructions                                                         | Puts the chosen rules in the draft for review           | Workspace owner or admin, open channel | Client                                                               |
 
 ### Channel Audit view
 
