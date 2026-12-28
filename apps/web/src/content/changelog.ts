@@ -415,6 +415,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 276,
   },
   {
+    id: "channel-integration-builder",
+    date: "2026-12-28",
+    label: "New",
+    title: "Choose what your AI shares in a channel",
+    text: "Open Instructions to choose how your AI reports progress, answers questions and shares screenshots. Copy a prompt for one project or make a private file that matches each repository to its channel.",
+    pullRequest: 282,
+  },
+  {
     id: "channels-open-faster",
     date: "2026-12-25",
     label: "Better",

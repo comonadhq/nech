@@ -72,6 +72,10 @@
       "obligation": "BUILD-DRAFT-01"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "BUILD-OUTPUT-01"
+    },
+    {
       "path": "docs/plans/channel-integration-builder.md",
       "obligation": "BUILD-DRAFT-01"
     },
