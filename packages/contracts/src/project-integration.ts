@@ -365,6 +365,7 @@ export function buildProjectSetupPrompt(input: ProjectSetupInput): string {
     `Show me the matching repository and channel, available tools and missing permissions. Check ${scopes.join(", ")}.`,
     "Replace the existing ## Nech project channel, ## Nech project or ## Nech projects section, or append if absent.",
     "Replace its generated ## Project updates section too. Ask if the boundaries are unclear.",
+    "Preserve any ### Project conventions subsection and custom notes inside the sections you replace. Move them intact below the new block.",
     "Use the block below and preserve all other lines." +
       (input.target === "cursor-mdc"
         ? " Merge the Cursor frontmatter at the top only once."

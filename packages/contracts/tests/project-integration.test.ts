@@ -359,6 +359,8 @@ test("[control:integration-setup] one paste installs or upgrades only the intend
         "## Nech project",
         "## Nech projects",
         "AGENTS.md",
+        "Preserve any ### Project conventions subsection and custom notes",
+        "Move them intact below the new block.",
         "preserve all other lines",
         "repository",
         "channel",
