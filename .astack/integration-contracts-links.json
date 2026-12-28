@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/integration-contracts.md"],
+  "tests": [
+    "packages/contracts/tests/project-integration.test.ts",
+    "tests/project-integration-tools.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "INT-RULES-01",
+      "controls": [
+        "integration-rules",
+        "integration-custom",
+        "integration-scopes",
+        "integration-tools"
+      ]
+    },
+    {
+      "criterion": "INT-FILES-01",
+      "controls": [
+        "integration-remotes",
+        "integration-files",
+        "integration-data",
+        "integration-routing",
+        "integration-setup",
+        "integration-bot"
+      ]
+    }
+  ],
+  "exemptions": []
+}

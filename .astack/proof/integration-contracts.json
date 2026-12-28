@@ -1,0 +1,167 @@
+{
+  "version": 1,
+  "change": "integration-contracts",
+  "base": "4ceacac94c581b9f2c8257028cdd200113e1bf95",
+  "scope": [
+    {
+      "path": ".astack/archive/mcp-images.json",
+      "obligation": "INT-RULES-01"
+    },
+    {
+      "path": ".astack/integration-contracts-links.json",
+      "obligation": "INT-RULES-01"
+    },
+    {
+      "path": ".astack/proof/integration-contracts.json",
+      "obligation": "INT-RULES-01"
+    },
+    {
+      "path": ".astack/proof/mcp-images.json",
+      "obligation": "INT-RULES-01"
+    },
+    {
+      "path": "apps/web/tests/changes-without-entry.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "docs/plans/integration-contracts.md",
+      "obligation": "INT-RULES-01"
+    },
+    {
+      "path": "formal/IntegrationContracts.cfg",
+      "obligation": "INT-RULES-01"
+    },
+    {
+      "path": "formal/IntegrationContracts.tla",
+      "obligation": "INT-RULES-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "packages/contracts/src/project-integration.ts",
+      "obligation": "INT-RULES-01"
+    },
+    {
+      "path": "packages/contracts/src/project-steering.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "packages/contracts/tests/project-integration.test.ts",
+      "obligation": "INT-RULES-01"
+    },
+    {
+      "path": "tests/project-integration-tools.test.ts",
+      "obligation": "INT-RULES-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/integration-contracts.md",
+    "aggregate": {
+      "path": "packages/contracts/src/project-integration.ts",
+      "symbol": "IntegrationConfig"
+    },
+    "terms": [
+      "Channel Instruction",
+      "Workspace",
+      "Channel",
+      "Thread",
+      "Approval"
+    ],
+    "invariants": [
+      {
+        "name": "Only canonical guidance can be managed.",
+        "modelRef": "ExactMatch"
+      },
+      {
+        "name": "A human edit cannot count as blank guidance.",
+        "modelRef": "KeepEdits"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/integration-contracts-links.json",
+      "criteria": ["INT-RULES-01", "INT-FILES-01"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0003-effect-v4-domain-core-and-all-doors-hono-api.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0019-governance-policies-loop-limits-and-bound-approvals.md",
+        "decision": "D2"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The words and field order of the canonical Channel Instructions.",
+    "callersKnow": [
+      "An unset, managed or custom result distinguishes an empty Channel from one a person has edited."
+    ],
+    "deletionTest": "Removing the parser makes each screen decide which edits to keep.",
+    "alternatives": [
+      {
+        "name": "Read only the settings",
+        "rejectedBecause": "A person can change the guidance below the settings."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/contracts/src/project-integration.ts",
+          "symbol": "parseChannelIntegrationRules"
+        },
+        "modelAction": "ReadFields"
+      },
+      {
+        "concrete": {
+          "path": "packages/contracts/src/project-integration.ts",
+          "symbol": "parseChannelIntegrationRules"
+        },
+        "modelAction": "Compare"
+      }
+    ],
+    "omitted": [
+      "Contract tests cover the generated words, scopes, repository matches and JSON escaping."
+    ]
+  },
+  "model": {
+    "module": "formal/IntegrationContracts.tla",
+    "config": "formal/IntegrationContracts.cfg",
+    "dependencies": [],
+    "bounds": ["Four classes of normalized text and one recognition attempt."],
+    "fairness": [],
+    "invariants": ["ExactMatch", "KeepEdits"],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/IntegrationContracts.tla",
+      "action": "Compare",
+      "original": "IF body = \"canonical\" THEN",
+      "replacement": "IF candidate THEN",
+      "defect": "N01: Recognize an edited document by its fields alone.",
+      "expect": {
+        "kind": "invariant",
+        "name": "ExactMatch"
+      }
+    },
+    {
+      "file": "formal/IntegrationContracts.tla",
+      "action": "ReadFields",
+      "original": "IF body = \"blank\" THEN",
+      "replacement": "IF body # \"canonical\" THEN",
+      "defect": "N02: Discard custom text as empty.",
+      "expect": {
+        "kind": "invariant",
+        "name": "KeepEdits"
+      }
+    }
+  ],
+  "limits": [
+    "The model assumes that normalization and field extraction work. Tests exercise the TypeScript text and the settings."
+  ]
+}
