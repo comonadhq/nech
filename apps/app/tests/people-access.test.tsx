@@ -267,23 +267,28 @@ const SAME_AI =
 describe("an AI with no access on Connections and keys", () => {
   const stopped = connection(30, revoked);
 
-  test("[control:people-connect-again] its person can connect the same AI, and this stands before the form that makes a new one", () => {
+  test("[control:people-connect-again] a link to a stopped AI opens its reconnect form without creating a second AI", () => {
     const page = openConnections([stopped, gemini]);
     expect(page).toContain(SAME_AI);
     expect(page).toContain("|How it connects|");
-    const [again, newOne] = ["|Connect it again|", "|Create connection|"].map(
-      (part) => page.indexOf(part),
-    );
-    expect(again).toBeGreaterThan(-1);
-    expect(newOne).toBeGreaterThan(again ?? Number.POSITIVE_INFINITY);
+    expect(page).toContain("|Connect it again|");
+    expect(page).toContain("|Add connection|");
+    expect(page).not.toContain("|Create connection|");
   });
 
-  test("[control:people-connect-again-no-single-ai] the page of no single AI keeps the form for a new one at the top", () => {
+  test("[control:people-connect-again-no-single-ai] the list opens first unless creation is requested", () => {
     const page = openConnections([gemini, stopped], { address: "" });
-    expect(page.indexOf("|Create connection|")).toBeLessThan(
-      page.indexOf("|Registered agents|"),
-    );
+    expect(page).toContain("|Registered agents|");
+    expect(page).not.toContain("|Create connection|");
     expect(page).not.toContain("|Connect it again|");
+    for (const address of ["?new=1", "?preset=codex"]) {
+      const create = openConnections([gemini, stopped], { address });
+      expect(create).toContain("|Create connection|");
+      expect(create.indexOf("|Create connection|")).toBeLessThan(
+        create.indexOf("|Registered agents|"),
+      );
+    }
+    expect(openConnections([])).toContain("|Create connection|");
   });
 
   test("[control:people-connect-again-second] an AI with a second connection that works is not stopped", () => {
@@ -424,6 +429,8 @@ describe("the chats of an own AI with no access", () => {
     const pane = openPane(stopped, ["office", "sales"]);
     expect(pane).toContain("|It was in|2 chats|#office|#sales|");
     expect(pane).not.toContain("|Reads|");
+    expect(pane).not.toContain("|Set up|");
+    expect(pane).not.toContain("Update instructions");
     expect(openPane(stopped, [])).toContain("|It was in no chat.|");
   });
 

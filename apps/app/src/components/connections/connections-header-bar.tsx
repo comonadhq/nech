@@ -1,7 +1,7 @@
 "use client";
 
 import type { WorkspaceShellChannelDto } from "@nech/contracts";
-import { Button } from "@nech/ui";
+import { CompactButton } from "@nech/ui";
 import { RefreshCw } from "lucide-react";
 import type * as React from "react";
 import type { WorkspaceMemberRole } from "../../lib/agent-onboarding-model";
@@ -14,6 +14,7 @@ export interface ConnectionsHeaderBarProps {
   readonly agentId: string | null;
   readonly subtitle?: string | undefined;
   readonly channels: readonly WorkspaceShellChannelDto[];
+  readonly create?: React.ReactNode;
   readonly onRefresh: () => void;
 }
 
@@ -23,6 +24,7 @@ export function ConnectionsHeaderBar({
   agentId,
   subtitle,
   channels,
+  create,
   onRefresh,
 }: ConnectionsHeaderBarProps): React.JSX.Element {
   const manageableChannels = channels
@@ -54,10 +56,16 @@ export function ConnectionsHeaderBar({
             triggerLabel="Invite somebody"
           />
         ) : null}
-        <Button type="button" variant="secondary" size="sm" onClick={onRefresh}>
+        <CompactButton
+          type="button"
+          variant="secondary"
+          size="form"
+          onClick={onRefresh}
+        >
           <RefreshCw className="h-4 w-4" aria-hidden="true" />
           <span>Refresh</span>
-        </Button>
+        </CompactButton>
+        {create}
       </div>
     </div>
   );

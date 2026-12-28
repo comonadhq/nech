@@ -21,7 +21,7 @@ export function ConnectionsListSidebar({
   onSelect,
 }: ConnectionsListSidebarProps): React.JSX.Element {
   return (
-    <div className="space-y-3 lg:col-span-4">
+    <div className="min-w-0 space-y-3 lg:col-span-4">
       <h2 className="text-sm font-semibold uppercase tracking-wider text-ink-muted">
         {heading}
       </h2>
@@ -33,7 +33,7 @@ export function ConnectionsListSidebar({
           </CardContent>
         </Card>
       ) : (
-        <ul className="space-y-2">
+        <ul className="space-y-2 max-lg:max-h-56 max-lg:overflow-y-auto">
           {connections.map((conn) => {
             const isSelected = conn.connectionId === selectedConnectionId;
             return (
@@ -54,9 +54,8 @@ export function ConnectionsListSidebar({
                       {conn.status}
                     </Badge>
                   </span>
-                  <span className="flex flex-wrap items-center gap-1.5 text-xs opacity-80">
+                  <span className="flex max-w-full flex-wrap items-center gap-2 text-xs">
                     <span>{conn.transport}</span>
-                    <span>·</span>
                     <span className="inline-flex items-center gap-1">
                       <HarnessIcon
                         harness={conn.provider}
@@ -68,7 +67,6 @@ export function ConnectionsListSidebar({
                           conn.provider}
                       </span>
                     </span>
-                    <span>·</span>
                     <span>
                       secrets: {conn.activeInboundSecretCount} in /{" "}
                       {conn.activeOutboundSecretCount} out

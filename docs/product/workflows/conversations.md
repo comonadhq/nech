@@ -650,11 +650,12 @@ Realtime events cover created, updated and deleted messages, read cursors, chann
 | `/w/[workspaceSlug]/channels/[channelSlug]` | Opens a channel                                                          |
 | `/w/[workspaceSlug]/dm/[conversationId]`    | Opens a direct message or a group direct message                         |
 
-| Query parameter | Values and effect                                                                                                  |
-| --------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `view`          | `tasks`, `knowledge`, `memory`, `members`, `instructions` or `audit`. An absent or unavailable value opens Threads |
-| `thread`        | The UUID of the root message. It opens the thread                                                                  |
-| `message`       | The UUID of a message in that thread. It has an effect only with `thread`                                          |
+| Query parameter | Values and effect                                                                                                   |
+| --------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `view`          | `tasks`, `knowledge`, `memory`, `members`, `instructions` or `audit`. An absent or unavailable value opens Threads  |
+| `ai`            | With `view=instructions` in a Channel, selects the matching AI in the builder. Other selections leave the URL alone |
+| `thread`        | The UUID of the root message. It opens the thread                                                                   |
+| `message`       | The UUID of a message in that thread. It has an effect only with `thread`                                           |
 
 A thread that the user opens sets `thread` in the URL, and an open picture sets `picture` or `threadPicture`. Each one is a step of the history, so the back button of the browser closes it. A button that closes a layer goes back to the chat without it, also when a link opened a thread above an open thread. A reload shows the same layer again. A picture of an older message, which the first view does not have, closes at a reload. A sign-in and a new name of the channel keep the layer. Search results in another conversation and Quick switch results do set `thread`. View changes replace the current history entry.
 

@@ -2419,7 +2419,7 @@ describe("shareable-webmcp-links S2", () => {
       }),
     );
     expect(setupHtml).toContain("agent-setup-invitations-write-toggle");
-    expect(setupHtml).toContain("Risky · invitations:write");
+    expect(setupHtml).toContain("Requires approval to join");
   });
 
   test("[control:sl-s2-transitions] verifies guest session transitions and WebMCP write gate laws across all edge states", () => {

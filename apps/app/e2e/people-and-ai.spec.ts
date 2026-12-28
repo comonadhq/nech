@@ -660,7 +660,7 @@ test("[control:people-e2e-old-addresses] each old address opens the same thing a
 
   await page.goto(`${board.url}connections?tab=deliveries&agent=${claude.id}`);
   await expect(
-    page.getByRole("tab", { name: "Wake-ups that failed" }),
+    page.getByRole("tab", { name: "Failed deliveries" }),
   ).toHaveAttribute("aria-selected", "true");
   await expect(
     page.getByRole("combobox", { name: "Connection filter" }),
@@ -785,7 +785,8 @@ for (const theme of ["light", "dark"] as const)
       board,
     }) => {
       const label = `${theme} ${width}`;
-      await seedAi(board, "Claude", {
+      const aiName = width === 390 ? "Claude".repeat(18) : "Claude";
+      await seedAi(board, aiName, {
         personId: board.alice.id,
         app: "claude",
         topics: ["contracts", "offers"],
@@ -810,7 +811,7 @@ for (const theme of ["light", "dark"] as const)
         `${LONG_NAME}, waits for you`,
         "Alice Owner, you",
         "ChatGPT",
-        "Claude",
+        aiName,
         "Bob Member",
         "Codex",
         "Alpha Bot",
@@ -822,12 +823,38 @@ for (const theme of ["light", "dark"] as const)
       await assertZeroAxeViolations(page, `People and AI ${label}`);
       expect(await scrollsSideways(page)).toBe(false);
 
-      await peopleRowLink(page, "Claude").click();
+      await peopleRowLink(page, aiName).click();
       await expect(paneButton(page, "Stop its access")).toBeVisible();
       await expect(
-        pane(page).getByRole("link", { name: "#general" }),
+        pane(page).getByRole("link", { name: "#general", exact: true }),
       ).toBeVisible();
+      const setup = pane(page).getByRole("link", { name: "Set up #general" });
+      const update = paneButton(page, "Update instructions");
+      await expect(setup).toBeVisible();
       await assertZeroAxeViolations(page, `own AI ${label}`);
+      await update.click();
+      const dialog = page.getByRole("dialog", { name: "Update instructions" });
+      await expect(dialog.getByLabel("Prompt preview")).toHaveValue(
+        new RegExp(`^Replace the Nech instructions for "${aiName}"`),
+      );
+      const copy = dialog.getByRole("button", { name: "Copy prompt" });
+      await expect(copy).toBeEnabled();
+      if (width === 390)
+        for (const control of [
+          setup,
+          update,
+          copy,
+          dialog.getByRole("radio", { name: "Bot prompt" }),
+        ])
+          expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(
+            44,
+          );
+      expect(
+        await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBe(0);
+      await assertZeroAxeViolations(page, `Update instructions ${label}`);
+      await page.keyboard.press("Escape");
+      await expect(update).toBeFocused();
       expect(await scrollsSideways(page)).toBe(false);
       await page.keyboard.press("Escape");
       await expect(pane(page)).toHaveCount(0);

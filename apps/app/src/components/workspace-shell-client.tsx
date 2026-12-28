@@ -1,13 +1,12 @@
 "use client";
-import { ProjectAgentConnectPanel } from "./conversations/project-agent-connect-panel";
 
+import { ProjectAgentConnectPanel } from "./conversations/project-agent-connect-panel";
 import {
   Alert,
   AlertDescription,
   AlertTitle,
   Button,
   CompactButton,
-  createFileInputController,
   Label,
   Resizable,
   ResizableHandle,
@@ -18,67 +17,30 @@ import {
   TabsPanel,
   Textarea,
 } from "@nech/ui";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RotateCcw, Send } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { parseAsString, useQueryStates } from "nuqs";
 import * as React from "react";
-import { EXPECTED_WORKSPACE_ID_HEADER } from "../lib/active-workspace";
-import { isEmptyDraft } from "../lib/chat-memory";
-import { formatDirectMessageLabel } from "../lib/chats-model";
-import type { OpenChat } from "../lib/conversation-head";
 import { firstPlaceOf } from "../lib/first-place";
 import { isInFeed } from "../lib/read-position";
-import type { Readers } from "../lib/readers";
-import { fetchWorkspaceApi } from "../lib/workspace-fetch";
-import {
-  filterAttachableCleanArtefacts,
-  parseListArtefactsResponse,
-  type AttachableArtefactOption,
-} from "../lib/m4-client-model";
-import { UUID_PATTERN } from "../lib/uuid-pattern";
-import { readApiError, readJsonSafe } from "../lib/shared";
-import {
-  activeConversationIdOf,
-  channelAuditConversationId,
-  parseWorkspaceShellView,
-  type WebSearchMessageHit,
-  type WorkspaceShellView,
-} from "../lib/workspace-shell-model";
-import { DESKTOP_MEDIA_QUERY } from "./chrome/mobile-shell-model";
-import { usePageRefresh } from "./chrome/page-refresh";
+import type { WorkspaceShellView } from "../lib/workspace-shell-model";
 import { ChannelAuditPanel } from "./channel-audit-panel";
 import { ConversationMembersPanel } from "./conversation-panels";
 import { KnowledgePanel } from "./knowledge-client";
 import { MemoryPanel } from "./memory-client";
-import { COMPOSER_INPUT_ID } from "./message-composer";
-import { MessageFeed } from "./message-feed";
 import { MessageRevisionsDialog } from "./message-revisions-dialog";
-import { useChatMemory, useOutbox } from "./chat-memory-provider";
 import { FirstPlaceScript } from "./feed/first-place-script";
-import { UnreadNoticeBar } from "./feed/unread-notice-bar";
-import { useReading } from "./feed/use-reading";
 import { useKnownStore } from "./home/decision-store";
-import { ChatFileDrop } from "./shell/chat-file-drop";
-import { ConversationComposerFooter } from "./shell/conversation-composer-footer";
 import { ConversationHeader } from "./shell/conversation-header";
 import {
   ConversationTabs,
   conversationTabs,
   type ConversationTab,
 } from "./shell/conversation-tabs";
-import { ThreadDrawer } from "./thread-drawer";
-import { useAddressEntry, type AddressPatch } from "./use-address-entry";
-import { useWorkspaceChrome, useWorkspaceEvent } from "./workspace-chrome";
+import { useConversationView } from "./shell/use-conversation-view";
+import { useConversationReader } from "./shell/use-conversation-reader";
 
 export type WorkspaceShellRouteKind = "channel" | "dm" | "empty";
-
-interface OpenedThread {
-  readonly rootId: string;
-  readonly targetMessageId: string | null;
-  readonly newFromMessageId: string | null;
-}
 
 interface WorkspaceShellClientProps {
   readonly apiOrigin?: string;
@@ -86,193 +48,39 @@ interface WorkspaceShellClientProps {
   readonly routeKind?: WorkspaceShellRouteKind | undefined;
 }
 
-const CLOSED_THREAD: AddressPatch = {
-  thread: null,
-  message: null,
-  threadPicture: null,
-};
-
-function focusReader(readerIsIn: "feed" | "thread"): void {
-  const viewport = '[data-slot="scroll-area-viewport"]';
-  document
-    .querySelector<HTMLElement>(
-      readerIsIn === "feed"
-        ? `${viewport}:has([data-testid="message-feed"])`
-        : `[data-testid="thread-drawer"] ${viewport}`,
-    )
-    ?.focus({ preventScroll: true });
-}
-
-function newerView(
-  cached: WorkspaceShellView | undefined,
-  fromServer: WorkspaceShellView,
-): WorkspaceShellView {
-  if (cached === undefined) return fromServer;
-  const age = (view: WorkspaceShellView): bigint => {
-    const chat = view.activeConversation;
-    if (chat === null) return 0n;
-    const { lastSequence, lastReadSequence } =
-      chat.kind === "channel" ? chat.channel : chat.directMessage;
-    return BigInt(lastSequence) + BigInt(lastReadSequence);
-  };
-  return age(cached) > age(fromServer) ? cached : fromServer;
-}
-
-function useIsMobileViewport(): boolean {
-  const [isMobile, setIsMobile] = React.useState(false);
-
-  React.useEffect(() => {
-    if (
-      typeof window === "undefined" ||
-      typeof window.matchMedia !== "function"
-    )
-      return;
-    const mq = window.matchMedia(DESKTOP_MEDIA_QUERY);
-    const update = (): void => setIsMobile(!mq.matches);
-    update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
-  }, []);
-
-  return isMobile;
-}
-
 export function WorkspaceShellClient({
   initialView,
   routeKind = "channel",
   apiOrigin,
 }: WorkspaceShellClientProps): React.JSX.Element {
-  const router = useRouter();
-  const refreshPage = usePageRefresh();
   const store = useKnownStore(
     initialView.workspace.id,
     initialView.viewer.participantId,
   );
-  const queryClient = useQueryClient();
-  const workspaceSlug = initialView.workspace.slug;
-  const workspaceId = initialView.workspace.id;
-  const isMobile = useIsMobileViewport();
-
-  const targetChannelSlug =
-    routeKind === "channel" ? (initialView.activeChannel?.slug ?? null) : null;
-  const targetConversationId =
-    routeKind === "dm" || routeKind === "channel"
-      ? activeConversationIdOf(initialView)
-      : null;
-  const queryTargetKey =
-    routeKind === "dm"
-      ? `dm:${targetConversationId ?? "none"}`
-      : routeKind === "channel"
-        ? `ch:${targetConversationId ?? "none"}:${targetChannelSlug ?? "none"}`
-        : "empty";
-
-  const chrome = useWorkspaceChrome();
-
-  const shellQueryKey = ["workspace-shell", workspaceId, queryTargetKey];
-  const shellQuery = useQuery<WorkspaceShellView>({
-    queryKey: shellQueryKey,
-    enabled: chrome.status === "ready" && chrome.realtimeStatus !== "revoked",
-    queryFn: async ({ signal }) => {
-      const url = new URL(
-        `/api/workspaces/${encodeURIComponent(workspaceSlug)}/shell`,
-        window.location.origin,
-      );
-      if (
-        (routeKind === "dm" || routeKind === "channel") &&
-        targetConversationId !== null
-      ) {
-        url.searchParams.set("conversationId", targetConversationId);
-        url.searchParams.set("strict", "1");
-      } else if (routeKind === "channel" && targetChannelSlug !== null) {
-        url.searchParams.set("channel", targetChannelSlug);
-        url.searchParams.set("strict", "1");
-      }
-      url.searchParams.set("unread", "1");
-      const response = await fetchWorkspaceApi(url.toString(), {
-        method: "GET",
-        cache: "no-store",
-        headers: {
-          accept: "application/json",
-          [EXPECTED_WORKSPACE_ID_HEADER]: workspaceId,
-        },
-        signal,
-      });
-      if (response.status === 401) {
-        queryClient.clear();
-        window.location.assign("/login");
-        throw new Error("Session expired.");
-      }
-      const data = await readJsonSafe(response);
-      if (!response.ok) {
-        throw new Error(readApiError(data, "Unable to load conversation."));
-      }
-      const parsedView = parseWorkspaceShellView(data);
-      if (parsedView === undefined) {
-        throw new Error("Invalid workspace shell payload.");
-      }
-      return parsedView;
-    },
-    initialData: initialView,
-  });
-
-  const loadedCount =
-    queryClient.getQueryState(shellQueryKey)?.dataUpdateCount ?? 0;
-  const [opened, setOpened] = React.useState({ queryTargetKey, loadedCount });
-  if (opened.queryTargetKey !== queryTargetKey)
-    setOpened({ queryTargetKey, loadedCount });
-  const isLoadedSinceOpen =
-    shellQuery.dataUpdatedAt > 0 &&
-    opened.queryTargetKey === queryTargetKey &&
-    loadedCount > opened.loadedCount;
-  const view = isLoadedSinceOpen
-    ? (shellQuery.data ?? initialView)
-    : newerView(shellQuery.data, initialView);
-  const activeConversation = view.activeConversation;
-  const activeChannel =
-    activeConversation?.kind === "channel"
-      ? activeConversation.channel
-      : view.activeChannel;
-  const auditConversationId = channelAuditConversationId(
-    view.viewer.canManageWorkspace,
+  const state = useConversationView(initialView, routeKind);
+  const {
+    router,
+    refreshPage,
+    queryClient,
+    workspaceSlug,
+    workspaceId,
+    isMobile,
+    shellQuery,
+    view,
     activeConversation,
-    activeChannel?.conversationId,
-  );
-  const activeDm =
-    activeConversation?.kind === "direct_message"
-      ? activeConversation.directMessage
-      : null;
-
-  const activeConvId = activeConversationIdOf(view);
-  const activeChannelSlug = activeChannel?.slug ?? null;
-  const isStaleChannelRoute =
-    routeKind === "channel" &&
-    activeChannelSlug !== null &&
-    targetChannelSlug !== null &&
-    activeChannelSlug !== targetChannelSlug;
-  const activeLabel =
-    activeChannel !== null
-      ? `#${activeChannel.slug}`
-      : activeDm !== null
-        ? formatDirectMessageLabel(activeDm, view.viewer.participantId)
-        : view.workspace.name;
-  const openChat: OpenChat | null =
-    activeConversation ??
-    (activeChannel === null
-      ? null
-      : { kind: "channel", channel: activeChannel });
-  const activeIsArchived =
-    activeChannel !== null && activeChannel.archivedAt !== null;
-
-  const conversationReady = activeConvId !== null && !shellQuery.isError;
-  const canManageActiveChannel =
-    activeChannel !== null &&
-    (activeChannel.viewerRole === "owner" ||
-      (activeChannel.kind === "public_channel" &&
-        view.viewer.canManageWorkspace));
-
+    activeChannel,
+    auditConversationId,
+    activeConvId,
+    isStaleChannelRoute,
+    activeLabel,
+    openChat,
+    activeIsArchived,
+    canManageActiveChannel,
+  } = state;
   const [urlState, setUrlState] = useQueryStates(
     {
       view: parseAsString.withDefault(""),
+      ai: parseAsString,
       thread: parseAsString.withDefault(""),
       message: parseAsString.withDefault(""),
     },
@@ -286,343 +94,23 @@ export function WorkspaceShellClient({
     conversationTabs.find((tab) => tab === urlState.view && isTabShown(tab)) ??
     "threads";
 
-  const urlThreadRootId = UUID_PATTERN.test(urlState.thread.trim())
-    ? urlState.thread.trim()
-    : null;
-  const urlThreadTargetMessageId =
-    urlThreadRootId !== null && UUID_PATTERN.test(urlState.message.trim())
-      ? urlState.message.trim()
-      : null;
-
-  const threadEntry = useAddressEntry({
-    layer: "thread",
-    isOpen: urlThreadRootId !== null,
-    write: (patch) => void setUrlState(patch),
-  });
-  const [openedThread, setOpenedThread] = React.useState<OpenedThread | null>(
-    null,
+  const {
+    revisionsMessageId,
+    setRevisionsMessageId,
+    revisionsRefreshTick,
+    activeMemberOptions,
+    reading,
+    refreshShell,
+    handleSelectSearchHit,
+    showThreadPanel,
+    feedAndComposer,
+    threadDrawerNode,
+  } = useConversationReader(
+    state,
+    activeTab,
+    urlState,
+    (patch) => void setUrlState(patch),
   );
-  const [threadOpenedCount, setThreadOpenedCount] = React.useState(0);
-  if (openedThread !== null && threadEntry.isLeaving) setOpenedThread(null);
-  function showThread(thread: OpenedThread, patch: AddressPatch = {}): void {
-    setThreadOpenedCount((count) => count + 1);
-    setOpenedThread(thread);
-    threadEntry.open({
-      ...patch,
-      ...CLOSED_THREAD,
-      thread: thread.rootId,
-    });
-  }
-
-  const activeThreadRootId = threadEntry.isLeaving ? null : urlThreadRootId;
-  const pressedThread =
-    openedThread?.rootId === activeThreadRootId ? openedThread : null;
-  const activeThreadTargetMessageId =
-    urlThreadTargetMessageId ?? pressedThread?.targetMessageId ?? null;
-
-  const memory = useChatMemory();
-  const scope = React.useMemo(
-    () => ({
-      workspaceId,
-      workspaceSlug,
-      participantId: view.viewer.participantId,
-      conversationId: activeConvId ?? "none",
-      label: activeLabel,
-      href:
-        activeChannelSlug !== null
-          ? `/w/${encodeURIComponent(workspaceSlug)}/channels/${encodeURIComponent(activeChannelSlug)}`
-          : `/w/${encodeURIComponent(workspaceSlug)}/dm/${encodeURIComponent(activeConvId ?? "")}`,
-    }),
-    [
-      workspaceId,
-      workspaceSlug,
-      view.viewer.participantId,
-      activeConvId,
-      activeLabel,
-      activeChannelSlug,
-    ],
-  );
-  const outbox = useOutbox(scope);
-  const [fileController] = React.useState(createFileInputController);
-  const isFeedShown = activeTab === "threads";
-  React.useEffect(
-    () => (isFeedShown ? memory.openChat(scope) : undefined),
-    [isFeedShown, memory, scope],
-  );
-
-  const attachableArtefactsQuery = useQuery<
-    readonly AttachableArtefactOption[]
-  >({
-    queryKey: ["conversation-artefacts", workspaceId, activeConvId],
-    enabled:
-      chrome.status === "ready" &&
-      chrome.realtimeStatus !== "revoked" &&
-      activeConvId !== null,
-    queryFn: async ({ signal }) => {
-      if (activeConvId === null) return [];
-      const url = new URL(
-        `/api/workspaces/${encodeURIComponent(workspaceSlug)}/artefacts`,
-        window.location.origin,
-      );
-      url.searchParams.set("conversationId", activeConvId);
-      url.searchParams.set("limit", "50");
-      const response = await fetchWorkspaceApi(url.toString(), {
-        method: "GET",
-        cache: "no-store",
-        headers: {
-          accept: "application/json",
-          [EXPECTED_WORKSPACE_ID_HEADER]: workspaceId,
-        },
-        signal,
-      });
-      const parsed = parseListArtefactsResponse(await readJsonSafe(response));
-      if (!response.ok || parsed === undefined) {
-        throw new Error("Unable to load files.");
-      }
-      return filterAttachableCleanArtefacts(parsed.artefacts);
-    },
-  });
-  const attachableArtefacts = attachableArtefactsQuery.data ?? null;
-
-  React.useEffect(() => {
-    if (
-      routeKind !== "channel" ||
-      !isLoadedSinceOpen ||
-      activeChannelSlug === null ||
-      targetChannelSlug === null ||
-      activeChannelSlug === targetChannelSlug
-    ) {
-      return;
-    }
-    const expectedPath = `/w/${encodeURIComponent(workspaceSlug)}/channels/${encodeURIComponent(activeChannelSlug)}`;
-    const expected = expectedPath + window.location.search;
-    if (isEmptyDraft(memory.getDraft(scope))) {
-      router.replace(expected);
-    } else if (window.location.pathname !== expectedPath) {
-      window.history.replaceState(null, "", expected);
-    }
-  }, [
-    routeKind,
-    isLoadedSinceOpen,
-    workspaceSlug,
-    targetChannelSlug,
-    activeChannelSlug,
-    memory,
-    scope,
-    router,
-  ]);
-
-  const [threadRefreshTick, setThreadRefreshTick] = React.useState(0);
-  const [historyRefreshTick, setHistoryRefreshTick] = React.useState(0);
-  const [revisionsMessageId, setRevisionsMessageId] = React.useState<
-    string | null
-  >(null);
-  const [revisionsRefreshTick, setRevisionsRefreshTick] = React.useState(0);
-  const activeMemberOptions = activeConversation?.members ?? [];
-  const activeLastReadSequence =
-    activeChannel !== null
-      ? activeChannel.lastReadSequence
-      : activeDm !== null
-        ? activeDm.lastReadSequence
-        : "0";
-  const activeLastSequence =
-    activeChannel?.lastSequence ?? activeDm?.lastSequence ?? "0";
-  React.useEffect(() => {
-    memory.showSentUpTo(scope, activeLastSequence);
-  }, [memory, scope, outbox, activeLastSequence]);
-  const reading = useReading({
-    workspaceId,
-    workspaceSlug,
-    conversationId: activeConvId,
-    lastReadSequence: activeLastReadSequence,
-    snapshotSequence: activeLastSequence,
-    unread: view.unread,
-    isFresh: isLoadedSinceOpen,
-    isFeedShown,
-    loadedCount,
-    refresh: () => {
-      void queryClient.refetchQueries({ queryKey: shellQueryKey, exact: true });
-    },
-    isLive: chrome.status === "ready" && chrome.realtimeStatus === "connected",
-    onSignedOut: () => {
-      memory.clear();
-      queryClient.clear();
-      window.location.assign("/login");
-    },
-  });
-
-  React.useEffect(() => {
-    setOpenedThread(null);
-    setRevisionsMessageId(null);
-  }, [activeConvId]);
-
-  function openThread(rootId: string): void {
-    const firstUnread =
-      reading.unreadThreads.get(rootId)?.firstMessageId ?? null;
-    showThread({
-      rootId,
-      targetMessageId: firstUnread,
-      newFromMessageId: firstUnread,
-    });
-  }
-
-  const refreshShell = React.useCallback(async (): Promise<void> => {
-    setThreadRefreshTick((tick) => tick + 1);
-    setRevisionsRefreshTick((tick) => tick + 1);
-    await queryClient.invalidateQueries({
-      queryKey: ["workspace-shell", workspaceId],
-    });
-    setHistoryRefreshTick((tick) => tick + 1);
-    if (!isStaleChannelRoute) {
-      refreshPage();
-    }
-  }, [queryClient, workspaceId, isStaleChannelRoute, refreshPage]);
-
-  useWorkspaceEvent(
-    ["thread", "revisions", "artefacts"],
-    (intents) => {
-      if (intents.has("thread")) setThreadRefreshTick((tick) => tick + 1);
-      if (intents.has("revisions")) setRevisionsRefreshTick((tick) => tick + 1);
-      if (intents.has("artefacts"))
-        void queryClient.invalidateQueries({
-          queryKey: ["conversation-artefacts", workspaceId],
-        });
-    },
-    {
-      conversationId: activeConvId,
-      threadRootMessageId: activeThreadRootId,
-      messageId: revisionsMessageId,
-    },
-  );
-
-  function handleSelectSearchHit(hit: WebSearchMessageHit): void {
-    const targetThreadRootId = hit.threadRootMessageId ?? hit.messageId;
-    const targetMessageId =
-      hit.threadRootMessageId !== null ? hit.messageId : null;
-    if (hit.conversationId === activeConvId) {
-      showThread(
-        {
-          rootId: targetThreadRootId,
-          targetMessageId,
-          newFromMessageId: null,
-        },
-        { view: null },
-      );
-      return;
-    }
-    const queryParams = new URLSearchParams({ thread: targetThreadRootId });
-    if (targetMessageId !== null) {
-      queryParams.set("message", targetMessageId);
-    }
-    const threadQuery = `?${queryParams.toString()}`;
-    if (hit.channelSlug !== null) {
-      router.push(
-        `/w/${encodeURIComponent(workspaceSlug)}/channels/${encodeURIComponent(hit.channelSlug)}${threadQuery}`,
-      );
-    } else {
-      router.push(
-        `/w/${encodeURIComponent(workspaceSlug)}/dm/${encodeURIComponent(hit.conversationId)}${threadQuery}`,
-      );
-    }
-  }
-
-  const showThreadPanel = activeThreadRootId !== null && activeConvId !== null;
-
-  const isFieldDisabled =
-    !view.viewer.canSend || activeIsArchived || !conversationReady;
-  const readers: Readers = {
-    members: activeMemberOptions,
-    viewerParticipantId: view.viewer.participantId,
-    channelLabel: activeChannel === null ? null : activeLabel,
-    isPrivate: activeChannel?.kind !== "public_channel",
-  };
-  const feedAndComposer = (
-    <ChatFileDrop
-      scope={scope}
-      inputId={COMPOSER_INPUT_ID}
-      controller={fileController}
-      readers={readers}
-      disabled={isFieldDisabled}
-    >
-      <ScrollArea className="flex-1 px-4 py-4 sm:px-6 sm:py-5">
-        {activeIsArchived ? (
-          <div className="mb-4">
-            <Alert tone="warning">
-              <AlertTitle>This channel is archived</AlertTitle>
-              <AlertDescription>
-                Message and instruction history stays readable, but new posts
-                are disabled.
-              </AlertDescription>
-            </Alert>
-          </div>
-        ) : null}
-
-        <MessageFeed
-          key={activeConvId}
-          activeThreadRootId={activeThreadRootId}
-          workspaceSlug={workspaceSlug}
-          view={view}
-          readers={readers}
-          canWrite={view.viewer.canSend && !activeIsArchived}
-          refreshTick={historyRefreshTick}
-          reading={reading}
-          outbox={outbox}
-          onRetryUnsent={(key) => memory.retry(scope, key)}
-          onDeleteUnsent={(key) => memory.remove(scope, key)}
-          onStopUnsent={(key) => memory.stop(scope, key)}
-          onSendWithout={(key, files) => memory.sendWithout(scope, key, files)}
-          onOpenThread={openThread}
-          onOpenRevisions={(msgId) => setRevisionsMessageId(msgId)}
-          onMutated={refreshShell}
-        />
-      </ScrollArea>
-
-      <UnreadNoticeBar
-        reading={reading}
-        onOpenThread={openThread}
-        onClosedAfterPress={focusReader}
-      />
-
-      <ConversationComposerFooter
-        scope={scope}
-        view={view}
-        activeLabel={activeLabel}
-        activeIsArchived={activeIsArchived}
-        isDisabled={isFieldDisabled}
-        readers={readers}
-        fileController={fileController}
-        attachableArtefacts={attachableArtefacts}
-      />
-    </ChatFileDrop>
-  );
-
-  const threadDrawerNode =
-    showThreadPanel && activeConvId !== null && activeThreadRootId !== null ? (
-      <ThreadDrawer
-        chatScope={scope}
-        isPrivate={readers.isPrivate}
-        attachableArtefacts={attachableArtefacts}
-        workspaceSlug={workspaceSlug}
-        view={view}
-        conversationId={activeConvId}
-        threadRootMessageId={activeThreadRootId}
-        targetMessageId={activeThreadTargetMessageId}
-        openedCount={threadOpenedCount}
-        newFromMessageId={pressedThread?.newFromMessageId ?? null}
-        reading={reading}
-        refreshTick={threadRefreshTick}
-        isChannel={activeChannel !== null}
-        isArchived={activeIsArchived}
-        isMobile={isMobile}
-        canManageChannel={canManageActiveChannel}
-        channelName={activeChannel?.name ?? null}
-        members={activeMemberOptions}
-        onClose={() => threadEntry.close(CLOSED_THREAD)}
-        onOpenRevisions={(msgId) => setRevisionsMessageId(msgId)}
-        onMutated={refreshShell}
-      />
-    ) : null;
-
   return (
     <ShellMain className="relative h-[calc(100dvh-var(--shell-top))] min-h-0 overflow-hidden">
       <ConversationHeader
@@ -775,6 +263,7 @@ export function WorkspaceShellClient({
               className="mt-0 min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5"
             >
               <ProjectAgentConnectPanel
+                initialClientId={urlState.ai}
                 key={activeConversation.channel.conversationId}
                 apiOrigin={apiOrigin}
                 workspaceId={view.workspace.id}

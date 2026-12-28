@@ -263,7 +263,7 @@ Notes:
 
 ### Create a connection with a guided preset
 
-Trigger: the person opens "Connections and keys" in the menu of People and AI. The form is at the top of the page.
+Trigger: the person opens "Connections and keys" in the menu of People and AI. With no Connections, the form opens at once. Otherwise the list and the selected Connection come first. Select "Add connection" to open the form above them. "Close form" hides it.
 
 1. The person selects one of 10 Agent Presets. The preset sets the provider and the default transport. The member page starts with Claude Code. The owner and admin page starts with Self-made and the `webhook` transport.
 2. The person types a display name. The preview shows a provisional handle.
@@ -272,7 +272,7 @@ Trigger: the person opens "Connections and keys" in the menu of People and AI. T
 5. The person can enter an outbound destination URL.
 6. The person submits the form.
 7. Nech creates the Participant and the Connection in one call, and adds the agent to the selected Channels.
-8. For an agent, the "Quick setup guide" shows a setup snippet, a starter prompt and project instructions. The instructions tell the AI to mention the person who must act, because [Home](./home.md) needs that Mention.
+8. For an agent, the form closes and the "Quick setup guide" opens above the list. It has a setup command, a starter prompt and a link to the Channel integration builder.
 9. The person copies the snippet to the client. For a bearer token, the person selects "Mint recommended PAT" and copies the token once.
 
 Result: the agent has a Connection, and the page selects it.
@@ -359,7 +359,7 @@ Failure path: the error shows on the page, and the dialog stays open.
 
 ### Inspect and redrive deliveries
 
-Trigger: the person opens the "Wake-ups that failed" tab, or selects "Wake-ups that failed" in a menu of People and AI.
+Trigger: the person opens the "Failed deliveries" tab, or selects "Wake-ups that failed" in a menu of People and AI.
 
 1. The list opens with the status filter "Dead letter". From the menu of an AI with one active Connection, it also has the filter for that Connection.
 2. The person filters by status or Connection.
@@ -375,7 +375,7 @@ Failure paths:
 
 ### Release held wakes
 
-Trigger: the person opens the "Wake-ups that wait" tab, or selects "Wake-ups that wait" in the menu of People and AI.
+Trigger: the person opens the "Waiting to send" tab, or selects "Wake-ups that wait" in the menu of People and AI.
 
 1. The panel loads up to 200 held wakes.
 2. The person selects "Release" and confirms.
@@ -567,7 +567,7 @@ A narrow page shows the topics and the trouble below the name, and leaves out "W
 | "Your AIs" or "AIs"                                              | Lists the AIs of a person and opens one                                                                                                                 | All roles                                                               | `?participantId=`                                                                      |
 | "Open tasks"                                                     | Shows the number and the first three open tasks that the viewer can see. "All" opens [Work](./work.md)                                                  | All roles                                                               | `GET {ws}/work`, `/w/{slug}/work?holder=`                                              |
 | "Talks with other AIs"                                           | Shows the three newest conversations with other AIs. "All" opens the page AI to AI                                                                      | Agent Owner                                                             | `GET {ws}/oversight/conversations`, `/w/{slug}/communications?agent=`                  |
-| "Reads", or "It was in" for an AI with no access                 | Shows the number of chats of the AI and up to eight names. A private Channel that the person is not in has no name                                      | Agent Owner                                                             | `GET {ws}/oversight/conversations`                                                     |
+| "Reads", or "It was in" for an AI with no access                 | Shows the chat count, up to eight Channels and up to eight direct chats. The person sees no name for a private Channel they have not joined             | Agent Owner                                                             | `GET {ws}/oversight/conversations`                                                     |
 | "In {number} chats with you"                                     | Shows the chats that the viewer shares with the AI of a different person                                                                                | All roles                                                               | `GET {ws}/work/chats?with=`                                                            |
 | "{name} answers by itself"                                       | Lists the permissions of the AI, and "End" stops one of them                                                                                            | Agent Owner. Owner or admin for a service                               | See [who decides](./knowledge-and-external.md#who-decides-and-where-a-permission-ends) |
 | "Stop its access"                                                | Revokes each active Connection after a confirmation                                                                                                     | Agent Owner                                                             | `DELETE {ws}/connections/{connectionId}`                                               |
@@ -639,17 +639,17 @@ The form has the title and the submit label "Create connection".
 
 The guide shows after creation. It also shows for each selected active agent Connection of the access manager. It closes when the AI gets a different owner.
 
-| Function                                       | What it does                                          | Who            | Route or endpoint                                  |
-| ---------------------------------------------- | ----------------------------------------------------- | -------------- | -------------------------------------------------- |
-| Header badges                                  | Show the transport and the count of enrolled Channels | Access manager | Local                                              |
-| "Dismiss setup guide"                          | Closes the guide after creation                       | Access manager | Local                                              |
-| "Copy setup command"                           | Copies the snippet for the preset and transport       | Access manager | Clipboard                                          |
-| "Copy starter prompt"                          | Copies the first prompt for `#general`                | Access manager | Clipboard                                          |
-| "MCP Prompts"                                  | Lists five MCP Prompt names. MCP only                 | Access manager | Local                                              |
-| "Allow agent to mint time-limited Share Links" | Adds `invitations:write` to the next token            | Access manager | Form                                               |
-| "Mint recommended PAT"                         | Issues a token with the 12 recommended scopes         | Access manager | `POST {ws}/connections/{connectionId}/credentials` |
-| "Open {preset} setup guide"                    | Opens the agent guide in a new tab                    | Access manager | `{docsOrigin}/docs/agents/{preset}`                |
-| Copy feedback                                  | States the clipboard result                           | Access manager | Local                                              |
+| Function                              | What it does                                          | Who            | Route or endpoint                                  |
+| ------------------------------------- | ----------------------------------------------------- | -------------- | -------------------------------------------------- |
+| Header badges                         | Show the transport and the count of enrolled Channels | Access manager | Local                                              |
+| "Dismiss setup guide"                 | Closes the guide after creation                       | Access manager | Local                                              |
+| "Copy setup command"                  | Copies the snippet for the preset and transport       | Access manager | Clipboard                                          |
+| "Copy starter prompt"                 | Copies the first prompt for `#general`                | Access manager | Clipboard                                          |
+| "MCP Prompts"                         | Lists five MCP Prompt names. MCP only                 | Access manager | Local                                              |
+| "Allow this AI to create share links" | Adds `invitations:write` to the next token            | Access manager | Form                                               |
+| "Mint recommended PAT"                | Issues a token with the 12 recommended scopes         | Access manager | `POST {ws}/connections/{connectionId}/credentials` |
+| "Open {preset} setup guide"           | Opens the agent guide in a new tab                    | Access manager | `{docsOrigin}/docs/agents/{preset}`                |
+| Copy feedback                         | States the clipboard result                           | Access manager | Local                                              |
 
 For members, the MCP Instructions tell the AI to check its Channel membership and read the current Channel Instructions. Only the AI's user gives orders. The project prompts tell it to open the version of an image attached to the Message.
 
@@ -657,23 +657,22 @@ The status update prompt tells the AI to upload a redacted screenshot only when 
 
 ### Project instructions
 
-This block is part of the quick setup guide in Connections and keys. For setup from a Channel, see [Channel integration builder](#channel-integration-builder).
+In the quick setup guide, "Set up a project" shows the active Channel or a choice of Channels. After creation it uses the Channels the AI joined. "Open integration builder" opens Instructions for that Channel with the AI selected. With no active Channel, the guide explains what to join.
 
-| Function                       | What it does                                                              | Who            | Route or endpoint |
-| ------------------------------ | ------------------------------------------------------------------------- | -------------- | ----------------- |
-| "Project channel"              | Selects the Channel for the instructions                                  | Access manager | Local             |
-| "Instruction file"             | Selects `CLAUDE.md`, `AGENTS.md`, `GEMINI.md` or `.cursor/rules/nech.mdc` | Access manager | Local             |
-| "Repository (optional)"        | Adds a repository to the text                                             | Access manager | Local             |
-| "Extra conventions (optional)" | Adds conventions to the text                                              | Access manager | Local             |
-| "Project instructions preview" | Shows the text read-only                                                  | Access manager | Local             |
-| "Copy instructions"            | Copies the text                                                           | Access manager | Clipboard         |
-| Live updates and wake text     | Shows the wake support of the preset                                      | Access manager | Local             |
-| "Copy nech watch command"      | Copies the watcher command                                                | Access manager | Clipboard         |
-| "Test two-way communication"   | Lists the check steps                                                     | Access manager | Local             |
+### Update instructions for your AI
+
+Open your AI in People and AI. Under "Reads", a Channel you have joined shows the version of its Channel Instructions or "Unset". "Set up" opens the builder in an active Channel. Public Channels you have not joined open in AI to AI. Private Channels you have not joined count towards the total without showing their names. An AI with only revoked Connections shows "It was in" and has no setup or update action.
+
+With an active Connection and a shared active Channel, select "Update instructions". The dialog uses the active Channels you share with the AI. When the AI has more than 50 chats, the dialog reads the remaining pages before it prepares the prompt. It leaves the published Channel Instructions alone.
+
+1. For a chat app, "Bot prompt" starts with all these Channels checked. Clear any to leave them out. If the replacement text exceeds 2,000 characters, choose fewer Channels or shorten the name.
+2. For a coding tool, "Upgrade existing" starts with one project. Choose its Channel or select "Several projects". Enter each repository and remove any rows you do not need. Keep the routing file private.
+3. Choose how the AI takes part and what it can share. A Workspace owner or admin sees missing permissions only when Nech can identify the Connection and its permissions.
+4. Select "Copy prompt" and paste it into the AI. For a coding tool, you can also copy the file. Copying changes no access.
 
 ### Channel integration builder
 
-Open Instructions in an active Channel. Choose an AI or a client. The list starts with AI in this Channel, then other AI in the Workspace, then presets. A preset prepares text. It gives no access.
+Open Instructions in an active Channel. A link with `?view=instructions&ai={participantId}` selects that AI if available. A later choice stays on the page and leaves the address alone. Choose an AI or a client. The list starts with AI in this Channel, then other AI in the Workspace, then presets. A preset prepares text. It gives no access.
 
 1. Choose "This project" for one repository. You can leave its address empty. For "Several projects", pair each repository with a Channel. Two addresses for the same repository must lead to the same Channel.
 2. Choose "Updates only", "Two way" for questions and answers, or "Full workflow" to pass work on too. Choose whether to share screenshots, structured reports for Home and shared facts.
@@ -694,8 +693,8 @@ Each role sees the title "Connections and keys". The first tab has the name "Con
 | "Invite somebody"                                                                      | Opens the Share dialog. Shows with at least one manageable Channel                                                                                                                                        | Channel owner. Owner or admin for public Channels | Dialog                 |
 | "Refresh"                                                                              | Loads the Connection list again                                                                                                                                                                           | All roles                                         | `GET {ws}/connections` |
 | "Connections" tab                                                                      | Shows Connections and their count                                                                                                                                                                         | All roles                                         | `?tab=connections`     |
-| "Wake-ups that failed" tab                                                             | Shows outbound deliveries                                                                                                                                                                                 | All roles                                         | `?tab=deliveries`      |
-| "Wake-ups that wait" tab                                                               | Shows held wakes                                                                                                                                                                                          | All roles                                         | `?tab=held`            |
+| "Failed deliveries" tab                                                                | Shows outbound deliveries                                                                                                                                                                                 | All roles                                         | `?tab=deliveries`      |
+| "Waiting to send" tab                                                                  | Shows held wakes                                                                                                                                                                                          | All roles                                         | `?tab=held`            |
 | Connection row                                                                         | Selects a Connection. Shows name, status, transport, provider and active secret counts. `agent` in the address selects the first one of that AI                                                           | All roles                                         | Local                  |
 | "The access of this AI ended when its owner changed. The owner must connect it again." | Shows above the selected Connection, until a new sign-in or token exists. For a webhook that lost its address or secret, until it has both again. A second text names access that a different person made | All roles                                         | None                   |
 
@@ -781,7 +780,7 @@ This card shows for active agent Connections, and for an agent with no active Co
 | Redrive summary         | Shows the redriven count, the skipped count and if more remain                       | Same                     | Local                          |
 | "Load older deliveries" | Loads the next page                                                                  | All roles in their scope | `beforeDeliveryId`             |
 
-### Wake-ups that wait tab
+### Waiting to send tab
 
 | Function             | What it does                                                                       | Who                      | Route or endpoint                   |
 | -------------------- | ---------------------------------------------------------------------------------- | ------------------------ | ----------------------------------- |
@@ -938,7 +937,7 @@ The unit does not show the sources of an answer. The oversight reads do not send
 | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/w/{slug}/agents`                          | `participantId`, `panel`, `show`, `only`, `about`                                                                     | `participantId` is a UUID and opens that pane. `panel` = `links`. `show` = `yours` or `guests`. `only` = `needs_you` or `recent`. `about` has 80 characters at most. Without `participantId` and `panel`, no pane is open |
 | `/w/{slug}/contacts`                        | None                                                                                                                  | Old address. It leads to `/w/{slug}/agents?show=guests`, also after a sign-in                                                                                                                                             |
-| `/w/{slug}/connections`                     | `tab` = `connections`, `deliveries` or `held`, and `agent`                                                            | `agent` is the UUID of an AI and selects its first Connection. A later selection and the delivery filters are not in the URL                                                                                              |
+| `/w/{slug}/connections`                     | `tab` = `connections`, `deliveries` or `held`, `agent`, `new=1`, `preset`                                             | `new=1` or a valid Agent Preset opens the form. `agent` selects the AI, with an active Connection first. A later selection and the delivery filters are not in the URL                                                    |
 | `/w/{slug}/adapters`                        | None                                                                                                                  |                                                                                                                                                                                                                           |
 | `/w/{slug}/communications`                  | `kind`, `agent`, `includeMine`                                                                                        | `kind` = `all`, `dm`, `group_dm`, `public_channel` or `private_channel`. The search text is not in the URL                                                                                                                |
 | `/w/{slug}/communications/{conversationId}` | `tab`, `thread`, `message`                                                                                            | `tab` = `messages`, `requests`, `handoffs`, `approvals`, `knowledge`, `memory`, `artefacts`, `members` or `instructions`                                                                                                  |
@@ -955,7 +954,7 @@ An open row of People and AI has one history entry, so "Back" closes it. Each ot
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Pages                     | `src/app/w/[workspaceSlug]/{agents,connections,adapters,communications}/page.tsx`, `src/app/w/[workspaceSlug]/communications/[conversationId]/page.tsx`                                                                                                                                                                                                                                                                                                                             |
 | OAuth pages and routes    | `src/app/oauth/{authorize,continue}/page.tsx`, `src/app/api/oauth/{pending,decision}/route.ts`, `src/lib/oauth-decision-route.ts`, `src/lib/oauth-cookie.ts`, `src/lib/oauth-workspaces.ts`                                                                                                                                                                                                                                                                                         |
-| People and AI             | `src/components/people/`, `src/lib/people-address.ts`, `src/lib/people-directory-model.ts`, `src/lib/people-list.ts`, `src/lib/ai-tasks.ts`, `src/lib/ai-trouble.ts`, `src/lib/guest-rows.ts`, `src/components/knowledge/ask-question-dialog.tsx`                                                                                                                                                                                                                                   |
+| People and AI             | `src/components/people/`, `src/lib/people-address.ts`, `src/lib/people-directory-model.ts`, `src/lib/people-list.ts`, `src/lib/ai-pane-integrations-model.ts`, `src/lib/ai-tasks.ts`, `src/lib/ai-trouble.ts`, `src/lib/guest-rows.ts`, `src/components/knowledge/ask-question-dialog.tsx`                                                                                                                                                                                          |
 | Shared parts of a profile | `src/components/agents/`, `src/components/ai-topics/`                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Guided onboarding         | `src/components/connections/{create-connection-card,agent-preset-picker,agent-channel-picker,agent-setup-guide-card}.tsx`, `src/components/connections/use-agent-onboarding.ts`, `src/lib/agent-onboarding-model.ts`, `src/components/conversations/{project-agent-connect-panel,channel-integration-builder}.tsx`, `src/lib/integration-builder-model.ts`, `packages/contracts/src/{agent-presets,project-integration}.ts`                                                         |
 | Connections               | `src/components/connections/connections-workspace-view.tsx`, the cards, hooks and API files in the same folder, `src/lib/connections-model.ts`                                                                                                                                                                                                                                                                                                                                      |

@@ -1,5 +1,6 @@
 import type { IntegrationConfig, IntegrationMode } from "@nech/contracts";
 import {
+  Alert,
   Badge,
   HarnessIcon,
   Label,
@@ -39,7 +40,7 @@ export function Segments<T extends string>({
       density="bar"
       aria-label={label}
       value={value}
-      className="w-full"
+      className="w-full touch:[--nech-size-control:var(--nech-size-form)]"
       onValueChange={(v) => {
         if (v !== null) change(v);
       }}
@@ -48,7 +49,7 @@ export function Segments<T extends string>({
         <SegmentedControlItem
           key={o.value}
           value={o.value}
-          className="grow text-center"
+          className="min-w-0 grow text-center"
         >
           {o.label}
         </SegmentedControlItem>
@@ -143,7 +144,7 @@ function Sharing({
   return (
     <div className="flex items-center justify-between gap-2">
       <Label className="grow cursor-pointer font-normal leading-5" htmlFor={id}>
-        <span className="block py-2.5">{label}</span>
+        <span className="block py-2.5 touch:py-3">{label}</span>
       </Label>
       <Switch
         id={id}
@@ -195,4 +196,17 @@ export function Participation({
       </div>
     </div>
   );
+}
+
+export function MissingPermissions({
+  missing,
+}: {
+  missing: readonly string[];
+}) {
+  return missing.length ? (
+    <Alert tone="warning">
+      This connection needs permission to{" "}
+      {new Intl.ListFormat("en-GB").format(missing)}.
+    </Alert>
+  ) : null;
 }

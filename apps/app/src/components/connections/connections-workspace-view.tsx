@@ -1,12 +1,14 @@
 "use client";
 
-import type {
-  AgentPresetSlug,
-  AgentPresetTransport,
-  ConnectionSummaryDto,
-  WorkspaceShellChannelDto,
+import {
+  AGENT_PRESET_SLUGS,
+  type AgentPresetSlug,
+  type AgentPresetTransport,
+  type ConnectionSummaryDto,
+  type WorkspaceShellChannelDto,
 } from "@nech/contracts";
 import {
+  CompactButton,
   Alert,
   AlertDescription,
   AlertTitle,
@@ -17,7 +19,7 @@ import {
   TabsPanel,
   TabsTab,
 } from "@nech/ui";
-import { parseAsString, useQueryState } from "nuqs";
+import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import * as React from "react";
 import {
   resolveCreatedGuideDisplay,
@@ -74,7 +76,15 @@ export function ConnectionsWorkspaceView({
   initialPreset = "claude-code",
   initialTransport,
 }: ConnectionsWorkspaceViewProps): React.JSX.Element {
-  const [agent] = useQueryState("agent", parseAsString);
+  const [{ agent, new: requested, preset }] = useQueryStates({
+    agent: parseAsString,
+    new: parseAsString,
+    preset: parseAsStringLiteral(AGENT_PRESET_SLUGS),
+  });
+  const [adding, setAdding] = React.useState(
+    () => requested === "1" || preset !== null,
+  );
+  const guideRef = React.useRef<HTMLDivElement>(null);
   const ofAgent = findAgentConnections(initialConnections, agent);
   const admin = useConnectionsAdmin(
     workspaceSlug,
@@ -86,12 +96,13 @@ export function ConnectionsWorkspaceView({
     workspaceSlug,
     viewerRole,
     channels,
-    initialPreset,
-    initialTransport,
+    initialPreset: preset ?? initialPreset,
+    initialTransport: preset ? undefined : initialTransport,
     enqueueSecret: admin.enqueueEphemeralSecretItem,
     secretMintPendingRef: admin.secretMintPendingRef,
     onSecretMintPendingChange: admin.setSecretMintPending,
     onCreated: async (created) => {
+      setAdding(false);
       await admin.refreshConnections(created.connectionId);
     },
     onPatIssued: async (connectionId) => {
@@ -145,90 +156,119 @@ export function ConnectionsWorkspaceView({
     [admin, clearMintPatError, dismissCreatedGuide],
   );
 
-  const newConnection = (
-    <>
-      <CreateConnectionCard
-        displayName={onboarding.displayName}
-        setDisplayName={onboarding.setDisplayName}
-        kind={onboarding.participantKind}
-        setKind={onboarding.setParticipantKind}
-        participantKindLocked={onboarding.participantKindLocked}
-        transport={onboarding.transport}
-        setTransport={onboarding.setTransport}
-        provider={onboarding.provider}
-        setProvider={onboarding.handleProviderChange}
-        presetSlug={onboarding.presetSlug}
-        onSelectPreset={onboarding.handleSelectPreset}
-        docsOrigin={docsOrigin}
-        enrollablePlan={onboarding.enrollablePlan}
-        joinGeneral={onboarding.joinGeneral}
-        setJoinGeneral={onboarding.setJoinGeneral}
-        selectedChannelIds={onboarding.selectedChannelIds}
-        onToggleChannel={onboarding.handleToggleChannel}
-        destinationUrl={onboarding.destinationUrl}
-        setDestinationUrl={onboarding.setDestinationUrl}
-        creating={onboarding.creating}
-        error={onboarding.createError}
-        onSubmit={onboarding.handleCreateSubmit}
-      />
+  React.useEffect(() => {
+    if (createdGuide) guideRef.current?.focus();
+  }, [createdGuide]);
+  const showForm = adding || (admin.connections.length === 0 && !createdGuide);
 
-      {onboarding.createdGuide !== null && createdGuideDisplay !== null ? (
+  const newConnection = (
+    <CreateConnectionCard
+      displayName={onboarding.displayName}
+      setDisplayName={onboarding.setDisplayName}
+      kind={onboarding.participantKind}
+      setKind={onboarding.setParticipantKind}
+      participantKindLocked={onboarding.participantKindLocked}
+      transport={onboarding.transport}
+      setTransport={onboarding.setTransport}
+      provider={onboarding.provider}
+      setProvider={onboarding.handleProviderChange}
+      presetSlug={onboarding.presetSlug}
+      onSelectPreset={onboarding.handleSelectPreset}
+      docsOrigin={docsOrigin}
+      enrollablePlan={onboarding.enrollablePlan}
+      joinGeneral={onboarding.joinGeneral}
+      setJoinGeneral={onboarding.setJoinGeneral}
+      selectedChannelIds={onboarding.selectedChannelIds}
+      onToggleChannel={onboarding.handleToggleChannel}
+      destinationUrl={onboarding.destinationUrl}
+      setDestinationUrl={onboarding.setDestinationUrl}
+      creating={onboarding.creating}
+      error={onboarding.createError}
+      onSubmit={onboarding.handleCreateSubmit}
+    />
+  );
+
+  const guide =
+    createdGuide && createdGuideDisplay ? (
+      <div ref={guideRef} tabIndex={-1} className="scroll-mt-4">
         <AgentSetupGuideCard
-          key={onboarding.createdGuide.connectionId}
-          workspaceId={onboarding.createdGuide.workspaceId}
+          key={createdGuide.connectionId}
+          participantId={createdGuide.participantId}
           channels={channels.filter((item) =>
-            onboarding.createdGuide?.enrolledChannelIds.includes(
-              item.conversationId,
-            ),
+            createdGuide.enrolledChannelIds.includes(item.conversationId),
           )}
-          connectionId={onboarding.createdGuide.connectionId}
+          connectionId={createdGuide.connectionId}
           agentName={createdGuideDisplay.agentName}
           presetSlug={createdGuideDisplay.presetSlug}
           provider={createdGuideDisplay.provider}
-          transport={onboarding.createdGuide.transport}
+          transport={createdGuide.transport}
           workspaceSlug={workspaceSlug}
           apiOrigin={apiOrigin}
           docsOrigin={docsOrigin}
-          enrolledChannelCount={
-            onboarding.createdGuide.enrolledChannelIds.length
-          }
+          enrolledChannelCount={createdGuide.enrolledChannelIds.length}
           mintingPat={onboarding.mintingPat || admin.isSecretMintBusy}
-          mintPatError={onboarding.getMintPatError(
-            onboarding.createdGuide.connectionId,
-          )}
+          mintPatError={onboarding.getMintPatError(createdGuide.connectionId)}
           onMintRecommendedPat={onboarding.handleMintRecommendedPat}
           onDismiss={onboarding.dismissCreatedGuide}
         />
-      ) : null}
-    </>
-  );
+      </div>
+    ) : null;
 
   return (
     <div className="min-h-[calc(100dvh-var(--shell-top))] bg-canvas text-ink">
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-4 sm:px-6 sm:py-6">
+      <main className="mx-auto max-w-6xl space-y-3 px-4 py-3 sm:px-6">
         <ConnectionsHeaderBar
           workspaceSlug={workspaceSlug}
           viewerRole={viewerRole}
           agentId={ofAgent?.agentId ?? null}
-          subtitle={subtitle}
+          subtitle={showForm ? subtitle : undefined}
+          create={
+            admin.activeTab === "connections" &&
+            admin.connections.length > 0 ? (
+              <CompactButton
+                size="form"
+                variant={adding ? "secondary" : "primary"}
+                aria-expanded={adding}
+                disabled={onboarding.creating}
+                onClick={() => {
+                  if (!adding) dismissCreatedGuide();
+                  setAdding(!adding);
+                }}
+              >
+                {adding ? "Close form" : "Add connection"}
+              </CompactButton>
+            ) : null
+          }
           channels={channels}
           onRefresh={() => void admin.refreshConnections()}
         />
 
         <Tabs value={admin.activeTab} onValueChange={admin.handleTabChange}>
-          <TabsList>
-            <TabsTab value="connections">
+          <TabsList look="line" className="grid grid-cols-3 sm:flex">
+            <TabsTab
+              look="line"
+              className="whitespace-normal"
+              value="connections"
+            >
               Connections ({admin.connections.length})
             </TabsTab>
-            <TabsTab value="deliveries">Wake-ups that failed</TabsTab>
-            <TabsTab value="held">Wake-ups that wait</TabsTab>
+            <TabsTab
+              look="line"
+              className="whitespace-normal"
+              value="deliveries"
+            >
+              Failed deliveries
+            </TabsTab>
+            <TabsTab look="line" className="whitespace-normal" value="held">
+              Waiting to send
+            </TabsTab>
           </TabsList>
 
           <TabsPanel value="held">
             <HeldWakesPanel workspaceSlug={workspaceSlug} />
           </TabsPanel>
 
-          <TabsPanel value="connections" className="mt-6 space-y-6">
+          <TabsPanel value="connections" className="mt-3 space-y-3">
             {admin.connectionsError !== null ? (
               <Alert tone="danger">
                 <AlertTitle>Connection error</AlertTitle>
@@ -241,9 +281,10 @@ export function ConnectionsWorkspaceView({
               </Alert>
             ) : null}
 
-            {ofAgent === null ? newConnection : null}
+            {guide}
+            {showForm ? newConnection : null}
 
-            <div className="grid gap-6 lg:grid-cols-12">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
               <ConnectionsListSidebar
                 heading={listHeading}
                 connections={admin.connections}
@@ -251,7 +292,7 @@ export function ConnectionsWorkspaceView({
                 onSelect={handleSelectConnection}
               />
 
-              <div className="space-y-6 lg:col-span-8">
+              <div className="min-w-0 space-y-3 lg:col-span-8">
                 {admin.selectedConnection === null ? (
                   <Card>
                     <CardContent className="py-8 text-center text-sm text-ink-muted">
@@ -275,8 +316,6 @@ export function ConnectionsWorkspaceView({
                 )}
               </div>
             </div>
-
-            {ofAgent === null ? null : newConnection}
           </TabsPanel>
 
           <TabsPanel value="deliveries" className="mt-6 space-y-6">

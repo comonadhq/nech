@@ -114,9 +114,7 @@ export function ConnectionCredentialsCard({
                         className="flex cursor-pointer items-center gap-1.5 font-mono text-xs"
                       >
                         <span>{scope}</span>
-                        {isRisky ? (
-                          <Badge tone="warning">Risky · opt-in</Badge>
-                        ) : null}
+                        {isRisky ? <Badge tone="warning">Risky</Badge> : null}
                       </Label>
                     </div>
                   );
@@ -187,7 +185,7 @@ export function ConnectionCredentialsCard({
                       Scopes: {cred.scopes.join(" ")}
                     </p>
                     <p className="text-xs text-ink-muted">
-                      Created {formatUtcDateTime(cred.createdAt)} · Expires{" "}
+                      Created {formatUtcDateTime(cred.createdAt)}. Expires{" "}
                       {cred.expiresAt === null
                         ? "Never"
                         : formatUtcDateTime(cred.expiresAt)}

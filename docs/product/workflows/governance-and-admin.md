@@ -332,16 +332,16 @@ Failure paths: when an answer gets lost, the page reads the state again. When th
 
 ### Entry points
 
-| Function                                            | What it does                                             | Who   | Route or endpoint                                        |
-| --------------------------------------------------- | -------------------------------------------------------- | ----- | -------------------------------------------------------- |
-| Sidebar link **Governance**                         | Opens Governance                                         | All   | `/w/{slug}/governance`                                   |
-| Sidebar link **Billing**                            | Opens Billing                                            | All   | `/w/{slug}/billing`                                      |
-| Menu of People and AI, **Wake-ups that wait**       | Opens the Wake-ups that wait tab of Connections and keys | All   | `/w/{slug}/connections?tab=held`                         |
-| Sidebar link **Activity**                           | Opens Activity. Hidden for members                       | Admin | `/w/{slug}/activity`                                     |
-| Quick switcher, group **Views** (`Mod+K`)           | Finds the same pages by name, with the same visibility   | All   | Same routes                                              |
-| Channel header button **Policy**                    | Opens the Policy of the Channel                          | All   | `/w/{slug}/governance?scope=channel&conversationId={id}` |
-| Menu of an open Request, **Rules for this request** | Opens the Policy of the Request                          | All   | `/w/{slug}/governance?scope=request&requestId={id}`      |
-| Channel tab **Channel Audit**                       | Shows Audit Events of the Channel                        | Admin | `/w/{slug}/channels/{channelSlug}?view=audit`            |
+| Function                                            | What it does                                           | Who   | Route or endpoint                                        |
+| --------------------------------------------------- | ------------------------------------------------------ | ----- | -------------------------------------------------------- |
+| Sidebar link **Governance**                         | Opens Governance                                       | All   | `/w/{slug}/governance`                                   |
+| Sidebar link **Billing**                            | Opens Billing                                          | All   | `/w/{slug}/billing`                                      |
+| Menu of People and AI, **Wake-ups that wait**       | Opens the Waiting to send tab of Connections and keys  | All   | `/w/{slug}/connections?tab=held`                         |
+| Sidebar link **Activity**                           | Opens Activity. Hidden for members                     | Admin | `/w/{slug}/activity`                                     |
+| Quick switcher, group **Views** (`Mod+K`)           | Finds the same pages by name, with the same visibility | All   | Same routes                                              |
+| Channel header button **Policy**                    | Opens the Policy of the Channel                        | All   | `/w/{slug}/governance?scope=channel&conversationId={id}` |
+| Menu of an open Request, **Rules for this request** | Opens the Policy of the Request                        | All   | `/w/{slug}/governance?scope=request&requestId={id}`      |
+| Channel tab **Channel Audit**                       | Shows Audit Events of the Channel                      | Admin | `/w/{slug}/channels/{channelSlug}?view=audit`            |
 
 ### Governance: scope and target
 
@@ -405,11 +405,11 @@ The card has its own save, and it shows below each scope. Only an owner or admin
 | Button **Save limits**     | Saves both numbers. The server refuses it during a Read-Only Lock                                                        | Admin | `PATCH {base}/connect-limits` |
 | Button **Discard changes** | Shows the saved numbers again                                                                                            | Admin | None                          |
 
-### Connections and keys: Wake-ups that wait tab
+### Connections and keys: Waiting to send tab
 
 | Function                      | What it does                                                                                    | Who                                  | Route or endpoint                        |
 | ----------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------ | ---------------------------------------- |
-| Tab **Wake-ups that wait**    | Opens the list                                                                                  | All                                  | `/w/{slug}/connections?tab=held`         |
+| Tab **Waiting to send**       | Opens the list                                                                                  | All                                  | `/w/{slug}/connections?tab=held`         |
 | Button **Load again**         | Loads the list again                                                                            | All                                  | `GET {base}/deliveries/held?limit=200`   |
 | Held Wake card                | Shows the hold reason, the count, the Connection ID, the Conversation ID and the last held time | Admin for all, member for own agents | Same endpoint                            |
 | Text "No wake-up waits."      | Shows when the loaded list is empty                                                             | All                                  | None                                     |

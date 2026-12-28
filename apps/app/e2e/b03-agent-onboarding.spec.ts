@@ -156,9 +156,9 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
     });
     expect(postRes.status).toBe(201);
 
-    await page.getByRole("tab", { name: "Wake-ups that failed" }).click();
+    await page.getByRole("tab", { name: "Failed deliveries" }).click();
     await expect(page.getByRole("button", { name: "Reload" })).toBeVisible();
-    await page.getByRole("tab", { name: "Wake-ups that wait" }).click();
+    await page.getByRole("tab", { name: "Waiting to send" }).click();
     await expect(
       page.getByRole("button", { name: "Load again" }),
     ).toBeVisible();
@@ -292,7 +292,30 @@ test.describe("B03 desktop collapsible sidebar, guided 10-preset onboarding, and
     );
     await dialog.getByRole("button", { name: "Close" }).click();
     await expect(dialog).not.toBeVisible();
-    await expect(peopleRowLink(page, "Claude Code macbook")).toBeVisible();
+    await peopleRowLink(page, "Claude Code macbook").click();
+    const update = page.getByRole("button", { name: "Update instructions" });
+    await update.click();
+    const instructions = page.getByRole("dialog", {
+      name: "Update instructions",
+    });
+    await expect(instructions.getByLabel("Prompt preview")).toHaveValue(
+      /^Upgrade Nech/,
+    );
+    await assertZeroAxeViolations(page, "AI instruction update");
+    await page.keyboard.press("Escape");
+    await expect(instructions).not.toBeVisible();
+    await expect(update).toBeFocused();
+    const setup = page.getByRole("link", { name: "Set up #general" });
+    await setup.click();
+    await expect(
+      builder.getByRole("combobox", { name: "AI or client" }),
+    ).toContainText("Claude Code macbook");
+    const before = page.url();
+    expect(before).toMatch(/view=instructions&ai=[a-f0-9-]+/);
+    await builder.getByRole("combobox", { name: "AI or client" }).click();
+    await page.getByRole("option", { name: "ChatGPT preset" }).click();
+    await expect(prompt).toHaveValue(/^Replace the Nech instructions/);
+    expect(page.url()).toBe(before);
   });
 
   test("[control:ce-e2e-provider-edit] edits an existing custom connection provider to cocode without dropping credentials and updates feed avatar and badge", async ({

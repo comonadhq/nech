@@ -630,7 +630,6 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
       revokedAt: null,
       revokeReason: null,
     };
-    const queryClient = new QueryClient();
     const wrap = (node: React.ReactElement) =>
       renderToStaticMarkup(
         React.createElement(
@@ -638,7 +637,7 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
           null,
           React.createElement(
             QueryClientProvider,
-            { client: queryClient },
+            { client: new QueryClient() },
             node,
           ),
         ),
@@ -699,11 +698,17 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     );
     expect(memberHtml).toContain("project_start");
     expect(memberHtml).toContain("project_sync");
-    expect(memberHtml).toContain("Copy instructions");
+    expect(memberHtml).not.toContain("Copy instructions");
+    expect(memberHtml).not.toContain("Project instructions preview");
+    expect(memberHtml).toContain("Open integration builder");
+    expect(memberHtml).toContain(
+      `/w/team/channels/general?view=instructions&amp;ai=${AGENT_ID}`,
+    );
+    expect(memberHtml).toContain("Add connection");
     expect(memberHtml).toContain("Rename agent");
     expect(memberHtml).toContain("Add another connection");
     expect(memberHtml).toContain("Connections and keys</h1>");
-    expect(memberHtml).toContain("Join #general automatically");
+    expect(memberHtml).not.toContain("Join #general automatically");
     expect(memberHtml).toContain("Quick setup guide: Claude Code");
     expect(memberHtml).toContain(
       "claude mcp add --transport http nech https://api.nech.ai/mcp",
@@ -715,24 +720,22 @@ describe("B03 agent onboarding model, sender badges, and member BFF routes", () 
     expect(memberHtml).toContain(
       "https://docs.nech.ai/docs/agents/claude-code",
     );
-    for (const slug of AGENT_PRESET_SLUGS) {
-      expect(memberHtml).toContain(`data-testid="agent-preset-${slug}"`);
-    }
-
-    const adminHtml = wrap(
-      React.createElement(ConnectionsAdminClient, {
-        workspaceSlug: "team",
-        viewerParticipantId: OWNER_ID,
-        people: [],
-        initialConnections: [sampleConnection],
-        channels,
-        apiOrigin: "https://api.nech.ai",
-        docsOrigin: "https://docs.nech.ai",
-      }),
-    );
-    expect(adminHtml).toContain("Connections and keys</h1>");
-    for (const slug of AGENT_PRESET_SLUGS) {
-      expect(adminHtml).toContain(`data-testid="agent-preset-${slug}"`);
+    for (const Page of [MemberConnectionsClient, ConnectionsAdminClient]) {
+      const form = wrap(
+        React.createElement(Page, {
+          workspaceSlug: "team",
+          viewerParticipantId: OWNER_ID,
+          people: [],
+          initialConnections: [],
+          channels,
+          apiOrigin: "https://api.nech.ai",
+          docsOrigin: "https://docs.nech.ai",
+        }),
+      );
+      expect(form).toContain("Connections and keys</h1>");
+      expect(form).toContain("Join #general automatically");
+      for (const slug of AGENT_PRESET_SLUGS)
+        expect(form).toContain(`data-testid="agent-preset-${slug}"`);
     }
 
     const restGuideHtml = renderToStaticMarkup(

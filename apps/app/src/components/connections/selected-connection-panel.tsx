@@ -77,27 +77,6 @@ export function SelectedConnectionPanel({
           <AlertDescription>{endedAccess}</AlertDescription>
         </Alert>
       ) : null}
-      {onboarding.createdGuide === null &&
-      canGiveAccess &&
-      presetSlug !== null ? (
-        <AgentSetupGuideCard
-          key={connection.connectionId}
-          workspaceId={connection.workspaceId}
-          channels={channels}
-          connectionId={connection.connectionId}
-          agentName={connection.participantDisplayName}
-          presetSlug={presetSlug}
-          provider={connection.provider}
-          transport={connection.transport}
-          workspaceSlug={workspaceSlug}
-          apiOrigin={apiOrigin}
-          docsOrigin={docsOrigin}
-          mintingPat={onboarding.mintingPat || admin.isSecretMintBusy}
-          mintPatError={onboarding.getMintPatError(connection.connectionId)}
-          onMintRecommendedPat={onboarding.handleMintRecommendedPat}
-        />
-      ) : null}
-
       {(connection.status === "active" || (isStopped && canGiveAccess)) &&
       (connection.participantKind === "agent" ||
         (connection.participantKind === "service" &&
@@ -124,6 +103,27 @@ export function SelectedConnectionPanel({
           }}
         />
       ) : null}
+      {onboarding.createdGuide === null &&
+      canGiveAccess &&
+      presetSlug !== null ? (
+        <AgentSetupGuideCard
+          key={connection.connectionId}
+          participantId={connection.participantId}
+          channels={channels}
+          connectionId={connection.connectionId}
+          agentName={connection.participantDisplayName}
+          presetSlug={presetSlug}
+          provider={connection.provider}
+          transport={connection.transport}
+          workspaceSlug={workspaceSlug}
+          apiOrigin={apiOrigin}
+          docsOrigin={docsOrigin}
+          mintingPat={onboarding.mintingPat || admin.isSecretMintBusy}
+          mintPatError={onboarding.getMintPatError(connection.connectionId)}
+          onMintRecommendedPat={onboarding.handleMintRecommendedPat}
+        />
+      ) : null}
+
       <ConnectionDestinationCard
         connection={connection}
         canGiveAccess={canGiveAccess}

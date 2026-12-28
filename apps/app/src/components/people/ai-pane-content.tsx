@@ -122,7 +122,8 @@ function OwnAi({
       />
       <OwnAiChats
         view={view}
-        participantId={participantId}
+        profile={profile}
+        connections={connections}
         isStopped={hasOnlyEndedAccess(connections)}
         nowMs={nowMs}
       />

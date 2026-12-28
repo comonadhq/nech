@@ -13,7 +13,7 @@ import {
   listReadChats,
   nameTalk,
   pickTalks,
-} from "../src/components/people/ai-pane-chats";
+} from "../src/lib/ai-pane-integrations-model";
 import { nameWorksThrough } from "../src/components/people/ai-pane-content";
 import { describeTrouble } from "../src/components/people/ai-pane-trouble";
 import { ASK_PURPOSE, sendQuestion } from "../src/components/people/ask-send";
@@ -611,12 +611,25 @@ describe("the chats of an own AI", () => {
     displayName;
 
   test("[control:people-private-chat-pane] the name of a private channel shows only to a person who is in it", () => {
-    const read = listReadChats(CHATS, CLAUDE, "northwind", nameOf);
-    expect(read.chips.map(({ label }) => label)).toEqual([
+    const read = listReadChats(
+      CHATS,
+      CLAUDE,
+      "northwind",
+      nameOf,
+      VIEW.channels,
+    );
+    expect(read.direct.map(({ label }) => label)).toEqual([
       "Gemini",
       "Alice Morgan",
       "Maya Ortiz",
-      "#office",
+    ]);
+    expect(read.channels).toMatchObject([
+      {
+        label: "#office",
+        href: `/w/northwind/communications/${OFFICE}`,
+        badge: null,
+        setup: null,
+      },
     ]);
     expect(read.hiddenCount).toBe(1);
     expect(JSON.stringify(read)).not.toContain("wages");
@@ -631,8 +644,9 @@ describe("the chats of an own AI", () => {
       CLAUDE,
       "northwind",
       nameOf,
+      VIEW.channels,
     );
-    expect(inside.chips).toEqual([
+    expect(inside.channels).toMatchObject([
       { id: WAGES, label: "#wages", href: "/w/northwind/channels/wages" },
     ]);
   });

@@ -163,7 +163,7 @@ for (const { form, path, texts } of [
   },
   {
     form: "Create connection",
-    path: "connections",
+    path: "connections?new=1",
     texts: {
       "Display name": "Fair assistant",
       "Outbound destination URL (optional, HTTPS required)":

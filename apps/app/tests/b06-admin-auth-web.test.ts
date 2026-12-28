@@ -597,8 +597,8 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
     expect(memberHtml).toContain("Connections and keys</h1>");
     expect(memberHtml).toContain("Scout");
     expect(memberHtml).toContain("Issue PAT credential");
-    expect(memberHtml).toContain("Wake-ups that failed");
-    expect(memberHtml).toContain("Wake-ups that wait");
+    expect(memberHtml).toContain("Failed deliveries");
+    expect(memberHtml).toContain("Waiting to send");
 
     const heldHtml = renderWithProviders(
       React.createElement(HeldWakesPanel, { workspaceSlug: "team" }),

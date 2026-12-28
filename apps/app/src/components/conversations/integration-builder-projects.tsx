@@ -49,6 +49,7 @@ export function ProjectRows({
           />
           <CompactButton
             size="bar-icon"
+            className="touch:size-11"
             variant="ghost"
             aria-label={"Remove project " + (index + 1)}
             disabled={rows.length === 1}

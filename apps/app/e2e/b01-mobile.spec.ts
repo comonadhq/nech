@@ -234,6 +234,15 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
     await page.getByLabel("Display name").fill("Mobile Claude Bot");
     await page.getByRole("button", { name: "Create connection" }).click();
     await expect(page.getByTestId("agent-setup-guide-card")).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Open integration builder" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Add connection", exact: true }),
+    ).toBeVisible();
+    await expect(page.getByLabel("Display name", { exact: true })).toHaveCount(
+      0,
+    );
     await expect(page.getByTestId("enrolled-channels-badge")).toContainText(
       "Enrolled in 1 channel",
     );

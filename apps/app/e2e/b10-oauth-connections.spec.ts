@@ -547,10 +547,10 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
         }),
       ).toBeVisible();
       await expect(
-        memberPage.getByRole("tab", { name: "Wake-ups that failed" }),
+        memberPage.getByRole("tab", { name: "Failed deliveries" }),
       ).toBeVisible();
       await expect(
-        memberPage.getByRole("tab", { name: "Wake-ups that wait" }),
+        memberPage.getByRole("tab", { name: "Waiting to send" }),
       ).toBeVisible();
       await assertZeroAxeViolations(memberPage, "connections-member");
 
@@ -652,6 +652,11 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
         ownerPage.getByRole("heading", { name: "Connections and keys" }),
       ).toBeVisible();
       await assertZeroAxeViolations(ownerPage, "connections-admin-initial");
+      const add = ownerPage.getByRole("button", {
+        name: "Add connection",
+        exact: true,
+      });
+      if (await add.isVisible()) await add.click();
 
       await ownerPage.getByLabel("Display name").fill("SSRF Preserve Agent");
       await ownerPage
@@ -772,6 +777,14 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
         )`;
 
       await ownerPage.goto(`${WEB_ORIGIN}/w/${wsSlug}/connections`);
+      await expect(
+        ownerPage.getByLabel("Display name", { exact: true }),
+      ).toHaveCount(0);
+      await add.click();
+      await expect(
+        ownerPage.getByLabel("Display name", { exact: true }),
+      ).toBeVisible();
+      await ownerPage.getByRole("button", { name: "Close form" }).click();
       const oauthConnButton = ownerPage.getByRole("button", {
         name: /E2E MCP OAuth Bot/,
       });
@@ -868,9 +881,7 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
         await admin`insert into public.deliveries (id, workspace_id, outbox_id, message_id, connection_id, recipient_participant_id, status, attempt, last_failure_code, dead_letter_reason, next_attempt_at, expires_at)
           values (${dlqId}::uuid, ${wsId}::uuid, ${outboxId}::uuid, ${msgId}::uuid, ${seededConn.id}::uuid, ${seededConn.participant_id}::uuid, 'dead_letter', 1, 'HTTP_4XX', 'HTTP_4XX', now(), now() + interval '1 day')`;
 
-        await ownerPage
-          .getByRole("tab", { name: "Wake-ups that failed" })
-          .click();
+        await ownerPage.getByRole("tab", { name: "Failed deliveries" }).click();
         await expect(
           ownerPage.getByTestId(`delivery-row-${dlqId}`),
         ).toBeVisible();
