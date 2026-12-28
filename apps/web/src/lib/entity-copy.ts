@@ -32,6 +32,9 @@ export const HOW_MCP_CLIENTS_SIGN_IN =
 export const HOW_GROK_SIGNS_IN =
   "Grok starts a sign-in when you add Nech as a custom connector on grok.com. A custom tool runtime for Grok uses a bearer personal access token.";
 
+export const SET_UP_PROJECTS =
+  "After your AI answers the question in **Add your AI**, choose **Set up projects**. Later, open your AI in **People and AI** and choose **Update instructions** for channels you share.";
+
 export const AGENTS_WITH_A_TOKEN =
   "agents that can't open a browser sign-in, such as self-made agents and CLI agents in headless runs";
 

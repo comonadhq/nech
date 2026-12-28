@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/integrations-onboarding-guides.md"],
+  "tests": [
+    "apps/app/e2e/b18-ai-setup.spec.ts",
+    "packages/contracts/tests/ai-setup.test.ts",
+    "tests/written-docs-facts.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "PROJECT-LINK-01",
+      "controls": [
+        "setup-project-journey",
+        "b18-setup-journey",
+        "b18-recorded-progress"
+      ]
+    },
+    {
+      "criterion": "PROJECT-GUIDE-01",
+      "controls": [
+        "setup-project-guidance",
+        "guide-prompt-tools",
+        "b18-guide-text",
+        "b18-guide-other-address",
+        "b18-one-prompt"
+      ]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b18-setup-stops",
+      "kind": "regression",
+      "reason": "Existing setup checks also cover other steps in the same test file."
+    },
+    {
+      "control": "b18-same-client-match",
+      "kind": "regression",
+      "reason": "Existing setup checks also cover other steps in the same test file."
+    },
+    {
+      "control": "b18-one-test-question",
+      "kind": "regression",
+      "reason": "Existing setup checks also cover other steps in the same test file."
+    },
+    {
+      "control": "b18-honest-next-steps",
+      "kind": "regression",
+      "reason": "Existing setup checks also cover other steps in the same test file."
+    }
+  ]
+}

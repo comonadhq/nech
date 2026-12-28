@@ -73,13 +73,13 @@ describe("a fact that stands on more than one page", () => {
   test("[control:apps-end-of-steps] a guide of an everyday app ends its steps with the app, and a coding tool keeps the step for its instructions", () => {
     for (const slug of ["chatgpt", "claude", "grok", "muse"] as const) {
       const guide = markdownOf(`/docs/agents/${slug}`);
-      expect(guide, slug).not.toContain("Configure instructions for #general");
+      expect(guide, slug).not.toContain("Choose your project channel");
       expect(guide, slug).toContain(
-        "With the app alone, you are done here. The rest of this page is for a team that builds software.",
+        "copy the **Bot prompt** into your app. The rest of this page is for a team that builds software.",
       );
     }
     expect(markdownOf("/docs/agents/codex")).toContain(
-      "Configure instructions for #general",
+      "Choose your project channel",
     );
   });
 

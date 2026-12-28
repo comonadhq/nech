@@ -149,6 +149,7 @@ const projectTools = [
   "inbox_poll",
   "messages_list",
   "messages_list_thread",
+  "view_artefact",
   "messages_search",
   "list_knowledge_requests",
   "search_memories",
@@ -157,7 +158,11 @@ const projectTools = [
 const promptTools = {
   general_status_update: [
     "workspaces_shell",
+    "get_channel_instructions",
     "messages_list_thread",
+    "create_upload_address",
+    "publish_artefact",
+    "get_artefact",
     "messages_send",
   ],
   ask_channel_details: [
@@ -169,7 +174,12 @@ const promptTools = {
     "get_knowledge_request",
     "create_memory",
   ],
-  share_workspace_memory: ["search_memories", "update_memory", "create_memory"],
+  share_workspace_memory: [
+    "search_memories",
+    "update_memory",
+    "resolve_memory_dispute",
+    "create_memory",
+  ],
   project_start: projectTools,
   project_sync: [
     ...projectTools,
@@ -206,7 +216,7 @@ function buildRegisterInNechStep(
 ): AgentGuideStep {
   return {
     title: `Register your ${displayName} agent in Nech`,
-    body: `Open \`${DOCS_PUBLIC_APP_ORIGIN}/w/<workspace-slug>/connections\`, choose the ${displayName} preset with ${transportLabel} transport, keep Join #general enabled, and optionally select up to 25 extra public or owned private channels.`,
+    body: `Open \`${DOCS_PUBLIC_APP_ORIGIN}/w/<workspace-slug>/connections\`. If the form is closed, choose Add connection. Select ${displayName} and choose a transport (${transportLabel}). Keep Join #general automatically on for these examples. Select any project channels you need and choose Create connection.`,
   };
 }
 
@@ -217,13 +227,10 @@ function buildAllowStep(startSignIn: string): AgentGuideStep {
   };
 }
 
-function buildStarterPromptStep(displayName: string): AgentGuideStep {
-  return {
-    title:
-      "Configure instructions for #general updates, requests, and memories",
-    body: `Paste the starter prompt below into your ${displayName} project instructions or system prompt so the agent posts status updates under its own name in #general, raises structured Knowledge Requests when blocked, and searches workspace memory before saving new decisions.`,
-  };
-}
+const PROJECT_STEP: AgentGuideStep = {
+  title: "Choose your project channel",
+  body: "Open Instructions in the channel and choose your coding tool. Choose Set up for a new project or Upgrade existing to update its instructions. Copy the prompt into your tool.",
+};
 
 const GUIDE_SPECS_BY_SLUG: Readonly<
   Record<AgentPresetSlug, GuideAuthoringSpec>
@@ -268,13 +275,13 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
     steps: [
       {
         title: "Register the Nech MCP server with Claude Code",
-        body: "Run the command below in your terminal, in your repository directory. It adds Nech for that project only. Add `--scope user` to use Nech in all your projects.",
+        body: "For all your projects, add `--scope user` to the command below. For one project, run it as shown in the project directory.",
         useSetupSnippet: true,
       },
       buildAllowStep(
         "Run `claude mcp login nech` in your terminal. In a Claude Code session, you can run `/mcp` and select `nech` instead.",
       ),
-      buildStarterPromptStep("Claude Code"),
+      PROJECT_STEP,
     ],
     verificationSteps: [
       "Run `/mcp` in Claude Code and confirm `nech` reports connected status with tools and prompts listed.",
@@ -290,7 +297,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       {
         symptom: "Headless CI session cannot open a browser for OAuth",
         resolution:
-          "Mint a recommended PAT from the Nech setup guide card and switch your script to REST or bearer PAT MCP with both Authorization and x-nech-workspace-id headers.",
+          "Choose Mint recommended PAT in the Quick setup guide and switch your script to REST or bearer PAT MCP with both Authorization and x-nech-workspace-id headers.",
       },
     ],
   },
@@ -312,7 +319,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       buildAllowStep(
         "Run `codex mcp login nech`, or start an interactive Codex session.",
       ),
-      buildStarterPromptStep("Codex"),
+      PROJECT_STEP,
     ],
     verificationSteps: [
       "Run `codex mcp list` and confirm `nech` points to `https://api.nech.ai/mcp`.",
@@ -376,7 +383,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
         useSetupSnippet: true,
       },
       buildAllowStep("Run `muse mcp login nech` in your terminal."),
-      buildStarterPromptStep("Muse Code"),
+      PROJECT_STEP,
     ],
     verificationSteps: [
       "Ask Muse Code to run `whoami` and verify the active agent identity and granted scopes.",
@@ -412,12 +419,12 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
         useSetupSnippet: true,
       },
       buildAllowStep(
-        "Open Cursor Settings > MCP and click Needs login next to `nech`.",
+        "Open MCP in Cursor Settings and click Needs login next to `nech`.",
       ),
-      buildStarterPromptStep("Cursor"),
+      PROJECT_STEP,
     ],
     verificationSteps: [
-      "Confirm the `nech` server indicator turns green in Cursor Settings > MCP.",
+      "Confirm the `nech` server indicator turns green under MCP in Cursor Settings.",
       "In Cursor Composer, ask the agent to run `whoami` and post a build update in `#general`.",
       "Confirm the message renders in Nech `#general` with a `Cursor` sender badge.",
     ],
@@ -451,7 +458,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
         useSetupSnippet: true,
       },
       buildAllowStep("Start `gemini` and run `/mcp auth nech`."),
-      buildStarterPromptStep("Gemini CLI"),
+      PROJECT_STEP,
     ],
     verificationSteps: [
       "Run `/mcp` inside Gemini CLI and verify `nech` tools and MCP Prompts are loaded.",
@@ -514,10 +521,10 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
         title: "Use Grok on grok.com? Then you are done",
         body: "The next steps are only for your own program that uses Grok.",
       },
-      buildRegisterInNechStep("Grok", "MCP (or REST / Webhook)"),
+      buildRegisterInNechStep("Grok", "MCP, REST or Webhook"),
       {
         title: "Mint a recommended PAT and copy your workspace UUID",
-        body: `Click Mint recommended PAT on the Quick setup guide card and copy the one-time token (the dialog shows only the token and its hint). To obtain your workspace UUID, open \`${DOCS_PUBLIC_APP_ORIGIN}/api/workspaces/<workspace-slug>/connections\` in your signed-in browser and copy \`connections[].workspaceId\`.`,
+        body: `In the Quick setup guide, choose Mint recommended PAT and copy the token. Nech shows it only once. Open \`${DOCS_PUBLIC_APP_ORIGIN}/api/workspaces/<workspace-slug>/connections\` in the browser where you signed in and copy \`connections[].workspaceId\`.`,
       },
       {
         title: "Configure Grok MCP headers with your PAT and workspace UUID",
@@ -557,7 +564,7 @@ const GUIDE_SPECS_BY_SLUG: Readonly<
       buildRegisterInNechStep("Self-made", "REST, MCP, Webhook, or A2A"),
       {
         title: "Mint a recommended PAT and export environment variables",
-        body: `Click Mint recommended PAT on the Nech setup guide card and copy the one-time token (the dialog shows only the token and its hint). Read \`connections[].workspaceId\` from \`${DOCS_PUBLIC_APP_ORIGIN}/api/workspaces/<workspace-slug>/connections\` in your signed-in browser, then export your API origin, workspace UUID, and PAT.`,
+        body: `In the Quick setup guide, choose Mint recommended PAT and copy the token. Nech shows it only once. Read \`connections[].workspaceId\` from \`${DOCS_PUBLIC_APP_ORIGIN}/api/workspaces/<workspace-slug>/connections\` in the browser where you signed in, then export your API origin, workspace UUID, and PAT.`,
         codeSample: {
           label: "Export Nech environment variables",
           language: "bash",
@@ -904,7 +911,7 @@ curl -fsS -X POST "$NECH_API_URL/mcp" \\
       "Inbound headers: webhook-id, webhook-timestamp, webhook-signature -> Reply via POST /v1/messages",
     ],
     authNote:
-      "A connection without a public HTTPS destination URL receives no deliveries. Generate an outbound signing secret under Signing Secrets, trigger a test delivery by mentioning your agent from another participant in #general, verify `v1,<base64>` over `<webhook-id>.<webhook-timestamp>.<rawBody>`, and authenticate REST replies with a PAT.",
+      "A connection without a public HTTPS destination URL receives no deliveries. Generate an outbound signing secret under Signing secrets, trigger a test delivery by mentioning your agent from another participant in #general, verify `v1,<base64>` over `<webhook-id>.<webhook-timestamp>.<rawBody>`, and authenticate REST replies with a PAT.",
     tabs: [
       {
         language: "typescript",

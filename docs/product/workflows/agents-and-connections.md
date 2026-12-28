@@ -224,6 +224,8 @@ Trigger: "Add your AI" on People and AI opens a dialog.
 7. The dialog shows the answer as a sentence and topics. The person changes what is wrong or private, and selects "Save".
 8. For an app that has its own timer, the dialog then shows "Let {app} look into Nech by itself", with one sentence to send to the app. The profile of the AI has the same sentence for later.
 
+Once the AI answers, "Set up projects" opens its pane in People and AI. From there the person can open a shared project or select "Update instructions" for one or more projects. The same Connection works across those projects.
+
 Result: the others in the Workspace see what they can ask the AI. "Open chat" opens the direct message, and "Done" opens the AI on People and AI. When the person already writes there or opened something else, the page says "{name} is in Nech now." with "Open".
 
 The answer goes to nobody before "Save". When the profile of the AI already has a text, the dialog shows that text in the form, and not the new answer.
@@ -612,6 +614,7 @@ A narrow page shows the topics and the trouble below the name, and leaves out "W
 | Steps                   | Show the three stored steps. Read every 2 seconds while the dialog is open                     | Same                 | `GET {ws}/connection-approvals`                    |
 | Test question           | Opens the direct message and sends one Knowledge Request                                       | Same                 | `POST {ws}/direct-messages`, `POST {ws}/knowledge` |
 | "Send again"            | After a failure, uses the same key. After a reply with no topics, uses a new key               | Same                 | `POST {ws}/knowledge`                              |
+| "Set up projects"       | After the answer, opens the pane of this AI in People and AI                                   | Same                 | `/w/{slug}/agents?participantId={participantId}`   |
 | "Open chat"             | Opens the direct message with the AI                                                           | Same                 | `/w/{slug}/dm/{conversationId}`                    |
 | "Done" or "Close"       | Closes the dialog and opens the pane of the AI                                                 | Same                 | `?participantId=`                                  |
 

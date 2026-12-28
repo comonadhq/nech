@@ -11,6 +11,7 @@ import {
   STANDARD_WEBHOOK_MAX_BYTES,
   STANDARD_WEBHOOK_MIN_BYTES,
   resolveMemoryAuthority,
+  resolveMcpPrompt,
 } from "@nech/domain";
 import { A2A_PROTOCOL_VERSION } from "@nech/protocols";
 import {
@@ -20,6 +21,7 @@ import {
 import { buildGuestWebMcpTools } from "../apps/app/src/lib/webmcp-guest";
 import type { PublicPath } from "../apps/web/src/content/public-paths";
 import { publicDocument } from "../apps/web/src/content/registry";
+import { NECH_MCP_PROMPT_GUIDES } from "../apps/web/src/lib/agent-guides";
 import { documentMarkdown } from "../apps/web/src/lib/public-page/page-markdown";
 import { plainText, readDocument } from "../apps/web/src/lib/public-page/read";
 import { REFERENCE } from "../apps/web/src/lib/reference.generated";
@@ -145,4 +147,24 @@ test("the guide for an own agent names each person who can confirm a decision", 
   expect(documentMarkdown({ path, document: publicDocument(path) })).toContain(
     "start in `proposed` status until a person confirms them. In the scope of a conversation, an active human member can confirm. In the scope of the workspace, only an owner or an admin can confirm.",
   );
+});
+
+test("[control:guide-prompt-tools] each agent guide lists the tools named in each MCP prompt", () => {
+  for (const { name, citedTools } of NECH_MCP_PROMPT_GUIDES) {
+    const result = resolveMcpPrompt({
+      principalKind: "agent",
+      name,
+      arguments: { channel: "offers", task: "Read the offer" },
+    });
+    if (!result.ok) throw new Error(result.error.reason);
+    const words = new Set(
+      result.value.messages.flatMap(
+        ({ content }) => content.text.match(/\b[a-z_]+\b/g) ?? [],
+      ),
+    );
+    const tools = REFERENCE.mcpTools
+      .map((tool) => tool.name)
+      .filter((tool) => words.has(tool));
+    expect([...citedTools].sort(), name).toEqual(tools.sort());
+  }
 });

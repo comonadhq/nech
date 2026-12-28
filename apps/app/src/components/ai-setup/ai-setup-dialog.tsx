@@ -12,6 +12,7 @@ import {
   DialogBackdrop,
   DialogContent,
 } from "@nech/ui";
+import Link from "next/link";
 import * as React from "react";
 import type { AiSetupLinks } from "../../lib/env";
 import { isTyped, useAiTopicsDraft } from "../ai-topics/ai-topics-draft";
@@ -36,19 +37,22 @@ export function AiSetupDialog({
   const setup = useAiSetup({ workspaceSlug, open });
   const participantId = setup.snapshot?.approval?.participantId ?? null;
   const { draft } = useAiTopicsDraft(participantId ?? "");
-  const [asking, setAsking] = React.useState(false);
+  const [pending, setPending] = React.useState<
+    { kind: "close" } | { kind: "projects"; href: string } | null
+  >(null);
+  const unsaved = draft !== null && isTyped(draft);
 
-  const close = (): void => {
-    setAsking(false);
+  const close = (participantToOpen: string | null): void => {
+    setPending(null);
     onOpenChange(false);
     setup.restart();
-    onClosed(participantId);
+    onClosed(participantToOpen);
   };
 
   const handleOpenChange = (nextOpen: boolean): void => {
     if (nextOpen) onOpenChange(true);
-    else if (draft !== null && isTyped(draft)) setAsking(true);
-    else close();
+    else if (unsaved) setPending({ kind: "close" });
+    else close(participantId);
   };
 
   return (
@@ -61,8 +65,19 @@ export function AiSetupDialog({
           snapshot={setup.snapshot}
           pollFailed={setup.pollFailed}
           onSendAgain={setup.sendAgain}
+          onProjectNavigation={(event, href) => {
+            if (unsaved) {
+              event.preventDefault();
+              setPending({ kind: "projects", href });
+            } else close(null);
+          }}
         />
-        <AlertDialog open={asking} onOpenChange={setAsking}>
+        <AlertDialog
+          open={pending !== null}
+          onOpenChange={(open) => {
+            if (!open) setPending(null);
+          }}
+        >
           <AlertDialogBackdrop />
           <AlertDialogContent>
             <AlertDialogTitle>Close without saving?</AlertDialogTitle>
@@ -72,9 +87,24 @@ export function AiSetupDialog({
             </AlertDialogDescription>
             <div className="mt-4 flex flex-wrap gap-2">
               <AlertDialogClose>Keep writing</AlertDialogClose>
-              <Button type="button" variant="secondary" onClick={close}>
-                Close
-              </Button>
+              {pending?.kind === "projects" ? (
+                <Button
+                  variant="secondary"
+                  render={
+                    <Link href={pending.href} onNavigate={() => close(null)} />
+                  }
+                >
+                  Set up projects
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => close(participantId)}
+                >
+                  Close
+                </Button>
+              )}
             </div>
           </AlertDialogContent>
         </AlertDialog>

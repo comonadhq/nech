@@ -312,6 +312,12 @@ test("[control:b18-setup-journey] a person chooses their AI, copies one prompt, 
     await assertAccessible(page, "close without saving");
     await question.getByRole("button", { name: "Keep writing" }).click();
     await expect(question).not.toBeVisible();
+    const projects = dialog.getByRole("link", { name: "Set up projects" });
+    await projects.click();
+    await expect(
+      question.getByRole("link", { name: "Set up projects" }),
+    ).toBeVisible();
+    await question.getByRole("button", { name: "Keep writing" }).click();
     await expect(sentence).toHaveValue(SAVED);
     await dialog.getByRole("button", { name: "Save" }).click();
     const saved = dialog.getByTestId("ai-topics-step");
@@ -426,4 +432,40 @@ test("[control:b18-setup-stops] a stopped setup names the next step, and Escape 
   await page.keyboard.press("Escape");
   await expect(dialog).not.toBeVisible();
   await expect(addAi).toBeFocused();
+});
+
+test("[control:setup-project-journey] project setup closes the dialog and opens the AI that answered", async ({
+  board,
+  page,
+}) => {
+  const callback = await startCallbackServer();
+  try {
+    await board.alice.login(page, "agents");
+    await page.getByRole("button", { name: "Add your AI" }).click();
+    const dialog = page.getByTestId("ai-setup-dialog");
+    await choose(dialog, "A coding tool");
+    const signIn = await openAllowPage(
+      await page.context().newPage(),
+      callback.url,
+    );
+    const token = await signIn.exchange(await signIn.allow());
+    const { participant } = await callTool(token, "whoami", {});
+    const participantId = field(participant, "participantId");
+    const projects = dialog.getByRole("link", { name: "Set up projects" });
+    await expect(step(dialog, "signed_in")).toContainText("It signed in");
+    await expect(projects).toHaveCount(0);
+    await answerTestQuestion(token);
+    await projects.click();
+    await expect(dialog).not.toBeVisible();
+    await expect(page).toHaveURL(
+      `${webOrigin}/w/${board.slug}/agents?participantId=${participantId}`,
+    );
+    await expect(
+      page
+        .getByTestId("participant-pane")
+        .getByRole("button", { name: "Update instructions" }),
+    ).toBeVisible();
+  } finally {
+    await callback.close();
+  }
 });
