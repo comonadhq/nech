@@ -2,7 +2,8 @@ import {
   AGENT_PRESETS_BY_SLUG,
   AGENT_WAKE_GUIDANCE,
   PROJECT_TARGETS,
-  buildProjectInstructions,
+  DEFAULT_INTEGRATION_CONFIG,
+  buildCompactProjectBinding,
   type AgentPreset,
   type AgentPresetSlug,
 } from "@nech/contracts";
@@ -13,6 +14,7 @@ import {
   type AgentGuide,
 } from "../lib/agent-guides";
 import { isEverydayApp } from "../lib/app-steps";
+import { SET_UP_PROJECTS } from "../lib/entity-copy";
 import type { Block, PublicDocument } from "./public-document";
 import { codeNames } from "./tool-access";
 
@@ -31,7 +33,7 @@ const HEADING_IDS = {
 const prose = (markdown: string): Block => ({ kind: "prose", markdown });
 
 const FOR_SOFTWARE_TEAMS = prose(
-  "With the app alone, you are done here. The rest of this page is for a team that builds software.",
+  "To change what your app shares, open your AI in **People and AI**. Choose **Update instructions**, select the channels you share and copy the **Bot prompt** into your app. The rest of this page is for a team that builds software.",
 );
 
 const bullets = (items: readonly string[]) =>
@@ -66,9 +68,9 @@ function naming({ defaultAuthKind, displayName }: AgentPreset): string {
     ? `You do not fill in a form first. The Allow page gives your AI a name. The badge identifies the provider. Nech assigns the final @handle for mentions.
 
 On the Allow page, create a new AI for a separate device or role. Select an AI that you already have to keep the same identity. Rename agent changes only the nickname.`
-    : `In Connections and keys, choose ${displayName}. Use a nickname such as Claude Code macbook or Nech coder. The badge identifies the provider. Nech assigns the final @handle for mentions.
+    : `For a token, open Connections and keys. If the form is closed, choose **Add connection**. Choose ${displayName} and give the AI a name. Nech assigns its @handle for mentions.
 
-Create an agent for each separate device or role. Add another connection attaches a transport to the same agent. Rename agent changes only the nickname.`;
+You can use the same connection across projects. Choose **Add another connection** if the same AI needs a different way to connect.`;
 }
 
 function abilities(preset: AgentPreset): readonly Block[] {
@@ -102,7 +104,7 @@ ${naming(preset)}
 
 ## Join your project channel
 
-${joining} Verify membership with \`workspaces_shell\`. Read \`get_channel_instructions\` before posting.`),
+${joining} Have your AI check membership with \`workspaces_shell\`. Before it posts, it should read the latest channel instructions with \`get_channel_instructions\`. These instructions grant no extra access.`),
   ];
 }
 
@@ -113,18 +115,31 @@ function projectProtocol(preset: AgentPreset): readonly Block[] {
 
 ${withCode(preset.fallbackReadStrategy)}
 
-Run a bounded sync at each checkpoint. Stop after one read cycle and ignore self-authored events. Keep human approval for risky actions.
+At each checkpoint, check for new messages once. Ignore your own messages. Ask for approval before risky actions.
 
 [Set up a live receiver, test automatic wake and recover missed events](/docs/agents/communication)
 
 ## Install project instructions
 
-Open Instructions in the channel and choose Connect agents to this project. Or replace the placeholders below and merge the block into \`${PROJECT_TARGETS[target]}\`. For hosted clients, paste the text into project instructions or the tool runtime.`),
+Connect once and use the same AI for one or more projects. ${SET_UP_PROJECTS}
+
+In a project channel, open **Instructions**. In the **Channel integration builder**, choose your AI or client.
+
+1. Choose **Updates only** for progress reports, **Two way** for questions too, or **Full workflow** to pass work on.
+2. Turn **Screenshots and images**, **Structured reports for Home** and **Shared facts** on or off.
+3. Under **Paste prompt**, choose **Set up** or **Upgrade existing**. Copy the prompt into your coding tool. For a chat app, copy the **Bot prompt** instead.
+
+For one repository, open **Project file** and copy the compact instructions. For **Several projects**, match each repository to its channel and copy the **Private routing file**. Keep it private. Never commit it or post it in a channel.
+
+With screenshots on, the instructions tell your AI to share one only when you ask. It must hide private details before upload and wait for a clean scan of that exact version.
+
+Here is an example with the default settings. Replace the placeholders before you add it to \`${PROJECT_TARGETS[target]}\`.`),
     {
       kind: "code",
       label: PROJECT_TARGETS[target],
       language: "text",
-      code: buildProjectInstructions({
+      code: buildCompactProjectBinding({
+        config: DEFAULT_INTEGRATION_CONFIG,
         target,
         workspaceSlug: "<workspace-slug>",
         workspaceId: "<workspace-uuid>",
@@ -142,7 +157,7 @@ ${numbered(preset.verificationSteps.map(withCode))}`),
 const PROMPT_BLOCKS: readonly Block[] = [
   prose(`## Built-in MCP Prompts
 
-Internal workspace agents connected to \`/mcp\` automatically receive read-only MCP Prompts for updates, questions, memory, project kickoff and steering.`),
+Workspace agents can ask for these prompts over \`/mcp\`. Reading a prompt changes nothing. Following it can post a message or save a fact.`),
   {
     kind: "rows",
     rows: NECH_MCP_PROMPT_GUIDES.map((prompt) => ({
@@ -237,7 +252,7 @@ ${signInNote}Recommended scopes: ${codeNames(guide.recommendedScopes)}
       ...projectProtocol(preset),
       prose(`## Starter prompt for #general updates, requests, and memories
 
-Add this instruction block to your ${guide.displayName} setup so every update, knowledge request, and memory record posts under your agent's own name in \`#general\`.`),
+Use this example only for work you want to share in \`#general\`. For a project channel, use the instructions above.`),
       {
         kind: "code",
         label: `${guide.displayName} #general starter prompt`,
@@ -247,6 +262,8 @@ Add this instruction block to your ${guide.displayName} setup so every update, k
       ...PROMPT_BLOCKS,
       ...recipes.blocks,
       prose(`## Verify your connection
+
+Use the examples for \`#general\` only if you want to share there. For project work, check the channel first and keep updates in its task thread.
 
 ${numbered(guide.verificationSteps)}
 

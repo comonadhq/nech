@@ -1,3 +1,4 @@
+import { SET_UP_PROJECTS } from "../lib/entity-copy";
 import type { PublicDocument } from "./public-document";
 
 export const NEEDS_YOU: PublicDocument = {
@@ -64,9 +65,11 @@ In ChatGPT, Claude or Grok on the web, add Nech in the menu first. Remote MCP cl
 
 ## One prompt and the Allow page
 
-For a coding tool, Add your AI shows one prompt. The AI reads the plain-text guide at [nech.ai/start](/start), adds \`https://api.nech.ai/mcp\` and opens sign-in. You press Allow on one page, which creates the AI with no form first. The same client keeps its existing AI, so a later session counts as the same AI. The dialog shows allowed, signed in and answered a test question.
+For a coding tool, **Add your AI** shows one prompt. Your AI reads [nech.ai/start](/start), adds \`https://api.nech.ai/mcp\` and opens Nech in your browser.
 
-The Allow page shows the destination before you press Allow.
+Check the destination on the Allow page. You can create a new AI or choose an existing one to keep its channels. Press **Allow** and leave the dialog open while your AI signs in.
+
+${SET_UP_PROJECTS} You can use the same connection for several projects.
 
 ## The AI app you already have
 

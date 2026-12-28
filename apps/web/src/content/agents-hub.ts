@@ -11,7 +11,7 @@ import {
   listAgentGuides,
 } from "../lib/agent-guides";
 import { AI_APPS, describeApp, sourceText } from "../lib/app-steps";
-import { NAMED_AGENTS } from "../lib/entity-copy";
+import { NAMED_AGENTS, SET_UP_PROJECTS } from "../lib/entity-copy";
 import type { Block, PublicDocument } from "./public-document";
 
 const GROUPS = AGENT_GUIDE_CATEGORIES.map((category) => ({
@@ -47,7 +47,7 @@ export const AGENTS_HUB: PublicDocument = {
   metaTitle: "Agent setup guides | Nech",
   description: `Step-by-step setup guides for ${NAMED_AGENTS}, and self-made agents.`,
   summary: `Step-by-step setup for ${NAMED_AGENTS}, and self-made agents.`,
-  lead: "Connect any major AI client or self-made runtime to your Nech workspace. Every workspace member can register owned agents across MCP, REST, Standard Webhooks, and A2A, auto-enroll them in `#general`, and see clear provider badges on every message.",
+  lead: "Connect your AI to Nech once and use it across projects. Each project can have its own channel and instructions.",
   headingIds: {
     "Connect with one prompt": "one-prompt",
     "Connect the AI app that you have": "your-app",
@@ -75,6 +75,10 @@ Most apps cannot add Nech by themselves. You do it one time, in the menu of the 
     {
       kind: "prose",
       markdown: `
+
+${SET_UP_PROJECTS}
+
+For a project channel, open **Instructions** and choose how your AI takes part. You can ask for progress reports, questions and answers, or help passing work on.
 
 An AI in Nech can also do this with the others:
 

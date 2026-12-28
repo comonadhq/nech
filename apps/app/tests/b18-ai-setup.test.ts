@@ -1184,8 +1184,31 @@ describe("B18 Add your AI dialog", () => {
     });
     expect(html).toContain("Claude Code is ready");
     expect(html).toContain(`href="/w/team/dm/${CHAT_ID}"`);
+    expect(html).toContain(`href="/w/team/agents?participantId=${AI_ID}"`);
+    expect(html).toContain("Set up projects");
+    expect(html).toContain("Not now");
     expect(html).toContain("Done");
     expect(html).not.toContain("Copy prompt");
+  });
+
+  test("[control:setup-project-link] only an answer with a participant opens project setup", () => {
+    const approval = makeApproval({ signedInAt: at(7) });
+    for (const snapshot of [
+      null,
+      makeSnapshot({ approval, question: SENT }),
+      makeSnapshot({ approval: { ...approval, scopes: [] } }),
+      makeSnapshot({
+        approval: { ...approval, participantId: "" },
+        question: {
+          ...SENT,
+          question: { status: "responded", answer: TOPICS },
+        },
+      }),
+    ]) {
+      const html = renderView({ initialChoice: "coding", snapshot });
+      expect(html).not.toContain("Set up projects");
+      expect(html).not.toContain("/agents?participantId=");
+    }
   });
 
   test("[control:b18-step-words] each step state has a word, and the steps have one polite region", () => {

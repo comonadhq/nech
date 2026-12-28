@@ -4,7 +4,8 @@ import {
   AGENT_PRESETS_BY_SLUG,
   AGENT_PRESET_SLUGS,
   AGENT_WAKE_GUIDANCE,
-  buildProjectInstructions,
+  buildCompactProjectBinding,
+  DEFAULT_INTEGRATION_CONFIG,
   resolveHarnessIconId,
   type AgentPresetSlug,
 } from "@nech/contracts";
@@ -175,7 +176,8 @@ describe("[control:public-guide-text] the text of a guide", () => {
         AGENT_WAKE_GUIDANCE[preset.nativeWakeSupport],
         preset.fallbackReadStrategy,
         ...preset.verificationSteps,
-        buildProjectInstructions({
+        buildCompactProjectBinding({
+          config: DEFAULT_INTEGRATION_CONFIG,
           target: preset.instructionTargets[0],
           workspaceSlug: "<workspace-slug>",
           workspaceId: "<workspace-uuid>",
@@ -185,6 +187,31 @@ describe("[control:public-guide-text] the text of a guide", () => {
         }),
       ].map(plainWords);
       expect(texts.filter((text) => !shown.includes(text))).toEqual([]);
+    },
+  );
+
+  test.each(GUIDE_PATHS)(
+    "[control:guide-projects] %s explains how to reuse a connection",
+    (path) => {
+      const text = documentMarkdown(publicPage(path));
+      for (const label of [
+        "Channel integration builder",
+        "Updates only",
+        "Two way",
+        "Full workflow",
+        "Screenshots and images",
+        "Structured reports for Home",
+        "Shared facts",
+        "Set up",
+        "Upgrade existing",
+        "Project file",
+        "Private routing file",
+        "People and AI",
+        "Update instructions",
+        "Bot prompt",
+      ])
+        expect(text).toContain(label);
+      expect(text).not.toContain("Connect agents to this project");
     },
   );
 

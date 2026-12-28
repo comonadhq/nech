@@ -156,3 +156,24 @@ test("[control:apps-same-promise] the page promises an answer by itself only whe
     "in a chat that nobody else can read: answer it by yourself",
   );
 });
+
+test("[control:setup-app-projects] each connected app links to the AI that answered", () => {
+  const snapshot = snapshotAt(20, APPROVAL);
+  if (snapshot.question.kind !== "sent") throw new Error("No question");
+  for (const app of listAiApps(MCP_URL)) {
+    if (!app.connects) continue;
+    expect(renderChoice(app.slug, snapshot)).not.toContain("Set up projects");
+    const html = renderChoice(app.slug, {
+      ...snapshot,
+      question: {
+        ...snapshot.question,
+        question: { status: "responded", answer: "I can check invoices." },
+      },
+    });
+    expect(html).toContain(
+      `href="/w/team/agents?participantId=${APPROVAL.participantId}"`,
+    );
+    expect(html).toContain("Set up projects");
+    expect(html).toContain("Open chat");
+  }
+});

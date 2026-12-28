@@ -18,6 +18,7 @@ import {
 import Link from "next/link";
 import * as React from "react";
 import type { AiSetupLinks } from "../../lib/env";
+import { buildPeopleHref } from "../../lib/people-address";
 import {
   useAiTopicsDraft,
   type AiTopicsProfile,
@@ -51,6 +52,10 @@ export interface AiSetupViewProps {
   readonly snapshot: AiSetupSnapshot | null;
   readonly pollFailed: boolean;
   readonly onSendAgain: () => void;
+  readonly onProjectNavigation?: (
+    event: { preventDefault(): void },
+    href: string,
+  ) => void;
   readonly initialChoice?: AiSetupChoice | undefined;
 }
 
@@ -60,6 +65,7 @@ export function AiSetupView({
   snapshot,
   pollFailed,
   onSendAgain,
+  onProjectNavigation,
   initialChoice,
 }: AiSetupViewProps): React.JSX.Element {
   const [choice, setChoice] = React.useState<AiSetupChoice | null>(
@@ -77,6 +83,12 @@ export function AiSetupView({
   const answered = progress.kind === "answered";
   const participantId =
     progress.kind === "waiting" ? "" : progress.approval.participantId;
+  const projectsHref =
+    answered && participantId !== ""
+      ? buildPeopleHref(workspaceSlug, {
+          open: { kind: "participant", participantId },
+        })
+      : null;
   const { draft } = useAiTopicsDraft(participantId);
   const savedProfile =
     lastSaved?.participantId === participantId ? lastSaved : null;
@@ -129,7 +141,7 @@ export function AiSetupView({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 wrap-anywhere">
       <div>
         <DialogTitle className="wrap-anywhere">
           {answered
@@ -227,9 +239,28 @@ export function AiSetupView({
             Choose a different AI
           </Button>
         )}
+        {projectsHref !== null ? (
+          <Button
+            variant="secondary"
+            size="lg"
+            className="w-full sm:w-auto"
+            render={
+              <Link
+                href={projectsHref}
+                onNavigate={(event) =>
+                  onProjectNavigation?.(event, projectsHref)
+                }
+              />
+            }
+          >
+            Set up projects
+          </Button>
+        ) : null}
         {answered && question?.kind === "sent" ? (
           <Button
             variant="secondary"
+            size="lg"
+            className="flex-1 sm:flex-none"
             render={
               <Link
                 href={`/w/${encodeURIComponent(workspaceSlug)}/dm/${question.conversationId}`}
@@ -241,7 +272,11 @@ export function AiSetupView({
         ) : null}
         <DialogClose
           ref={closeRef}
-          className={buttonVariants({ variant: "secondary" })}
+          className={buttonVariants({
+            variant: "secondary",
+            size: answered ? "lg" : "md",
+            className: answered ? "flex-1 sm:flex-none" : undefined,
+          })}
         >
           {savedProfile !== null ? "Done" : answered ? "Not now" : "Close"}
         </DialogClose>

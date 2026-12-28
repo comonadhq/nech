@@ -8,6 +8,7 @@ import {
 } from "@nech/contracts";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { REFERENCE } from "../src/lib/reference.generated";
 import config from "../next.config";
 import AgentsDocsHubPage from "../src/app/docs/agents/page";
 import { GET as llmsTxt } from "../src/app/llms.txt/route";
@@ -42,6 +43,15 @@ test("[control:b18-start-route] /start is a prerendered plain-text guide with th
       expect(lines).toContain(command);
     }
   }
+});
+
+test("[control:setup-guide-tools] the setup guide uses published MCP tools and reads guidance before posting", async () => {
+  const guide = await start.GET().text();
+  const tools = new Set(guide.match(/\b(?:whoami|[a-z]+(?:_[a-z]+)+)\b/g));
+  expect(tools.has("get_channel_instructions")).toBe(true);
+  expect(tools.has("answer_knowledge_request")).toBe(true);
+  const published = new Set<string>(REFERENCE.mcpTools.map(({ name }) => name));
+  expect([...tools].filter((name) => !published.has(name))).toEqual([]);
 });
 
 test("[control:b18-docs-host-start] docs.nech.ai/start reaches the guide before the docs catch-all can take it", async () => {
@@ -98,7 +108,7 @@ test("[control:b18-guides-no-form] an OAuth guide needs no form before Allow, an
         `Register your ${slug === "custom" ? "Self-made" : guide.displayName} agent in Nech`,
       );
       expect(steps, slug).toContain("/w/<workspace-slug>/connections");
-      expect(project, slug).toContain("In Connections and keys, choose");
+      expect(steps, slug).toContain("Add connection");
     }
   }
   expect(stepsText("custom")).not.toContain("press Allow");

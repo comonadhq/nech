@@ -1,0 +1,242 @@
+{
+  "version": 1,
+  "change": "integrations-onboarding-guides",
+  "base": "d0d1630d99b32dddfabef767f8ad4d9cd03d6545",
+  "scope": [
+    {
+      "path": ".astack/archive/ai-pane-integrations.json",
+      "obligation": "PROJECT-LINK-01"
+    },
+    {
+      "path": ".astack/integrations-onboarding-guides-links.json",
+      "obligation": "PROJECT-LINK-01"
+    },
+    {
+      "path": ".astack/proof/ai-pane-integrations.json",
+      "obligation": "PROJECT-LINK-01"
+    },
+    {
+      "path": ".astack/proof/integrations-onboarding-guides.json",
+      "obligation": "PROJECT-LINK-01"
+    },
+    {
+      "path": "apps/app/e2e/b18-ai-setup.spec.ts",
+      "obligation": "PROJECT-LINK-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-dialog.tsx",
+      "obligation": "PROJECT-LINK-01"
+    },
+    {
+      "path": "apps/app/src/components/ai-setup/ai-setup-view.tsx",
+      "obligation": "PROJECT-LINK-01"
+    },
+    {
+      "path": "apps/app/tests/ai-apps.test.ts",
+      "obligation": "PROJECT-LINK-01"
+    },
+    {
+      "path": "apps/app/tests/b18-ai-setup.test.ts",
+      "obligation": "PROJECT-LINK-01"
+    },
+    {
+      "path": "apps/web/src/content/agent-guide.ts",
+      "obligation": "PROJECT-GUIDE-01"
+    },
+    {
+      "path": "apps/web/src/content/agents-hub.ts",
+      "obligation": "PROJECT-GUIDE-01"
+    },
+    {
+      "path": "apps/web/src/content/communication.ts",
+      "obligation": "PROJECT-GUIDE-01"
+    },
+    {
+      "path": "apps/web/src/content/features.ts",
+      "obligation": "PROJECT-GUIDE-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "PROJECT-GUIDE-01"
+    },
+    {
+      "path": "apps/web/src/lib/agent-guides.ts",
+      "obligation": "PROJECT-GUIDE-01"
+    },
+    {
+      "path": "apps/web/src/lib/entity-copy.ts",
+      "obligation": "PROJECT-GUIDE-01"
+    },
+    {
+      "path": "apps/web/tests/ai-setup-guide.test.ts",
+      "obligation": "PROJECT-GUIDE-01"
+    },
+    {
+      "path": "apps/web/tests/guides-and-references.test.ts",
+      "obligation": "PROJECT-GUIDE-01"
+    },
+    {
+      "path": "apps/web/tests/shared-facts.test.ts",
+      "obligation": "PROJECT-GUIDE-01"
+    },
+    {
+      "path": "docs/plans/integrations-onboarding-guides.md",
+      "obligation": "PROJECT-LINK-01"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "PROJECT-LINK-01"
+    },
+    {
+      "path": "packages/contracts/src/ai-setup-guide.ts",
+      "obligation": "PROJECT-GUIDE-01"
+    },
+    {
+      "path": "packages/contracts/tests/ai-setup.test.ts",
+      "obligation": "PROJECT-GUIDE-01"
+    },
+    {
+      "path": "tests/written-docs-facts.test.ts",
+      "obligation": "PROJECT-GUIDE-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/integrations-onboarding-guides.md",
+    "aggregate": {
+      "path": "packages/contracts/src/ai-setup.ts",
+      "symbol": "AiSetupProgress"
+    },
+    "terms": [
+      "Participant",
+      "Connection",
+      "Knowledge Request",
+      "Channel Instruction"
+    ],
+    "invariants": [
+      {
+        "name": "An AI must answer the setup question before the dialog offers project setup.",
+        "modelRef": "ShownStepIsRecorded"
+      },
+      {
+        "name": "Polling during setup does not send another test question.",
+        "modelRef": "OneTestQuestion"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0040-one-prompt-setup-and-identity-at-consent.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0046-one-record-for-each-public-page.md",
+        "decision": "D1"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/integrations-onboarding-guides-links.json",
+      "criteria": ["PROJECT-LINK-01", "PROJECT-GUIDE-01"]
+    }
+  },
+  "abstraction": {
+    "hides": "The client name and project choices do not decide whether the AI answered.",
+    "callersKnow": [
+      "The recorded answer and its approval identify the Participant. The link reuses this Participant."
+    ],
+    "deletionTest": "Without the answer check, a person could start project setup while the AI still waits to sign in.",
+    "alternatives": [
+      {
+        "name": "Offer project setup after Allow",
+        "rejectedBecause": "The client can still fail to sign in or answer."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/contracts/src/ai-setup.ts",
+          "symbol": "resolveAiSetupProgress"
+        },
+        "modelAction": "Poll"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/ai-setup/ai-setup-session.ts",
+          "symbol": "advanceAiSetup"
+        },
+        "modelAction": "SendQuestion"
+      }
+    ],
+    "omitted": [
+      "The browser test checks the link, the draft warning and the selected pane. The guide tests compare the tools with the MCP reference and the prompts."
+    ]
+  },
+  "model": {
+    "module": "formal/AiSetup.tla",
+    "config": "formal/AiSetup.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two client names, two redirect destinations, one open Allow page and any number of approvals."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "OnlySameClientPreselected",
+      "OneIdentityForEachClient",
+      "ShownStepIsRecorded",
+      "OneTestQuestion",
+      "AKnownNameNeedsAnAnswer",
+      "NoAllowWithoutAnAnswer"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/AiSetup.tla",
+      "action": "OpenAllowPage",
+      "original": "IF Matches(name, destination) THEN",
+      "replacement": "IF \\E other \\in Destinations : Matches(name, other) THEN",
+      "defect": "N01: A match on the name alone gives a copied client the existing AI",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlySameClientPreselected"
+      }
+    },
+    {
+      "file": "formal/AiSetup.tla",
+      "action": "Allow",
+      "original": "IF preselected = \"existing\" THEN @ ELSE @ + 1",
+      "replacement": "IF FALSE THEN @ ELSE @ + 1",
+      "defect": "N02: A second approval of the same client that creates an identity",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneIdentityForEachClient"
+      }
+    },
+    {
+      "file": "formal/AiSetup.tla",
+      "action": "Poll",
+      "original": "  /\\ shown' = Recorded",
+      "replacement": "  /\\ shown' = IF code = \"exchanged\" THEN \"answered\" ELSE Recorded",
+      "defect": "N03: Project setup appears after sign in without a recorded answer.",
+      "expect": {
+        "kind": "invariant",
+        "name": "ShownStepIsRecorded"
+      }
+    },
+    {
+      "file": "formal/AiSetup.tla",
+      "action": "SendQuestion",
+      "original": "IF questions = 0 THEN 1 ELSE questions",
+      "replacement": "questions + 1",
+      "defect": "N04: A retry that adds a second test question",
+      "expect": {
+        "kind": "invariant",
+        "name": "OneTestQuestion"
+      }
+    }
+  ],
+  "limits": [
+    "The model checks the recorded setup steps. Tests check the participant address, generated examples and wording. They cannot guarantee that an AI follows instructions."
+  ]
+}
