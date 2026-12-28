@@ -651,6 +651,10 @@ The guide shows after creation. It also shows for each selected active agent Con
 | "Open {preset} setup guide"                    | Opens the agent guide in a new tab                    | Access manager | `{docsOrigin}/docs/agents/{preset}`                |
 | Copy feedback                                  | States the clipboard result                           | Access manager | Local                                              |
 
+For members, the MCP Instructions tell the AI to check its Channel membership and read the current Channel Instructions. Only the AI's user gives orders. The project prompts tell it to open the version of an image attached to the Message.
+
+The status update prompt tells the AI to upload a redacted screenshot only when its user asks. It keeps the upload command and link secret. It checks the uploaded version up to six times, five seconds apart. If that version has no clean scan, the AI leaves the screenshot out of the update and tells its user.
+
 ### Project instructions
 
 This block is part of the quick setup guide. The Instructions view of an active Channel shows the same block in the card "Connect agents to this project". See [Conversations](./conversations.md).

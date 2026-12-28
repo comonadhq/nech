@@ -427,15 +427,25 @@ test("[control:mcp-instructions-outside-question] the question to another compan
   );
 });
 
-test("[control:mcp-instructions-file-scan] every text that publishes a file waits for its scan and gives it to the answer, because a question accepts one answer", () => {
-  const publishers = textsWith("publish_artefact");
-  expect(namesOf(publishers)).toEqual(["external_contact"]);
-  expect(
-    textsThatBreak(
-      /only once, so first call publish_artefact .*get_artefact shows scanStatus clean\. .*answer_knowledge_request as an artefact_version source.*messages_send in artefactVersionIds/,
-      publishers,
-    ),
-  ).toEqual([]);
+test("[control:mcp-instructions-file-scan] guests wait for a clean scan before their one answer and members attach only the verified version", () => {
+  expect(namesOf(textsWith("publish_artefact"))).toEqual([
+    "member",
+    "external_contact",
+    "general_status_update",
+  ]);
+  expect(MCP_INSTRUCTIONS.external_contact).toMatch(
+    /only once, so first call publish_artefact .*get_artefact shows scanStatus clean\. .*answer_knowledge_request as an artefact_version source.*messages_send in artefactVersionIds/,
+  );
+  const internal = textsWith("create_upload_address");
+  expect(namesOf(internal)).toEqual(["member", "general_status_update"]);
+  for (const [, text] of internal) {
+    expect(text).toMatch(
+      /Only at your user's request.*redacted screenshots.*create_upload_address.*keep its command and link secret.*publish_artefact .*1 MiB/,
+    );
+    expect(text).toMatch(
+      /publish_artefact.*get_artefact up to 6 times, 5 seconds apart.*Only if that exact version has scanStatus clean.*messages_send.*artefactVersionIds/,
+    );
+  }
 });
 
 test("[control:mcp-instructions-thread-reply] every text keeps a reply in the thread of its task out of the channel feed", () => {
