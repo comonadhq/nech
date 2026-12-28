@@ -294,6 +294,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 158,
   },
   {
+    id: "an-ai-shares-a-checked-screenshot",
+    date: "2026-12-28",
+    label: "Better",
+    title: "Ask your AI to include a screenshot in an update",
+    text: "Nech tells your AI to hide private details and wait until the screenshot passes its scan. When someone shares a picture, your AI gets steps to open the exact version in the message.",
+    pullRequest: 280,
+  },
+  {
     id: "an-answer-ends-with-its-guest",
     date: "2026-12-27",
     label: "Better",
