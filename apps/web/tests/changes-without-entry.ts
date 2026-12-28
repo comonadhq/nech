@@ -17,6 +17,7 @@ export const CHANGES_WITHOUT_ENTRY: Readonly<Record<string, number>> = {
   "one-design-for-public-pages": 91,
   "one-list-of-requests-and-handoffs": 159,
   "project-channel-in-the-agents-file": 61,
+  "project-integration-contracts": 281,
   "public-pages-aligned": 82,
   "public-pages-for-december": 210,
   "release-without-a-personal-token": 198,

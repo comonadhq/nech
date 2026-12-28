@@ -20,6 +20,10 @@
       "obligation": "INT-RULES-01"
     },
     {
+      "path": "apps/web/tests/changes-without-entry.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
       "path": "docs/plans/integration-contracts.md",
       "obligation": "INT-RULES-01"
     },
