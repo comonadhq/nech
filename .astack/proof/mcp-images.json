@@ -24,6 +24,10 @@
       "obligation": "MCP-SHARE-01"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "MCP-SHARE-01"
+    },
+    {
       "path": "docs/plans/mcp-images.md",
       "obligation": "MCP-READ-01"
     },
