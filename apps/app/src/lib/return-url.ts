@@ -209,8 +209,8 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
         keepEnum("tab", ["awaiting", "requested", "all"]);
         keepEnum("status", statuses);
       }
-      if (view === "settings") keepEnum("open", ["rules"]);
       if (view === "governance" || view === "settings") {
+        keepEnum("open", ["rules"]);
         keepEnum("scope", ["workspace", "channel", "participant", "request"]);
         keepId("conversationId");
         keepId("requestId");

@@ -51,11 +51,11 @@ export function Choice({
       <SelectTrigger
         disabled={disabled}
         aria-label={label}
-        className="max-sm:h-10"
+        className="max-md:min-h-11 touch:min-h-11"
       >
         <SelectValue placeholder={label} />
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent className="max-w-[calc(100vw-2rem)] [overflow-wrap:anywhere] max-md:[&_[role=option]]:min-h-11 touch:[&_[role=option]]:min-h-11">
         <SelectList>
           {options.map((item) =>
             typeof item === "string" ? (

@@ -30,6 +30,7 @@ const PAGES = [
   "memory",
   "knowledge",
   "artefacts",
+  "settings",
   "governance",
   "adapters",
   "billing",

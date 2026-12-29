@@ -13,6 +13,7 @@ import {
   type HeadMember,
   type OpenChat,
 } from "../../lib/conversation-head";
+import { buildSettingsRulesHref } from "../../lib/rules-for-ai-model";
 import { findWorkHrefOfChat } from "../../lib/old-work-addresses";
 import type {
   WebConversationMessage,
@@ -193,7 +194,10 @@ export function ConversationHeader({
                 policyHref={
                   channel === null
                     ? null
-                    : `/w/${workspaceSlug}/governance?scope=channel&conversationId=${channel.conversationId}`
+                    : buildSettingsRulesHref(workspaceSlug, {
+                        scope: "channel",
+                        conversationId: channel.conversationId,
+                      })
                 }
                 onShare={canShare && isMobile ? share : null}
                 onSettings={canSet ? () => setOpenDialog("settings") : null}

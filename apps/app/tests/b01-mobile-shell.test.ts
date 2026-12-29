@@ -510,7 +510,7 @@ describe("B01 mobile shell model and chrome", () => {
       "/w/acme/work",
       "/w/acme/agents",
       "/w/acme/memory",
-      "/w/acme/governance",
+      "/w/acme/settings",
     ]);
     expect(
       openDrawerHtml.match(/<nav[^>]*aria-label="Workspace navigation"/g),

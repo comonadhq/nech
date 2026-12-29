@@ -353,6 +353,7 @@ test("[control:phone-tabs-way-out] each page of a phone has the tabs, the menu b
     "/memory",
     "/knowledge",
     "/artefacts",
+    "/settings",
     "/governance",
     "/adapters",
     "/billing",

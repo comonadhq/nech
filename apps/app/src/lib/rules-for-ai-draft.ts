@@ -34,8 +34,8 @@ export function needsApprovalImpactWarning(
 ): boolean {
   return (
     (next.maxApprovalTtlSeconds !== undefined &&
-      (base.maxApprovalTtlSeconds === undefined ||
-        next.maxApprovalTtlSeconds < base.maxApprovalTtlSeconds)) ||
+      next.maxApprovalTtlSeconds <
+        (base.maxApprovalTtlSeconds ?? RULE_LIMITS.maxApprovalTtlSeconds[1])) ||
     (next.blockedActions?.some(
       (action) => !base.blockedActions?.includes(action),
     ) ??

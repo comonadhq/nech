@@ -1,119 +1,216 @@
 "use client";
 
-import type { GetConnectLimitsResponseDto } from "@nech/contracts";
+import { Badge, Button, ListGroup, ListPage } from "@nech/ui";
+import { ChevronRight } from "lucide-react";
+import * as React from "react";
 import {
-  Alert,
-  AlertDescription,
-  Button,
-  Tabs,
-  TabsList,
-  TabsPanel,
-  TabsTab,
-} from "@nech/ui";
-import type * as React from "react";
-import { useWorkspaceChrome } from "../workspace-chrome";
-import { EffectivePolicyCard } from "./effective-policy-card";
-import { GovernanceScopeControls } from "./governance-scope-controls";
-import { GOVERNANCE_SCOPES, nameTarget } from "./governance-view-model";
-import { GuestLimitsCard } from "./guest-limits-card";
-import { PolicyEditorCard } from "./policy-editor-card";
+  formatRuleSentence,
+  VISIBLE_RULE_IDS,
+  type SettingsRulePane,
+} from "../../lib/rules-for-ai-model";
+import { FramePageBar } from "../chrome/frame-page-bar";
+import { Choice, useWorkspaceChrome } from "../workspace-chrome";
+import { chatChoices, ScopeControls } from "./governance-scope-controls";
+import { nameTarget } from "./governance-view-model";
+import { EffectivePolicyCard, Sentence } from "./effective-policy-card";
+import { PolicyEditorCard, Retry } from "./policy-editor-card";
+import { RuleQuestion } from "./rule-dialogs";
+import {
+  PersonalSettings,
+  rowClass,
+  SettingsLink,
+  WorkspaceSettings,
+} from "./settings-groups";
 import {
   useGovernanceData,
   type GovernanceClientProps,
 } from "./use-governance-data";
+import { useRulePane, type RulePaneNav } from "./use-rule-pane";
 
-export function GovernancePage({
-  workspaceSlug,
-  initialGuestLimits,
+function Row({
+  id,
+  nav,
+  changed,
   children,
 }: {
-  readonly workspaceSlug: string;
-  readonly initialGuestLimits: GetConnectLimitsResponseDto | null;
+  readonly id: SettingsRulePane;
+  readonly nav: RulePaneNav;
+  readonly changed?: boolean;
   readonly children: React.ReactNode;
-}): React.JSX.Element {
-  const chrome = useWorkspaceChrome();
+}) {
   return (
-    <section className="mx-auto w-full max-w-4xl space-y-5 overflow-y-auto p-4 sm:p-6 text-ink">
-      {children}
-      {chrome.status === "ready" && chrome.viewer.canManageWorkspace ? (
-        <GuestLimitsCard
-          workspaceSlug={workspaceSlug}
-          initialLimits={initialGuestLimits}
-        />
-      ) : null}
-    </section>
+    <Button
+      ref={(node) => {
+        if (node) nav.rows.current.set(id, node);
+        else nav.rows.current.delete(id);
+      }}
+      variant="ghost"
+      className={rowClass}
+      data-testid={"rule-" + id}
+      aria-expanded={nav.open === id}
+      onClick={() => nav.choose(id)}
+    >
+      <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-1">
+        {children}
+        {changed ? <Badge tone="warning">Unsaved changes</Badge> : null}
+      </span>
+      <ChevronRight
+        aria-hidden="true"
+        className="size-4 shrink-0 text-ink-muted"
+      />
+    </Button>
   );
 }
 
 export function GovernanceClient(
   props: GovernanceClientProps,
 ): React.JSX.Element {
+  const chrome = useWorkspaceChrome();
+  const workspace =
+    chrome.status === "ready" ? chrome.workspace.name : props.workspaceSlug;
+  const viewer = chrome.status === "ready" ? chrome.viewer.participantId : "";
   const gov = useGovernanceData(props);
-
-  return (
-    <div className="space-y-5">
-      <h1 className="text-2xl font-semibold">Governance</h1>
-      <Tabs
-        value={gov.scope}
-        onValueChange={(v) => {
-          if (v) gov.navigate(v);
-        }}
-      >
-        <TabsList>
-          {GOVERNANCE_SCOPES.map((s) => (
-            <TabsTab disabled={gov.guard.navigationDisabled} key={s} value={s}>
-              {s}
-            </TabsTab>
-          ))}
-        </TabsList>
-        <TabsPanel value={gov.scope} className="space-y-4 pt-4">
-          <GovernanceScopeControls
-            scope={gov.scope}
-            navigationDisabled={gov.guard.navigationDisabled}
-            conversationId={props.conversationId}
-            participantId={gov.participantId}
-            request={gov.request}
-            setRequest={gov.setRequest}
-            channels={props.channels}
-            direct={props.direct}
-            participants={props.participants}
-            onNavigate={gov.navigate}
-          />
-          {gov.problem ? (
-            <Alert tone="danger">
-              <AlertDescription>{gov.problem}</AlertDescription>
-              <Button variant="secondary" onClick={gov.retry}>
-                Try again
-              </Button>
-            </Alert>
-          ) : gov.notice ? (
-            <Alert>
-              <AlertDescription>{gov.notice}</AlertDescription>
-            </Alert>
-          ) : null}
-          {gov.target !== null && gov.isOpen ? (
-            <PolicyEditorCard
-              targetName={nameTarget(gov.target, props)}
-              state={gov.state}
-              setDraft={gov.setDraft}
-              whyClosed={gov.whyClosed}
-              busy={gov.busy}
-              guard={gov.guard}
-              onEdit={gov.edit}
-              onUpdateRules={gov.updateRules}
-              onSave={gov.save}
-              onDiscard={gov.discard}
-            />
-          ) : gov.whyClosed ? (
-            <p className="text-sm text-ink-secondary">{gov.whyClosed}</p>
-          ) : null}
-        </TabsPanel>
-      </Tabs>
+  const nav = useRulePane(props, gov);
+  const rules = React.useRef<HTMLParagraphElement>(null);
+  const jumpToRules = new URLSearchParams(props.query).get("open") === "rules";
+  React.useLayoutEffect(() => {
+    if (jumpToRules) rules.current?.scrollIntoView({ block: "start" });
+  }, [jumpToRules]);
+  const { scope, target, readable, whyClosed, form } = gov;
+  const name = target ? nameTarget(target, workspace, props) : "";
+  const people =
+    scope === "workspace" ||
+    scope === "channel" ||
+    (target?.scope === "participant" &&
+      props.participants.find((p) => p.participantId === target.participantId)
+        ?.kind === "human");
+  const chats = chatChoices(props, viewer);
+  const chat =
+    chats.find((c) => c.id === props.conversationId)?.label ?? "this chat";
+  const title = "What applies to me in " + chat;
+  const previewProblem = props.effectiveProblem ? (
+    <Retry message={props.effectiveProblem} onRetry={gov.refreshPage} />
+  ) : null;
+  const canPreview = scope === "workspace" || scope === "participant";
+  const pane =
+    nav.open === "effective" ? (
       <EffectivePolicyCard
+        title={title}
+        chat={chat}
         effective={props.effective}
-        problem={props.effectiveProblem}
-        retry={gov.problem || props.gone ? null : gov.refreshPage}
+        problem={previewProblem}
+        close={nav.close}
       />
-    </div>
+    ) : nav.open ? (
+      <PolicyEditorCard
+        key={nav.open}
+        gov={gov}
+        field={nav.open}
+        name={name}
+        people={people}
+        close={nav.close}
+      />
+    ) : null;
+  return (
+    <ListPage
+      bar={<FramePageBar title="Settings" hasSearch actions={null} />}
+      pane={pane}
+    >
+      <PersonalSettings base={"/w/" + props.workspaceSlug} />
+      <p
+        ref={rules}
+        className="border-t border-edge px-4 pt-3 text-sm font-semibold [overflow-wrap:anywhere]"
+      >
+        {workspace}
+      </p>
+      <ListGroup title="Rules for AI">
+        <li>
+          <ScopeControls {...{ gov, nav, props, viewer }} />
+          {target ? (
+            <h3 className="px-4 py-2 text-sm [overflow-wrap:anywhere]">
+              Rules for <strong>{name}</strong>
+            </h3>
+          ) : null}
+          {nav.loading ? (
+            <p aria-live="polite" className="px-4">
+              Loading rules
+            </p>
+          ) : null}
+          {!pane && whyClosed ? (
+            <p aria-live="polite" className="px-4 py-2 text-sm">
+              {whyClosed}
+            </p>
+          ) : null}
+          {!pane && gov.problem ? (
+            <Retry message={gov.problem} onRetry={gov.retry} />
+          ) : null}
+        </li>
+        {readable || gov.changed
+          ? VISIBLE_RULE_IDS.filter((id) => readable || id === gov.field).map(
+              (id) => (
+                <li key={id}>
+                  <Row
+                    id={id}
+                    nav={nav}
+                    changed={gov.changed && gov.field === id}
+                  >
+                    <Sentence value={formatRuleSentence(id, form, scope)} />
+                    {id === "paused" && people && form.rules.paused ? (
+                      <span>
+                        You will miss email and Telegram notices during the
+                        hold.
+                      </span>
+                    ) : null}
+                  </Row>
+                </li>
+              ),
+            )
+          : null}
+        <SettingsLink href={`/w/${props.workspaceSlug}/connections?tab=held`}>
+          Waiting to send
+        </SettingsLink>
+        {canPreview || readable ? (
+          <li className="border-t border-edge py-2">
+            {canPreview && chats.length ? (
+              <div className="max-w-md px-4">
+                <Choice
+                  label="Preview chat"
+                  value={props.conversationId ?? ""}
+                  disabled={nav.busy}
+                  options={chats}
+                  onChange={(conversationId) =>
+                    nav.navigate(
+                      {
+                        scope,
+                        conversationId,
+                        participantId:
+                          target?.scope === "participant"
+                            ? target.participantId
+                            : null,
+                      },
+                      true,
+                    )
+                  }
+                />
+              </div>
+            ) : null}
+            {props.conversationId ? (
+              <Row id="effective" nav={nav}>
+                <strong>{title}</strong>
+              </Row>
+            ) : (
+              <p className="px-4 text-sm">
+                Join a chat to see your combined rules.
+              </p>
+            )}
+            {nav.open !== "effective" ? previewProblem : null}
+          </li>
+        ) : null}
+      </ListGroup>
+      <WorkspaceSettings {...props} />
+      {nav.pending ? (
+        <RuleQuestion onCancel={nav.stay} onConfirm={nav.leave} />
+      ) : null}
+    </ListPage>
   );
 }

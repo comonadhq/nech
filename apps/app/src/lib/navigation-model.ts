@@ -1,3 +1,4 @@
+import { buildSettingsRulesHref } from "./rules-for-ai-model";
 import { canOpenContactsView } from "./contacts-model";
 import { buildPeopleHref } from "./people-address";
 import type { WorkspaceShellView } from "./workspace-shell-model";
@@ -63,14 +64,17 @@ export function workspaceNavigation({
       otherPaths: [`${homeHref}/connections`, `${homeHref}/communications`],
     },
     group("library", "Library", "Memory", "Knowledge", "Artefacts"),
-    group(
-      "settings",
-      "Settings",
-      "Governance",
-      "Adapters",
-      "Billing",
-      ...(view.viewer.canManageWorkspace ? ["Activity"] : []),
-    ),
+    {
+      ...group(
+        "settings",
+        "Settings",
+        "Settings",
+        "Adapters",
+        "Billing",
+        ...(view.viewer.canManageWorkspace ? ["Activity"] : []),
+      ),
+      otherPaths: [`${homeHref}/governance`],
+    },
   ];
 }
 
@@ -140,4 +144,23 @@ export function isActiveGroup(
       (!(group.id === "home" && href === group.href) &&
         pathname?.startsWith(href + "/")),
   );
+}
+
+export function rulesShortcut(
+  slug: string,
+  query: string,
+): readonly NavigationView[] {
+  const name = "Rules for AI";
+  return [
+    name,
+    "Settings",
+    "Governance",
+    "Policy",
+    "wake",
+    "hop",
+    "chain",
+    "quiet hours",
+  ].some((word) => word.toLowerCase().includes(query.trim().toLowerCase()))
+    ? [{ name, href: buildSettingsRulesHref(slug) }]
+    : [];
 }

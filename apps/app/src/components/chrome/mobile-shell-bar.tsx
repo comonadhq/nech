@@ -43,6 +43,7 @@ import {
   SIDEBAR_MODE_STORAGE_KEY,
 } from "./mobile-shell-model";
 import { DesktopSidebarRestoreBar, SidebarRail } from "./sidebar-rail";
+import { PageLeaveProvider, useLeavePage } from "./page-leave";
 import { PhoneTabs } from "./phone-tabs";
 import { useChatSteps, type ChatSteps } from "./use-chat-steps";
 import { usePageNameFocus } from "./use-page-name-focus";
@@ -126,7 +127,15 @@ export interface WorkspaceChromeShellProps {
   readonly children: React.ReactNode;
 }
 
-export function WorkspaceChromeShell({
+export function WorkspaceChromeShell(props: WorkspaceChromeShellProps) {
+  return (
+    <PageLeaveProvider>
+      <WorkspaceFrame {...props} />
+    </PageLeaveProvider>
+  );
+}
+
+function WorkspaceFrame({
   moved,
   onAddressChecked,
   workspaceSlug,
@@ -141,6 +150,7 @@ export function WorkspaceChromeShell({
   const pathname = usePathname();
   const router = useRouter();
   const client = useQueryClient();
+  const leave = useLeavePage();
   const [problem, setProblem] = React.useState(false);
   async function openAddress() {
     const here = window.location.href;
@@ -341,7 +351,9 @@ export function WorkspaceChromeShell({
             {problem
               ? "Nech could not open this workspace. Try again."
               : "This workspace has a new address."}
-            <Button onClick={openAddress}>Open the new address</Button>
+            <Button onClick={() => leave(openAddress)}>
+              Open the new address
+            </Button>
           </Alert>
         ) : realtimeStatus === "revoked" ? (
           <div

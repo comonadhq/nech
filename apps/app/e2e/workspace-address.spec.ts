@@ -156,8 +156,8 @@ test("[control:address-in-flight] a rename during a page refresh keeps the open 
 }) => {
   const refresh = await holdPageRead(page, board.url + "governance");
   await board.alice.login(page, "governance");
-  await page.getByRole("button", { name: "Edit policy" }).click();
-  const rule = page.getByLabel("maxHopDepth");
+  await page.getByTestId("rule-maxHopDepth").click();
+  const rule = page.getByLabel("Automatic steps", { exact: true });
   await rule.fill("4");
   const request = await refresh.asked;
   await renameElsewhere(page, board);
@@ -252,8 +252,8 @@ for (const change of ["membership", "policy"])
     );
     await board.alice.login(page, "governance");
     await initial;
-    await page.getByRole("button", { name: "Edit policy" }).click();
-    const rule = page.getByLabel("maxHopDepth");
+    await page.getByTestId("rule-maxHopDepth").click();
+    const rule = page.getByLabel("Automatic steps", { exact: true });
     await rule.fill("4");
     await renameElsewhere(page, board);
     const reloads = watchReloads(page);

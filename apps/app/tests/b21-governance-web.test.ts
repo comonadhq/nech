@@ -15,10 +15,9 @@ function input(state: m.PolicyDraftState) {
   if (!result.ok) throw Error("Missing policy");
   return result.value;
 }
-const byWorkspace =
-  "Only an owner or admin of the Workspace can change this Policy.";
+const byWorkspace = "Only a workspace owner or admin can change this rule.";
 const byChannel =
-  "Only a person who manages this Channel can change this Policy.";
+  "Only a person who manages this channel can change this rule.";
 test("[control:policy-page-editors] the page offers a Policy to the same persons as the server and names them", () => {
   const channel = (
     conversationId: string,

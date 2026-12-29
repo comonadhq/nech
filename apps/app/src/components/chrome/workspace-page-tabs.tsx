@@ -16,7 +16,13 @@ export function WorkspacePageTabs({
     views.some(({ href }) => href === pathname),
   );
   const isHome = group?.id === "home" && group.href === pathname;
-  if (group === undefined || isHome || group.views.length < 2) return null;
+  if (
+    group === undefined ||
+    (group.id === "settings" && group.href === pathname) ||
+    isHome ||
+    group.views.length < 2
+  )
+    return null;
   return (
     <nav
       aria-label={`${group.name} pages`}

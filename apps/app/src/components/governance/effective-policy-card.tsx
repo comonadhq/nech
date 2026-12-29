@@ -1,56 +1,48 @@
-"use client";
-
 import type { PolicyRulesDto } from "@nech/contracts";
-import { Alert, AlertDescription, Button, Card } from "@nech/ui";
 import type * as React from "react";
-import { minutesToClock } from "../../lib/governance-model";
+import {
+  formatEffectiveRuleSentences,
+  type RuleSentence,
+} from "../../lib/rules-for-ai-model";
+import { RulePane } from "./policy-editor-card";
+
+export function Sentence({ value }: { readonly value: RuleSentence }) {
+  return (
+    <span>
+      {value.before}
+      <strong className="text-accent">{value.emphasis}</strong>
+      {value.after}
+    </span>
+  );
+}
 
 export function EffectivePolicyCard({
+  title,
+  chat,
   effective,
   problem,
-  retry,
+  close,
 }: {
+  readonly title: string;
+  readonly chat: string;
   readonly effective: PolicyRulesDto | null;
-  readonly problem: string | null;
-  readonly retry: (() => void) | null;
-}): React.JSX.Element {
+  readonly problem: React.ReactNode;
+  readonly close: () => void;
+}) {
   return (
-    <Card className="space-y-3 p-5">
-      <h2 className="text-lg font-semibold">Effective Policy</h2>
-      {effective ? (
-        <dl>
-          {Object.entries(effective).map(([name, value]) => (
-            <div
-              key={name}
-              className="flex flex-wrap justify-between gap-x-4 gap-y-1 border-b border-edge py-2"
-            >
-              <dt className="break-words">{name}</dt>
-              <dd className="break-words text-right">
-                {name === "quietWindows"
-                  ? effective.quietWindows
-                      .map(
-                        (w) =>
-                          minutesToClock(w.startMinute) +
-                          " to " +
-                          minutesToClock(w.endMinute) +
-                          " UTC",
-                      )
-                      .join(", ") || "None"
-                  : String(value ?? "Unlimited")}
-              </dd>
+    <RulePane title={title} close={close}>
+      <p>These are the combined rules for you in {chat}.</p>
+      {problem ??
+        (effective ? (
+          formatEffectiveRuleSentences(effective).map((value) => (
+            <div key={value.ruleId}>
+              <Sentence value={value} />
+              {value.detail ? <p>{value.detail.join(", ")}</p> : null}
             </div>
-          ))}
-        </dl>
-      ) : problem && retry ? (
-        <Alert tone="danger">
-          <AlertDescription>{problem}</AlertDescription>
-          <Button variant="secondary" onClick={retry}>
-            Try again
-          </Button>
-        </Alert>
-      ) : (
-        <p>{problem ?? "Select a conversation."}</p>
-      )}
-    </Card>
+          ))
+        ) : (
+          <p>Choose a chat to see your rules.</p>
+        ))}
+    </RulePane>
   );
 }

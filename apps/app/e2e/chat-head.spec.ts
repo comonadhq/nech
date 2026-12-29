@@ -188,7 +188,12 @@ test("[control:chat-head-e2e-menu] on a phone, Share and the settings open from 
 
   await moreOf(page).click();
   await page.getByRole("menuitem", { name: "Policy" }).click();
-  await page.waitForURL((url) => url.pathname.endsWith("/governance"));
+  await page.waitForURL(
+    (url) =>
+      url.pathname.endsWith("/settings") &&
+      url.searchParams.get("scope") === "channel" &&
+      url.searchParams.get("open") === "rules",
+  );
 });
 
 test("[control:chat-head-e2e-roles] a member gets no Share and no settings, and the first tab brings the feed back", async ({

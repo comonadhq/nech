@@ -71,9 +71,9 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
       ["Library", "Artefacts", `/w/${board.slug}/artefacts`],
       ["Library", "Knowledge", `/w/${board.slug}/knowledge`],
       ["Library", "Memory", `/w/${board.slug}/memory`],
-      ["Settings", "Governance", `/w/${board.slug}/governance`],
-      ["Settings", "Adapters", `/w/${board.slug}/adapters`],
-      ["Settings", "Billing", `/w/${board.slug}/billing`],
+      ["Settings", "Settings", `/w/${board.slug}/settings`],
+      ["Settings", "Personal email and Telegram", `/w/${board.slug}/adapters`],
+      ["Settings", "Plan and usage", `/w/${board.slug}/billing`],
       ["Settings", "Activity", `/w/${board.slug}/activity`],
     ] as const;
 
@@ -98,10 +98,17 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
 
     for (const [destination, label, expectedPath] of viewsToCheck) {
       await openDestination(destination);
-      await page
-        .getByRole("navigation", { name: destination + " pages" })
-        .getByRole("link", { name: label, exact: true })
-        .click();
+      if (destination === "Settings") {
+        if (label !== "Settings")
+          await page
+            .getByRole("main")
+            .getByRole("link", { name: label, exact: true })
+            .click();
+      } else
+        await page
+          .getByRole("navigation", { name: destination + " pages" })
+          .getByRole("link", { name: label, exact: true })
+          .click();
       await checkView(label, expectedPath);
     }
 

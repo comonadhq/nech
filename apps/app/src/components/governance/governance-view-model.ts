@@ -15,24 +15,26 @@ export const CHOOSE_FIRST: Readonly<Record<GovernanceScope, string>> = {
   workspace: "",
   channel: "Choose a channel first.",
   participant: "Choose a person or an AI first.",
-  request: "Load a request first.",
+  request: "Choose a request first.",
 };
 
 export const participantLabel = (
   p: WorkspaceShellView["participants"][number],
-) => `@${p.handle} · ${p.displayName}`;
+) => `${p.displayName} (@${p.handle})`;
 
 export function nameTarget(
   target: PolicyTargetDto,
+  workspaceName: string,
   names: Pick<WorkspaceShellView, "channels" | "participants">,
 ): string {
-  if (target.scope === "workspace") return "the workspace";
+  if (target.scope === "workspace") return workspaceName;
   if (target.scope === "request") return "this request";
-  if (target.scope === "channel")
-    return (
-      names.channels.find((c) => c.conversationId === target.conversationId)
-        ?.name ?? "this channel"
+  if (target.scope === "channel") {
+    const channel = names.channels.find(
+      (c) => c.conversationId === target.conversationId,
     );
+    return channel ? "#" + channel.slug : "this channel";
+  }
   const person = names.participants.find(
     (p) => p.participantId === target.participantId,
   );

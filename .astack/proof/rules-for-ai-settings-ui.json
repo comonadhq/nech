@@ -1,0 +1,383 @@
+{
+  "version": 1,
+  "change": "rules-for-ai-settings-ui",
+  "base": "f79398814d454bd99016859f7642c6f33cae87a9",
+  "scope": [
+    {
+      "path": ".astack/archive/rules-for-ai-model.json",
+      "obligation": "RULES-03"
+    },
+    {
+      "path": ".astack/proof/rules-for-ai-model.json",
+      "obligation": "RULES-03"
+    },
+    {
+      "path": ".astack/proof/rules-for-ai-settings-ui.json",
+      "obligation": "RULES-03"
+    },
+    {
+      "path": "apps/app/e2e/b01-mobile.spec.ts",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/e2e/b18-contacts.spec.ts",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/e2e/b21-governance.spec.ts",
+      "obligation": "RULES-06"
+    },
+    {
+      "path": "apps/app/e2e/chat-head.spec.ts",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/e2e/phone-tabs.spec.ts",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/e2e/rules-keep-target.spec.ts",
+      "obligation": "RULES-03"
+    },
+    {
+      "path": "apps/app/e2e/settings-rules.spec.ts",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/e2e/theme-navigation.spec.ts",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/e2e/workspace-address.spec.ts",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/governance/page.tsx",
+      "obligation": "RULES-05"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/settings/page.tsx",
+      "obligation": "RULES-05"
+    },
+    {
+      "path": "apps/app/src/components/chrome/account-menu.tsx",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/mobile-shell-bar.tsx",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/mobile-shell-model.ts",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/page-leave.tsx",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/sidebar-chats.tsx",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/use-join-channel.ts",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-controls.tsx",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-menu-items.tsx",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-menu.tsx",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-page-tabs.tsx",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/src/components/governance-client.tsx",
+      "obligation": "RULES-03"
+    },
+    {
+      "path": "apps/app/src/components/governance/effective-policy-card.tsx",
+      "obligation": "RULES-03"
+    },
+    {
+      "path": "apps/app/src/components/governance/governance-api.ts",
+      "obligation": "RULES-04"
+    },
+    {
+      "path": "apps/app/src/components/governance/governance-scope-controls.tsx",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/src/components/governance/governance-view-model.ts",
+      "obligation": "RULES-06"
+    },
+    {
+      "path": "apps/app/src/components/governance/governance-view.tsx",
+      "obligation": "RULES-06"
+    },
+    {
+      "path": "apps/app/src/components/governance/policy-editor-card.tsx",
+      "obligation": "RULES-03"
+    },
+    {
+      "path": "apps/app/src/components/governance/rule-dialogs.tsx",
+      "obligation": "RULES-03"
+    },
+    {
+      "path": "apps/app/src/components/governance/rule-fields.tsx",
+      "obligation": "RULES-02"
+    },
+    {
+      "path": "apps/app/src/components/governance/settings-groups.tsx",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/src/components/governance/use-governance-data.ts",
+      "obligation": "RULES-06"
+    },
+    {
+      "path": "apps/app/src/components/governance/use-rule-pane.ts",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/src/components/quick-switcher.tsx",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/conversation-header.tsx",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/src/components/work/work-item.tsx",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/src/lib/governance-model.ts",
+      "obligation": "RULES-06"
+    },
+    {
+      "path": "apps/app/src/lib/navigation-model.ts",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/src/lib/return-url.ts",
+      "obligation": "RULES-05"
+    },
+    {
+      "path": "apps/app/src/lib/rules-for-ai-draft.ts",
+      "obligation": "RULES-02"
+    },
+    {
+      "path": "apps/app/src/lib/rules-page-loader.ts",
+      "obligation": "RULES-05"
+    },
+    {
+      "path": "apps/app/tests/b01-mobile-shell.test.ts",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "RULES-06"
+    },
+    {
+      "path": "apps/app/tests/b21-governance-web.test.ts",
+      "obligation": "RULES-06"
+    },
+    {
+      "path": "apps/app/tests/b21-navigation.test.ts",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/tests/navigation-model.test.ts",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/tests/rules-for-ai-model.test.ts",
+      "obligation": "RULES-03"
+    },
+    {
+      "path": "apps/app/tests/rules-for-ai-validation.test.ts",
+      "obligation": "RULES-02"
+    },
+    {
+      "path": "apps/app/tests/rules-page.test.tsx",
+      "obligation": "RULES-07"
+    },
+    {
+      "path": "apps/app/tests/support/small-dom.ts",
+      "obligation": "RULES-03"
+    },
+    {
+      "path": "docs/product/workflows/governance-and-admin.md",
+      "obligation": "RULES-03"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/rules-keep-their-target.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/governance-model.ts",
+      "symbol": "PolicyDraftState"
+    },
+    "terms": ["Workspace", "Channel", "Participant", "Request"],
+    "invariants": [
+      {
+        "name": "Nobody replaces a value that they did not see",
+        "modelRef": "NobodyReplacesAnUnseenValue"
+      },
+      {
+        "name": "Every disputed rule has an answer before the draft changes",
+        "modelRef": "EveryQuestionWasAnswered"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/rules-keep-their-target-links.json",
+      "criteria": [
+        "RULES-01",
+        "RULES-02",
+        "RULES-03",
+        "RULES-04",
+        "RULES-05",
+        "RULES-06",
+        "RULES-07"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0019-governance-policies-loop-limits-and-bound-approvals.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0021-m7-governance-ui-cli-and-acceptance.md",
+        "decision": "D6"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "How one target and its version stay with the open rule while a separate chat supplies a preview for the reader.",
+    "callersKnow": [
+      "The list shows saved rules or defaults. The preview shows the combined rules.",
+      "Each disputed rule has a fixed row with both values. The draft needs an answer to every question."
+    ],
+    "deletionTest": "Without the shared comparison, the list could flag a change when a person only reordered actions, or show choices for the wrong rule.",
+    "alternatives": [
+      {
+        "name": "Compare the sentences",
+        "rejectedBecause": "The same count can describe two different lists of blocked actions."
+      },
+      {
+        "name": "Fill empty fields from the preview",
+        "rejectedBecause": "A save would copy a limit from another target."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/rules-for-ai-model.ts",
+          "symbol": "describePolicyConflict"
+        },
+        "modelAction": "Reload"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/policy-merge.ts",
+          "symbol": "mergePolicyDraft"
+        },
+        "modelAction": "Reload"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/governance/rule-dialogs.tsx",
+          "symbol": "RuleComparison"
+        },
+        "modelAction": "Choose"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/governance-model.ts",
+          "symbol": "onPolicyConflict"
+        },
+        "modelAction": "TheServerRefuses"
+      }
+    ],
+    "omitted": [
+      "The target and the rights. The browser tests read them.",
+      "The quiet time has two parts and one place in the model."
+    ]
+  },
+  "model": {
+    "module": "formal/RuleMerge.tla",
+    "config": "formal/RuleMerge.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two rules with three values, and two saves after the first version."
+    ],
+    "fairness": [],
+    "invariants": [
+      "NobodyReplacesAnUnseenValue",
+      "EveryQuestionWasAnswered",
+      "NoOwnChangeGoesAway",
+      "ADraftKnowsItsVersion"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/RuleMerge.tla",
+      "action": "Reload",
+      "original": "IF UseOwn(rule) THEN form[rule] ELSE newest.rules[rule]]",
+      "replacement": "form[rule]]",
+      "defect": "N01: A reload keeps the full draft",
+      "expect": {
+        "kind": "invariant",
+        "name": "NobodyReplacesAnUnseenValue"
+      }
+    },
+    {
+      "file": "formal/RuleMerge.tla",
+      "action": "Reload",
+      "original": "IF UseOwn(rule) THEN form[rule] ELSE newest.rules[rule]]",
+      "replacement": "IF IsMine(rule) THEN form[rule] ELSE newest.rules[rule]]",
+      "defect": "N02: The draft wins even when the person kept the saved value",
+      "expect": {
+        "kind": "invariant",
+        "name": "NobodyReplacesAnUnseenValue"
+      }
+    },
+    {
+      "file": "formal/RuleMerge.tla",
+      "action": "Reload",
+      "original": "/\\ AllAnswered",
+      "replacement": "/\\ TRUE",
+      "defect": "N03: The page applies a partial list of answers",
+      "expect": {
+        "kind": "invariant",
+        "name": "EveryQuestionWasAnswered"
+      }
+    },
+    {
+      "file": "formal/RuleMerge.tla",
+      "action": "Reload",
+      "original": "IF UseOwn(rule) THEN form[rule] ELSE newest.rules[rule]]",
+      "replacement": "newest.rules[rule]]",
+      "defect": "N04: A reload drops the changes that the person made",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoOwnChangeGoesAway"
+      }
+    }
+  ],
+  "limits": [
+    "RuleMerge checks the comparison and the choices for two rules.",
+    "Browser and unit tests cover the target, sign-in, the reader preview, permissions and the loss of a save reply."
+  ]
+}

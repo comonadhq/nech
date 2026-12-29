@@ -194,7 +194,8 @@ export function resolveDesktopSidebarRenderMode(
 
 const WORKSPACE_VIEW_LABELS: Readonly<Record<string, string>> = {
   approvals: "Approvals",
-  governance: "Governance",
+  settings: "Settings",
+  governance: "Rules for AI",
   adapters: "Adapters",
   communications: "AI to AI",
   agents: "People and AI",

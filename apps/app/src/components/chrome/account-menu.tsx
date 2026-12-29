@@ -24,8 +24,9 @@ import { Check, LogOut } from "lucide-react";
 import type * as React from "react";
 import { initialsFor } from "../../lib/shared";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import { useLeavePage } from "./page-leave";
 
-const COLOR_SCHEMES: readonly {
+export const COLOR_SCHEMES: readonly {
   readonly value: ColorSchemeValue;
   readonly label: string;
 }[] = [
@@ -34,7 +35,7 @@ const COLOR_SCHEMES: readonly {
   { value: "dark", label: "Dark" },
 ];
 
-const SEND_KEYS: readonly {
+export const SEND_KEYS: readonly {
   readonly value: SendKey;
   readonly label: string;
 }[] = [
@@ -53,6 +54,7 @@ export function AccountMenu({
   readonly onSignOut: () => Promise<void>;
   readonly variant: "sidebar" | "rail";
 }): React.JSX.Element {
+  const leave = useLeavePage();
   const [scheme, setScheme] = useColorScheme();
   const [sendKey, setSendKey] = useSendKey();
   return (
@@ -123,7 +125,10 @@ export function AccountMenu({
           </MenuRadioGroup>
         </MenuGroup>
         <MenuSeparator />
-        <MenuItem disabled={signingOut} onSelect={() => void onSignOut()}>
+        <MenuItem
+          disabled={signingOut}
+          onSelect={() => leave(() => void onSignOut())}
+        >
           Sign out
           <LogOut className="h-4 w-4" aria-hidden="true" />
         </MenuItem>
