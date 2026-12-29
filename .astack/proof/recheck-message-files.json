@@ -40,6 +40,10 @@
       "obligation": "FIELD-FAIL-01"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "FIELD-FAIL-01"
+    },
+    {
       "path": "docs/product/workflows/conversations.md",
       "obligation": "FIELD-FAIL-01"
     },

@@ -1041,6 +1041,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 220,
   },
   {
+    id: "send-without-a-file-somebody-took-back",
+    date: "2026-12-29",
+    label: "Fixed",
+    title: "Retry shows which new file somebody took back",
+    text: "If somebody takes back a file while your message waits, press Retry to see its name. You can send the message without that file and keep your text and the other files.",
+    pullRequest: 289,
+  },
+  {
     id: "set-up-projects-after-your-ai-answers",
     date: "2026-12-28",
     label: "Better",
