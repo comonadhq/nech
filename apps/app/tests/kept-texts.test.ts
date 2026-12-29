@@ -397,3 +397,97 @@ describe("the person of a kept text", () => {
     }
   });
 });
+
+describe("[control:text-back-after-loss] a failed send after a reload", () => {
+  const failed = {
+    kind: "failed",
+    reason: "Busy",
+    mayHaveArrived: false,
+  } as const;
+  const listed = new Set([OFFICE.conversationId]);
+
+  test("a second load in the open chat keeps the failed text until the chat goes away", async () => {
+    const store = createTabStorage();
+    const before = openTab(store, { openChats: [OFFICE], answers: [failed] });
+    before.type("The invoice is paid");
+    before.press();
+    await settle();
+    const first = openTab(store, { openChats: [OFFICE] });
+    await settle();
+    expect(first.read().field.text).toBe("The invoice is paid");
+    const { memory, told } = openTab(store);
+    const close = memory.openChat(OFFICE);
+    memory.setChats(OFFICE.workspaceId, listed);
+    await settle();
+    memory.setChats(OFFICE.workspaceId, new Set());
+    expect(told).toEqual([]);
+    close();
+    await settle();
+    memory.setChats(OFFICE.workspaceId, new Set());
+    expect(told).toEqual(["refused in #office: The invoice is paid"]);
+    const back = openTab(store);
+    back.memory.setChats(OFFICE.workspaceId, listed);
+    await settle();
+    expect(back.told).toEqual([]);
+    expect(back.read().field.text).toBe("The invoice is paid");
+  });
+
+  test("only the older failed messages get notes, even if the workspace list arrives first", async () => {
+    const store = createTabStorage();
+    const before = openTab(store, {
+      answers: [failed, failed, { ...failed, mayHaveArrived: true }],
+    });
+    for (const text of ["One", "Two", "Perhaps"]) {
+      before.type(text);
+      before.press();
+      await settle();
+    }
+    before.type("Still typing");
+    await settle();
+    const back = openTab(store);
+    back.memory.setWorkspaces([]);
+    await settle();
+    back.memory.setWorkspaces([]);
+    expect(back.told.filter((line) => line.startsWith("refused"))).toEqual([
+      "refused in #office: One",
+      "refused in #office: Two",
+    ]);
+    expect(back.read().field.text).toBe("Still typing");
+    expect(back.read().older.map(({ text }) => text)).toEqual([
+      "One",
+      "Two",
+      "Perhaps",
+    ]);
+    expect(back.read().older.at(-1)?.mayHaveArrived).toBe(true);
+  });
+
+  test("a typed text beside a failed message never borrows its send history", async () => {
+    const before = openTab(createTabStorage(), { answers: [failed] });
+    before.type("The offer");
+    before.press();
+    await settle();
+    before.type("Still typing");
+    expect(before.memory.listTexts().map(({ sentFrom }) => sentFrom)).toEqual([
+      null,
+      OFFICE,
+    ]);
+  });
+
+  test("editing or deleting a restored text ends its failed send", async () => {
+    for (const change of ["New words", ""]) {
+      const store = createTabStorage();
+      const before = openTab(store, { answers: [failed] });
+      before.type("The offer");
+      before.press();
+      await settle();
+      const back = openTab(store, { openChats: [OFFICE] });
+      await settle();
+      back.type(change);
+      await settle();
+      const later = openTab(store);
+      later.memory.setWorkspaces([]);
+      await settle();
+      expect(later.told).toEqual([]);
+    }
+  });
+});

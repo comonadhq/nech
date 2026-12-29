@@ -107,6 +107,8 @@
         "message-files-refused-note",
         "chat-file-notes",
         "chat-file-notes-lost",
+        "lost-workspace-note",
+        "chat-files-workspace-gone",
         "chat-file-notes-delete",
         "message-files-e2e-refused",
         "message-files-e2e-gone",

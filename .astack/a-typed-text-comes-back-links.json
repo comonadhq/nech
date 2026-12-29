@@ -66,7 +66,20 @@
         "chat-files-doubt-of-a-try",
         "chat-files-chat-gone",
         "large-page-lost-chat",
-        "text-back-chat-gone"
+        "text-back-chat-gone",
+        "text-back-after-loss",
+        "chat-files-workspace-gone",
+        "kept-after-loss",
+        "chat-files-revoked-retry",
+        "chat-files-recheck-deleted",
+        "chat-files-both-gone",
+        "chat-files-recheck-offline",
+        "chat-files-recheck-partial",
+        "chat-files-recheck-session",
+        "chat-files-stop-recheck",
+        "message-files-revoked-upload",
+        "message-files-keep-chat",
+        "chat-file-notes"
       ]
     },
     {

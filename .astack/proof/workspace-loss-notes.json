@@ -1,0 +1,214 @@
+{
+  "version": 1,
+  "change": "workspace-loss-notes",
+  "base": "920530d09aab709b7a9c04bb7716ac0b66c7fbef",
+  "scope": [
+    {
+      "path": ".astack/a-typed-text-comes-back-links.json",
+      "obligation": "KEPT-TEXT-04"
+    },
+    {
+      "path": ".astack/archive/group-file-notes.json",
+      "obligation": "KEPT-TEXT-04"
+    },
+    {
+      "path": ".astack/chat-field-links.json",
+      "obligation": "KEPT-TEXT-04"
+    },
+    {
+      "path": ".astack/proof/group-file-notes.json",
+      "obligation": "KEPT-TEXT-04"
+    },
+    {
+      "path": ".astack/proof/workspace-loss-notes.json",
+      "obligation": "KEPT-TEXT-04"
+    },
+    {
+      "path": "apps/app/e2e/chat-files.spec.ts",
+      "obligation": "KEPT-TEXT-04"
+    },
+    {
+      "path": "apps/app/e2e/kept-texts.spec.ts",
+      "obligation": "KEPT-TEXT-04"
+    },
+    {
+      "path": "apps/app/e2e/workspace-address.spec.ts",
+      "obligation": "KEPT-TEXT-04"
+    },
+    {
+      "path": "apps/app/src/app/onboarding/page.tsx",
+      "obligation": "KEPT-TEXT-04"
+    },
+    {
+      "path": "apps/app/src/app/w/[workspaceSlug]/not-found.tsx",
+      "obligation": "KEPT-TEXT-04"
+    },
+    {
+      "path": "apps/app/src/components/signed-in-person.tsx",
+      "obligation": "KEPT-TEXT-04"
+    },
+    {
+      "path": "apps/app/src/components/tab-person.tsx",
+      "obligation": "KEPT-TEXT-04"
+    },
+    {
+      "path": "apps/app/src/lib/chat-memory.ts",
+      "obligation": "KEPT-TEXT-04"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell.ts",
+      "obligation": "KEPT-TEXT-04"
+    },
+    {
+      "path": "apps/app/tests/file-sending.test.ts",
+      "obligation": "KEPT-TEXT-04"
+    },
+    {
+      "path": "apps/app/tests/kept-texts.test.ts",
+      "obligation": "KEPT-TEXT-04"
+    },
+    {
+      "path": "apps/app/tests/lost-file.test.ts",
+      "obligation": "KEPT-TEXT-04"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "KEPT-TEXT-04"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/a-typed-text-comes-back.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/chat-memory.ts",
+      "symbol": "KeptText"
+    },
+    "terms": ["Workspace", "Conversation", "Participant", "Message", "Thread"],
+    "invariants": [
+      {
+        "name": "A page shows only the texts of its person",
+        "modelRef": "APageShowsOnlyTextsOfItsPerson"
+      },
+      {
+        "name": "No text from an earlier session opens",
+        "modelRef": "NothingFromAnEarlierSessionOpens"
+      },
+      {
+        "name": "One text arrives one time",
+        "modelRef": "ATextArrivesOneTime"
+      },
+      {
+        "name": "A kept text stays",
+        "modelRef": "AKeptTextStays"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/a-typed-text-comes-back-links.json",
+      "criteria": [
+        "KEPT-TEXT-01",
+        "KEPT-TEXT-02",
+        "KEPT-TEXT-03",
+        "KEPT-TEXT-04",
+        "KEPT-TEXT-05",
+        "KEPT-TEXT-06",
+        "KEPT-TEXT-07"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+        "decision": "D12"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Chat memory keeps the origin of each restored Message until an edit or a loss note.",
+    "callersKnow": [
+      "Only a successful list of Workspace IDs can confirm that the person lost a Workspace.",
+      "Closing a lost chat shows each unsent text once and leaves it in the field or among older texts."
+    ],
+    "deletionTest": "A reminder for the whole chat loses the origin when the chat opens and can mark a different draft as unsent.",
+    "alternatives": [
+      {
+        "name": "Use the end of the live stream",
+        "rejectedBecause": "A change of address can also end the stream."
+      },
+      {
+        "name": "Mark the whole Conversation",
+        "rejectedBecause": "One field can hold both a new draft and older Messages that did not go out."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/chat-memory.ts",
+          "symbol": "createChatMemory"
+        },
+        "modelAction": "Read"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/tab-person.tsx",
+          "symbol": "TabPerson"
+        },
+        "modelAction": "ANewLayoutComes"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/text-keeper.ts",
+          "symbol": "createTextKeeper"
+        },
+        "modelAction": "Lock"
+      }
+    ],
+    "omitted": [
+      "The model checks that the texts stay through a page load. Tests check Workspace and chat loss, file names and the copy action."
+    ]
+  },
+  "model": {
+    "module": "formal/KeptText.tla",
+    "config": "formal/KeptText.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two people, two tabs, two texts and two sessions, in each order."
+    ],
+    "fairness": [],
+    "invariants": [
+      "APageShowsOnlyTextsOfItsPerson",
+      "NothingFromAnEarlierSessionOpens",
+      "ATextArrivesOneTime",
+      "AKeptTextStays",
+      "ANewKeyNeedsADecision"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/KeptText.tla",
+      "action": "PressSend",
+      "original": "!.out = here.out \\cup {here.written}]]",
+      "replacement": "!.out = here.out \\cup {[here.written EXCEPT !.key = Cardinality(arrived) + 1]}]]",
+      "defect": "N01: A send replaces the original key without asking the person",
+      "expect": {
+        "kind": "invariant",
+        "name": "ANewKeyNeedsADecision"
+      }
+    },
+    {
+      "file": "formal/KeptText.tla",
+      "action": "Lock",
+      "original": "{Kept(one) : one \\in All(here)}",
+      "replacement": "{Kept(one) : one \\in All(here) \\ here.out}",
+      "defect": "N02: Saving the page loses the messages still in the outbox",
+      "expect": {
+        "kind": "invariant",
+        "name": "AKeptTextStays"
+      }
+    }
+  ],
+  "limits": [
+    "The model has two texts. Tests cover multiple failures beside a typed draft and an unconfirmed Message.",
+    "The browser checks use Chromium with a local Workspace."
+  ]
+}

@@ -53,9 +53,19 @@ export type WorkspaceChromeOutcome =
         readonly conversations: readonly OversightConversationSummary[];
       };
     };
-const listWorkspacesOnce = cache((accessToken: string) =>
+export const listWorkspacesOnce = cache((accessToken: string) =>
   listWorkspaces(accessToken),
 );
+
+export async function workspaceIdsForPage(
+  accessToken: string,
+): Promise<readonly string[] | null> {
+  const result = await listWorkspacesOnce(accessToken);
+  return result.ok
+    ? result.data.workspaces.map(({ workspaceId }) => workspaceId)
+    : null;
+}
+
 const workspaceForPage = cache(
   async (
     slug: string,

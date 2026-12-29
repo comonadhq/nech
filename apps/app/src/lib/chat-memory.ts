@@ -115,6 +115,7 @@ export interface ChatMemory {
   readonly stayAfterAll: () => void;
   readonly showSentUpTo: (scope: ChatScope, sequence: string) => void;
   readonly forgetSent: (scope: ChatScope) => void;
+  readonly setWorkspaces: (ids: readonly string[] | null) => void;
   readonly setChats: (
     workspaceId: string,
     conversationIds: ReadonlySet<string>,
@@ -198,6 +199,8 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
   let drafts: ReadonlyMap<string, Draft> = new Map();
   let older: ReadonlyMap<string, readonly Draft[]> = new Map();
   let outboxes: ReadonlyMap<string, Outbox> = new Map();
+  let workspaces: ReadonlySet<string> | null = null;
+  const restoredFrom = new WeakMap<Draft, ChatScope>();
   const openChats = new Set<string>();
   const told = new Map<string, ChatScope>();
   const heldBack = new Map<string, ChatScope>();
@@ -268,6 +271,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     heldBack.clear();
     scopes.clear();
     refused.clear();
+    workspaces = null;
     chats.clear();
     onceListed.clear();
     dropping.clear();
@@ -296,14 +300,28 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
 
   function isGone({ workspaceId, conversationId }: ChatScope): boolean {
     return (
-      onceListed.has(conversationId) &&
-      chats.get(workspaceId)?.has(conversationId) === false
+      workspaces?.has(workspaceId) === false ||
+      (onceListed.has(conversationId) &&
+        chats.get(workspaceId)?.has(conversationId) === false)
     );
   }
 
   function moveRefusedIntoToast(scope: ChatScope): void {
-    if (openChats.has(keyOf(scope))) return;
+    const place = keyOf(scope);
+    if (openChats.has(place)) return;
     const isLost = isGone(scope);
+    if (isLost) {
+      const field = drafts.get(place);
+      const waiting = older.get(place) ?? NO_DRAFTS;
+      for (const draft of field ? [field, ...waiting] : waiting) {
+        const origin = restoredFrom.get(draft);
+        if (!origin || draft.mayHaveArrived) continue;
+        restoredFrom.delete(draft);
+        forgetTold(place);
+        effects.tellRefused(origin, draft);
+        announce();
+      }
+    }
     for (const entry of getOutbox(scope)) {
       const { submission, status, mayHaveArrived } = entry;
       const { idempotencyKey: key } = submission;
@@ -365,7 +383,10 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
           break;
         case "stopped":
           if (isSigningOut) stopForSignOut(scope, key);
-          else apply(scope, { kind: "stop", key });
+          else {
+            apply(scope, { kind: "stop", key });
+            moveRefusedIntoToast(scope);
+          }
           break;
         case "failed":
           if (outcome.isRefused === true) {
@@ -422,8 +443,16 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
       older = new Map(older).set(place, [...(older.get(place) ?? []), draft]);
     else drafts = new Map(drafts).set(place, draft);
     if (sentFrom === null) return;
-    if (isRefused) effects.tellRefused(sentFrom, draft);
-    else tellUnlessOpen(sentFrom);
+    if (
+      isRefused ||
+      (!openChats.has(place) && isGone(sentFrom) && !draft.mayHaveArrived)
+    ) {
+      effects.tellRefused(sentFrom, draft);
+      return;
+    }
+    scopes.set(place, sentFrom);
+    restoredFrom.set(draft, sentFrom);
+    tellUnlessOpen(sentFrom);
   }
 
   return {
@@ -469,7 +498,7 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
         ),
       ].map((text) => ({
         ...text,
-        sentFrom: told.get(text.place) ?? null,
+        sentFrom: restoredFrom.get(text.draft) ?? null,
         isRefused: false,
       }));
       const unsent = [...scopes.values()].flatMap((scope) =>
@@ -602,6 +631,11 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
     forgetSent: (scope) => {
       for (const { status } of getOutbox(scope))
         if (status.kind === "sent") showSentUpTo(scope, status.sequence);
+    },
+    setWorkspaces: (ids) => {
+      if (ids === null) return;
+      workspaces = new Set(ids);
+      for (const scope of scopes.values()) moveRefusedIntoToast(scope);
     },
     setChats: (workspaceId, conversationIds) => {
       chats.set(workspaceId, conversationIds);
