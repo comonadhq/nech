@@ -5,6 +5,7 @@
     "apps/app/tests/chosen-files.test.ts",
     "apps/app/tests/file-sending.test.ts",
     "apps/app/tests/first-place.test.ts",
+    "apps/app/tests/send-only-files.test.tsx",
     "apps/app/tests/shown-picture.test.ts",
     "apps/app/e2e/chat-files.spec.ts",
     "apps/app/e2e/thread-reply.spec.ts",
@@ -29,7 +30,14 @@
         "chat-files-jpeg-which",
         "chat-files-jpeg-sides",
         "chat-files-jpeg-name",
-        "chat-files-readers"
+        "chat-files-readers",
+        "large-page-kept-place",
+        "large-page-drawn",
+        "empty-chat-readers",
+        "message-files-compose",
+        "message-files-no-text-block",
+        "message-files-route",
+        "message-files-e2e-only"
       ]
     },
     {
@@ -58,7 +66,49 @@
         "chat-files-not-taken-back",
         "chat-files-keep-arrived",
         "chat-files-held",
-        "chat-files-e2e-stopped"
+        "chat-files-e2e-stopped",
+        "chat-files-revoked-retry",
+        "chat-files-recheck-deleted",
+        "chat-files-both-gone",
+        "chat-files-recheck-offline",
+        "chat-files-recheck-partial",
+        "chat-files-recheck-session",
+        "chat-files-stop-recheck",
+        "chat-files-used-key",
+        "chat-files-used-key-elsewhere",
+        "chat-files-still-unknown",
+        "chat-files-doubt-of-a-try",
+        "chat-files-busy-no-doubt",
+        "large-page-changed-later",
+        "large-page-asked-nobody",
+        "chat-files-busy-after-delete",
+        "large-page-tile",
+        "large-page-soon-again",
+        "large-page-asks-again",
+        "large-page-still-unknown",
+        "large-page-small-again",
+        "large-page-stopped-known",
+        "large-page-throws",
+        "large-page-known-again",
+        "large-page-delete",
+        "chat-files-refused-retry",
+        "message-files-refused",
+        "chat-files-retry-offline",
+        "chat-files-refused-behind",
+        "chat-files-no-look",
+        "chat-files-short-gap",
+        "chat-refused-after-lost-answer",
+        "message-files-send-without",
+        "message-files-unsent",
+        "message-files-old-api",
+        "message-files-revoked-upload",
+        "message-files-keep-chat",
+        "message-files-gone",
+        "message-files-refused-note",
+        "message-files-e2e-refused",
+        "message-files-e2e-gone",
+        "chat-files-e2e-revoked-retry",
+        "lost-file-e2e-small"
       ]
     },
     {
@@ -69,7 +119,11 @@
         "chat-files-e2e-private",
         "chat-files-no-access",
         "chat-files-e2e-renamed",
-        "reply-draft-scope"
+        "reply-draft-scope",
+        "chat-files-chat-gone",
+        "large-page-lost-chat",
+        "chat-files-look-refused",
+        "lost-file-e2e-gone"
       ]
     },
     {
@@ -91,7 +145,11 @@
         "chat-files-e2e-sign-out-upload",
         "chat-files-sign-out-message",
         "chat-files-sign-out-next",
-        "chat-files-signed-out"
+        "chat-files-signed-out",
+        "large-page-stays",
+        "large-page-stays-late",
+        "chat-files-sign-out-stay",
+        "message-files-sign-out-words"
       ]
     },
     {
@@ -116,5 +174,41 @@
       ]
     }
   ],
-  "exemptions": []
+  "exemptions": [
+    {
+      "control": "message-files-guest-selection",
+      "kind": "regression",
+      "reason": "Covers a file outside the member composer and its unsent messages."
+    },
+    {
+      "control": "message-files-share",
+      "kind": "regression",
+      "reason": "Covers a file outside the member composer and its unsent messages."
+    },
+    {
+      "control": "message-files-memory",
+      "kind": "regression",
+      "reason": "Covers a file outside the member composer and its unsent messages."
+    },
+    {
+      "control": "message-files-home",
+      "kind": "regression",
+      "reason": "Covers a file outside the member composer and its unsent messages."
+    },
+    {
+      "control": "message-files-handoff",
+      "kind": "regression",
+      "reason": "Covers a file outside the member composer and its unsent messages."
+    },
+    {
+      "control": "message-files-e2e-edit",
+      "kind": "regression",
+      "reason": "Covers a file outside the member composer and its unsent messages."
+    },
+    {
+      "control": "message-files-e2e-guest",
+      "kind": "regression",
+      "reason": "Covers a file outside the member composer and its unsent messages."
+    }
+  ]
 }

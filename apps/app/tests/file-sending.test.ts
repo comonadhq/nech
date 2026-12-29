@@ -111,11 +111,11 @@ function createHarness({
   isSecondTry = false,
 }: {
   readonly upload?: Upload;
-  readonly scanOf?: (versionId: string, read: number) => FileScan;
+  readonly scanOf?: (versionId: string, read: number) => FileScan | undefined;
   readonly answers?: readonly (SendOutcome | Promise<SendOutcome>)[];
   readonly takeBack?: () => boolean | Promise<boolean>;
   readonly lookForFile?: FileSendingEffects["lookForFile"];
-  readonly look?: () => "read" | "no-answer" | "no-access";
+  readonly look?: () => "read" | "no-answer" | "no-access" | "signed-out";
   readonly onLook?: (files: readonly StoredFile[]) => void;
   readonly waitsUntilStopped?: boolean;
   readonly isSecondTry?: boolean;
@@ -145,10 +145,12 @@ function createHarness({
       onLook(waiting);
       const kind = look();
       if (kind !== "read") return { kind };
-      return {
-        kind: "read",
-        scans: new Map([...uploaded].map((id) => [id, scanOf(id, reads)])),
-      };
+      const scans = new Map<string, FileScan>();
+      for (const { versionId } of waiting) {
+        const scan = scanOf(versionId, reads);
+        if (scan !== undefined) scans.set(versionId, scan);
+      }
+      return { kind: "read", scans };
     },
     takeBack: async (_scope, { artefactId }) => {
       calls.push(`take back ${artefactId}`);
@@ -227,6 +229,188 @@ function createHarness({
       ids.map((id) => files.getProgress(id).kind),
   };
 }
+
+describe("A file taken back after the upload", () => {
+  const unavailable = {
+    kind: "failed",
+    reason: "A file is gone",
+    isFileGone: true,
+    mayHaveArrived: false,
+  } as const;
+  const revoked = { ...CLEAN, revoked: true };
+
+  test("[control:chat-files-revoked-retry] one Retry finds the closed upload and keeps both good files and the text", async () => {
+    const looks: string[][] = [];
+    const run = createHarness({
+      answers: [LOST_ANSWER, unavailable],
+      onLook: (files) => looks.push(files.map(({ versionId }) => versionId)),
+      scanOf: (id, read) => (read > 1 && id === "version-a" ? revoked : CLEAN),
+      takeBack: () => false,
+    });
+    run.write("a", "b");
+    await settle();
+    run.memory.retry(office, "key");
+    await settle();
+    expect(run.kinds("a", "b")).toEqual(["failed", "ready"]);
+    expect(looks).toEqual([
+      ["version-a", "version-b"],
+      ["version-a", "version-b"],
+    ]);
+    expect(run.memory.getOutbox(office)[0]?.mayHaveArrived).toBe(true);
+    expect(run.files.getProgress("a")).toEqual({
+      kind: "failed",
+      reason: "Somebody took this file back, so nobody can open it",
+      stored: null,
+    });
+    run.memory.sendWithout(office, "key", [fileOf("a")]);
+    await settle();
+    expect(run.messages[2]).toMatchObject({
+      text: "The window of today",
+      artefactVersionIds: ["from-the-chat", "version-b"],
+    });
+    expect(run.calls).toEqual([
+      "upload a:0",
+      "upload b:0",
+      "message",
+      "message",
+      "message",
+    ]);
+  });
+
+  test("[control:chat-files-recheck-deleted] Delete leaves a revoked or quarantined upload alone", async () => {
+    for (const scan of [
+      revoked,
+      VIRUS,
+      { ...VIRUS, scanVerdict: "MALWARE_EXECUTABLE" },
+      { ...VIRUS, scanVerdict: "MIME_SPOOFING_DETECTED" },
+    ]) {
+      const run = createHarness({
+        answers: [unavailable],
+        scanOf: (_, read) => (read === 1 ? CLEAN : scan),
+        takeBack: () => false,
+      });
+      run.write("a");
+      await settle();
+      run.memory.remove(office, "key");
+      await settle();
+      expect(run.calls).toEqual(["upload a:0", "message"]);
+      expect(run.files.isHeld("version-a")).toBe(true);
+    }
+  });
+
+  test("[control:chat-files-both-gone] the closed chat file can go after the closed upload", async () => {
+    const run = createHarness({
+      answers: [unavailable, unavailable],
+      scanOf: (_, read) => (read === 1 ? CLEAN : revoked),
+    });
+    run.write("a");
+    await settle();
+    expect(run.status()).not.toHaveProperty("isFileGone", true);
+    run.memory.sendWithout(office, "key", [fileOf("a")]);
+    await settle();
+    expect(run.messages[1]?.artefactVersionIds).toEqual(["from-the-chat"]);
+    expect(run.status()).toMatchObject({ isFileGone: true });
+    run.memory.sendWithout(office, "key", []);
+    await settle();
+    expect(run.messages[2]?.artefactVersionIds).toBeUndefined();
+    expect(run.status()?.kind).toBe("sent");
+  });
+
+  test("[control:chat-files-recheck-offline] one unanswered read stops the send and Retry checks before posting again", async () => {
+    let reads = 0;
+    const run = createHarness({
+      answers: [unavailable],
+      look: () => (++reads === 2 ? "no-answer" : "read"),
+      scanOf: (_, read) => (read === 1 ? CLEAN : revoked),
+    });
+    run.write("a");
+    await settle();
+    expect(run.status()).toEqual({
+      kind: "failed",
+      reason: "No answer from the server. Check your connection and try again.",
+    });
+    expect(reads).toBe(2);
+    expect(run.countWaited()).toBe(1_000);
+    expect(run.kinds("a")).toEqual(["checking"]);
+    run.memory.retry(office, "key");
+    await settle();
+    expect(run.kinds("a")).toEqual(["failed"]);
+    expect(run.messages).toHaveLength(1);
+  });
+
+  test("[control:chat-files-recheck-partial] an incomplete check leaves only the uncertain upload to check on Retry", async () => {
+    for (const missing of [undefined, CHECKING]) {
+      const looks: string[][] = [];
+      const run = createHarness({
+        answers: [unavailable],
+        onLook: (files) => looks.push(files.map(({ versionId }) => versionId)),
+        scanOf: (id, read) => {
+          if (read === 1 || id === "version-a") return CLEAN;
+          return read === 2 ? missing : revoked;
+        },
+      });
+      run.write("a", "b");
+      await settle();
+      expect(run.kinds("a", "b")).toEqual(["ready", "checking"]);
+      expect(run.status()).toMatchObject({
+        kind: "failed",
+        reason:
+          missing === undefined
+            ? "No answer from the server. Check your connection and try again."
+            : "The virus check needs more time. Try again in a minute.",
+      });
+      run.memory.retry(office, "key");
+      await settle();
+      expect(looks).toEqual([
+        ["version-a", "version-b"],
+        ["version-a", "version-b"],
+        ["version-b"],
+      ]);
+      expect(run.kinds("a", "b")).toEqual(["ready", "failed"]);
+      expect(run.messages).toHaveLength(1);
+    }
+  });
+
+  test("[control:chat-files-recheck-session] a lost session or lost access during the read ends the send", async () => {
+    for (const result of ["signed-out", "no-access"] as const) {
+      let first = true;
+      const run = createHarness({
+        answers: [LOST_ANSWER, unavailable],
+        look: () => (first ? "read" : result),
+      });
+      run.write("a");
+      await settle();
+      first = false;
+      run.memory.retry(office, "key");
+      await settle();
+      expect(run.memory.getOutbox(office)).toEqual([]);
+      if (result === "signed-out") expect(run.calls.at(-1)).toBe("leave");
+      else
+        expect(run.refused).toEqual([
+          { label: "#office", mayHaveArrived: true },
+        ]);
+    }
+  });
+
+  test("[control:chat-files-stop-recheck] Stop leaves the upload for a fresh check on Retry", async () => {
+    let stop = false;
+    const run = createHarness({
+      answers: [unavailable],
+      onLook: () => {
+        if (stop) run.memory.stop(office, "key");
+        stop = true;
+      },
+    });
+    run.write("a");
+    await settle();
+    expect(run.status()).toEqual(STOPPED);
+    expect(run.kinds("a")).toEqual(["checking"]);
+    stop = false;
+    run.memory.retry(office, "key");
+    await settle();
+    expect(run.status()?.kind).toBe("sent");
+  });
+});
 
 describe("A reply of a Thread", () => {
   test("[control:reply-draft-scope] a reply belongs to its own Thread, and the chat and the other Threads do not have it", () => {

@@ -20,7 +20,11 @@ export type FileProgress =
       readonly percent: null;
       readonly isAgain: false;
     }
-  | { readonly kind: "checking"; readonly stored: StoredFile }
+  | {
+      readonly kind: "checking";
+      readonly stored: StoredFile;
+      readonly wasReady?: true;
+    }
   | { readonly kind: "ready"; readonly stored: StoredFile }
   | {
       readonly kind: "failed";
@@ -96,6 +100,7 @@ export interface FileSending {
     files: readonly ChosenFile[],
     signal: AbortSignal,
   ) => Promise<PreparedFiles>;
+  readonly recheck: FileSending["prepare"];
   readonly takeBack: (
     scope: ChatScope,
     files: readonly ChosenFile[],
@@ -419,11 +424,15 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
       if (state === "ready") {
         set(id, { kind: "ready", stored });
       } else {
+        const gone =
+          state === "revoked" ||
+          (current.wasReady === true && scan.scanStatus === "quarantined");
+        if (gone) goneVersionIds.add(stored.versionId);
         useNewKey(id);
         set(id, {
           kind: "failed",
           reason: refusedFileSentence(state),
-          stored,
+          stored: gone ? null : stored,
         });
       }
     }
@@ -474,6 +483,19 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
     };
   }
 
+  function preparedFiles(files: readonly ChosenFile[]): PreparedFiles {
+    const versionIds = files.flatMap(({ id }) => {
+      const item = getProgress(id);
+      return item.kind === "ready" ? [item.stored.versionId] : [];
+    });
+    return versionIds.length === files.length
+      ? { kind: "ready", versionIds }
+      : {
+          kind: "failed",
+          reason: failedFilesReason(files.length - versionIds.length),
+        };
+  }
+
   return {
     subscribe: (listener) => {
       listeners.add(listener);
@@ -491,16 +513,37 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
         (await uploadAll(scope, files, signal)) ??
         (await waitForChecks(scope, files, signal, needsUpload));
       if (problem !== null) return problem;
-      const versionIds = files.flatMap(({ id }) => {
+      return preparedFiles(files);
+    },
+    recheck: async (scope, files, signal) => {
+      if (signal.aborted) return { kind: "stopped" };
+      const waiting: StoredFile[] = [];
+      for (const { id } of files) {
         const item = getProgress(id);
-        return item.kind === "ready" ? [item.stored.versionId] : [];
-      });
-      return versionIds.length === files.length
-        ? { kind: "ready", versionIds }
-        : {
-            kind: "failed",
-            reason: failedFilesReason(files.length - versionIds.length),
-          };
+        if (item.kind !== "ready") continue;
+        waiting.push(item.stored);
+        set(id, { kind: "checking", stored: item.stored, wasReady: true });
+      }
+      const outcome = await effects.readScans(scope, waiting, signal);
+      if (signal.aborted) return { kind: "stopped" };
+      switch (outcome.kind) {
+        case "signed-out":
+        case "no-access":
+          return outcome;
+        case "no-answer":
+          return { kind: "failed", reason: NO_LOOK_REASON };
+        case "read":
+          applyScans(files, outcome.scans);
+          if (waiting.some(({ versionId }) => !outcome.scans.has(versionId)))
+            return { kind: "failed", reason: NO_LOOK_REASON };
+          if (files.some(({ id }) => getProgress(id).kind === "checking"))
+            return { kind: "failed", reason: STILL_CHECKED_REASON };
+          return preparedFiles(files);
+        default: {
+          const unhandled: never = outcome;
+          return unhandled;
+        }
+      }
     },
     takeBack: async (scope, files) => {
       await Promise.all(

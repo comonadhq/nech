@@ -27,7 +27,7 @@ import {
   type ChatScope,
   type SendOutcome,
 } from "../src/lib/chat-memory";
-import { createFileSending } from "../src/lib/file-sending";
+import * as fileSending from "../src/lib/file-sending";
 import { sendWithFiles } from "../src/lib/file-upload";
 import { createItemMemory } from "../src/lib/item-memory";
 import { parseGetHandoffResponse } from "../src/lib/m4-client-model";
@@ -316,24 +316,28 @@ describe("the API of the last release", () => {
   });
 });
 
-describe("a file of the chat that is gone", () => {
+describe("a file of the message that is gone", () => {
   const NEW_VERSION = id(10);
   const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 
-  test("[control:message-files-gone] the message and its new file stay, and the message can go without the files of the chat", async () => {
+  function setup(isRevoked = () => false) {
+    const uploads: string[] = [];
     const calls: unknown[] = [];
-    const files = createFileSending({
-      upload: async (_scope, { name }) => ({
-        kind: "stored",
-        stored: { artefactId: name, versionId: NEW_VERSION },
-      }),
+    const files = fileSending.createFileSending({
+      upload: async (_scope, { name }, key) => {
+        uploads.push(key);
+        return {
+          kind: "stored",
+          stored: { artefactId: name, versionId: NEW_VERSION },
+        };
+      },
       lookForFile: async () => ({ kind: "unknown" }),
       readScans: async () => ({
         kind: "read",
         scans: new Map([
           [
             NEW_VERSION,
-            { scanStatus: "clean", scanVerdict: null, revoked: false },
+            { scanStatus: "clean", scanVerdict: null, revoked: isRevoked() },
           ],
         ]),
       }),
@@ -341,7 +345,7 @@ describe("a file of the chat that is gone", () => {
         calls.push(`take back ${artefactId}`);
         return true;
       },
-      tellNotTakenBack: () => undefined,
+      tellNotTakenBack: (_scope, name) => calls.push(`still there ${name}`),
       wait: async () => undefined,
     });
     const memory = createChatMemory({
@@ -356,23 +360,29 @@ describe("a file of the chat that is gone", () => {
       forgetFailedElsewhere: () => undefined,
       leave: () => undefined,
     });
-    const show = () =>
-      memory.getOutbox(OFFICE).map((entry) =>
-        renderPage(
-          <ChatMemoryProvider>
-            <UnsentMessage
-              entry={entry}
-              retriedCount={1}
-              isBehindFiles={false}
-              onRetry={() => {}}
-              onDelete={() => {}}
-              onStop={() => {}}
-              onStopLeaves={() => {}}
-              onSendWithout={() => {}}
-            />
-          </ChatMemoryProvider>,
-        ),
-      )[0] ?? "";
+    const show = () => {
+      const [entry] = memory.getOutbox(OFFICE);
+      if (entry === undefined) throw new Error("The message left the outbox");
+      const store = spyOn(fileSending, "createFileSending").mockReturnValue(
+        files,
+      );
+      try {
+        return renderPage(
+          <UnsentMessage
+            entry={entry}
+            retriedCount={1}
+            isBehindFiles={false}
+            onRetry={() => {}}
+            onDelete={() => {}}
+            onStop={() => {}}
+            onStopLeaves={() => {}}
+            onSendWithout={() => {}}
+          />,
+        );
+      } finally {
+        store.mockRestore();
+      }
+    };
     const sendAndLeave = async (change: Parameters<typeof pendingWith>[0]) => {
       const close = memory.openChat(OFFICE);
       memory.write(OFFICE, pendingWith(change), "1");
@@ -380,33 +390,115 @@ describe("a file of the chat that is gone", () => {
       close();
       await settle();
     };
+    return { memory, calls, uploads, show, sendAndLeave };
+  }
+
+  const gone = () =>
+    Response.json(
+      {
+        error: {
+          code: "ARTEFACT_UNAVAILABLE",
+          message: "machine words",
+        },
+      },
+      { status: 404 },
+    );
+  const sent = () =>
+    Response.json(
+      {
+        id: ROOT,
+        conversationId: CHAT,
+        sequence: "8",
+        postedAt: AT,
+        inboxCount: 0,
+        replayed: false,
+        threadRootMessageId: null,
+        broadcastToChannel: false,
+        mentionParticipantIds: [],
+      },
+      { status: 201 },
+    );
+
+  test.each(["Send without", "Retry", "Delete"])(
+    "[control:message-files-revoked-upload] a closed upload after one Retry, then %s",
+    async (action) => {
+      let revoked = false;
+      const { memory, show, sendAndLeave, calls, uploads } = setup(
+        () => revoked,
+      );
+      const file = chosen("a.jpg");
+      const text = action === "Send without" ? "Look" : "";
+      const posts: unknown[] = [];
+      await withFetch(
+        (_url, body) => {
+          posts.push(body);
+          if (posts.length === 1) return Response.json({}, { status: 503 });
+          return revoked ? gone() : sent();
+        },
+        async () => {
+          await sendAndLeave({ text, files: [file] });
+          revoked = true;
+          memory.retry(OFFICE, "key");
+          await settle();
+          const html = show();
+          expect(html).toContain(
+            "Somebody took this file back, so nobody can open it",
+          );
+          expect(html).toContain("Not confirmed.");
+          expect(html).toContain("Retry");
+          expect(html).toContain("Delete");
+          if (text === "") expect(html).not.toContain("Send without");
+          else expect(html).toContain("Send without a.jpg");
+          revoked = false;
+          if (action === "Send without")
+            memory.sendWithout(OFFICE, "key", [file]);
+          else if (action === "Retry") memory.retry(OFFICE, "key");
+          else memory.remove(OFFICE, "key");
+          await settle();
+          expect(calls).toEqual([]);
+          expect(uploads).toEqual(
+            action === "Retry" ? ["a.jpg:0", "a.jpg:1"] : ["a.jpg:0"],
+          );
+          if (action === "Delete") expect(memory.getOutbox(OFFICE)).toEqual([]);
+          else expect(memory.getOutbox(OFFICE)[0]?.status.kind).toBe("sent");
+          if (action === "Send without")
+            expect(posts[2]).toEqual({
+              conversationId: CHAT,
+              idempotencyKey: "key",
+              blocks: [{ type: "text", text }],
+            });
+        },
+      );
+    },
+  );
+
+  test("[control:message-files-keep-chat] a revoked upload never offers to remove the good file from the chat", async () => {
+    let revoked = false;
+    const { memory, show, sendAndLeave } = setup(() => revoked);
+    await withFetch(
+      () => {
+        revoked = true;
+        return gone();
+      },
+      async () => {
+        await sendAndLeave({
+          files: [chosen("a.jpg")],
+          artefactVersionIds: [VERSION],
+        });
+        const html = show();
+        expect(html).toContain("Send without a.jpg");
+        expect(html).not.toContain("Send without the file from this chat");
+        expect(memory.getOutbox(OFFICE)[0]?.mayHaveArrived).toBe(false);
+      },
+    );
+  });
+
+  test("[control:message-files-gone] the message and its new file stay, and the message can go without the files of the chat", async () => {
+    const { memory, calls, show, sendAndLeave } = setup();
     await withFetch(
       (_url, body) => {
         calls.push(body);
-        return JSON.stringify(body).includes(VERSION)
-          ? Response.json(
-              {
-                error: {
-                  code: "ARTEFACT_UNAVAILABLE",
-                  message: "machine words",
-                },
-              },
-              { status: 404 },
-            )
-          : Response.json(
-              {
-                id: ROOT,
-                conversationId: CHAT,
-                sequence: "8",
-                postedAt: AT,
-                inboxCount: 0,
-                replayed: false,
-                threadRootMessageId: null,
-                broadcastToChannel: false,
-                mentionParticipantIds: [],
-              },
-              { status: 201 },
-            );
+        return JSON.stringify(body).includes(VERSION) ? gone() : sent();
       },
       async () => {
         await sendAndLeave({

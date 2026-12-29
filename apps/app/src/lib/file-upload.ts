@@ -3,6 +3,7 @@ import type { ChosenFile } from "./chosen-files";
 import type {
   FileSending,
   FileSendingEffects,
+  PreparedFiles,
   ScansOutcome,
   StoredFile,
   UploadInParts,
@@ -199,6 +200,29 @@ export const browserFileEffects = {
   wait,
 } as const satisfies Partial<FileSendingEffects>;
 
+function preparationFailure(
+  prepared: Exclude<PreparedFiles, { kind: "ready" }>,
+): SendOutcome {
+  switch (prepared.kind) {
+    case "stopped":
+    case "signed-out":
+      return prepared;
+    case "no-access":
+      return {
+        kind: "failed",
+        reason: "You cannot write in this chat any more.",
+        mayHaveArrived: false,
+        isRefused: true,
+      };
+    case "failed":
+      return { ...prepared, mayHaveArrived: false };
+    default: {
+      const unhandled: never = prepared;
+      return unhandled;
+    }
+  }
+}
+
 export function sendWithFiles(
   files: FileSending,
   sendMessage: (
@@ -218,36 +242,21 @@ export function sendWithFiles(
       return sendMessage(scope, submission);
     }
     const prepared = await files.prepare(scope, chosen, signal);
-    switch (prepared.kind) {
-      case "stopped":
-      case "signed-out":
-        return prepared;
-      case "no-access":
-        return {
-          kind: "failed",
-          reason: "You cannot write in this chat any more.",
-          mayHaveArrived: false,
-          isRefused: true,
-        };
-      case "failed":
-        return { ...prepared, mayHaveArrived: false };
-      case "ready": {
-        if (signal.aborted) return { kind: "stopped" };
-        tellMessageGoesOut();
-        const outcome = await sendMessage(scope, {
-          ...submission,
-          artefactVersionIds: [
-            ...(submission.artefactVersionIds ?? []),
-            ...prepared.versionIds,
-          ],
-        });
-        if (outcome.kind === "sent") files.release(chosen);
-        return outcome;
-      }
-      default: {
-        const unhandled: never = prepared;
-        return unhandled;
-      }
+    if (prepared.kind !== "ready") return preparationFailure(prepared);
+    if (signal.aborted) return { kind: "stopped" };
+    tellMessageGoesOut();
+    const outcome = await sendMessage(scope, {
+      ...submission,
+      artefactVersionIds: [
+        ...(submission.artefactVersionIds ?? []),
+        ...prepared.versionIds,
+      ],
+    });
+    if (outcome.kind === "sent") files.release(chosen);
+    if (outcome.kind === "failed" && outcome.isFileGone === true) {
+      const checked = await files.recheck(scope, chosen, signal);
+      if (checked.kind !== "ready") return preparationFailure(checked);
     }
+    return outcome;
   };
 }

@@ -61,6 +61,13 @@ EndCheck(f, isClean) ==
   /\ file' = [file EXCEPT ![f] = IF isClean THEN "clean" ELSE "refused"]
   /\ UNCHANGED <<message, copies, named, running, open, isPressed, hasText>>
 
+RecheckFiles ==
+  /\ message.state = "sending"
+  /\ \A f \in Files : file[f] \in {"clean", "leftOut"}
+  /\ \E f \in Files : file[f] = "clean"
+  /\ file' = [f \in Files |-> IF file[f] = "clean" THEN "checking" ELSE file[f]]
+  /\ UNCHANGED <<message, copies, named, running, open, isPressed, hasText>>
+
 FailMessage ==
   /\ message.state = "sending"
   /\ \E f \in Files : file[f] = "refused"
@@ -105,6 +112,7 @@ DeleteMessage ==
 Next ==
   \/ OpenOtherChat
   \/ PressSend
+  \/ RecheckFiles
   \/ FailMessage
   \/ StopMessage
   \/ RetryMessage
