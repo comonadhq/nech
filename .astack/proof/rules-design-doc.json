@@ -16,6 +16,10 @@
       "obligation": "RULES-03"
     },
     {
+      "path": "apps/web/tests/changes-without-entry.ts",
+      "obligation": "RULES-03"
+    },
+    {
       "path": "docs/design/app-redesign/README.md",
       "obligation": "RULES-01"
     },
