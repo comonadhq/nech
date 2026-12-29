@@ -496,6 +496,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 48,
   },
   {
+    id: "copy-the-text-with-files",
+    date: "2026-12-29",
+    label: "Fixed",
+    title: "You can copy an unsent message even when it has several files",
+    text: "If you lose access to a chat, one note names all the files that may still be there. You can see your message and select Copy the text without dismissing the file note.",
+    pullRequest: 291,
+  },
+  {
     id: "end-date-of-a-guest",
     date: "2026-12-24",
     label: "Fixed",
