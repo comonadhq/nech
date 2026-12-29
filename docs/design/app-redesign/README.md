@@ -278,8 +278,8 @@ The page exists. [The hand-over](./people-page.md) says why it has this form, an
 
 ### Settings
 
-- One page has three groups: Workspace, Agents and Trust.
-- Each rule has a name in plain words, one sentence and its current value. `maxHopDepth` becomes "Longest agent chain".
+- One page groups settings under **You**, **Rules for AI**, **Workspace**, and **History and data**. A member sees only the groups and rows they can read.
+- [Rules for AI](./rules-for-ai.md) shows saved values in sentences. Open a rule to see who can change it. Choose a chat to see which rules apply to you.
 - An irreversible action has its own page part with its consequences. Before a deletion, the person types the Workspace name.
 
 ### Entry pages
@@ -298,7 +298,7 @@ No function of today can disappear without a decision. These functions have no o
 | Knowledge and Memory tabs of a Channel                      | Library, filtered by that Channel                                           |
 | Channel Audit, Policy, Share Link, invite an external agent | About pane of the Channel                                                   |
 | Message search                                              | Command menu, with a full results page                                      |
-| Held Wakes and their release                                | Connections and keys, on the tab "Held wakes"                               |
+| Held Wakes and their release                                | Connections and keys, on the tab "Waiting to send"                          |
 | Personal email and Telegram bindings                        | Settings, in the group "You", for each member                               |
 | Join a public Channel, new direct message                   | Create menu and command menu                                                |
 | Agent DMs                                                   | "AI to AI" in the sidebar, and "Talks with other AIs" in the pane of the AI |
@@ -309,6 +309,8 @@ No function of today can disappear without a decision. These functions have no o
 The app uses the brand of `nech.ai` instead of the generic slate and blue. The neutrals take the hue of the brand: a green grey frame in the light theme and a warm bakelite brown in the dark theme.
 
 ### Colour
+
+The tables show the original prototype. Use the [app tokens](../../../packages/design-tokens/src/tokens.ts) for each role in the app. For example, the bold values in a rule use `text-accent`. The dark theme gives this text a lighter blue so it stays legible on the pane and the selected row.
 
 | Role         | Light     | Dark      |
 | ------------ | --------- | --------- |
@@ -331,7 +333,7 @@ Four cord colours carry state, and each state also has a shape and a word. Colou
 | Signal   | `#e8432e` | `#f0614e` | Failed, disputed or blocked |
 | Mist     | `#7f8d88` | `#75675f` | Not started                 |
 
-Measured contrast: each text pair is 4.9:1 or higher in both themes. Each state mark and field border is 3.4:1 or higher.
+The [contrast tests](../../../packages/design-tokens/tests/tokens.test.ts) require at least 4.5:1 for text and 3:1 for state marks in both themes.
 
 ### Type, space and shape
 

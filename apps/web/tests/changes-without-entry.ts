@@ -23,6 +23,7 @@ export const CHANGES_WITHOUT_ENTRY: Readonly<Record<string, number>> = {
   "release-without-a-personal-token": 198,
   "resume-test-in-small-groups": 97,
   "roles-with-temporary-objects": 126,
+  "rules-for-ai-settings-design": 285,
   "scanner-stays-up": 165,
   "search-data-of-the-website": 75,
   "server-part-of-large-files": 242,
