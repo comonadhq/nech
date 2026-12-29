@@ -949,6 +949,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 260,
   },
   {
+    id: "refused-retry-note",
+    date: "2026-12-29",
+    label: "Fixed",
+    title: "The note says when your message may have arrived",
+    text: "If you lose access to a chat while a message is unconfirmed, Retry can fail. The note now says that Nech does not know if the message arrived, and you can still copy the text.",
+    pullRequest: 288,
+  },
+  {
     id: "rename-your-workspace",
     date: "2026-12-22",
     label: "New",
