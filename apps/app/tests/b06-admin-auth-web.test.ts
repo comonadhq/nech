@@ -74,10 +74,7 @@ import {
 import { useConnectionsAdmin } from "../src/components/connections/use-connections-admin";
 import { useDeliveriesAdmin } from "../src/components/connections/use-deliveries-admin";
 import { CreateWorkspaceForm } from "../src/components/create-workspace-form";
-import {
-  GovernanceClient,
-  GovernancePage,
-} from "../src/components/governance-client";
+import { GovernanceClient } from "../src/components/governance-client";
 import {
   evaluateGovernanceEditGuard,
   isGovernanceScope,
@@ -796,28 +793,13 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
       }),
       { chrome: SAMPLE_CHROME, searchParams: "?scope=request" },
     );
-    expect(govHtml).toContain("Governance");
-    expect(govHtml).toContain("Edit policy");
+    expect(govHtml).toContain("Rules for AI");
+    expect(govHtml).toContain("automatic steps");
     expect(govHtml).not.toContain("Load request");
 
-    const memberChrome: WorkspaceChromeValue = {
-      ...SAMPLE_CHROME,
-      viewer: { ...SAMPLE_CHROME.viewer, canManageWorkspace: false },
-    };
-    const [adminLimits, memberLimits] = [SAMPLE_CHROME, memberChrome].map(
-      (chrome) =>
-        renderWithProviders(
-          React.createElement(GovernancePage, {
-            workspaceSlug: "team",
-            initialGuestLimits: null,
-            children: "the rules",
-          }),
-          { chrome },
-        ),
-    );
-    expect(adminLimits).toContain("Guests and invite links");
-    expect(memberLimits).toContain("the rules");
-    expect(memberLimits).not.toContain("Guests and invite links");
+    expect(govHtml).toContain("Guests and invite links");
+    expect(govHtml).toContain("History and data");
+    expect(govHtml).not.toContain("Workspace export");
 
     const standaloneCardHtml = renderToStaticMarkup(
       React.createElement(

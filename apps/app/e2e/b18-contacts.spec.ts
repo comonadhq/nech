@@ -58,7 +58,7 @@ test.describe("[control:b18-e2e-contacts] Guests and their limits", () => {
     await assertZeroAxeViolations(page, "A guest of a channel owner");
     await page.goto(`${board.url}governance`);
     await expect(
-      page.getByRole("heading", { name: "Governance", level: 1 }),
+      page.getByRole("heading", { name: "Settings", level: 1 }),
     ).toBeVisible();
     await expect(page.getByTestId("guest-limits")).toHaveCount(0);
   });
@@ -135,7 +135,7 @@ test.describe("[control:b18-e2e-contacts] Guests and their limits", () => {
       await assertZeroAxeViolations(member, "No guest for a member");
       await member.goto(`${board.url}governance`);
       await expect(
-        member.getByRole("heading", { name: "Governance", level: 1 }),
+        member.getByRole("heading", { name: "Settings", level: 1 }),
       ).toBeVisible();
       await expect(member.getByTestId("guest-limits")).toHaveCount(0);
     } finally {

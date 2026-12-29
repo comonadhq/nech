@@ -17,7 +17,7 @@ import {
   Users,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import type * as React from "react";
 import { nameDirectMessages } from "../../lib/chats-model";
 import {
@@ -30,6 +30,7 @@ import {
   CreateChannelDialog,
   NewDirectMessageDialog,
 } from "../workspace-dialogs";
+import { usePagePush } from "./page-leave";
 import { useJoinChannel } from "./use-join-channel";
 
 export function SidebarChats({
@@ -42,7 +43,7 @@ export function SidebarChats({
   readonly agentDms: readonly OversightConversationSummary[];
 }): React.JSX.Element {
   const pathname = usePathname();
-  const router = useRouter();
+  const push = usePagePush();
   const queryClient = useQueryClient();
   const base = `/w/${view.workspace.slug}`;
   const encodedSlug = encodeURIComponent(view.workspace.slug);
@@ -70,7 +71,7 @@ export function SidebarChats({
                 void queryClient.invalidateQueries({
                   queryKey: ["workspace-shell", view.workspace.id],
                 });
-                router.push(
+                push(
                   `/w/${encodedSlug}/channels/${encodeURIComponent(createdSlug)}`,
                 );
               }}
@@ -199,7 +200,7 @@ export function SidebarChats({
                 void queryClient.invalidateQueries({
                   queryKey: ["workspace-shell", view.workspace.id],
                 });
-                router.push(
+                push(
                   `/w/${encodedSlug}/dm/${encodeURIComponent(conversationId)}`,
                 );
               }}

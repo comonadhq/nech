@@ -270,6 +270,7 @@ export function startSmallDom() {
     dom = makeDocument();
     const page = {
       document: dom,
+      history: { pushState: () => {}, replaceState: () => {}, back: () => {} },
       location: {
         origin: "http://nech.test",
         href: "http://nech.test/",

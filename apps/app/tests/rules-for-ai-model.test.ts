@@ -361,5 +361,5 @@ test("only the target, preview and pane survive sign-in", () => {
   ).toBe(path);
   expect(
     sanitizeReturnUrl("/w/team/governance?open=rules&scope=workspace"),
-  ).toBe("/w/team/governance?scope=workspace");
+  ).toBe("/w/team/governance?open=rules&scope=workspace");
 });

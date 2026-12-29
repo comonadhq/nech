@@ -18,8 +18,7 @@ const id = (part: number) =>
 const [CHAT, REQUEST, ME] = [id(1), id(2), id(3)];
 const NOT_NOW = "Nech could not read this now.";
 const GONE = "Nech cannot find this request.";
-const NO_RIGHT =
-  "Only a person who manages this Channel can change this Policy.";
+const NO_RIGHT = "Only a person who manages this channel can change this rule.";
 let refreshes = 0;
 const ROUTER = {
   back: () => {},
@@ -34,7 +33,7 @@ const ROUTER = {
 };
 
 function view(
-  role: "admin" | "member",
+  role: "admin" | "member" | "owner",
   chatRole: "owner" | "member",
 ): WorkspaceShellView {
   return {
@@ -45,7 +44,7 @@ function view(
       kind: "human",
       role,
       displayName: "Bob",
-      canManageWorkspace: role === "admin",
+      canManageWorkspace: role !== "member",
       canCreateChannel: true,
       canCreateDm: true,
       canSend: true,
@@ -82,10 +81,11 @@ function view(
 }
 
 interface Read {
-  readonly role?: "admin" | "member";
+  readonly role?: "admin" | "member" | "owner";
   readonly chatRole?: "owner" | "member";
   readonly gone?: string;
   readonly problem?: string;
+  readonly query?: string;
   readonly stored?: PolicyLayerRulesDto;
 }
 
@@ -114,7 +114,10 @@ function page(read: Read, content?: React.ReactElement): React.ReactElement {
             {content ?? (
               <GovernanceClient
                 workspaceSlug="northwind"
-                query={`scope=request&requestId=${REQUEST}`}
+                query={
+                  read.query ??
+                  `scope=request&requestId=${REQUEST}&rule=maxHopDepth`
+                }
                 role={role}
                 channels={sidebar.channels}
                 direct={[]}
@@ -148,12 +151,11 @@ function page(read: Read, content?: React.ReactElement): React.ReactElement {
 const isReading = () => client.isMutating() > 0;
 async function openDraft(read: Read = {}) {
   const app = await openRoot(page(read), isReading);
-  await app.press("Edit policy");
-  await app.type("maxHopDepth", "2");
+  await app.type("Automatic steps", "2");
   return app;
 }
 const typed = (app: Awaited<ReturnType<typeof openDraft>>) => ({
-  value: Reflect.get(app.get("maxHopDepth"), "value"),
+  value: Reflect.get(app.get("Automatic steps"), "value"),
   isOff: app.isOff("Save"),
 });
 
@@ -170,16 +172,16 @@ test("[control:rules-unread-draft] retrying a failed read keeps the draft withou
   expect(app.has("Try again")).toBe(false);
   await app.show(page({ problem: NOT_NOW }));
   await app.press("Discard");
-  expect(app.has("Edit policy")).toBe(false);
+  expect(app.has("Save")).toBe(false);
   expect(app.has("Try again")).toBe(true);
 });
 
-test("[control:rules-request-text] changing the request ID hides the previous target until the next request loads", async () => {
-  const app = await openRoot(page({}), isReading);
-  await app.type("Request ID", id(77));
-  expect(app.has("Edit policy")).toBe(false);
-  await app.type("Request ID", REQUEST);
-  expect(app.has("Edit policy")).toBe(true);
+test("[control:rules-request-text] the picker has no previous request or editable default", async () => {
+  const app = await openRoot(page({ query: "scope=request" }), isReading);
+  await app.type("Find a recent request", "Invoice");
+  expect(app.has("Save")).toBe(false);
+  expect(app.text()).toContain("Choose a request first.");
+  expect(app.text()).not.toContain("Rules for this request");
 });
 
 test.each(["member", "admin"] as const)(
@@ -251,8 +253,8 @@ test("[control:rules-conflict-retry] reading a newer version again sends no seco
   expect(app.text()).toContain(
     "For each rule, select “Keep” for the saved value or “Use” for yours. Apply your choices to review the draft before saving.",
   );
-  expect(app.has("Use 2")).toBe(true);
-  expect(app.has("Keep 1")).toBe(true);
+  expect(app.has("Use 2 automatic steps")).toBe(true);
+  expect(app.has("Keep 1 automatic step")).toBe(true);
 });
 
 async function readRules(scope: string, status: number) {
@@ -266,7 +268,19 @@ async function readRules(scope: string, status: number) {
   const calls: string[] = [];
   globalThis.fetch = Object.assign(
     async (url: RequestInfo | URL) => {
-      const path = new URL(String(url)).pathname;
+      if (String(url).endsWith("/connect-limits"))
+        return Response.json({
+          contacts: 0,
+          pendingInvitations: 0,
+          ceilingContacts: 100,
+          ceilingPendingInvitations: 100,
+          maxContacts: 10,
+          maxPendingInvitations: 20,
+        });
+      const parsed = new URL(String(url));
+      const path = parsed.pathname;
+      if (path === "/v1/policies/effective")
+        expect(parsed.searchParams.get("conversationId")).toBe(CHAT);
       calls.push(path);
       if (path === "/v1/policies")
         return Response.json({ items: [], nextCursor: null });
@@ -307,7 +321,8 @@ async function readRules(scope: string, status: number) {
       params: Promise.resolve({ workspaceSlug: "northwind" }),
       searchParams: Promise.resolve({
         scope,
-        conversationId: CHAT,
+        rule: "maxHopDepth",
+        conversationId: scope === "request" ? id(80) : CHAT,
         requestId: REQUEST,
         participantId: ME,
       }),
@@ -324,17 +339,16 @@ test.each(["channel", "request", "workspace", "participant"])(
   async (scope) => {
     const app = await openRoot(await readRules(scope, 404), isReading);
     const unrelated = scope === "workspace" || scope === "participant";
-    expect(app.has("Edit policy")).toBe(unrelated);
+    expect(app.has("Save")).toBe(unrelated);
     if (!unrelated) expect(app.text()).toContain("or you cannot read it.");
     await app.show(await readRules(scope, 403));
-    expect(app.has("Edit policy")).toBe(unrelated);
+    expect(app.has("Save")).toBe(unrelated);
   },
 );
 
 test("[control:rules-retry-result] a failed preview can be read again while the draft stays open", async () => {
   const app = await openRoot(await readRules("channel", 503), isReading);
-  await app.press("Edit policy");
-  await app.type("maxHopDepth", "2");
+  await app.type("Automatic steps", "2");
   const before = refreshes;
   await app.press("Try again");
   expect(refreshes).toBe(before + 1);
@@ -347,8 +361,7 @@ test("[control:rules-refusal-latest] a read that arrived before a refused write 
     preconnect: () => {},
   });
   const app = await openRoot(page({}), () => false);
-  await app.press("Edit policy");
-  await app.type("maxHopDepth", "2");
+  await app.type("Automatic steps", "2");
   await app.press("Save");
   await app.show(page({ stored: { maxHopDepth: 1 } }));
   await act(async () => {
@@ -404,4 +417,223 @@ test("[control:rules-refused-again] each refusal waits for its own read and a fa
   } finally {
     refresh.mockRestore();
   }
+});
+
+test.each(["network", "server", "matching", "retry"])(
+  "a lost reply (%s) reads once and never repeats a write",
+  async (mode) => {
+    const calls: string[] = [];
+    globalThis.fetch = Object.assign(
+      async (_url: RequestInfo | URL, init?: RequestInit) => {
+        calls.push(init?.method ?? "GET");
+        if (calls.length === 1) {
+          if (mode === "network") throw Error("Offline");
+          return Response.json({}, { status: 503 });
+        }
+        if (mode === "retry" && calls.length === 2)
+          return Response.json({}, { status: 503 });
+        return Response.json({
+          items: [
+            {
+              policyId: id(9),
+              target: { scope: "request", requestId: REQUEST },
+              version: 2,
+              rules: { maxHopDepth: mode === "matching" ? 2 : 1 },
+            },
+          ],
+          nextCursor: null,
+        });
+      },
+      { preconnect: () => {} },
+    );
+    const app = await openDraft();
+    await app.press("Save");
+    expect(calls).toEqual(["POST", "GET"]);
+    expect(app.text()).toContain("Nech could not confirm the change.");
+    if (mode === "retry") {
+      expect(typed(app).isOff).toBe(true);
+      await app.press("Try again");
+    }
+    expect(calls.filter((method) => method === "POST")).toHaveLength(1);
+    expect(typed(app).value).toBe("2");
+    expect(app.text()).toContain(
+      mode === "matching"
+        ? "The longest chain has 2 automatic steps."
+        : "The longest chain has 1 automatic step.",
+    );
+    expect(app.has("Use 2 automatic steps")).toBe(mode !== "matching");
+    expect(app.text().includes("Unsaved changes")).toBe(mode !== "matching");
+  },
+);
+
+test("Back keeps zero in this tab, and the next save preserves exact hidden values", async () => {
+  const stored = {
+    maxHopDepth: 3,
+    maxApprovalTtlSeconds: 3601,
+    approvalRequiredActions: ["pay"],
+  };
+  const query = `scope=request&requestId=${REQUEST}&rule=maxHopDepth`;
+  const app = await openRoot(page({ stored, query }), isReading);
+  await app.type("Automatic steps", "0");
+  await app.press("Back");
+  expect(app.text()).toContain("Unsaved changes");
+  expect(app.has("Save")).toBe(false);
+  await app.press("The longest chain has 3 automatic steps.Unsaved changes");
+  expect(typed(app).value).toBe("0");
+  const writes: unknown[] = [];
+  globalThis.fetch = Object.assign(
+    async (_url: RequestInfo | URL, init?: RequestInit) => {
+      writes.push(JSON.parse(String(init?.body)));
+      return Response.json({
+        policyId: id(9),
+        target: { scope: "request", requestId: REQUEST },
+        version: 2,
+        rules: { ...stored, maxHopDepth: 0 },
+      });
+    },
+    { preconnect: () => {} },
+  );
+  await app.press("Save");
+  expect(writes).toEqual([
+    {
+      expectedVersion: 1,
+      target: { scope: "request", requestId: REQUEST },
+      rules: { ...stored, maxHopDepth: 0 },
+    },
+  ]);
+  expect(app.text()).toContain("Rule saved.");
+  expect(app.text()).not.toContain("Unsaved changes");
+});
+
+test("equal UTC times need correction and an overnight window names the next morning", async () => {
+  const app = await openRoot(
+    page({ query: `scope=request&requestId=${REQUEST}&rule=quiet` }),
+    isReading,
+  );
+  await app.type("Quiet start (UTC)", "22:00");
+  await app.type("Quiet end (UTC)", "22:00");
+  await app.press("Save");
+  expect(app.text()).toContain("Choose different start and end times.");
+  expect(
+    app.get("Quiet start (UTC)").getAttribute("aria-describedby"),
+  ).toBeTruthy();
+  await app.type("Quiet end (UTC)", "06:00");
+  expect(app.text()).toContain("06:00 is the following morning.");
+  await app.press("Remove quiet hours");
+  expect(app.text()).not.toContain("following morning");
+});
+
+test.each([
+  ["maxApprovalTtlSeconds", "Approval time in seconds", "3600"],
+  ["blockedActions", "Blocked actions", "pay, send"],
+] as const)(
+  "the %s editor explains lost approvals",
+  async (rule, label, value) => {
+    const app = await openRoot(
+      page({ query: `scope=request&requestId=${REQUEST}&rule=${rule}` }),
+      isReading,
+    );
+    await app.type(label, value);
+    expect(app.text()).toContain(
+      "An AI may lose the right to use an approval it already has.",
+    );
+  },
+);
+
+test("a read only channel has an example and names the editor without edit controls", async () => {
+  const app = await openRoot(
+    page({ chatRole: "member", stored: { maxHopDepth: 1 } }),
+    isReading,
+  );
+  expect(app.text()).toContain(NO_RIGHT);
+  expect(app.text()).toContain("An AI asks for an invoice.");
+  expect(app.text()).toContain("1 automatic step");
+  expect(app.has("Automatic steps")).toBe(false);
+  expect(app.has("Save")).toBe(false);
+});
+
+test.each(["settings", "governance"])(
+  "sign-in returns to the original %s target, preview and rule",
+  async (route) => {
+    const load = spyOn(shell, "loadWorkspaceChrome").mockResolvedValue({
+      kind: "unauthenticated",
+    });
+    try {
+      const render =
+        route === "settings"
+          ? (await import("../src/app/w/[workspaceSlug]/settings/page")).default
+          : Page;
+      const params = {
+        open: "rules",
+        scope: "participant",
+        conversationId: CHAT,
+        requestId: REQUEST,
+        participantId: ME,
+        rule: "maxHopDepth",
+      };
+      const path = "/w/northwind/" + route + "?" + new URLSearchParams(params);
+      const error = await render({
+        params: Promise.resolve({ workspaceSlug: "northwind" }),
+        searchParams: Promise.resolve({ ...params, draft: "secret" }),
+      }).catch((e: unknown) => e);
+      expect(error).toMatchObject({
+        digest: expect.stringContaining(
+          "/login?next=" + encodeURIComponent(path),
+        ),
+      });
+    } finally {
+      load.mockRestore();
+    }
+  },
+);
+
+test.each(["owner", "admin", "member"] as const)(
+  "Settings shows only destinations available to the %s",
+  async (role) => {
+    const app = await openRoot(page({ role, query: "open=rules" }), isReading);
+    for (const label of [
+      "Settings",
+      "You",
+      "Personal email and Telegram",
+      "Theme",
+      "Key to send a message",
+      "Northwind Studio",
+      "Rules for AI",
+      "Plan and usage",
+      "Waiting to send",
+      "Preview chat",
+      "What applies to me in #orders",
+    ])
+      expect(app.text()).toContain(label);
+    for (const label of [
+      "Shared email and Telegram settings",
+      "Guests and invite links",
+      "History and data",
+      "Activity",
+      "Retention",
+    ])
+      expect(app.text().includes(label)).toBe(role !== "member");
+    for (const label of ["Workspace export", "Deletion"])
+      expect(app.text().includes(label)).toBe(role === "owner");
+  },
+);
+
+test("approval shortcuts keep exact seconds and show a warning only below the cap", async () => {
+  const app = await openRoot(
+    page({
+      query: `scope=request&requestId=${REQUEST}&rule=maxApprovalTtlSeconds`,
+    }),
+    isReading,
+  );
+  const seconds = () =>
+    Reflect.get(app.get("Approval time in seconds"), "value");
+  const warning = "An AI may lose the right to use an approval it already has.";
+  await app.press("1 hour");
+  expect(seconds()).toBe("3600");
+  expect(app.text()).toContain(warning);
+  await app.press("7 days");
+  expect(seconds()).toBe("604800");
+  expect(app.text()).not.toContain(warning);
+  await app.type("Approval time in seconds", "3601");
+  expect(app.text()).toContain("3601 seconds");
 });

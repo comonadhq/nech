@@ -1,12 +1,12 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
 import * as React from "react";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../../lib/active-workspace";
 import { readApiError, readJsonSafe } from "../../lib/shared";
 import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import { usePagePush } from "./page-leave";
 
 export interface JoinChannel {
   readonly join: (channel: {
@@ -18,7 +18,7 @@ export interface JoinChannel {
 }
 
 export function useJoinChannel(view: WorkspaceShellView): JoinChannel {
-  const router = useRouter();
+  const push = usePagePush();
   const queryClient = useQueryClient();
   const encodedSlug = encodeURIComponent(view.workspace.slug);
   const [joinError, setJoinError] = React.useState<string | null>(null);
@@ -56,7 +56,7 @@ export function useJoinChannel(view: WorkspaceShellView): JoinChannel {
       await queryClient.invalidateQueries({
         queryKey: ["workspace-shell", view.workspace.id],
       });
-      router.push(`/w/${encodedSlug}/channels/${encodeURIComponent(slug)}`);
+      push(`/w/${encodedSlug}/channels/${encodeURIComponent(slug)}`);
     },
     onError: (err) => {
       setJoinError(

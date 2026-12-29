@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { sanitizeReturnUrl } from "../src/lib/return-url";
 import {
   listPeopleShortcuts,
+  rulesShortcut,
   workspaceNavigation,
 } from "../src/lib/navigation-model";
 import type { WorkspaceShellView } from "../src/lib/workspace-shell-model";
@@ -74,8 +75,23 @@ test("[control:b21-web-nav] all members see governance and Connections while adm
       ...navigationViews(view),
       ...listPeopleShortcuts({ view, hasOwnedAgents: false }),
     ].map((v) => v.href);
-    for (const path of ["governance", "adapters", "connections"])
+    for (const path of ["settings", "adapters", "connections"])
       expect(links).toContain("/w/team/" + path);
     expect(links.includes("/w/team/activity")).toBe(canManageWorkspace);
   }
+});
+
+test.each([
+  "Settings",
+  "Rules for AI",
+  "Governance",
+  "Policy",
+  "wake",
+  "hop",
+  "chain",
+  "quiet hours",
+])("Quick switch finds Rules for AI under %s", (query) => {
+  expect(rulesShortcut("team", query)).toEqual([
+    { name: "Rules for AI", href: "/w/team/settings?open=rules" },
+  ]);
 });

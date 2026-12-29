@@ -15,6 +15,7 @@ import Link from "next/link";
 import * as React from "react";
 import { showStoredText } from "../../lib/approval-text";
 import type { NotDecided } from "../../lib/decision-news";
+import { buildSettingsRulesHref } from "../../lib/rules-for-ai-model";
 import { isDeadlineOver } from "../../lib/item-content";
 import {
   describeNeeds,
@@ -206,7 +207,10 @@ export function WorkItemPane({
                 <MenuItem
                   render={
                     <Link
-                      href={`/w/${workspaceSlug}/governance?scope=request&requestId=${open.itemId}`}
+                      href={buildSettingsRulesHref(workspaceSlug, {
+                        scope: "request",
+                        requestId: open.itemId,
+                      })}
                     />
                   }
                 >

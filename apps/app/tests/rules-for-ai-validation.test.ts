@@ -95,6 +95,7 @@ test("approval warnings cover a newly set or shorter cap and newly blocked actio
   const cap = { maxApprovalTtlSeconds: 3600 };
   const day = { maxApprovalTtlSeconds: 86400 };
   expect(warn({}, cap)).toBe(true);
+  expect(warn({}, { maxApprovalTtlSeconds: 604800 })).toBe(false);
   expect(warn(day, cap)).toBe(true);
   expect(warn(cap, day)).toBe(false);
   expect(warn(cap, cap)).toBe(false);

@@ -15,8 +15,7 @@ async function save(page: Page, status = 200) {
   await button(page, "Save").click();
   const response = await receipt;
   expect(response.status()).toBe(status);
-  if (status === 200)
-    await expect(page.getByText("Policy saved.")).toBeVisible();
+  if (status === 200) await expect(page.getByText("Rule saved.")).toBeVisible();
   await scan(page, "policy save " + status);
   return response.request().postDataJSON();
 }
@@ -34,20 +33,30 @@ test.describe("[control:b21-e2e-governance] Governance", () => {
     });
     await board.alice.login(page, "governance");
     for (const name of ["workspace", "channel", "participant", "request"]) {
-      const tab = page.getByRole("tab", { name, exact: true });
+      const tab = page.getByRole("radio", {
+        name:
+          name === "participant"
+            ? "Person or AI"
+            : name.charAt(0).toUpperCase() + name.slice(1),
+        exact: true,
+      });
       await tab.click();
-      await expect(tab).toHaveAttribute("aria-selected", "true");
-      if (name === "channel") await choose(page, "Conversation", "General");
+      await expect(tab).toHaveAttribute("aria-checked", "true");
+      if (name === "channel")
+        await choose(page, "Choose a channel", "#general");
       if (name === "participant")
-        await choose(page, "Participant", "@alpha-bot · Alpha Bot");
+        await choose(page, "Choose a person or AI", "Alpha Bot (@alpha-bot)");
       if (name === "request") {
-        await page.getByLabel("Request ID").fill(field(request.request));
+        await page.getByLabel("Find a recent request").fill("Review");
         await scan(page, "request lookup");
-        await button(page, "Load request").click();
+        await choose(page, "Choose a request", "Review in #general");
+        await expect(page).toHaveURL(new RegExp(field(request.request)));
       }
-      await expect(button(page, "Edit policy")).toBeVisible();
+      await expect(page.getByTestId("rule-maxHopDepth")).toBeVisible();
       await scan(page, name);
-      await button(page, "Edit policy").click();
+      await page
+        .getByTestId(name === "workspace" ? "rule-quiet" : "rule-maxHopDepth")
+        .click();
       if (name === "workspace") {
         const start = page.getByLabel(/Quiet start/),
           end = page.getByLabel(/Quiet end/);
@@ -58,7 +67,10 @@ test.describe("[control:b21-e2e-governance] Governance", () => {
           if (r.method() === "POST") writes.push(r.url());
         });
         await button(page, "Save").click();
-        await expect(page.getByText("Use distinct HH:MM times.")).toBeVisible();
+        await expect(
+          page.getByText("Choose different start and end times."),
+        ).toBeVisible();
+        await expect(start).toBeFocused();
         await scan(page, "invalid window");
         expect(writes).toEqual([]);
         await start.fill("09:00");
@@ -67,21 +79,31 @@ test.describe("[control:b21-e2e-governance] Governance", () => {
         expect(await save(page)).toMatchObject({
           rules: { quietWindow: { startMinute: 540, endMinute: 1050 } },
         });
-        await expect(page.getByText("09:00 to 17:30 UTC")).toBeVisible();
+        await expect(page.getByTestId("rule-quiet")).toContainText(
+          "09:00 to 17:30 UTC",
+        );
       } else {
-        await page.getByLabel("maxHopDepth").fill("2");
+        await page.getByLabel("Automatic steps", { exact: true }).fill("2");
         await scan(page, "edit " + name);
         expect(await save(page)).toMatchObject({ target: { scope: name } });
       }
+      await button(page, "Back").click();
+      await expect(button(page, "Save")).toHaveCount(0);
     }
     const context = await browser.newContext();
     try {
       const member = await context.newPage();
       await board.bob.login(member, "governance");
+      await member.getByTestId("rule-effective").click();
       await expect(
-        member.getByRole("heading", { name: "Effective Policy" }),
+        member.getByRole("heading", { name: /What applies to me in/ }),
       ).toBeVisible();
-      await expect(button(member, "Edit policy")).toHaveCount(0);
+      await button(member, "Back").click();
+      await member.getByTestId("rule-maxHopDepth").click();
+      await expect(button(member, "Save")).toHaveCount(0);
+      await expect(
+        member.getByLabel("Automatic steps", { exact: true }),
+      ).toHaveCount(0);
       await expect(member.getByTestId("guest-limits")).toHaveCount(0);
       await scan(member, "member preview");
     } finally {
@@ -101,18 +123,18 @@ test.describe("[control:b21-e2e-governance] Governance", () => {
       page,
       "governance?scope=channel&conversationId=" + board.general,
     );
-    await button(page, "Edit policy").click();
-    await page.getByLabel("maxHopDepth").fill("2");
+    await page.getByTestId("rule-maxHopDepth").click();
+    await page.getByLabel("Automatic steps", { exact: true }).fill("2");
     expect(await save(page)).toMatchObject({ target: { scope: "channel" } });
     await page.goto(
       board.url + "governance?scope=channel&conversationId=" + board.vault,
     );
     await expect(
       page.getByText(
-        "Only a person who manages this Channel can change this Policy.",
+        "Only a person who manages this channel can change this rule.",
       ),
     ).toBeVisible();
-    await expect(button(page, "Edit policy")).toHaveCount(0);
+    await expect(button(page, "Save")).toHaveCount(0);
     await scan(page, "private Channel");
   });
   test("live policy refresh preserves a draft across conflict and rebase", async ({
@@ -126,31 +148,34 @@ test.describe("[control:b21-e2e-governance] Governance", () => {
       for (const p of [page, other]) {
         await board.alice.login(p, "governance");
         await scan(p, "workspace preview");
-        await button(p, "Edit policy").click();
-        await p.getByLabel("maxHopDepth").fill(p === page ? "1" : "2");
+        await p.getByTestId("rule-maxHopDepth").click();
+        await p
+          .getByLabel("Automatic steps", { exact: true })
+          .fill(p === page ? "1" : "2");
         await scan(p, "draft");
       }
-      const effective = page
-        .locator("dl div")
-        .filter({ hasText: "maxHopDepth" })
-        .locator("dd");
-      await expect(effective).toHaveText("3");
+      const effective = page.getByTestId("rule-maxHopDepth");
+      await expect(effective).toContainText("3 automatic steps");
       await save(other);
-      await expect(effective).toHaveText("2");
+      await expect(effective).toContainText("2 automatic steps");
       await scan(page, "live update");
       await save(page, 409);
       await expect(page.getByText(/Somebody saved version 1/)).toBeVisible();
-      await expect(page.getByLabel("maxHopDepth")).toHaveValue("1");
-      await expect(button(page, "Keep 2")).toBeVisible();
-      await button(page, "Use 1").click();
+      await expect(
+        page.getByLabel("Automatic steps", { exact: true }),
+      ).toHaveValue("1");
+      await expect(button(page, "Keep 2 automatic steps")).toBeVisible();
+      await button(page, "Use 1 automatic step").click();
       await button(page, "Apply choices").click();
-      await expect(page.getByLabel("maxHopDepth")).toHaveValue("1");
+      await expect(
+        page.getByLabel("Automatic steps", { exact: true }),
+      ).toHaveValue("1");
       await scan(page, "rebased");
       expect(await save(page)).toMatchObject({
         expectedVersion: 1,
         rules: { maxHopDepth: 1 },
       });
-      await expect(effective).toHaveText("1");
+      await expect(effective).toContainText("1 automatic step");
       await scan(page, "effective after save");
     } finally {
       await closeContext(context);

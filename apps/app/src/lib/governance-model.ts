@@ -126,8 +126,8 @@ export function describePolicyEditors(
   requestConversationId: string | null,
 ) {
   return managingChannelId(viewer, target, requestConversationId) === null
-    ? "Only an owner or admin of the Workspace can change this Policy."
-    : "Only a person who manages this Channel can change this Policy.";
+    ? "Only a workspace owner or admin can change this rule."
+    : "Only a person who manages this channel can change this rule.";
 }
 export function openPolicyDraft(
   state: PolicyDraftState,
