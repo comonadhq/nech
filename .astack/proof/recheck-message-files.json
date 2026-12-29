@@ -1,0 +1,227 @@
+{
+  "version": 1,
+  "change": "recheck-message-files",
+  "base": "6264281a4551ff581e3987506d50fa420707e4d8",
+  "scope": [
+    {
+      "path": ".astack/archive/refused-retry-note.json",
+      "obligation": "FIELD-FAIL-01"
+    },
+    {
+      "path": ".astack/chat-field-links.json",
+      "obligation": "FIELD-FAIL-01"
+    },
+    {
+      "path": ".astack/proof/recheck-message-files.json",
+      "obligation": "FIELD-FAIL-01"
+    },
+    {
+      "path": ".astack/proof/refused-retry-note.json",
+      "obligation": "FIELD-FAIL-01"
+    },
+    {
+      "path": "apps/app/e2e/chat-files.spec.ts",
+      "obligation": "FIELD-FAIL-01"
+    },
+    {
+      "path": "apps/app/src/lib/file-sending.ts",
+      "obligation": "FIELD-FAIL-01"
+    },
+    {
+      "path": "apps/app/src/lib/file-upload.ts",
+      "obligation": "FIELD-FAIL-01"
+    },
+    {
+      "path": "apps/app/tests/file-sending.test.ts",
+      "obligation": "FIELD-FAIL-01"
+    },
+    {
+      "path": "apps/app/tests/send-only-files.test.tsx",
+      "obligation": "FIELD-FAIL-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "FIELD-FAIL-01"
+    },
+    {
+      "path": "formal/FileSend.tla",
+      "obligation": "FIELD-FAIL-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/files-and-mockups.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/file-sending.ts",
+      "symbol": "FileSending"
+    },
+    "terms": ["Artefact", "Conversation", "Message", "Thread"],
+    "invariants": [
+      {
+        "name": "No file leaves the browser before the person presses Send",
+        "modelRef": "NothingLeavesBeforeSend"
+      },
+      {
+        "name": "The message goes only after each of its files passed the check",
+        "modelRef": "OnlyCheckedFilesArrive"
+      },
+      {
+        "name": "Text and files arrive in the chat where the person wrote them",
+        "modelRef": "ArrivesWhereWritten"
+      },
+      {
+        "name": "Delete takes back each file of a message, or the app names the file",
+        "modelRef": "DeletedLeavesNoSilentFile"
+      },
+      {
+        "name": "A message arrives with text or at least one file",
+        "modelRef": "ArrivesWithTextOrFile"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/chat-field-links.json",
+      "criteria": [
+        "FIELD-FILES-01",
+        "FIELD-FAIL-01",
+        "FIELD-PLACE-01",
+        "FIELD-KEEP-01",
+        "FIELD-SIZE-01",
+        "FIELD-PAINT-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0061-files-that-people-and-ais-share.md",
+        "decision": "D7"
+      },
+      {
+        "file": "docs/adr/0070-files-follow-their-message.md",
+        "decision": "D1"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "FileSending checks the stored versions again when a Message fails because a file is unavailable.",
+    "callersKnow": [
+      "A refused new file has its own reason. The person can leave it out if text or another file stays.",
+      "Only a check that clears every new file leaves the refusal for files from the chat."
+    ],
+    "deletionTest": "Without this check, Retry keeps sending the closed version and can offer to remove a good file from the chat.",
+    "alternatives": [
+      {
+        "name": "Wait for another Retry",
+        "rejectedBecause": "The first Retry offers to remove a file from the chat before Nech knows which file was taken back."
+      },
+      {
+        "name": "Upload all files again",
+        "rejectedBecause": "It makes new copies of good files and restores a file without asking the person."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/file-upload.ts",
+          "symbol": "sendWithFiles"
+        },
+        "modelAction": "RecheckFiles"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/file-sending.ts",
+          "symbol": "createFileSending"
+        },
+        "modelAction": "EndCheck"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/outbox.ts",
+          "symbol": "reduceOutbox"
+        },
+        "modelAction": "SendWithout"
+      }
+    ],
+    "omitted": [
+      "The model treats a missing file as a refused check. The tests cover which file the person sees and the request that follows."
+    ]
+  },
+  "model": {
+    "module": "formal/FileSend.tla",
+    "config": "formal/FileSend.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One message with two files, and one different chat that the person can open."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "NothingLeavesBeforeSend",
+      "OneUploadAtATime",
+      "OnlyCheckedFilesArrive",
+      "DeletedLeavesNoSilentFile",
+      "ArrivesWhereWritten",
+      "ArrivesWithTextOrFile"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/FileSend.tla",
+      "action": "StartUpload",
+      "original": "message.state = \"sending\"",
+      "replacement": "message.state \\in {\"draft\", \"sending\"}",
+      "defect": "N01: A file that goes up at the moment of the choice",
+      "expect": {
+        "kind": "invariant",
+        "name": "NothingLeavesBeforeSend"
+      }
+    },
+    {
+      "file": "formal/FileSend.tla",
+      "action": "PostMessage",
+      "original": "file[f] \\in {\"clean\", \"leftOut\"}",
+      "replacement": "file[f] \\in {\"checking\", \"clean\", \"leftOut\"}",
+      "defect": "N02: A message that goes before the virus check ends",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyCheckedFilesArrive"
+      }
+    },
+    {
+      "file": "formal/FileSend.tla",
+      "action": "PostMessage",
+      "original": "message' = [message EXCEPT !.state = \"arrived\"]",
+      "replacement": "message' = [state |-> \"arrived\", place |-> open]",
+      "defect": "N03: A message that goes to the chat that is open",
+      "expect": {
+        "kind": "invariant",
+        "name": "ArrivesWhereWritten"
+      }
+    },
+    {
+      "file": "formal/FileSend.tla",
+      "action": "LoseAnswer",
+      "original": "THEN named' = named \\cup {f}",
+      "replacement": "THEN named' = named",
+      "defect": "N04: A lost upload that nobody names",
+      "expect": {
+        "kind": "invariant",
+        "name": "DeletedLeavesNoSilentFile"
+      }
+    },
+    {
+      "file": "formal/FileSend.tla",
+      "action": "SendWithout",
+      "original": "hasText \\/ \\E f \\in Files : file[f] \\notin {\"refused\", \"leftOut\"}",
+      "replacement": "TRUE",
+      "defect": "N05: Send without removes the only content of a message",
+      "expect": {
+        "kind": "invariant",
+        "name": "ArrivesWithTextOrFile"
+      }
+    }
+  ],
+  "limits": [
+    "The model checks one message with two new files. Tests cover mixed sources, missing answers, lost access and the buttons on the message."
+  ]
+}

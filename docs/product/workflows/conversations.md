@@ -151,6 +151,7 @@ Failure paths:
 - A message needs a text or a file. Send message with neither says so.
 - A file above 25 MB that is no photo stays in the composer with the reason. An empty file does the same. They do not go out. The composer counts the files above the limit of 10.
 - When Nech refuses a file, the message stays in the feed with the reason at the file. The user can retry, delete, or send the rest without that file.
+- If somebody takes back a new file before the message goes out, Retry checks the new files again. The user can select "Send without a.jpg" to keep the text and the other files. If the file was the whole message, a second Retry uploads it again.
 - When somebody closes a file from this chat before the message goes out, the message stays too. The user can send the rest without the files from this chat.
 - Stop ends an upload or a virus check. The bytes of a file that goes directly to the API stop at once. A stopped message goes out only with its own Retry.
 - Delete also revokes the stored files of the message. The app names each file that it could not take back, and each file that Nech can still have. These are files of a lost upload, and of a message that perhaps arrived with them. Before that, it asks the API one more time if the file is there. A person who lost the chat after the last bytes left gets the same note. When a chat goes away from the list of the person, its messages that did not go out move into notes with their text. The text is also in the field when the person gets the chat again. A message that perhaps arrived stays.

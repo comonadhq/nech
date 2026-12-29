@@ -340,6 +340,60 @@ test("[control:message-files-e2e-gone] a message with a closed file of the chat 
   ]);
 });
 
+test("[control:chat-files-e2e-revoked-retry] one Retry names the upload an admin took back and keeps the file from the chat", async ({
+  board,
+  page,
+}) => {
+  await board.bob.login(page);
+  await give(page, "drop", [
+    { name: "prices.csv", type: "text/csv", text: "Chair,120" },
+  ]);
+  await sendOf(page).click();
+  const messages = page.getByTestId("message-item");
+  await expect(messages.getByTestId("artefact-card")).toHaveCount(1, {
+    timeout: 30_000,
+  });
+  await composerOf(page).fill("The new offer");
+  await give(page, "drop", [
+    { name: "offer.csv", type: "text/csv", text: "Table,300" },
+  ]);
+  await page.getByRole("button", { name: "Attach files" }).click();
+  await page.getByRole("menuitem", { name: "From this chat" }).click();
+  await page.getByTestId("attach-artefact-chip").click();
+  let offline = true;
+  await page.route("**/api/workspaces/*/messages", (route) =>
+    offline && route.request().method() === "POST"
+      ? route.abort()
+      : route.continue(),
+  );
+  await sendOf(page).click();
+  const unsent = unsentOf(page);
+  await expect(unsent).toContainText("Not confirmed.", { timeout: 30_000 });
+  offline = false;
+  const [offer] = await board.sql<{ artefactId: string }[]>`
+    select artefact_id as "artefactId" from public.artefact_versions
+    where workspace_id = ${board.id} and filename = 'offer.csv'`;
+  await board.alice.api("artefacts/admin-revoke", {
+    artefactId: offer?.artefactId,
+    reason: "The offer changed",
+  });
+  await unsent.getByRole("button", { name: "Retry" }).click();
+  await expect(unsent).toContainText(
+    "Somebody took this file back, so nobody can open it",
+  );
+  await expect(unsent.getByRole("button")).toHaveText([
+    "Retry",
+    "Delete",
+    "Send without offer.csv",
+  ]);
+  await assertZeroAxeViolations(page, "an upload taken back before Retry");
+  await unsent.getByRole("button", { name: "Send without offer.csv" }).click();
+  const sent = messages.filter({ hasText: "The new offer" });
+  await expect(sent.getByTestId("artefact-card")).toHaveText(/prices.csv/);
+  await expect(unsent).toHaveCount(0);
+  await expect(page.getByText(/offer.csv can still be in/)).toHaveCount(0);
+});
+
 test("[control:message-files-e2e-guest] a guest can still send a text after a selected file went away", async ({
   board,
   browser,
