@@ -1,0 +1,174 @@
+{
+  "version": 1,
+  "change": "refused-retry-note",
+  "base": "ab4493b98bb0692cb1ff4f5dfeafc26c420a81f4",
+  "scope": [
+    {
+      "path": ".astack/a-typed-text-comes-back-links.json",
+      "obligation": "KEPT-TEXT-04"
+    },
+    {
+      "path": ".astack/archive/rules-for-ai-settings-ui.json",
+      "obligation": "KEPT-TEXT-04"
+    },
+    {
+      "path": ".astack/proof/refused-retry-note.json",
+      "obligation": "KEPT-TEXT-04"
+    },
+    {
+      "path": ".astack/proof/rules-for-ai-settings-ui.json",
+      "obligation": "KEPT-TEXT-04"
+    },
+    {
+      "path": "apps/app/src/components/chat-memory-provider.tsx",
+      "obligation": "KEPT-TEXT-04"
+    },
+    {
+      "path": "apps/app/src/lib/chat-memory.ts",
+      "obligation": "KEPT-TEXT-04"
+    },
+    {
+      "path": "apps/app/tests/file-sending.test.ts",
+      "obligation": "KEPT-TEXT-04"
+    },
+    {
+      "path": "apps/app/tests/send-only-files.test.tsx",
+      "obligation": "KEPT-TEXT-04"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "KEPT-TEXT-04"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "KEPT-TEXT-04"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/a-typed-text-comes-back.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/chat-memory.ts",
+      "symbol": "KeptText"
+    },
+    "terms": ["Workspace", "Conversation", "Participant", "Message", "Thread"],
+    "invariants": [
+      {
+        "name": "A page shows only the texts of its person",
+        "modelRef": "APageShowsOnlyTextsOfItsPerson"
+      },
+      {
+        "name": "No text from an earlier session opens",
+        "modelRef": "NothingFromAnEarlierSessionOpens"
+      },
+      {
+        "name": "One text arrives one time",
+        "modelRef": "ATextArrivesOneTime"
+      },
+      {
+        "name": "A kept text stays",
+        "modelRef": "AKeptTextStays"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/a-typed-text-comes-back-links.json",
+      "criteria": [
+        "KEPT-TEXT-01",
+        "KEPT-TEXT-02",
+        "KEPT-TEXT-03",
+        "KEPT-TEXT-04",
+        "KEPT-TEXT-05",
+        "KEPT-TEXT-06",
+        "KEPT-TEXT-07"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0043-a-chat-opens-where-the-person-stopped.md",
+        "decision": "D12"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Chat memory keeps the result of earlier sends when a refusal moves a Message into a note.",
+    "callersKnow": [
+      "The note gets the text, file names and whether the Message may have arrived.",
+      "A restored draft carries the same information as the outbox entry."
+    ],
+    "deletionTest": "Without the earlier result, a refused retry makes the note say a Message never went out even when it arrived.",
+    "alternatives": [
+      {
+        "name": "Use the last response",
+        "rejectedBecause": "A refusal can come before the server checks whether the first send arrived."
+      },
+      {
+        "name": "Always show an uncertain result",
+        "rejectedBecause": "A refusal on the first try rules out delivery."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/chat-memory.ts",
+          "symbol": "createChatMemory"
+        },
+        "modelAction": "Read"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/outbox.ts",
+          "symbol": "reduceOutbox"
+        },
+        "modelAction": "PressSend"
+      }
+    ],
+    "omitted": [
+      "The model allows an answer to get lost. The tests check the refusal, the note and its copy action."
+    ]
+  },
+  "model": {
+    "module": "formal/KeptText.tla",
+    "config": "formal/KeptText.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two people, two tabs, two texts and two sessions, in each order."
+    ],
+    "fairness": [],
+    "invariants": [
+      "APageShowsOnlyTextsOfItsPerson",
+      "NothingFromAnEarlierSessionOpens",
+      "ATextArrivesOneTime",
+      "AKeptTextStays",
+      "ANewKeyNeedsADecision"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/KeptText.tla",
+      "action": "PressSend",
+      "original": "!.out = here.out \\cup {here.written}]]",
+      "replacement": "!.out = here.out \\cup {[here.written EXCEPT !.key = Cardinality(arrived) + 1]}]]",
+      "defect": "N01: A send replaces the original key without asking the person",
+      "expect": {
+        "kind": "invariant",
+        "name": "ANewKeyNeedsADecision"
+      }
+    },
+    {
+      "file": "formal/KeptText.tla",
+      "action": "Lock",
+      "original": "{Kept(one) : one \\in All(here)}",
+      "replacement": "{Kept(one) : one \\in All(here) \\ here.out}",
+      "defect": "N02: Saving the page loses the messages still in the outbox",
+      "expect": {
+        "kind": "invariant",
+        "name": "AKeptTextStays"
+      }
+    }
+  ],
+  "limits": [
+    "KeptText checks preservation and delivery of saved texts. Unit tests cover the wording, file names and the effect of leaving a Thread."
+  ]
+}

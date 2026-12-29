@@ -69,7 +69,7 @@ export interface ChatMemoryEffects {
   readonly nameFiles: (scope: ChatScope, files: readonly ChosenFile[]) => void;
   readonly tellRefused: (
     scope: ChatScope,
-    message: Pick<PendingSubmission, "text" | "files">,
+    message: Pick<Draft, "text" | "files" | "mayHaveArrived">,
   ) => void;
   readonly forgetFiles: () => void;
   readonly refreshFeed: (scope: ChatScope) => void;
@@ -312,7 +312,8 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
       if (!getOutbox(scope).some(({ status }) => status.kind === "failed"))
         forgetTold(keyOf(scope));
       void letFilesGo(scope, entry);
-      if (isRefused) effects.tellRefused(scope, submission);
+      if (isRefused)
+        effects.tellRefused(scope, toDraft(submission, mayHaveArrived));
       else {
         restoreOne({
           place: keyOf(scope),

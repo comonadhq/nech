@@ -465,9 +465,10 @@ describe("a message in a chat that the person lost", () => {
     const note = spyOn(toast, "error").mockReturnValue("note");
     const loseWith = async (
       change: Parameters<typeof pendingWith>[0],
+      mayHaveArrived = false,
     ): Promise<unknown> => {
       note.mockClear();
-      memory.write(OFFICE, pendingWith(change), "1");
+      memory.write(OFFICE, pendingWith(change), "1", mayHaveArrived);
       while (note.mock.calls.length === 0)
         await new Promise((resolve) => setTimeout(resolve, 0));
       const [title, options] = note.mock.calls[0] ?? [];
@@ -503,6 +504,19 @@ describe("a message in a chat that the person lost", () => {
             "You cannot write there any more. Your text: Look",
             "Copy the text",
           ]);
+          const unknown = "Nech does not know if your message to #shop arrived";
+          expect(await loseWith({ text: "Look" }, true)).toEqual([
+            unknown,
+            "You cannot write there any more. Your text: Look",
+            "Copy the text",
+          ]);
+          expect(await loseWith({ files: [chosen("trip.csv")] }, true)).toEqual(
+            [
+              unknown,
+              "You cannot write there any more. Your file: trip.csv.",
+              undefined,
+            ],
+          );
         },
       );
     } finally {
