@@ -216,6 +216,10 @@
       "obligation": "RULES-03"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "RULES-03"
+    },
+    {
       "path": "docs/product/workflows/governance-and-admin.md",
       "obligation": "RULES-03"
     }

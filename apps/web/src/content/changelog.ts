@@ -965,6 +965,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 54,
   },
   {
+    id: "rules-for-ai-in-settings",
+    date: "2026-12-29",
+    label: "New",
+    title: "See what can wake an AI in a chat",
+    text: "Open Rules for AI in Settings to read or change one rule at a time. Choose a chat to see which rules apply to you.",
+    pullRequest: 287,
+  },
+  {
     id: "rules-stay-with-the-ai-you-chose",
     date: "2026-12-27",
     label: "Fixed",
