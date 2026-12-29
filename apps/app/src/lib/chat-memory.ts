@@ -187,6 +187,8 @@ function startSending(): Sending {
   };
 }
 
+export { keyOf as chatKey };
+
 function keyOf(scope: ChatScope): string {
   return `${scope.workspaceId}:${scope.participantId}:${scope.conversationId}:${scope.threadRootMessageId ?? ""}`;
 }

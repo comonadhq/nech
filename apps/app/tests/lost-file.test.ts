@@ -237,7 +237,7 @@ function openChat(afterLastByte: () => void = () => undefined) {
           )
         : browserFileEffects.upload(scope, chosen, key, person, inParts),
     readScans: async () => ({ kind: "no-answer" }),
-    tellNotTakenBack: ({ label }, name) =>
+    tellNotTakenBack: ({ label }, { name }) =>
       notes.push(`${name} can still be in ${label}`),
     wait,
   });

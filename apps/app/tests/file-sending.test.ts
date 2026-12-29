@@ -156,7 +156,7 @@ function createHarness({
       calls.push(`take back ${artefactId}`);
       return takeBack();
     },
-    tellNotTakenBack: (_scope, name) => {
+    tellNotTakenBack: (_scope, { name }) => {
       calls.push(`still there ${name}`);
     },
     wait: async (ms, signal) => {

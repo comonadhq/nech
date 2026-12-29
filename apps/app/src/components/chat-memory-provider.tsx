@@ -30,9 +30,16 @@ import {
   createTextKeeper,
   type TextKeeper,
 } from "../lib/text-keeper";
+import {
+  addUnretakenFile,
+  fileNoteId,
+  type UnretakenFileNote,
+} from "../lib/unretaken-file-notes";
 import type { AttachableArtefactOption } from "../lib/m4-client-model";
 import type { WorkspaceShellView } from "../lib/workspace-shell-model";
 import { useAskBeforeLoss } from "./use-ask-before-loss";
+
+export const UNSENT_MESSAGE_NOTE = "unsent-message";
 
 interface ChatStores {
   readonly memory: ChatMemory;
@@ -83,13 +90,21 @@ export function ChatMemoryProvider({
             `/channels/${encodeURIComponent(channel.slug)}`,
           );
     };
+    const fileNotes = new Map<string, UnretakenFileNote>();
     const files = createFileSending({
       ...browserFileEffects,
-      tellNotTakenBack: ({ label }, name) => {
-        toast.error(`${name} can still be in ${label}`, {
-          description:
-            "Nech could not take it back. While you are in the chat, you can revoke it in the Library. A workspace admin in the chat can do it too.",
+      tellNotTakenBack: (scope, file) => {
+        const id = fileNoteId(scope);
+        const open = fileNotes.get(id);
+        const next = addUnretakenFile(open, scope.label, file);
+        if (next === open) return;
+        fileNotes.set(id, next);
+        toast.error(next.title, {
+          data: UNSENT_MESSAGE_NOTE,
+          id,
+          description: next.description,
           duration: Infinity,
+          onDismiss: () => fileNotes.delete(id),
         });
       },
     });
@@ -125,6 +140,7 @@ export function ChatMemoryProvider({
       forgetFiles: () => {
         library.clear();
         files.clear();
+        for (const id of fileNotes.keys()) toast.dismiss(id);
         keeper.forget();
       },
       refreshFeed: ({ workspaceId }) => {
@@ -138,6 +154,7 @@ export function ChatMemoryProvider({
           ? `Nech does not know if your message to ${label} arrived`
           : `Nech did not send your message to ${label}`;
         toast.error(title, {
+          data: UNSENT_MESSAGE_NOTE,
           description: describeRefused(draft),
           duration: Infinity,
           ...(text === ""
