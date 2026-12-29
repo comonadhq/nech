@@ -38,6 +38,10 @@
     {
       "path": "apps/app/tests/rules-for-ai-validation.test.ts",
       "obligation": "RULES-02"
+    },
+    {
+      "path": "apps/web/tests/changes-without-entry.ts",
+      "obligation": "RULES-03"
     }
   ],
   "domain": {
