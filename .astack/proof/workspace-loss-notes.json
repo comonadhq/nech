@@ -72,6 +72,10 @@
       "obligation": "KEPT-TEXT-04"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "KEPT-TEXT-04"
+    },
+    {
       "path": "docs/product/workflows/conversations.md",
       "obligation": "KEPT-TEXT-04"
     }

@@ -1275,6 +1275,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 275,
   },
   {
+    id: "workspace-loss-keeps-unsent-text",
+    date: "2026-12-29",
+    label: "Fixed",
+    title: "Find your unsent text after you lose access to a workspace",
+    text: "A note lets you copy each message that did not go out, even after you reload the page. You also see which files may still be in the chat.",
+    pullRequest: 292,
+  },
+  {
     id: "your-ai-sees-pictures",
     date: "2026-12-25",
     label: "New",
