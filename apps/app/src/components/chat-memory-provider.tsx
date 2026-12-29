@@ -24,7 +24,6 @@ import {
   type LibraryUploads,
 } from "../lib/library-upload";
 import type { Outbox } from "../lib/outbox";
-import type { PendingSubmission } from "../lib/pending-send";
 import { sendChatMessage } from "../lib/send-message";
 import {
   browserKeptStore,
@@ -44,8 +43,8 @@ interface ChatStores {
 
 function describeRefused({
   text,
-  files = [],
-}: Pick<PendingSubmission, "text" | "files">): string {
+  files,
+}: Pick<Draft, "text" | "files">): string {
   const names = files.map(({ name }) => name).join(", ");
   return [
     "You cannot write there any more.",
@@ -133,10 +132,13 @@ export function ChatMemoryProvider({
           queryKey: ["workspace-shell", workspaceId],
         });
       },
-      tellRefused: ({ label }, submission) => {
-        const { text } = submission;
-        toast.error(`Nech did not send your message to ${label}`, {
-          description: describeRefused(submission),
+      tellRefused: ({ label }, draft) => {
+        const { text, mayHaveArrived } = draft;
+        const title = mayHaveArrived
+          ? `Nech does not know if your message to ${label} arrived`
+          : `Nech did not send your message to ${label}`;
+        toast.error(title, {
+          description: describeRefused(draft),
           duration: Infinity,
           ...(text === ""
             ? {}

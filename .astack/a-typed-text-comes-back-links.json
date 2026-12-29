@@ -41,7 +41,9 @@
         "text-back-used-key",
         "b04-outbox-used-key",
         "kept-one-message",
-        "kept-used-key"
+        "kept-used-key",
+        "kept-double-enter",
+        "text-back-used-key-load"
       ]
     },
     {
@@ -55,7 +57,16 @@
         "chat-files-used-key",
         "chat-files-sign-out-table",
         "kept-unsent",
-        "kept-elsewhere"
+        "kept-elsewhere",
+        "chat-files-no-access",
+        "chat-files-refused-later",
+        "chat-refused-after-lost-answer",
+        "message-files-refused-note",
+        "chat-files-used-key-elsewhere",
+        "chat-files-doubt-of-a-try",
+        "chat-files-chat-gone",
+        "large-page-lost-chat",
+        "text-back-chat-gone"
       ]
     },
     {
@@ -684,11 +695,6 @@
       "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
     },
     {
-      "control": "chat-files-no-access",
-      "kind": "regression",
-      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
-    },
-    {
       "control": "chat-files-refused-retry",
       "kind": "regression",
       "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
@@ -759,11 +765,6 @@
       "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
     },
     {
-      "control": "chat-files-refused-later",
-      "kind": "regression",
-      "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
-    },
-    {
       "control": "chat-files-endless-answer",
       "kind": "regression",
       "reason": "Preserves existing regression control in shared test file apps/app/tests/file-sending.test.ts."
@@ -830,11 +831,6 @@
     },
     {
       "control": "message-files-gone",
-      "kind": "regression",
-      "reason": "Preserves existing regression control in shared test file apps/app/tests/send-only-files.test.tsx."
-    },
-    {
-      "control": "message-files-refused-note",
       "kind": "regression",
       "reason": "Preserves existing regression control in shared test file apps/app/tests/send-only-files.test.tsx."
     },
@@ -947,6 +943,31 @@
       "control": "share-images-e2e",
       "kind": "regression",
       "reason": "Preserves existing regression control in shared test file apps/web/e2e/b24-web.spec.ts."
+    },
+    {
+      "control": "field-file-double-press",
+      "kind": "regression",
+      "reason": "A second press on a chosen file is a separate control in the same browser suite."
+    },
+    {
+      "control": "chat-files-busy-no-doubt",
+      "kind": "regression",
+      "reason": "Checks the removal of a file when the upload service is busy."
+    },
+    {
+      "control": "large-page-changed-later",
+      "kind": "regression",
+      "reason": "Checks the result of an upload after the local file changes."
+    },
+    {
+      "control": "large-page-asked-nobody",
+      "kind": "regression",
+      "reason": "Checks the status of a stopped upload."
+    },
+    {
+      "control": "small-file-auth-down",
+      "kind": "regression",
+      "reason": "Checks the upload response when the sign in service is unavailable."
     }
   ]
 }

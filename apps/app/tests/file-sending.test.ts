@@ -78,6 +78,12 @@ const LOST_ANSWER = {
   reason: "No answer",
   mayHaveArrived: true,
 } as const;
+const ARCHIVED = {
+  kind: "failed",
+  reason: "Archived",
+  mayHaveArrived: false,
+  isRefused: true,
+} as const;
 const USED_KEY = {
   kind: "failed",
   reason: "Used",
@@ -116,6 +122,7 @@ function createHarness({
 } = {}) {
   const calls: string[] = [];
   const messages: PendingSubmission[] = [];
+  const refused: { label: string; mayHaveArrived: boolean }[] = [];
   const toldElsewhere: string[] = [];
   const forgotten: string[] = [];
   const uploaded = new Set<string>();
@@ -169,7 +176,8 @@ function createHarness({
     nameFiles: files.name,
     forgetFiles: files.clear,
     refreshFeed: () => undefined,
-    tellRefused: ({ label }, { text }) => {
+    tellRefused: ({ label }, { text, mayHaveArrived }) => {
+      refused.push({ label, mayHaveArrived });
       calls.push(`refused in ${label}: ${text}`);
     },
     tellFailedElsewhere: ({ label }) => {
@@ -204,6 +212,7 @@ function createHarness({
     files,
     calls,
     messages,
+    refused,
     toldElsewhere,
     forgotten,
     write,
@@ -1403,16 +1412,7 @@ describe("A message with files", () => {
     ]);
     expect(lost.memory.hasUnsentWork()).toBe(false);
 
-    const open = createHarness({
-      answers: [
-        {
-          kind: "failed",
-          reason: "Archived",
-          mayHaveArrived: false,
-          isRefused: true,
-        },
-      ],
-    });
+    const open = createHarness({ answers: [ARCHIVED] });
     const close = open.memory.openChat(office);
     open.write("a");
     await settle();
@@ -1424,6 +1424,7 @@ describe("A message with files", () => {
     closeAgain();
     await settle();
     expect(open.memory.getOutbox(office)).toEqual([]);
+    expect(open.refused).toEqual([{ label: "#office", mayHaveArrived: false }]);
     expect(open.calls.slice(2)).toEqual([
       "take back artefact-a",
       "refused in #office: The window of today",
@@ -1431,16 +1432,10 @@ describe("A message with files", () => {
   });
 
   test("[control:chat-files-refused-retry] Retry of a refused message takes no file back when the person leaves before its answer", async () => {
-    const refusal: SendOutcome = {
-      kind: "failed",
-      reason: "Archived",
-      mayHaveArrived: false,
-      isRefused: true,
-    };
     const sent: SendOutcome = { kind: "sent", messageId: "m1", sequence: "8" };
     const leaveDuringRetry = async (last: SendOutcome) => {
       const answer = Promise.withResolvers<SendOutcome>();
-      const run = createHarness({ answers: [refusal, answer.promise] });
+      const run = createHarness({ answers: [ARCHIVED, answer.promise] });
       const close = run.memory.openChat(office);
       run.write("a");
       await settle();
@@ -1456,7 +1451,7 @@ describe("A message with files", () => {
       calls: ["upload a:0", "message", "message"],
       status: "sent",
     });
-    expect(await leaveDuringRetry(refusal)).toEqual({
+    expect(await leaveDuringRetry(ARCHIVED)).toEqual({
       calls: [
         "upload a:0",
         "message",
@@ -1468,7 +1463,7 @@ describe("A message with files", () => {
     });
 
     const answer = Promise.withResolvers<SendOutcome>();
-    const behind = createHarness({ answers: [refusal, answer.promise] });
+    const behind = createHarness({ answers: [ARCHIVED, answer.promise] });
     const closeBehind = behind.memory.openChat(office);
     behind.write("a");
     await settle();
@@ -2339,23 +2334,14 @@ describe("A message with files", () => {
   });
 
   test("[control:chat-files-refused-later] a message that perhaps arrived keeps its files, also when the chat ends before the next try", async () => {
-    const run = createHarness({
-      answers: [
-        { kind: "failed", reason: "No answer", mayHaveArrived: true },
-        {
-          kind: "failed",
-          reason: "Archived",
-          mayHaveArrived: false,
-          isRefused: true,
-        },
-      ],
-    });
+    const run = createHarness({ answers: [LOST_ANSWER, ARCHIVED] });
     run.write("a");
     await settle();
     run.memory.retry(office, "key");
     await settle();
     expect(run.memory.getOutbox(office)).toEqual([]);
     expect(run.listOpenFiles()).toEqual(["a"]);
+    expect(run.refused).toEqual([{ label: "#office", mayHaveArrived: true }]);
     expect(run.calls).toEqual([
       "upload a:0",
       "message",
@@ -2363,6 +2349,36 @@ describe("A message with files", () => {
       "still there a.jpg",
       "refused in #office: The window of today",
     ]);
+  });
+
+  test("[control:chat-refused-after-lost-answer] leaving a thread or restoring its refused reply keeps the first try unconfirmed", async () => {
+    const run = createHarness({ answers: [LOST_ANSWER, ARCHIVED] });
+    const thread = threadScopeOf(office, "invoice");
+    const leave = run.memory.openChat(thread);
+    run.memory.write(
+      thread,
+      createPendingSubmission({
+        idempotencyKey: "reply",
+        conversationId: office.conversationId,
+        channelSlug: "office",
+        channelName: "Office",
+        threadRootMessageId: "invoice",
+        text: "The invoice is paid",
+      }),
+      "7",
+    );
+    await settle();
+    run.memory.retry(thread, "reply");
+    await settle();
+    expect(run.refused).toEqual([]);
+    const saved = run.memory.listTexts();
+    leave();
+    await settle();
+    const expected = [{ label: "a thread in #office", mayHaveArrived: true }];
+    expect(run.refused).toEqual(expected);
+    const restored = createHarness();
+    restored.memory.restore(saved);
+    expect(restored.refused).toEqual(expected);
   });
 
   test("[control:chat-files-endless-answer] Stop and the time limit end an answer whose text never ends", async () => {
