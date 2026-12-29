@@ -1,4 +1,9 @@
-import { NECH_MCP_PROMPT_METADATA } from "@nech/contracts";
+import {
+  buildProjectIntegrationFile,
+  type IntegrationConfig,
+  NECH_MCP_PROMPT_METADATA,
+  parseChannelIntegrationRules,
+} from "@nech/contracts";
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -235,9 +240,28 @@ describe("PR CI workflow security and pin invariants", () => {
       expect(existsSync(join(REPO_ROOT, path))).toBe(true);
     expect(existsSync(join(REPO_ROOT, "CLAUDE.md"))).toBe(false);
     const agentsMd = read("AGENTS.md");
-    expect(agentsMd).toContain("## Nech project channel");
-    expect(agentsMd).toContain("e94530b5-97c4-45e5-a347-5f0ef97ee280");
-    expect(agentsMd).toContain("6b56fe1f-e4ea-4f24-9730-41afd8e958fe");
+    const integration: IntegrationConfig = {
+      mode: "full_workflow",
+      detail: "structured",
+      screenshots: true,
+      sharedFacts: true,
+    };
+    const project = buildProjectIntegrationFile({
+      target: "agents-md",
+      workspaceSlug: "alex",
+      workspaceId: "e94530b5-97c4-45e5-a347-5f0ef97ee280",
+      channelSlug: "nech",
+      conversationId: "6b56fe1f-e4ea-4f24-9730-41afd8e958fe",
+      repository: "github.com/comonadhq/nech",
+      config: integration,
+      fileStyle: "full",
+    });
+    expect(agentsMd.slice(agentsMd.indexOf("## Nech project"))).toBe(project);
+    const rules = agentsMd.slice(agentsMd.indexOf("## Project updates"));
+    expect(parseChannelIntegrationRules(rules)).toEqual({
+      kind: "managed",
+      config: integration,
+    });
 
     const flyToml = read("infrastructure/fly/fly.toml");
     expect(flyToml).toMatch(/\[\[vm\]\]/);

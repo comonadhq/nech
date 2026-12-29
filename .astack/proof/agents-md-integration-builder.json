@@ -1,0 +1,144 @@
+{
+  "version": 1,
+  "change": "agents-md-integration-builder",
+  "base": "16bf36b5d956fd7c62be2d595d0177b55f0102b8",
+  "scope": [
+    {
+      "path": ".astack/archive/recheck-message-files.json",
+      "obligation": "INT-RULES-01"
+    },
+    {
+      "path": ".astack/proof/agents-md-integration-builder.json",
+      "obligation": "INT-RULES-01"
+    },
+    {
+      "path": ".astack/proof/recheck-message-files.json",
+      "obligation": "INT-RULES-01"
+    },
+    {
+      "path": ".formatignore",
+      "obligation": "INT-RULES-01"
+    },
+    {
+      "path": "AGENTS.md",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "apps/web/tests/changes-without-entry.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "tests/gates.test.ts",
+      "obligation": "INT-RULES-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/integration-contracts.md",
+    "aggregate": {
+      "path": "packages/contracts/src/project-integration.ts",
+      "symbol": "IntegrationConfig"
+    },
+    "terms": [
+      "Channel Instruction",
+      "Workspace",
+      "Channel",
+      "Thread",
+      "Approval"
+    ],
+    "invariants": [
+      {
+        "name": "Only canonical guidance can be managed.",
+        "modelRef": "ExactMatch"
+      },
+      {
+        "name": "A human edit cannot count as blank guidance.",
+        "modelRef": "KeepEdits"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/integration-contracts-links.json",
+      "criteria": ["INT-RULES-01", "INT-FILES-01"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0003-effect-v4-domain-core-and-all-doors-hono-api.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0019-governance-policies-loop-limits-and-bound-approvals.md",
+        "decision": "D2"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The Integration Builder renders the repository binding and the Channel Instruction from the same settings.",
+    "callersKnow": [
+      "The repository selects the full workflow, structured updates, screenshots and shared facts.",
+      "The parser recognizes the generated Project updates section as managed."
+    ],
+    "deletionTest": "Checking only a heading and two IDs misses changes that turn managed rules into custom text.",
+    "alternatives": [
+      {
+        "name": "Format the generated prompt as Markdown",
+        "rejectedBecause": "Bun adds a blank line after the heading, so the parser no longer recognizes the rules."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/contracts/src/project-integration.ts",
+          "symbol": "parseChannelIntegrationRules"
+        },
+        "modelAction": "ReadFields"
+      },
+      {
+        "concrete": {
+          "path": "packages/contracts/src/project-integration.ts",
+          "symbol": "parseChannelIntegrationRules"
+        },
+        "modelAction": "Compare"
+      }
+    ],
+    "omitted": [
+      "The repository gate compares the complete prompt and checks the settings returned by the parser."
+    ]
+  },
+  "model": {
+    "module": "formal/IntegrationContracts.tla",
+    "config": "formal/IntegrationContracts.cfg",
+    "dependencies": [],
+    "bounds": ["Four classes of normalized text and one recognition attempt."],
+    "fairness": [],
+    "invariants": ["ExactMatch", "KeepEdits"],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/IntegrationContracts.tla",
+      "action": "Compare",
+      "original": "IF body = \"canonical\" THEN",
+      "replacement": "IF candidate THEN",
+      "defect": "N01: Recognize an edited document by its fields alone.",
+      "expect": {
+        "kind": "invariant",
+        "name": "ExactMatch"
+      }
+    },
+    {
+      "file": "formal/IntegrationContracts.tla",
+      "action": "ReadFields",
+      "original": "IF body = \"blank\" THEN",
+      "replacement": "IF body # \"canonical\" THEN",
+      "defect": "N02: Discard custom text as empty.",
+      "expect": {
+        "kind": "invariant",
+        "name": "KeepEdits"
+      }
+    }
+  ],
+  "limits": [
+    "The model covers recognition of managed rules. The repository gate checks the actual file. Neither verifies how an agent follows the instructions."
+  ]
+}
