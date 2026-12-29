@@ -154,9 +154,11 @@ Failure paths:
 - If somebody takes back a new file before the message goes out, Retry checks the new files again. The user can select "Send without a.jpg" to keep the text and the other files. If the file was the whole message, a second Retry uploads it again.
 - When somebody closes a file from this chat before the message goes out, the message stays too. The user can send the rest without the files from this chat.
 - Stop ends an upload or a virus check. The bytes of a file that goes directly to the API stop at once. A stopped message goes out only with its own Retry.
-- Delete also revokes the stored files of the message. The app names each file that it could not take back, and each file that Nech can still have. These are files of a lost upload, and of a message that perhaps arrived with them. Before that, it asks the API one more time if the file is there. A person who lost the chat after the last bytes left gets the same note. When a chat goes away from the list of the person, its messages that did not go out move into notes with their text. The text is also in the field when the person gets the chat again. A message that perhaps arrived stays.
+- Delete tries to take back the stored files of the message. If an upload got no answer, Nech checks once more whether the file arrived. Nech leaves files that may have arrived with the message in the chat.
+- One note names all the files that can still be in a chat. Each thread has its own note. Until the user dismisses the note, Nech adds files from later messages to it. A screen reader reads the new names.
+- When a chat leaves the list, each message that did not go out gets a note with its text. The text is also in the field when the user gets the chat back. A message that perhaps arrived stays.
 - A file that changed on the disk after the choice says so. The user adds it again.
-- When the user can no longer write in a chat, a note appears once the chat is closed. It lists the files and shows any text with "Copy the text".
+- When the user can no longer write in a chat, a note appears once the chat is closed. It lists the files and shows any text with "Copy the text". The note about files that can still be in the chat appears alongside it.
 - If Nech refused the first try, the note says that Nech did not send the message. Nech tries to take the files back. If the first answer was lost and Nech refused Retry, the note says that Nech does not know if the message arrived. Nech leaves the files that may have arrived with it in the chat.
 - A virus check that needs more than 3 minutes stops the message. Retry goes on with the same file.
 - A failed send stays in the feed at its place, with the reason, Retry and Delete. The composer stays usable in each conversation.

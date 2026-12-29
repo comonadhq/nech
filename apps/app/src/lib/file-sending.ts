@@ -88,7 +88,10 @@ export interface FileSendingEffects {
     scope: ChatScope,
     stored: Pick<StoredFile, "artefactId">,
   ) => Promise<boolean>;
-  readonly tellNotTakenBack: (scope: ChatScope, name: string) => void;
+  readonly tellNotTakenBack: (
+    scope: ChatScope,
+    file: Pick<ChosenFile, "id" | "name">,
+  ) => void;
   readonly wait: (ms: number, signal: AbortSignal) => Promise<void>;
 }
 
@@ -572,7 +575,7 @@ export function createFileSending(effects: FileSendingEffects): FileSending {
     name: (scope, files) => {
       for (const { id, name } of files) {
         if (getStored(id) !== null || unanswered.has(id))
-          effects.tellNotTakenBack(scope, name);
+          effects.tellNotTakenBack(scope, { id, name });
       }
     },
     release: (files) => {

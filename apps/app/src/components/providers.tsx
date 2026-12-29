@@ -29,7 +29,11 @@ import {
   useForgetAiTopicsDrafts,
   type AiTopicsDraft,
 } from "./ai-topics/ai-topics-draft";
-import { ChatMemoryProvider, useChatMemory } from "./chat-memory-provider";
+import {
+  ChatMemoryProvider,
+  UNSENT_MESSAGE_NOTE,
+  useChatMemory,
+} from "./chat-memory-provider";
 import {
   DecisionStoresProvider,
   useDecisionStores,
@@ -233,15 +237,27 @@ export function Providers({
               toast={{
                 className: cn(
                   TOAST_REGION_CLASS,
-                  "bottom-[calc(1rem+var(--shell-bottom))]",
+                  "bottom-[calc(1rem+var(--shell-bottom))] [&>ol]:space-y-2",
                 ),
                 children: (toast) => (
-                  <Toast>
-                    <div className="min-w-0 flex-1">
+                  <Toast
+                    className={
+                      toast.data === UNSENT_MESSAGE_NOTE
+                        ? "max-h-[38dvh] touch-pan-y! flex-col overflow-y-auto"
+                        : undefined
+                    }
+                  >
+                    <div className="min-w-0 max-w-full flex-1 [overflow-wrap:anywhere]">
                       <ToastTitle />
                       <ToastDescription />
                     </div>
-                    <div className="flex shrink-0 items-center gap-1">
+                    <div
+                      className={cn(
+                        "flex shrink-0 items-center gap-1",
+                        toast.data === UNSENT_MESSAGE_NOTE &&
+                          "sticky bottom-0 w-full justify-end bg-surface",
+                      )}
+                    >
                       <ToastAction />
                       {toast.cancel ? (
                         <ToastClose

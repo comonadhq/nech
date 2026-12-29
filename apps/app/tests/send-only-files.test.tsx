@@ -28,7 +28,7 @@ import {
   type SendOutcome,
 } from "../src/lib/chat-memory";
 import * as fileSending from "../src/lib/file-sending";
-import { sendWithFiles } from "../src/lib/file-upload";
+import { browserFileEffects, sendWithFiles } from "../src/lib/file-upload";
 import { createItemMemory } from "../src/lib/item-memory";
 import { parseGetHandoffResponse } from "../src/lib/m4-client-model";
 import { getCanonicalWebOrigin } from "../src/lib/origin";
@@ -345,7 +345,7 @@ describe("a file of the message that is gone", () => {
         calls.push(`take back ${artefactId}`);
         return true;
       },
-      tellNotTakenBack: (_scope, name) => calls.push(`still there ${name}`),
+      tellNotTakenBack: (_scope, { name }) => calls.push(`still there ${name}`),
       wait: async () => undefined,
     });
     const memory = createChatMemory({
@@ -541,6 +541,88 @@ describe("a file of the message that is gone", () => {
 });
 
 describe("a message in a chat that the person lost", () => {
+  test("[control:chat-file-notes] a refused message keeps Copy the text beside one file note, and Delete adds to it until dismissal or sign-out", async () => {
+    toast.dismiss();
+    const upload = spyOn(browserFileEffects, "upload").mockImplementation(
+      async (_scope, { id }) => ({
+        kind: "stored",
+        stored: { artefactId: id, versionId: id },
+      }),
+    );
+    const scans = spyOn(browserFileEffects, "readScans").mockResolvedValue({
+      kind: "no-access",
+    });
+    const revoke = spyOn(browserFileEffects, "takeBack").mockResolvedValue(
+      false,
+    );
+    const wait = spyOn(browserFileEffects, "wait").mockResolvedValue(undefined);
+    const memories: ChatMemory[] = [];
+    function Reader() {
+      memories.push(useChatMemory());
+      return null;
+    }
+    try {
+      renderPage(<Reader />);
+      const [memory] = memories;
+      if (!memory) throw new Error("Missing chat memory");
+      const send = async (key: string, names: string[]) => {
+        memory.write(
+          OFFICE,
+          pendingWith({
+            idempotencyKey: key,
+            text: "The offer",
+            files: names.map(chosen),
+          }),
+          "1",
+        );
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      };
+      await send("first", ["offer.csv", "plan.csv", "prices.csv"]);
+      expect(
+        toast
+          .toasts()
+          .slice(0, 3)
+          .map(({ action }) => action?.label),
+      ).toContain("Copy the text");
+      expect(toast.toasts()).toHaveLength(2);
+      const fileNote = () =>
+        toast
+          .toasts()
+          .find(({ title }) => String(title).includes("can still be in"));
+      const first = fileNote();
+      if (!first) throw new Error("Missing file note");
+      expect(first.title).toBe(
+        "offer.csv, plan.csv, and prices.csv can still be in #shop",
+      );
+      const close = memory.openChat(OFFICE);
+      const remove = async (name: string) => {
+        await send(name, [name]);
+        memory.remove(OFFICE, name);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      };
+      await remove("trip.csv");
+      expect(toast.toasts()).toHaveLength(2);
+      expect(fileNote()?.id).toBe(first.id);
+      expect(fileNote()?.title).toBe(
+        "offer.csv, plan.csv, prices.csv, and trip.csv can still be in #shop",
+      );
+      toast.dismiss(first.id);
+      await remove("invoice.csv");
+      expect(fileNote()?.title).toBe("invoice.csv can still be in #shop");
+      memory.clear();
+      expect(fileNote()).toBeUndefined();
+      await remove("order.csv");
+      expect(fileNote()?.title).toBe("order.csv can still be in #shop");
+      close();
+    } finally {
+      toast.dismiss();
+      upload.mockRestore();
+      scans.mockRestore();
+      revoke.mockRestore();
+      wait.mockRestore();
+    }
+  });
+
   test("[control:message-files-refused-note] the note names the files of the message, with a text and without one", async () => {
     const memories: ChatMemory[] = [];
     const Reader = () => {

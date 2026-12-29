@@ -1144,6 +1144,100 @@ test("[control:lost-file-e2e-small] Delete takes back a small file that Nech has
   await expect(page.getByText("can still be in")).toHaveCount(0);
 });
 
+test("[control:chat-file-notes-lost] losing a chat with three stored files leaves the text and all names in view", async ({
+  board,
+  page,
+}) => {
+  await board.bob.login(page);
+  await page.route("**/api/workspaces/*/messages", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({
+          status: 400,
+          json: {
+            error: { code: "INVALID_INPUT", message: "Change the offer" },
+          },
+        })
+      : route.fallback(),
+  );
+  const names = ["offer.csv", "prices.csv", `${"a".repeat(120)}.csv`];
+  await give(
+    page,
+    "drop",
+    names.map((name) => ({ name, type: "text/csv", text: "Chair,120" })),
+  );
+  await composerOf(page).fill("The offer");
+  await sendOf(page).click();
+  await expect(unsentOf(page)).toContainText("Change the offer", {
+    timeout: 30_000,
+  });
+  await board.sql`update public.conversation_members set revoked_at = clock_timestamp()
+    where conversation_id = ${board.general} and participant_id = ${board.bob.id}`;
+  const notes = page.getByRole("region", { name: "Notifications" });
+  const files = notes.getByRole("listitem", {
+    name: /can still be in #general/,
+  });
+  const message = notes.getByRole("listitem", {
+    name: "Nech did not send your message to #general",
+  });
+  for (const name of names)
+    await expect(files).toContainText(name, { timeout: 30_000 });
+  await expect(notes.getByRole("listitem")).toHaveCount(2);
+  await expect(message).toContainText("Your text: The offer");
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expect(files).toBeInViewport({ ratio: 1 });
+      await expect(
+        message.getByRole("button", { name: "Copy the text" }),
+      ).toBeInViewport({ ratio: 1 });
+      expect(
+        await notes.evaluate((node) => node.scrollWidth <= node.clientWidth),
+      ).toBe(true);
+      await assertZeroAxeViolations(
+        page,
+        `file notes at ${width} in ${colorScheme}`,
+      );
+    }
+  }
+});
+
+test("[control:chat-file-notes-delete] Delete announces each new file in the open note until dismissal", async ({
+  board,
+  page,
+}) => {
+  await board.bob.login(page);
+  await page.route("**/api/workspaces/*/messages", (route) =>
+    route.request().method() === "POST" ? route.abort() : route.fallback(),
+  );
+  const remove = async (name: string) => {
+    await give(page, "drop", [{ name, type: "text/csv", text: "Chair,120" }]);
+    await composerOf(page).fill("The offer");
+    await composerOf(page).press("Enter");
+    await expect(unsentOf(page)).toContainText("Not confirmed.", {
+      timeout: 30_000,
+    });
+    await unsentOf(page).getByRole("button", { name: "Delete" }).click();
+    await expect(unsentOf(page)).toHaveCount(0);
+  };
+  const live = page.locator('[data-ui-sdk-announcer][aria-live="assertive"]');
+  const note = page.getByRole("listitem", { name: /can still be in #general/ });
+  await remove("offer.csv");
+  await expect(note).toHaveAccessibleName("offer.csv can still be in #general");
+  await expect(live).toContainText("offer.csv can still be in #general");
+  await remove("prices.csv");
+  await expect(note).toHaveAccessibleName(
+    "offer.csv and prices.csv can still be in #general",
+  );
+  await expect(live).toContainText(
+    "offer.csv and prices.csv can still be in #general",
+  );
+  await note.getByRole("button", { name: "Dismiss" }).click();
+  await expect(note).toHaveCount(0);
+  await remove("plan.csv");
+  await expect(note).toHaveAccessibleName("plan.csv can still be in #general");
+});
+
 test("[control:lost-file-e2e-gone] a stopped message moves into a note when its chat goes away, and its file has a word", async ({
   board,
   page,
