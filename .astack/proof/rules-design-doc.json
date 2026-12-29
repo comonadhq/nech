@@ -1,0 +1,179 @@
+{
+  "version": 1,
+  "change": "rules-design-doc",
+  "base": "7e7ff9c39bbc6d2028e1285d00189b8649bb3d47",
+  "scope": [
+    {
+      "path": ".astack/archive/integrations-onboarding-guides.json",
+      "obligation": "RULES-03"
+    },
+    {
+      "path": ".astack/proof/integrations-onboarding-guides.json",
+      "obligation": "RULES-03"
+    },
+    {
+      "path": ".astack/proof/rules-design-doc.json",
+      "obligation": "RULES-03"
+    },
+    {
+      "path": "docs/design/app-redesign/README.md",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "docs/design/app-redesign/rules-for-ai.md",
+      "obligation": "RULES-03"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/rules-keep-their-target.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/governance-model.ts",
+      "symbol": "PolicyDraftState"
+    },
+    "terms": ["Workspace", "Channel", "Participant", "Request"],
+    "invariants": [
+      {
+        "name": "Nobody replaces a value that they did not see",
+        "modelRef": "NobodyReplacesAnUnseenValue"
+      },
+      {
+        "name": "Every disputed rule has an answer before the draft changes",
+        "modelRef": "EveryQuestionWasAnswered"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/rules-keep-their-target-links.json",
+      "criteria": [
+        "RULES-01",
+        "RULES-02",
+        "RULES-03",
+        "RULES-04",
+        "RULES-05",
+        "RULES-06",
+        "RULES-07"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0019-governance-policies-loop-limits-and-bound-approvals.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0021-m7-governance-ui-cli-and-acceptance.md",
+        "decision": "D6"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "How the draft, its base and the displayed version determine which rules need an explicit choice.",
+    "callersKnow": [
+      "A comparison lists both values for each disagreement and returns a draft only after every answer."
+    ],
+    "deletionTest": "Without the merge, a reload puts the old rules of the draft over the newer ones.",
+    "alternatives": [
+      {
+        "name": "The full draft on the newer version",
+        "rejectedBecause": "A save replaces all rules, so the changes of the second person go away with no word."
+      },
+      {
+        "name": "A merge on the server",
+        "rejectedBecause": "The server does not know which rules a person changed, and the contract then changes."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/policy-merge.ts",
+          "symbol": "mergePolicyDraft"
+        },
+        "modelAction": "Reload"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/governance/policy-editor-card.tsx",
+          "symbol": "PolicyEditorCard"
+        },
+        "modelAction": "Choose"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/governance-model.ts",
+          "symbol": "onPolicyConflict"
+        },
+        "modelAction": "TheServerRefuses"
+      }
+    ],
+    "omitted": [
+      "The target and the rights. The browser tests read them.",
+      "The quiet time has two parts and one place in the model."
+    ]
+  },
+  "model": {
+    "module": "formal/RuleMerge.tla",
+    "config": "formal/RuleMerge.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two rules with three values, and two saves after the first version."
+    ],
+    "fairness": [],
+    "invariants": [
+      "NobodyReplacesAnUnseenValue",
+      "EveryQuestionWasAnswered",
+      "NoOwnChangeGoesAway",
+      "ADraftKnowsItsVersion"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/RuleMerge.tla",
+      "action": "Reload",
+      "original": "IF UseOwn(rule) THEN form[rule] ELSE newest.rules[rule]]",
+      "replacement": "form[rule]]",
+      "defect": "N01: A reload keeps the full draft",
+      "expect": {
+        "kind": "invariant",
+        "name": "NobodyReplacesAnUnseenValue"
+      }
+    },
+    {
+      "file": "formal/RuleMerge.tla",
+      "action": "Reload",
+      "original": "IF UseOwn(rule) THEN form[rule] ELSE newest.rules[rule]]",
+      "replacement": "IF IsMine(rule) THEN form[rule] ELSE newest.rules[rule]]",
+      "defect": "N02: The draft wins even when the person kept the saved value",
+      "expect": {
+        "kind": "invariant",
+        "name": "NobodyReplacesAnUnseenValue"
+      }
+    },
+    {
+      "file": "formal/RuleMerge.tla",
+      "action": "Reload",
+      "original": "/\\ AllAnswered",
+      "replacement": "/\\ TRUE",
+      "defect": "N03: The page applies a partial list of answers",
+      "expect": {
+        "kind": "invariant",
+        "name": "EveryQuestionWasAnswered"
+      }
+    },
+    {
+      "file": "formal/RuleMerge.tla",
+      "action": "Reload",
+      "original": "IF UseOwn(rule) THEN form[rule] ELSE newest.rules[rule]]",
+      "replacement": "newest.rules[rule]]",
+      "defect": "N04: A reload drops the changes that the person made",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoOwnChangeGoesAway"
+      }
+    }
+  ],
+  "limits": [
+    "The model checks how the existing editor compares a draft with newer rules. It does not check the proposed Settings layout, labels or navigation.",
+    "The design keeps the current access rules. The model does not cover permissions, delivery or a lost reply to a save."
+  ]
+}

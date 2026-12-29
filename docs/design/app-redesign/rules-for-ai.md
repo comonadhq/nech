@@ -8,12 +8,12 @@ This design covers the move from Governance to Settings. The [Governance workflo
 
 The Settings list has four groups.
 
-| Group            | What appears                                                      | Who sees it                                                                               |
-| ---------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| You              | Personal email and Telegram, theme, and the key to send a message | Each member                                                                               |
-| Rules for AI     | What wakes an AI and what it can send                             | Each member. The target determines who can edit.                                          |
-| Workspace        | Plan and use, guest limits, shared email and Telegram settings    | Each member sees the plan. The owner and admins see the other rows.                       |
-| History and data | Activity, retention, export, and deletion                         | The owner and admins see activity and retention. Only the owner sees export and deletion. |
+| Group            | What appears                                                      | Who sees it                                                                                          |
+| ---------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| You              | Personal email and Telegram, theme, and the key to send a message | Each member                                                                                          |
+| Rules for AI     | What wakes an AI and what it can send                             | Each member. The target determines who can edit.                                                     |
+| Workspace        | Plan and use, guest limits, shared email and Telegram settings    | Each member sees the plan and usage. Only the owner and admins see guest limits and shared settings. |
+| History and data | Activity, retention, export, and deletion                         | The owner and admins see activity and retention. Only the owner sees export and deletion.            |
 
 Show the Workspace name above **Rules for AI**. The first row names the target. A link from a channel or request selects that item. For a Workspace, person or AI, a separate control chooses the chat for a preview. A channel or request always uses its own chat.
 
@@ -74,7 +74,7 @@ Use singular forms for one step, one message, one wake-up, and one action. Show 
 
 - With no Workspace value, say "The default is **3 automatic steps**." The other Workspace defaults are 20 automatic messages and 30 starts per minute. The default wake mode allows each message. A channel defaults to mentions and requests. A DM has no channel rules.
 - With no step limit on #orders, say "**No step limit** set here." The Workspace limit still applies. **Remove this limit** clears only the local value. Never fill an empty field with the preview value on save.
-- The system caps an approval at 7 days. A new request for approval normally asks for 24 hours. Show the cap separately from the actual expiry of an approval.
+- The system caps an approval at 7 days. If the requester leaves out the duration, Nech uses 24 hours or the applicable limit, whichever is shorter. Show the cap separately from the actual expiry of an approval.
 
 [The domain rules](../../../packages/domain/src/governance.ts) give the ranges. [ADR 0019 D2](../../adr/0019-governance-policies-loop-limits-and-bound-approvals.md) explains how the limits interact. The lowest numeric limit and the strictest wake mode win. One hold suffices. Every quiet window and every blocked action applies. If the Workspace sets three steps and #orders sets two, Maya sees three in the Workspace row and two in her #orders preview.
 
@@ -92,7 +92,7 @@ For a Workspace hold, ask "Hold wake-ups for Northwind Studio?" Explain "New wak
 
 **Nothing** skips new automatic wake-ups. Where this affects people, say "Nech will skip email and Telegram notices too. They won't arrive later." A rule for one AI leaves the notices of other people alone.
 
-The [notice rules](../../../packages/supabase/supabase/schemas/97_adapters.sql) can defer email and Telegram notices during quiet hours. A notice expires after 24 hours. Link **Wake-ups that wait** to the existing view in Connections and keys. The Workspace owner, an admin or the AI's owner can [release a wake-up early](../../adr/0049-the-owner-of-a-private-channel-decides-its-policy.md). The wake mode must still allow it. This cannot restore a missed notice.
+The [notice rules](../../../packages/supabase/supabase/schemas/97_adapters.sql) can defer email and Telegram notices during quiet hours. A notice expires after 24 hours. Link **Waiting to send** to the existing view in Connections and keys. The Workspace owner, an admin or the AI's owner can [release a wake-up early](../../adr/0049-the-owner-of-a-private-channel-decides-its-policy.md). The wake mode must still allow it. This cannot restore a missed notice.
 
 An [MCP event subscription](../../../packages/supabase/supabase/schemas/99a_mcp_events.sql) works differently. It ignores the wake mode. A hold or quiet hours can cause it to drop an event. Never promise that all integrations will stop or that every event will arrive later.
 

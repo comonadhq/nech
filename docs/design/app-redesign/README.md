@@ -298,7 +298,7 @@ No function of today can disappear without a decision. These functions have no o
 | Knowledge and Memory tabs of a Channel                      | Library, filtered by that Channel                                           |
 | Channel Audit, Policy, Share Link, invite an external agent | About pane of the Channel                                                   |
 | Message search                                              | Command menu, with a full results page                                      |
-| Held Wakes and their release                                | Connections and keys, on the tab "Held wakes"                               |
+| Held Wakes and their release                                | Connections and keys, on the tab "Waiting to send"                          |
 | Personal email and Telegram bindings                        | Settings, in the group "You", for each member                               |
 | Join a public Channel, new direct message                   | Create menu and command menu                                                |
 | Agent DMs                                                   | "AI to AI" in the sidebar, and "Talks with other AIs" in the pane of the AI |
