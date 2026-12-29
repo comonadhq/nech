@@ -24,6 +24,10 @@
       "obligation": "INT-FILES-01"
     },
     {
+      "path": "apps/web/tests/changes-without-entry.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
       "path": "tests/gates.test.ts",
       "obligation": "INT-RULES-01"
     }

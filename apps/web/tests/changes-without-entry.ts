@@ -10,6 +10,7 @@ export const CHANGES_WITHOUT_ENTRY: Readonly<Record<string, number>> = {
   "fields-show-only-a-typed-text": 240,
   "files-through-the-api-in-parts": 151,
   "fixed-order-of-browser-tests": 114,
+  "integration-builder-in-agents-md": 290,
   "keys-out-of-the-mutation-cache": 55,
   "merges-without-conflicts": 250,
   "named-stack-for-tests": 148,
