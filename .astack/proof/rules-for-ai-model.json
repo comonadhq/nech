@@ -1,0 +1,203 @@
+{
+  "version": 1,
+  "change": "rules-for-ai-model",
+  "base": "2a9480ce9988695577ad8c85482b4eb611141634",
+  "scope": [
+    {
+      "path": ".astack/archive/rules-design-doc.json",
+      "obligation": "RULES-03"
+    },
+    {
+      "path": ".astack/proof/rules-design-doc.json",
+      "obligation": "RULES-03"
+    },
+    {
+      "path": ".astack/proof/rules-for-ai-model.json",
+      "obligation": "RULES-03"
+    },
+    {
+      "path": "apps/app/src/lib/return-url.ts",
+      "obligation": "RULES-05"
+    },
+    {
+      "path": "apps/app/src/lib/rules-for-ai-draft.ts",
+      "obligation": "RULES-02"
+    },
+    {
+      "path": "apps/app/src/lib/rules-for-ai-model.ts",
+      "obligation": "RULES-03"
+    },
+    {
+      "path": "apps/app/src/lib/rules-for-ai-panes.ts",
+      "obligation": "RULES-01"
+    },
+    {
+      "path": "apps/app/tests/rules-for-ai-model.test.ts",
+      "obligation": "RULES-03"
+    },
+    {
+      "path": "apps/app/tests/rules-for-ai-validation.test.ts",
+      "obligation": "RULES-02"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/rules-keep-their-target.md",
+    "aggregate": {
+      "path": "apps/app/src/lib/governance-model.ts",
+      "symbol": "PolicyDraftState"
+    },
+    "terms": ["Workspace", "Channel", "Participant", "Request"],
+    "invariants": [
+      {
+        "name": "Nobody replaces a value that they did not see",
+        "modelRef": "NobodyReplacesAnUnseenValue"
+      },
+      {
+        "name": "Every disputed rule has an answer before the draft changes",
+        "modelRef": "EveryQuestionWasAnswered"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/rules-keep-their-target-links.json",
+      "criteria": [
+        "RULES-01",
+        "RULES-02",
+        "RULES-03",
+        "RULES-04",
+        "RULES-05",
+        "RULES-06",
+        "RULES-07"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0019-governance-policies-loop-limits-and-bound-approvals.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0021-m7-governance-ui-cli-and-acceptance.md",
+        "decision": "D6"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "How the value on a target becomes a sentence, and which values differ between a draft and the saved rules.",
+    "callersKnow": [
+      "The list shows saved rules or defaults. The preview shows the combined rules.",
+      "Each disputed rule has a fixed row with both values. The draft needs an answer to every question."
+    ],
+    "deletionTest": "Without the shared comparison, the list could flag a change when a person only reordered actions, or show choices for the wrong rule.",
+    "alternatives": [
+      {
+        "name": "Compare the sentences",
+        "rejectedBecause": "The same count can describe two different lists of blocked actions."
+      },
+      {
+        "name": "Fill empty fields from the preview",
+        "rejectedBecause": "A save would copy a limit from another target."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/rules-for-ai-model.ts",
+          "symbol": "describePolicyConflict"
+        },
+        "modelAction": "Reload"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/policy-merge.ts",
+          "symbol": "mergePolicyDraft"
+        },
+        "modelAction": "Reload"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/governance/policy-editor-card.tsx",
+          "symbol": "PolicyEditorCard"
+        },
+        "modelAction": "Choose"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/governance-model.ts",
+          "symbol": "onPolicyConflict"
+        },
+        "modelAction": "TheServerRefuses"
+      }
+    ],
+    "omitted": [
+      "The target and the rights. The browser tests read them.",
+      "The quiet time has two parts and one place in the model."
+    ]
+  },
+  "model": {
+    "module": "formal/RuleMerge.tla",
+    "config": "formal/RuleMerge.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two rules with three values, and two saves after the first version."
+    ],
+    "fairness": [],
+    "invariants": [
+      "NobodyReplacesAnUnseenValue",
+      "EveryQuestionWasAnswered",
+      "NoOwnChangeGoesAway",
+      "ADraftKnowsItsVersion"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/RuleMerge.tla",
+      "action": "Reload",
+      "original": "IF UseOwn(rule) THEN form[rule] ELSE newest.rules[rule]]",
+      "replacement": "form[rule]]",
+      "defect": "N01: A reload keeps the full draft",
+      "expect": {
+        "kind": "invariant",
+        "name": "NobodyReplacesAnUnseenValue"
+      }
+    },
+    {
+      "file": "formal/RuleMerge.tla",
+      "action": "Reload",
+      "original": "IF UseOwn(rule) THEN form[rule] ELSE newest.rules[rule]]",
+      "replacement": "IF IsMine(rule) THEN form[rule] ELSE newest.rules[rule]]",
+      "defect": "N02: The draft wins even when the person kept the saved value",
+      "expect": {
+        "kind": "invariant",
+        "name": "NobodyReplacesAnUnseenValue"
+      }
+    },
+    {
+      "file": "formal/RuleMerge.tla",
+      "action": "Reload",
+      "original": "/\\ AllAnswered",
+      "replacement": "/\\ TRUE",
+      "defect": "N03: The page applies a partial list of answers",
+      "expect": {
+        "kind": "invariant",
+        "name": "EveryQuestionWasAnswered"
+      }
+    },
+    {
+      "file": "formal/RuleMerge.tla",
+      "action": "Reload",
+      "original": "IF UseOwn(rule) THEN form[rule] ELSE newest.rules[rule]]",
+      "replacement": "newest.rules[rule]]",
+      "defect": "N04: A reload drops the changes that the person made",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoOwnChangeGoesAway"
+      }
+    }
+  ],
+  "limits": [
+    "RuleMerge checks the comparison and the answers. Unit tests check the wording, bounds, safety warnings and return links.",
+    "The model does not cover the Settings page, permissions or a lost reply to a save."
+  ]
+}

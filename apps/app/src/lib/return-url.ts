@@ -2,6 +2,7 @@ import { AGENT_PRESET_SLUGS, WORKFLOW_STATUS_TAGS } from "@nech/contracts";
 import { statuses } from "./approvals-model";
 import { buildWorkHref } from "./old-work-addresses";
 import { buildPeopleHref, readPeopleAddress } from "./people-address";
+import { SETTINGS_RULE_PANES } from "./rules-for-ai-panes";
 import { UUID_PATTERN } from "./uuid-pattern";
 
 export { UUID_PATTERN };
@@ -22,6 +23,7 @@ const PEOPLE_PATH_PATTERN = /^\/w\/([a-z0-9][a-z0-9-]{1,62})\/agents$/;
 const detailFields = {
   approvals: "approvalId",
   governance: "",
+  settings: null,
   adapters: "",
   connections: "",
   requests: "requestId",
@@ -207,11 +209,13 @@ export function sanitizeReturnUrl(raw: string | null | undefined): string {
         keepEnum("tab", ["awaiting", "requested", "all"]);
         keepEnum("status", statuses);
       }
-      if (view === "governance") {
+      if (view === "settings") keepEnum("open", ["rules"]);
+      if (view === "governance" || view === "settings") {
         keepEnum("scope", ["workspace", "channel", "participant", "request"]);
         keepId("conversationId");
         keepId("requestId");
         keepId("participantId");
+        keepEnum("rule", SETTINGS_RULE_PANES);
       }
       if (view === "connections") {
         keepEnum("tab", ["connections", "deliveries", "held"]);
