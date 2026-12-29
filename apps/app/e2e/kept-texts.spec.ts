@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Dialog, type Locator, type Page } from "@playwright/test";
 import { READY_AFTER_MS } from "../src/lib/decision-guard";
+import { readTexts } from "../src/lib/kept-texts";
 import {
   assertZeroAxeViolations,
   holdLateClickGuard,
@@ -318,6 +319,80 @@ test("[control:kept-unsent] an unsent message comes back as a text, and Send bri
   await expect(tile).toHaveText("prices.csv9 bytes");
   expect(await countInDatabase(board, second)).toBe(0);
 });
+
+for (const losesChat of [true, false])
+  test(`[control:kept-after-loss] a failed message returns to the field before ${losesChat ? "the channel goes away" : "the connection breaks"}`, async ({
+    page,
+    board,
+  }) => {
+    await board.bob.login(page);
+    const open = await openerOf(page, board.bob);
+    await page.route("**/api/workspaces/*/messages", (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({
+            status: 400,
+            json: {
+              error: { code: "INVALID_INPUT", message: "Change the offer" },
+            },
+          })
+        : route.continue(),
+    );
+    const text = "The chairs arrive on Monday";
+    await composerOf(page).fill(text);
+    await send(page);
+    await expect(unsentOf(page)).toHaveAttribute("data-status", "failed");
+    const saved = async () => {
+      const copy = await open(await readKept(page));
+      return copy === null ? [] : readTexts(copy);
+    };
+    await expect.poll(saved).toMatchObject([
+      {
+        draft: { text, mayHaveArrived: false },
+        sentFrom: { conversationId: board.general },
+      },
+    ]);
+    if (!losesChat) {
+      const failures = [503, 404];
+      await page.route("**/realtime/ticket", (route) =>
+        route.fulfill({ status: failures.shift() ?? 404 }),
+      );
+    }
+    await loadAgain(page);
+    await expect(composerOf(page)).toHaveValue(text);
+    await expect(page.getByTestId("realtime-status")).toHaveText(
+      losesChat ? "Live" : "Revoked",
+    );
+    const note = page.getByRole("listitem", {
+      name: "Nech did not send your message to #general",
+    });
+    await expect(note).toHaveCount(0);
+    if (!losesChat) {
+      await page.getByTestId("workspace-menu-trigger").click();
+      await page.getByTestId("workspace-menu-directory").click();
+      await expect(
+        page.getByRole("heading", { name: "Your Workspaces" }),
+      ).toBeVisible();
+      await expect(note).toHaveCount(0);
+      await expect
+        .poll(saved)
+        .toMatchObject([
+          { draft: { text }, sentFrom: { workspaceId: board.id } },
+        ]);
+      return;
+    }
+    await board.sql`update public.conversation_members set revoked_at = clock_timestamp()
+    where conversation_id = ${board.general} and participant_id = ${board.bob.id}`;
+    await expect(note).toContainText(text, { timeout: 30_000 });
+    await expect(
+      note.getByRole("button", { name: "Copy the text" }),
+    ).toBeVisible();
+    await expect
+      .poll(saved)
+      .toMatchObject([{ draft: { text }, sentFrom: null }]);
+    await loadAgain(page);
+    await expect(page.getByTestId("realtime-status")).toHaveText("Live");
+    await expect(note).toHaveCount(0);
+  });
 
 test("[control:kept-elsewhere] after a load on a different page, a note leads to a message that did not go out", async ({
   page,

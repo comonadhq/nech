@@ -21,6 +21,7 @@ import { browserLargeUploadEffects } from "../src/lib/large-upload-client";
 import { getCanonicalWebOrigin } from "../src/lib/origin";
 import { createPendingSubmission } from "../src/lib/pending-send";
 import * as auth from "../src/lib/supabase-server";
+import { workspaceIdsForPage } from "../src/lib/workspace-shell";
 
 const WORKSPACE = crypto.randomUUID();
 const ALICE = crypto.randomUUID();
@@ -259,6 +260,7 @@ function openChat(afterLastByte: () => void = () => undefined) {
   };
   return {
     server,
+    memory,
     notes,
     reasonOf,
     send: async (name: string, sizeBytes: number) => {
@@ -339,26 +341,75 @@ describe("A file whose answer got lost", () => {
     }
   });
 
+  const sizes = [
+    ["trip.mp4", FILM_BYTES],
+    ["offer.txt", 5],
+  ] as const;
+  async function unanswered(name: string, sizeBytes: number) {
+    const chat = openChat();
+    chat.server.line = "the line breaks";
+    const whole = globalThis.fetch;
+    if (sizeBytes === FILM_BYTES)
+      globalThis.fetch = Object.assign(
+        async (input: RequestInfo | URL, init?: RequestInit) => {
+          if (chat.server.files.size > 0) throw new TypeError("no line");
+          return whole(input, init);
+        },
+        { preconnect: savedFetch.preconnect },
+      );
+    await chat.send(name, sizeBytes);
+    expect(chat.reasonOf()).toBe(UNKNOWN);
+    globalThis.fetch = whole;
+    return chat;
+  }
+
+  for (const [name, sizeBytes] of sizes)
+    test(`a failed read or a new address keeps ${name} until a complete list confirms loss`, async () => {
+      const chat = await unanswered(name, sizeBytes);
+      const check = async () => {
+        chat.memory.setWorkspaces(await workspaceIdsForPage("token"));
+        await settle();
+      };
+      for (const status of [404, 409, 500, 503, 504]) {
+        workspacesOf.mockResolvedValueOnce({
+          ok: false,
+          status,
+          code: "STORAGE_UNAVAILABLE",
+          message: "Unavailable",
+        });
+        await check();
+      }
+      workspacesOf.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        data: {
+          workspaces: [
+            {
+              workspaceSlug: "renamed",
+              workspaceId: WORKSPACE,
+              participantId: ALICE,
+              workspaceName: "Northwind",
+              role: "member",
+            },
+          ],
+        },
+      });
+      await check();
+      expect(chat.notes).toEqual([]);
+      expect(chat.memory.getOutbox(office)).toHaveLength(1);
+      chat.server.access = "left the workspace";
+      await check();
+      expect(chat.notes).toEqual([
+        "the message did not go out",
+        `${name} can still be in #office`,
+      ]);
+      expect(chat.memory.getDraft(office).text).toBe("The trip");
+    });
+
   test("[control:lost-file-then-delete] Delete gives the note when the person lost the chat after the tile said that nobody knows", async () => {
     for (const access of LOSSES)
-      for (const [name, sizeBytes] of [
-        ["trip.mp4", FILM_BYTES],
-        ["offer.txt", 5],
-      ] as const) {
-        const chat = openChat();
-        chat.server.line = "the line breaks";
-        const whole = globalThis.fetch;
-        if (sizeBytes === FILM_BYTES)
-          globalThis.fetch = Object.assign(
-            async (input: RequestInfo | URL, init?: RequestInit) => {
-              if (chat.server.files.size > 0) throw new TypeError("no line");
-              return whole(input, init);
-            },
-            { preconnect: savedFetch.preconnect },
-          );
-        await chat.send(name, sizeBytes);
-        expect(chat.reasonOf()).toBe(UNKNOWN);
-        globalThis.fetch = whole;
+      for (const [name, sizeBytes] of sizes) {
+        const chat = await unanswered(name, sizeBytes);
         chat.server.access = access;
         await chat.remove();
         expect(chat.notes).toEqual([`${name} can still be in #office`]);

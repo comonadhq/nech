@@ -971,6 +971,57 @@ describe("A message with files", () => {
     }
   });
 
+  describe("[control:chat-files-workspace-gone] a successful list no longer includes a workspace", () => {
+    test("each failed and stopped message has its own text and names its files once", async () => {
+      for (const stopped of [false, true]) {
+        const run = createHarness({
+          takeBack: () => false,
+          upload: async (_scope, file) =>
+            file.id === "a"
+              ? stored("a")
+              : stopped
+                ? { kind: "busy", why: "can-be-there" }
+                : { kind: "no-answer" },
+          waitsUntilStopped: stopped,
+        });
+        const close = run.memory.openChat(office);
+        run.write("a", "b");
+        run.writeAs("next", "The second one");
+        await settle();
+        if (stopped) run.memory.stop(office, "key");
+        await settle();
+        run.memory.setWorkspaces(["w2"]);
+        close();
+        await settle();
+        run.memory.setWorkspaces(["w2"]);
+        expect(run.calls.filter((line) => line.startsWith("refused"))).toEqual([
+          "refused in #office: The window of today",
+          "refused in #office: The second one",
+        ]);
+        expect(
+          run.calls.filter((line) => line.startsWith("still there")).sort(),
+        ).toEqual(["still there a.jpg", "still there b.jpg"]);
+        expect(run.memory.getOutbox(office)).toEqual([]);
+        run.memory.setWorkspaces(["w1", "w2"]);
+        expect(run.memory.getDraft(office).text).toBe("The window of today");
+        expect(run.memory.getOlder(office).map(({ text }) => text)).toEqual([
+          "The second one",
+        ]);
+      }
+    });
+
+    test("a lost workspace leaves an unconfirmed message and its file in the outbox", async () => {
+      const run = createHarness({ answers: [LOST_ANSWER] });
+      run.write("a");
+      await settle();
+      const before = run.memory.getOutbox(office);
+      run.memory.setWorkspaces([]);
+      await settle();
+      expect(run.memory.getOutbox(office)).toBe(before);
+      expect(run.calls).toEqual(["upload a:0", "message"]);
+    });
+  });
+
   describe("[control:chat-files-chat-gone] a chat that is no longer in the list of the person", () => {
     const list = (run: ReturnType<typeof createHarness>, ...ids: string[]) =>
       run.memory.setChats(office.workspaceId, new Set(ids));

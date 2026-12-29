@@ -156,7 +156,8 @@ Failure paths:
 - Stop ends an upload or a virus check. The bytes of a file that goes directly to the API stop at once. A stopped message goes out only with its own Retry.
 - Delete tries to take back the stored files of the message. If an upload got no answer, Nech checks once more whether the file arrived. Nech leaves files that may have arrived with the message in the chat.
 - One note names all the files that can still be in a chat. Each thread has its own note. Until the user dismisses the note, Nech adds files from later messages to it. A screen reader reads the new names.
-- When a chat leaves the list, each message that did not go out gets a note with its text. The text is also in the field when the user gets the chat back. A message that perhaps arrived stays.
+- When you lose a chat or a whole workspace, each message that did not go out gets a note with its text. This also works after you reload the page. The text stays in the field for when you get the chat back.
+- A new workspace address or a lost connection gives no such note. The same goes for a draft you never tried to send and a message that may have arrived.
 - A file that changed on the disk after the choice says so. The user adds it again.
 - When the user can no longer write in a chat, a note appears once the chat is closed. It lists the files and shows any text with "Copy the text". The note about files that can still be in the chat appears alongside it.
 - If Nech refused the first try, the note says that Nech did not send the message. Nech tries to take the files back. If the first answer was lost and Nech refused Retry, the note says that Nech does not know if the message arrived. Nech leaves the files that may have arrived with it in the chat.

@@ -1238,6 +1238,40 @@ test("[control:chat-file-notes-delete] Delete announces each new file in the ope
   await expect(note).toHaveAccessibleName("plan.csv can still be in #general");
 });
 
+for (const destination of ["All workspaces", "Home"])
+  test(`[control:lost-workspace-note] a stopped message and its unanswered file after losing the workspace and opening ${destination}`, async ({
+    board,
+    page,
+  }) => {
+    await board.bob.login(page);
+    const stop = await loseTheAnswer(page);
+    await stop();
+    await expect(unsentOf(page)).toBeVisible();
+    await board.sql`update public.participants set revoked_at = clock_timestamp() where id = ${board.bob.id}`;
+    await expect(page.getByTestId("realtime-revoked-alert")).toBeVisible();
+    if (destination === "Home") {
+      await page.getByRole("link", { name: "Home", exact: true }).click();
+    } else {
+      await page.getByTestId("workspace-menu-trigger").click();
+      await page.getByTestId("workspace-menu-directory").click();
+      await expect(
+        page.getByRole("heading", { name: "Your Workspaces" }),
+      ).toBeVisible();
+    }
+    const message = page.getByRole("listitem", {
+      name: "Nech did not send your message to #general",
+    });
+    await expect(message).toContainText("Your text: The offer");
+    await expect(
+      message.getByRole("button", { name: "Copy the text" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("listitem", {
+        name: "offer.csv can still be in #general",
+      }),
+    ).toHaveCount(1);
+  });
+
 test("[control:lost-file-e2e-gone] a stopped message moves into a note when its chat goes away, and its file has a word", async ({
   board,
   page,

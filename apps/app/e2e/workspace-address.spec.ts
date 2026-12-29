@@ -360,6 +360,7 @@ test("[control:address-old-send] a refused message stays unsent after opening th
   await openAddress(page).click();
   await expect(page).toHaveURL(newChat(board));
   await expect(page.getByTestId("unsent-message")).toContainText(text);
+  await expect(page.getByText(/Nech did not send your message/)).toHaveCount(0);
   expect(attempts).toEqual([board.base + "messages"]);
   await page
     .getByTestId("unsent-message")
