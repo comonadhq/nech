@@ -125,6 +125,9 @@ async function reloadWithNoQuestion(tab: Page): Promise<void> {
 }
 
 async function chooseFile(tab: Page): Promise<void> {
+  const files = tab.getByRole("button", { name: "Files", exact: true });
+  if ((await files.getAttribute("aria-expanded")) === "false")
+    await files.click();
   await tab
     .locator('#guest-artefact-file-input input[type="file"]')
     .evaluate((input) => {
@@ -194,9 +197,11 @@ test("[control:guest-message-once] [control:guest-ai-once] [control:guest-text-w
     await expect(messageField(tab)).toHaveValue("");
     expect((await readTexts(board)).slice(4)).toEqual(["Yes", "Yes"]);
 
+    await tab.getByRole("button", { name: "Before you write" }).click();
     await expect(
       tab.getByTestId("webmcp-tool-badge-nech_post_message"),
     ).toBeVisible();
+    await tab.getByRole("button", { name: "Before you write" }).click();
     await loseNextAnswer(tab, "/api/guest/messages");
     expect(await postAsAi(tab, "The van is free")).toMatchObject({
       ok: false,

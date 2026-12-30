@@ -514,6 +514,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(tab.getByTestId("guest-messages-panel")).toBeVisible({
         timeout: 40_000,
       });
+      await tab.getByRole("button", { name: "Before you write" }).click();
       await expect(tab.getByTestId("webmcp-status")).toBeVisible();
       await expectCleanPage(tab, "active guest " + colorScheme);
 

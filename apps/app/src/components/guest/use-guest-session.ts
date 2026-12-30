@@ -26,6 +26,7 @@ import {
   parseRealtimeEventFrame,
 } from "../../lib/realtime-client";
 import type { FormSendResult } from "../../lib/form-send";
+import { useGuestHistory } from "./use-guest-history";
 import { createSendOnce } from "../../lib/send-once";
 import { isRecord } from "../../lib/shared";
 import {
@@ -112,7 +113,7 @@ export function useGuestSession() {
     null,
   );
   const [nowMs, setNowMs] = React.useState(() => Date.now());
-  const [messages, setMessages] = React.useState<
+  const [replies, setReplies] = React.useState<
     readonly WebConversationMessage[]
   >([]);
   const [pinnedRoot, setPinnedRoot] =
@@ -330,6 +331,12 @@ export function useGuestSession() {
     [checkEnd, handleSessionFailure],
   );
 
+  const { page, loadOlder, loadingOlder, olderError, cancelOlder, reload } =
+    useGuestHistory(handleApiFailure);
+  React.useEffect(() => {
+    if (session === null) cancelOlder();
+  }, [session, cancelOlder]);
+
   const loadFeed = React.useCallback(
     async (
       activeSession: GuestSessionPublicView,
@@ -388,7 +395,7 @@ export function useGuestSession() {
                 replies: batch.replies,
               };
               setPinnedRoot(batch.root);
-              setMessages(batch.replies);
+              setReplies(batch.replies);
             },
           },
         );
@@ -407,9 +414,11 @@ export function useGuestSession() {
       }
 
       threadCursorRef.current = null;
-      const res = await fetchGuestMessages(contactId, {
-        signal: controller.signal,
-      });
+      const res = await reload(
+        contactId,
+        controller.signal,
+        options?.incremental === true,
+      );
       if (!isCurrent()) return;
       setLoadingFeed(false);
       if (!res.ok) {
@@ -419,9 +428,8 @@ export function useGuestSession() {
         return;
       }
       setPinnedRoot(null);
-      setMessages(res.data.messages);
     },
-    [handleApiFailure],
+    [handleApiFailure, reload],
   );
 
   const loadArtefacts = React.useCallback(
@@ -1063,14 +1071,20 @@ export function useGuestSession() {
     session?.contactId,
   ]);
 
-  const selectThread = React.useCallback((threadId: string | null) => {
-    activeThreadRootIdRef.current = threadId;
-    setActiveThreadRootId(threadId);
-    const liveSession = sessionRef.current;
-    if (liveSession !== null && liveSession.state === "active") {
-      void loadFeedRef.current(liveSession, threadId);
-    }
-  }, []);
+  const selectThread = React.useCallback(
+    (threadId: string | null) => {
+      cancelOlder();
+      setReplies([]);
+      setPinnedRoot(null);
+      activeThreadRootIdRef.current = threadId;
+      setActiveThreadRootId(threadId);
+      const liveSession = sessionRef.current;
+      if (liveSession !== null && liveSession.state === "active") {
+        void loadFeedRef.current(liveSession, threadId);
+      }
+    },
+    [cancelOlder],
+  );
 
   const refresh = React.useCallback(() => {
     const liveSession = sessionRef.current;
@@ -1085,6 +1099,8 @@ export function useGuestSession() {
     setBootTrigger((count) => count + 1);
   }, []);
 
+  const inThread =
+    session?.historyMode === "thread_only" || activeThreadRootId !== null;
   return {
     loading,
     bootNotice,
@@ -1092,7 +1108,15 @@ export function useGuestSession() {
     session,
     terminal,
     nowMs,
-    messages,
+    messages: inThread ? replies : page.messages,
+    hasMoreMessages: !inThread && page.hasMore,
+    nextBeforeSequence: inThread ? null : page.nextBeforeSequence,
+    loadingOlder,
+    olderError,
+    loadOlder: () => {
+      if (!inThread && session?.state === "active")
+        void loadOlder(session.contactId);
+    },
     pinnedRoot,
     activeThreadRootId,
     loadingFeed,

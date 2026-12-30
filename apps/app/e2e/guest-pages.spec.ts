@@ -288,6 +288,7 @@ for (const path of ["poll", "reload", "message", "file"] as const) {
         await tab.goto("about:blank");
       } else await message(tab).fill(draft);
       if (path === "file") {
+        await tab.getByRole("button", { name: "Files", exact: true }).click();
         await tab
           .locator('#guest-artefact-file-input input[type="file"]')
           .setInputFiles({
