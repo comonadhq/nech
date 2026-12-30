@@ -88,6 +88,10 @@
       "obligation": "PHONE-SAFE-01"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "PHONE-SAFE-01"
+    },
+    {
       "path": "docs/plans/app-redesign/B21.md",
       "obligation": "PHONE-SAFE-01"
     },
