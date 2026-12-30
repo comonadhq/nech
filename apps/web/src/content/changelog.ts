@@ -918,6 +918,15 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 81,
   },
   {
+    id: "phone-lists-have-more-room",
+    date: "2026-12-30",
+    label: "Better",
+    title:
+      "See your files, memories and questions as soon as you open the page",
+    text: "On a phone, tap Filter to narrow the list or Upload file to add a file. If you leave a file upload unfinished, the form opens again when you come back.",
+    pullRequest: 295,
+  },
+  {
     id: "policy-of-a-private-channel",
     date: "2026-12-25",
     label: "Better",
