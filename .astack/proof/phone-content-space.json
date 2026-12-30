@@ -44,6 +44,10 @@
       "obligation": "PHONE-SPACE-01"
     },
     {
+      "path": "apps/app/e2e/rich-messages.spec.ts",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
       "path": "apps/app/src/components/activity/activity-view.tsx",
       "obligation": "PHONE-SPACE-01"
     },
