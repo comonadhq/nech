@@ -184,7 +184,7 @@ test("[control:portable-skill-web] each skill file is static Markdown with worki
     const source = readFileSync(new URL(params.reference, folder), "utf8");
     expect(copy.replaceAll("](https://nech.ai/skill/", "](")).toBe(source);
     expect(copy).not.toContain("](references/");
-    for (const [, target] of copy.matchAll(/\]\(([^)]+\.md)\)/g))
+    for (const [, target = ""] of copy.matchAll(/\]\(([^)]+\.md)\)/g))
       expect(addresses).toContain(target);
   }
   const missing = await references.GET(
