@@ -407,6 +407,8 @@ The card has its own save, and it shows below each scope. Only an owner or admin
 
 ### Activity: Audit tab
 
+On a phone, select **Filter** to see the fields below. **Show results** closes the fields and keeps your choices.
+
 | Function                    | What it does                                                                          | Who   | Route or endpoint                                       |
 | --------------------------- | ------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------- |
 | Tab **Audit**               | Opens the Audit Event list. This is the default                                       | Admin | `/w/{slug}/activity?tab=audit`                          |

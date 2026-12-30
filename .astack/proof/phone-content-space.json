@@ -1,0 +1,283 @@
+{
+  "version": 1,
+  "change": "phone-content-space",
+  "base": "0ae8b5e848b7ca3c274de837ffee40424f055cf5",
+  "scope": [
+    {
+      "path": ".astack/archive/phone-more.json",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": ".astack/phone-more-links.json",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": ".astack/proof/phone-content-space.json",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": ".astack/proof/phone-more.json",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "apps/app/e2e/ai-to-ai.spec.ts",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "apps/app/e2e/chat-head.spec.ts",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "apps/app/e2e/chats-back.spec.ts",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "apps/app/e2e/library-files.spec.ts",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "apps/app/e2e/phone-content-space.spec.ts",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "apps/app/e2e/phone-tabs.spec.ts",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "apps/app/src/components/activity/activity-view.tsx",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "apps/app/src/components/activity/channel-audit-panel.tsx",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "apps/app/src/components/adapters/adapters-view.tsx",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "apps/app/src/components/artefacts/artefacts-list-card.tsx",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "apps/app/src/components/billing/billing-view.tsx",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/mobile-shell-bar.tsx",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/subpage.tsx",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/workspace-page-tabs.tsx",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/connections-header-bar.tsx",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/connections-workspace-view.tsx",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge-client.tsx",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "apps/app/src/components/m4-artefacts-client.tsx",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "apps/app/src/components/memory-client.tsx",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "apps/app/src/components/memory/memory-panel-body.tsx",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/communications-list-client.tsx",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/communications-rows.tsx",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/oversight-conversation-client.tsx",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/oversight-conversation-views.tsx",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/use-communications-list.ts",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "apps/app/tests/upload-address.test.tsx",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "apps/app/tests/workspace-menu.test.ts",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/B21.md",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "docs/product/workflows/access-and-navigation.md",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "docs/product/workflows/governance-and-admin.md",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "docs/product/workflows/work.md",
+      "obligation": "PHONE-SPACE-01"
+    },
+    {
+      "path": "formal/OneBar.tla",
+      "obligation": "PHONE-SPACE-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/app-redesign/B21.md",
+    "aggregate": {
+      "path": "apps/app/src/components/chrome/frame-page-bar.tsx",
+      "symbol": "FramePageBarProps"
+    },
+    "terms": ["Workspace", "Channel", "Message"],
+    "invariants": [
+      {
+        "name": "A phone shows one bar on each page",
+        "modelRef": "APhoneHasOneBar"
+      },
+      {
+        "name": "Each phone page has one way out.",
+        "modelRef": "APhoneAlwaysHasAWayOut"
+      },
+      {
+        "name": "The page, its bars and the safe edges use the height of the screen once.",
+        "modelRef": "ThePageEndsAtTheLowerEdge"
+      },
+      {
+        "name": "A low window links to More and a page below a tab has Back.",
+        "modelRef": "APhoneLeavesTheSection"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/phone-more-links.json",
+      "criteria": [
+        "PHONE-MORE-01",
+        "PHONE-MORE-02",
+        "PHONE-MORE-03",
+        "PHONE-SPACE-01"
+      ]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0037-app-themes-and-five-destinations.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0037-app-themes-and-five-destinations.md",
+        "decision": "D5"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "The page bar, sibling links, phone filters and scrolling area share one layout.",
+    "callersKnow": [
+      "Supply the title, actions and fields. The list scrolls below the bar.",
+      "On a phone, Back leaves the page. Channels and direct Messages return to Chats."
+    ],
+    "deletionTest": "Each list would have to position its own title, navigation, search and filters between the safe edges.",
+    "alternatives": [
+      {
+        "name": "Section links above the page",
+        "rejectedBecause": "Back moves down on the pages of Library."
+      },
+      {
+        "name": "Always show the file form",
+        "rejectedBecause": "A person has to scroll before seeing the first file."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/components/chrome/mobile-shell-bar.tsx",
+          "symbol": "WorkspaceChromeShell"
+        },
+        "modelAction": "Draw"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/chrome/frame-page-bar.tsx",
+          "symbol": "FramePageBar"
+        },
+        "modelAction": "Draw"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/chrome/subpage.tsx",
+          "symbol": "Subpage"
+        },
+        "modelAction": "Draw"
+      }
+    ],
+    "omitted": [
+      "Playwright checks the visible space, tab order, contrast and history. The model checks the bar, safe edges and way out."
+    ]
+  },
+  "model": {
+    "module": "formal/OneBar.tla",
+    "config": "formal/OneBar.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Seventeen pages, three widths, two height bands, the sidebar and an open item. The top inset is 47 and the bottom inset is 34."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "APhoneHasOneBar",
+      "APhoneAlwaysHasAWayOut",
+      "ThePageEndsAtTheLowerEdge",
+      "APhoneLeavesTheSection"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/OneBar.tla",
+      "action": "Draw",
+      "original": "newWidth # \"desktop\" /\\ newPage \\notin PagesWithTheirOwnBar",
+      "replacement": "newWidth # \"desktop\"",
+      "defect": "N01: The frame draws a second bar on a phone.",
+      "expect": {
+        "kind": "invariant",
+        "name": "APhoneHasOneBar"
+      }
+    }
+  ],
+  "limits": [
+    "Chromium simulates the safe area. Nobody has checked the change on a physical iPhone."
+  ]
+}

@@ -19,6 +19,15 @@ async function endNow(board: Board, knowledgeRequestId: string) {
   });
 }
 
+async function holdLiveUpdates(page: Page) {
+  const ticket = Promise.withResolvers<void>();
+  await page.route("**/realtime/ticket", async (route) => {
+    await ticket.promise;
+    await route.continue();
+  });
+  return ticket.resolve;
+}
+
 async function seedTalk(board: Board) {
   const codex = await addAi(board, "Codex", board.alice.id);
   const claude = await addAi(board, "Claude", board.bob.id);
@@ -59,11 +68,7 @@ test("[control:b03-question-units] each question shows its answer and the state 
 }) => {
   const { codex, claude, dm, open } = await seedTalk(board);
   await board.alice.login(page);
-  const ticket = Promise.withResolvers<void>();
-  await page.route("**/realtime/ticket", async (route) => {
-    await ticket.promise;
-    await route.continue();
-  });
+  const resumeLiveUpdates = await holdLiveUpdates(page);
   await page.goto(`${board.url}communications/${dm}`);
   const states = [
     ["Which key signs the export?", "Answered"],
@@ -90,7 +95,7 @@ test("[control:b03-question-units] each question shows its answer and the state 
   const readAfterResync = page.waitForEvent("requestfinished", (request) =>
     request.url().includes("/threads/"),
   );
-  ticket.resolve();
+  resumeLiveUpdates();
   await readAfterResync;
   let threadReads = 0;
   page.on("request", (request) => {
@@ -291,7 +296,9 @@ test("[control:b03-state-error] a failed state read never shows an old state as 
     (route) =>
       isBroken ? route.fulfill({ status: 503, json: {} }) : route.continue(),
   );
-  await board.alice.login(page, `communications/${dm}`);
+  await board.alice.login(page);
+  const resumeLiveUpdates = await holdLiveUpdates(page);
+  await page.goto(`${board.url}communications/${dm}`);
   const alert = page
     .getByRole("alert")
     .filter({ hasText: "The current states could not load." });
@@ -307,6 +314,8 @@ test("[control:b03-state-error] a failed state read never shows an old state as 
     "Waits for an answer",
   );
 
+  resumeLiveUpdates();
+  await expect(page.getByTestId("realtime-status")).toHaveText("Live");
   await page.route("**/oversight/conversations/*/entities*", (route) =>
     route.fulfill({ status: 503, json: {} }),
   );

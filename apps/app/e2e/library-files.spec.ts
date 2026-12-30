@@ -39,6 +39,10 @@ const fileInputOf = (page: Page) =>
 async function openLibrary(page: Page, board: Board): Promise<void> {
   await page.goto(`${board.url}artefacts`);
   await expect(page.getByTestId("realtime-status")).toHaveText("Live");
+  if (!(await formOf(page).isVisible()))
+    await page
+      .getByRole("button", { name: "Upload file", exact: true })
+      .click();
   await choose(page, "Chat", "#general");
 }
 
@@ -358,6 +362,7 @@ test("[control:library-e2e-closed] the button says what is missing, no chat is c
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${board.url}artefacts`);
   await expect(page.getByTestId("realtime-status")).toHaveText("Live");
+  await page.getByRole("button", { name: "Upload file", exact: true }).click();
   const chat = page.getByRole("combobox", { name: "Chat", exact: true });
   const says = (words: string) =>
     expect(uploadOf(page)).toHaveAccessibleDescription(words);
@@ -389,6 +394,7 @@ test("[control:library-e2e-closed] the button says what is missing, no chat is c
     390,
   );
   await page.goto(`${board.url}artefacts?conversationId=${board.general}`);
+  await page.getByRole("button", { name: "Upload file", exact: true }).click();
   await expect(chat).toHaveText("#general");
   await says("Choose a file first.");
 });

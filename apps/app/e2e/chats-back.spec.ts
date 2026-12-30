@@ -16,7 +16,7 @@ import {
   type Board,
 } from "./support/harness";
 import { homeRowLink } from "./support/home";
-import { backToChats, listPlace, PHONE, tab } from "./support/phone";
+import { back, backToChats, listPlace, PHONE, tab } from "./support/phone";
 
 const addressOf = (board: Board, path = "") =>
   `${webOrigin}/w/${board.slug}${path}`;
@@ -182,7 +182,7 @@ test("[control:chats-back-next] Back from the second chat goes over both chats, 
   await expect(
     page.getByRole("link", { name: "Back to AI to AI" }),
   ).toBeHidden();
-  await backToChats(page).click();
+  await back(page).click();
   await page.waitForURL(addressOf(board, "/chats"));
   await page.goBack();
   await expect(page).toHaveURL(addressOf(board, "/work"));

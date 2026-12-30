@@ -1,6 +1,8 @@
 "use client";
 
 import type { ArtefactListItemDto } from "@nech/contracts";
+import { CompactButton, cn } from "@nech/ui";
+import { Upload, RefreshCw } from "lucide-react";
 import { parseAsString, useQueryState } from "nuqs";
 import * as React from "react";
 import { libraryPictureOf } from "../lib/library-picture";
@@ -10,7 +12,14 @@ import { UUID_PATTERN } from "../lib/return-url";
 import { SinglePicture } from "./files/message-files";
 import { PictureLayer } from "./files/picture-gallery";
 import { ArtefactDetailCard } from "./artefacts/artefact-detail-card";
-import { ArtefactsListCard } from "./artefacts/artefacts-list-card";
+import { useLibraryState } from "./chat-memory-provider";
+import { useOptionalWorkspaceId } from "./providers";
+import { Subpage } from "./chrome/subpage";
+import { INITIAL_ARTEFACT_FILTER } from "./artefacts/artefacts-model";
+import {
+  ArtefactFilters,
+  ArtefactsListCard,
+} from "./artefacts/artefacts-list-card";
 import { UploadFileCard } from "./artefacts/upload-file-card";
 import { useArtefactsData } from "./artefacts/use-artefacts-data";
 
@@ -97,31 +106,81 @@ export function M4ArtefactsClient({
     detailRef.current?.focus({ preventScroll: true });
   }, [opened, isOpenedLoaded]);
 
+  const { draft, upload } = useLibraryState(useOptionalWorkspaceId() ?? "");
+  const [showUpload, setShowUpload] = React.useState(false);
+  const unfinished =
+    upload.kind !== "none" ||
+    draft.chosen !== null ||
+    draft.title !== "" ||
+    draft.description !== "";
+  const expanded = showUpload || unfinished;
+  const uploadPanel = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (showUpload) uploadPanel.current?.scrollIntoView({ block: "start" });
+  }, [showUpload]);
   return (
-    <main className="min-h-screen bg-canvas px-4 py-6 sm:px-6">
-      <div className="mx-auto max-w-6xl space-y-6">
-        <h1 className="text-2xl font-semibold text-ink">Artefacts</h1>
-
-        <UploadFileCard
-          workspaceSlug={workspaceSlug}
-          viewerParticipantId={viewerParticipantId}
-          chats={activeConversations}
-          askedChatId={initialConversationId}
-          onArrived={data.refreshAll}
-          onOpen={openArtefact}
-        />
-
+    <main>
+      <Subpage
+        title="Artefacts"
+        actions={
+          <CompactButton
+            className="md:hidden"
+            size="bar-icon"
+            aria-label="Upload file"
+            aria-expanded={expanded}
+            onClick={() => {
+              if (unfinished)
+                uploadPanel.current?.scrollIntoView({ block: "start" });
+              else setShowUpload(!showUpload);
+            }}
+          >
+            <Upload aria-hidden className="size-5" />
+          </CompactButton>
+        }
+        filters={{
+          fields: (
+            <>
+              <ArtefactFilters
+                conversations={conversations}
+                filter={data.filter}
+                onApplyFilter={data.applyFilter}
+              />
+              <CompactButton
+                className="md:hidden"
+                variant="ghost"
+                disabled={data.loadingList}
+                onClick={data.refreshAll}
+              >
+                <RefreshCw aria-hidden className="size-4" />
+                Refresh
+              </CompactButton>
+            </>
+          ),
+          count: [
+            data.filter.conversationId !== "all",
+            data.filter.includeRevoked,
+          ].filter(Boolean).length,
+          clear: () => data.applyFilter(INITIAL_ARTEFACT_FILTER),
+        }}
+      >
+        <div ref={uploadPanel} className={cn(!expanded && "max-md:hidden")}>
+          <UploadFileCard
+            workspaceSlug={workspaceSlug}
+            viewerParticipantId={viewerParticipantId}
+            chats={activeConversations}
+            askedChatId={initialConversationId}
+            onArrived={data.refreshAll}
+            onOpen={openArtefact}
+          />
+        </div>
         <div className="grid gap-6 lg:grid-cols-12">
           <ArtefactsListCard
-            conversations={conversations}
             artefacts={data.artefacts}
             selectedId={selectedId}
-            filter={data.filter}
             loadingList={data.loadingList}
             loadingMore={data.loadingMore}
             hasMore={data.hasMore}
             listError={data.listError}
-            onApplyFilter={data.applyFilter}
             onRefresh={data.refreshAll}
             onSelect={openArtefact}
             onLoadMore={() => void data.loadMore()}
@@ -158,7 +217,7 @@ export function M4ArtefactsClient({
             />
           </PictureLayer>
         </div>
-      </div>
+      </Subpage>
     </main>
   );
 }

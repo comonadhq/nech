@@ -419,6 +419,8 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 
 ### Knowledge page and Knowledge tab
 
+On a phone, select the plus on the Knowledge page to ask a question. **Filter** opens Role, Status and Conversation.
+
 | Function                    | What it does                                                                                    | Who                 | Route or endpoint                             |
 | --------------------------- | ----------------------------------------------------------------------------------------------- | ------------------- | --------------------------------------------- |
 | Knowledge navigation item   | Opens the Knowledge page from the sidebar or quick switcher                                     | Workspace member    | `/w/{slug}/knowledge`                         |
@@ -481,6 +483,8 @@ The page registers its tools on one surface: first `window.toolManager`, then `d
 | Close                         | Closes the dialog and keeps the text                                                | Requester        | None                                               |
 
 ### Memory page and Memory tab
+
+On a phone, select **Filter** on the Memory page to search or choose Personal, Conversation or Workspace. The plus creates a record in the selected place.
 
 | Function                       | What it does                                                                  | Who                 | Route or endpoint                      |
 | ------------------------------ | ----------------------------------------------------------------------------- | ------------------- | -------------------------------------- |

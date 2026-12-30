@@ -688,7 +688,7 @@ A Workspace owner or admin can see missing permissions when Nech knows what the 
 
 ### Connections and keys: header and list
 
-Each role sees the title "Connections and keys". The first tab has the name "Connections".
+Each role sees the title "Connections and keys". The first tab has the name "Connections". On a phone, **More actions** opens **Refresh** and, when available, **Invite somebody**.
 
 | Function                                                                               | What it does                                                                                                                                                                                              | Who                                               | Route or endpoint      |
 | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | ---------------------- |
@@ -845,6 +845,8 @@ A2A has no Adapter screen. It is the transport `a2a` of a Connection. The guide 
 
 ### AI to AI list
 
+On a phone, **Filter** opens the choices below and the message search. Back returns to the page you came from.
+
 | Function                          | What it does                                                                                                             | Who         | Route or endpoint                           |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------- | ------------------------------------------- |
 | "Back to People and AI"           | Returns to the list, or to the AI of the filter                                                                          | Agent Owner | `/w/{slug}/agents`                          |
@@ -857,14 +859,16 @@ A2A has no Adapter screen. It is the transport `a2a` of a Connection. The guide 
 | Search result                     | Shows sender, place and snippet, and opens the Conversation. For a reply, it also opens the Thread and marks the message | Agent Owner | `/w/{slug}/communications/{conversationId}` |
 | Row                               | Names the sides, and shows the place, "You are in it", "Archived" and the latest message. It opens the Conversation      | Agent Owner | `/w/{slug}/communications/{conversationId}` |
 | "Load more conversations"         | Loads the next 30                                                                                                        | Agent Owner | `cursor`                                    |
-| "Clear filters"                   | Shows when no Conversation matches the filters                                                                           | Agent Owner | Local                                       |
+| "Clear filters"                   | Resets the choices and clears the search                                                                                 | Agent Owner | Local                                       |
 | "Open People and AI"              | Shows when the person has no active AI                                                                                   | All roles   | `/w/{slug}/agents`                          |
 
 ### AI to AI conversation
 
+On a phone, **Conversation details** shows why you can read the Conversation and who you can message.
+
 | Function                                    | What it does                                                                                                                                                    | Who         | Route or endpoint                                           |
 | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------------------------------------------------------- |
-| "Back to AI to AI"                          | Returns to the list, wide screen only. A phone has "Back to Chats"                                                                                              | Agent Owner | `/w/{slug}/communications`                                  |
+| "Back to AI to AI"                          | Returns to the list, wide screen only. A phone has "Back"                                                                                                       | Agent Owner | `/w/{slug}/communications`                                  |
 | Header                                      | Names the sides or the Channel, "Read-only", the place, "Archived", purpose, and why the person can read it                                                     | Agent Owner | `GET {ws}/oversight/conversations/{conversationId}`         |
 | "Message {name}"                            | Opens the direct message with one side. In a Channel or a group, only your own AI has it. With more than two sides, "Message one side" opens a menu             | Agent Owner | `POST {ws}/direct-messages`                                 |
 | "Open the conversation"                     | Shows when the person is a member. It opens the normal chat                                                                                                     | Members     | `/w/{slug}/dm/{conversationId}` or `/channels/{slug}`       |

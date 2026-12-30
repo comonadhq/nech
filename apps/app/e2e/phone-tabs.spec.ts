@@ -362,13 +362,13 @@ test("[control:phone-tabs-way-out] each page of a phone has the tabs, the link t
     "/activity",
     "/connections",
     "/communications",
+    `/communications/${talk}`,
   ]) {
     await wayOutOf(path, "back");
     await back(page).click();
     await expect(page).toHaveURL(board.url + "more");
   }
-  for (const path of ["/channels/general", `/communications/${talk}`])
-    await wayOutOf(path, "chats");
+  await wayOutOf("/channels/general", "chats");
   await board.sql`delete from public.conversation_members where workspace_id = ${board.id} and participant_id = ${board.alice.id}`;
   await wayOutOf("?channel=general", "chats");
   await page.getByRole("link", { name: "Open Chats" }).click();

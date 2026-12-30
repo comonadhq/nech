@@ -343,15 +343,12 @@ test("[control:upload-address-list-words] the list and the page of a file show t
   const list = (item: ReturnType<typeof file>) =>
     renderPage(
       <ArtefactsListCard
-        conversations={[]}
         artefacts={[item]}
         selectedId={null}
-        filter={{ conversationId: "all", includeRevoked: false }}
         loadingList={false}
         loadingMore={false}
         hasMore={false}
         listError={null}
-        onApplyFilter={() => undefined}
         onRefresh={() => undefined}
         onSelect={() => undefined}
         onLoadMore={() => undefined}
