@@ -144,6 +144,10 @@
       "obligation": "PHONE-MORE-03"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "PHONE-MORE-01"
+    },
+    {
       "path": "docs/adr/0037-app-themes-and-five-destinations.md",
       "obligation": "PHONE-MORE-01"
     },

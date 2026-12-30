@@ -724,6 +724,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 73,
   },
   {
+    id: "more-on-a-phone",
+    date: "2026-12-30",
+    label: "Better",
+    title: "Open Library and Settings from More on your phone",
+    text: "More also shows your workspace and account. Back returns you to the page you came from, even after you switch from Memory to Artefacts.",
+    pullRequest: 294,
+  },
+  {
     id: "more-room-for-a-waiting-text",
     date: "2026-12-27",
     label: "Better",
