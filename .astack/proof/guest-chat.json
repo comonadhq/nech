@@ -104,6 +104,10 @@
       "obligation": "GUEST-CHAT-03"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "GUEST-CHAT-03"
+    },
+    {
       "path": "docs/plans/app-redesign/B23.md",
       "obligation": "GUEST-CHAT-01"
     },
