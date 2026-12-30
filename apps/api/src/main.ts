@@ -1116,6 +1116,11 @@ export function createApiApp(deps: ApiAppDeps): Hono {
         makeCimdFetchCheck(c),
       );
       if (!ctx.auth.authenticated) {
+        if (route === "/v1/contact" && ctx.auth.error.httpStatus === 401)
+          c.header(
+            "x-nech-server-time",
+            (deps.now?.() ?? new Date()).toISOString(),
+          );
         return jsonApiError(c, ctx.auth.error);
       }
 

@@ -184,7 +184,10 @@ test("[control:b17-realtime-status] block, revoke, scope loss and expiry end con
       if (change === "expiry") f.clock.ms += 10000;
       authChanged(f, contact);
       expect(await next(), change).toEqual([
-        { event: "revoked", reason: "revoked" },
+        {
+          event: "revoked",
+          reason: change === "expiry" ? "expired" : "revoked",
+        },
       ]);
       expect(await next()).toEqual([]);
     }
@@ -320,7 +323,10 @@ for (const change of ["unblock", "revoke", "expiry"]) {
             ]);
           } else {
             expect(await next()).toEqual([
-              { event: "revoked", reason: "revoked" },
+              {
+                event: "revoked",
+                reason: change === "expiry" ? "expired" : "revoked",
+              },
             ]);
             expect(await next()).toEqual([]);
           }

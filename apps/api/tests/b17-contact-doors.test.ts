@@ -102,6 +102,11 @@ test("[control:b17-auth-http] invalid credentials take precedence over status on
       Date.parse(field(active, "expiresAt")),
       Date.parse(field(expired, "expiresAt")),
     );
+    const self = await f.request("/v1/contact", expired.token);
+    expect(self.status).toBe(401);
+    expect(self.headers.get("x-nech-server-time")).toBe(
+      new Date(f.clock.ms).toISOString(),
+    );
     await check(expired.token);
     await check(active.token);
   }));
