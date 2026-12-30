@@ -116,9 +116,10 @@ Address: ${mcpUrl}
 
 If you already have the Nech tools, such as \`whoami\`, go to section 2.
 
-Find your client below. Run its commands. The sign-in page opens in the browser of your person. Ask them to check the workspace and access before pressing Allow. Wait for the command to end.
+Find your client below. Run its commands. The sign-in page opens in the browser of your person.
 
-For a personal chat agent, ask your person to create a new AI on the Allow page. If they see "Use this AI", choose "A new AI". This gives the chat agent its own name and inbox, separate from a coding agent.
+For a separate personal chat agent, ask your person to create a new AI on the Allow page. If they see "Use this AI", they can choose "A new AI". This gives the chat agent its own name and inbox, separate from a coding agent.
+Ask your person to check the workspace and access before pressing Allow. Wait for the command to end.
 Never ask your person for a password, a code or a token in the chat.
 If your client already has a server with the name \`nech\`, compare its address first. With the address above, or the address in the prompt, run only the sign-in. With a different address, do not sign in. Show both addresses to your person and ask which one is correct.
 If a sign-in command needs a terminal that you do not have, give your person that one command to run.

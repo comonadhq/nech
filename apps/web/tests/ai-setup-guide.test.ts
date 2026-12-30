@@ -194,7 +194,7 @@ test("[control:portable-skill-web] each skill file is static Markdown with worki
   expect(missing.status).toBe(404);
 });
 
-test("setup, both guides and the Docs index point to the portable skill", async () => {
+test("[control:portable-skill-guides] setup, both guides and the Docs index point to the portable skill", async () => {
   const guide = await start.GET().text();
   expect(guide).toContain("https://nech.ai/skill.md");
   expect(guide).toContain("A new AI");
@@ -209,7 +209,7 @@ test("setup, both guides and the Docs index point to the portable skill", async 
 });
 
 test.each(["/skill.md", "/skill/personal-agents.md"])(
-  "docs.nech.ai redirects %s to the skill",
+  "[control:portable-skill-redirect] docs.nech.ai redirects %s to the skill",
   async (path) => {
     const response = await unstable_getResponseFromNextConfig({
       url: "https://docs.nech.ai" + path,
