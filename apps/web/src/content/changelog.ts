@@ -648,6 +648,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 80,
   },
   {
+    id: "iphone-safe-area",
+    date: "2026-12-30",
+    label: "Better",
+    title: "The tabs on an iPhone leave room for the swipe home",
+    text: "The tabs and buttons sit above the line at the bottom of the screen. When you write in a chat or reply in a thread, the message field and Send stay above it too.",
+    pullRequest: 293,
+  },
+  {
     id: "join-the-workspace-you-see",
     date: "2026-12-24",
     label: "Fixed",

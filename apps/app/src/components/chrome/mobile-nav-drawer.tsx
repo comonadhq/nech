@@ -52,7 +52,7 @@ export function MobileNavDrawer({
       <DrawerContent
         side="left"
         data-testid="mobile-nav-drawer"
-        className="w-[min(20rem,88vw)] max-w-none border-sidebar-border bg-sidebar p-0 text-sidebar-ink"
+        className="w-[min(20rem,88vw)] max-w-none border-sidebar-border bg-sidebar text-sidebar-ink"
       >
         <div ref={drawerLayerRef} className="flex min-h-0 flex-1 flex-col">
           <DrawerTitle className="sr-only">Workspace navigation</DrawerTitle>

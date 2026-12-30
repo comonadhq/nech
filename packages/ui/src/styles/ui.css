@@ -4,6 +4,26 @@
 @source "../";
 
 @layer base {
+  :root {
+    --nech-safe-top: env(safe-area-inset-top, 0px);
+    --nech-safe-right: env(safe-area-inset-right, 0px);
+    --nech-safe-bottom: env(safe-area-inset-bottom, 0px);
+    --nech-safe-left: env(safe-area-inset-left, 0px);
+    --nech-safe-height: calc(
+      100dvh - var(--nech-safe-top) - var(--nech-safe-bottom)
+    );
+    --nech-safe-width: calc(
+      100vw - var(--nech-safe-left) - var(--nech-safe-right)
+    );
+    --nech-safe-center-x: calc(
+      var(--nech-safe-left) + var(--nech-safe-width) / 2
+    );
+    --nech-safe-center-y: calc(
+      var(--nech-safe-top) + var(--nech-safe-height) / 2
+    );
+    --nech-tabs-height: calc(var(--nech-size-tabs) + var(--nech-safe-bottom));
+  }
+
   html,
   body {
     background-color: var(--nech-color-canvas);

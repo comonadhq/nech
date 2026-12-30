@@ -110,6 +110,8 @@ Failure paths: the API accepts 1 to 49 other participants. API and network error
 
 ### Send a message
 
+On an iPhone, the message field, the attachment button and Send sit above the line at the bottom. The same applies to a reply in a thread.
+
 Trigger: the user writes in the composer.
 
 1. The user types a text. With a file, the text can stay empty. The `@` character opens a menu of conversation members.

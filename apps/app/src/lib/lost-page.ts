@@ -20,7 +20,7 @@ again.onclick=function(){location.reload()};
 line.append(words,again)}
 function show(){
 if(isLive||line)return;
-line=make("div","position:fixed;z-index:2147483647;top:0;left:0;right:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;border-bottom:2px solid;background:Canvas;color:CanvasText;color-scheme:light dark;font:16px/1.4 system-ui,sans-serif");
+line=make("div","position:fixed;z-index:2147483647;top:0;left:0;right:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:calc(12px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) 12px calc(16px + env(safe-area-inset-left, 0px));border-bottom:2px solid;background:Canvas;color:CanvasText;color-scheme:light dark;font:16px/1.4 system-ui,sans-serif");
 line.setAttribute("role","alert");
 line.setAttribute("data-testid","lost-page");
 document.body.append(line);

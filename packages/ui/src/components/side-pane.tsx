@@ -39,7 +39,7 @@ export function SidePane({
       aria-labelledby={nameId}
       data-slot="side-pane"
       className={cn(
-        "h-full min-h-0 min-w-0 overflow-y-auto bg-surface text-ink [scrollbar-color:var(--nech-color-edge-strong)_transparent] [scrollbar-width:thin]",
+        "relative h-full min-h-0 min-w-0 overflow-y-auto bg-surface text-ink [scrollbar-color:var(--nech-color-edge-strong)_transparent] [scrollbar-width:thin]",
         "tall:grid tall:grid-cols-[minmax(0,1fr)] tall:grid-rows-[auto_minmax(0,1fr)_auto] tall:overflow-visible",
         "tall:@max-[40rem]/page:row-span-4 tall:@max-[40rem]/page:grid-rows-subgrid",
       )}
@@ -77,7 +77,7 @@ export function SidePane({
         tabIndex={0}
         data-slot="side-pane-body"
         className={cn(
-          "min-h-0 px-4 pt-2 pb-4 wrap-anywhere [scrollbar-color:var(--nech-color-edge-strong)_transparent] [scrollbar-width:thin] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring tall:overflow-y-auto",
+          "min-h-0 px-4 pt-2 pb-4 last:pb-[calc(1rem+var(--pane-bottom,var(--nech-safe-bottom)))] wrap-anywhere [scrollbar-color:var(--nech-color-edge-strong)_transparent] [scrollbar-width:thin] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring tall:overflow-y-auto",
           CONTROL_TEXT,
         )}
       >
@@ -109,7 +109,7 @@ export function SidePane({
           <div
             data-slot="side-pane-foot"
             className={cn(
-              "flex min-h-(--nech-size-pane-foot) flex-wrap items-center gap-2 border-t border-edge bg-surface px-4 pt-1.25 pb-[calc(0.375rem+env(safe-area-inset-bottom))] [&>p]:basis-full tall:max-h-[60dvh] tall:overflow-y-auto @max-[40rem]/page:[&>:not(button)]:basis-full @max-[40rem]/page:[&>button]:flex-1",
+              "flex min-h-(--nech-size-pane-foot) flex-wrap items-center gap-2 border-t border-edge bg-surface px-4 pt-1.25 pb-[calc(0.375rem+var(--pane-bottom,var(--nech-safe-bottom)))] [&>p]:basis-full tall:max-h-[60dvh] tall:overflow-y-auto @max-[40rem]/page:[&>:not(button)]:basis-full @max-[40rem]/page:[&>button]:flex-1",
               CONTROL_TEXT,
             )}
           >

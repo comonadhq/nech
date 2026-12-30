@@ -809,8 +809,8 @@ describe("@nech/ui primitives on @ui-sdk 0.1.0-beta.26", () => {
     expect(layoutHtml).toContain("max-w-full");
     expect(layoutHtml).toContain("overflow-x-auto");
     expect(layoutHtml).toContain("shrink-0");
-    expect(layoutHtml).toContain("w-[calc(100vw-2rem)]");
-    expect(layoutHtml).toContain("max-h-[calc(100dvh-2rem)]");
+    expect(layoutHtml).toContain("w-[calc(var(--nech-safe-width)-2rem)]");
+    expect(layoutHtml).toContain("max-h-[calc(var(--nech-safe-height)-2rem)]");
     expect(layoutHtml).toContain("overflow-y-auto");
   });
 

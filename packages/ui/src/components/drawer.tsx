@@ -129,6 +129,7 @@ export function DrawerContent({
     <UiDrawerContent
       className={cn(
         resolveDrawerContentClass(side ?? inheritedSide),
+        "pt-(--nech-safe-top) pr-(--nech-safe-right) pb-(--nech-safe-bottom) pl-(--nech-safe-left)",
         className,
       )}
       {...props}

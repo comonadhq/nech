@@ -176,6 +176,11 @@ export function PictureDialog({
       }}
     >
       <DialogContent
+        style={{
+          paddingTop: "var(--nech-safe-top)",
+          paddingLeft: "var(--nech-safe-left)",
+          paddingRight: "var(--nech-safe-right)",
+        }}
         data-testid="picture-dialog"
         initialFocus="content"
         finalFocus={findFocus}
@@ -285,7 +290,7 @@ export function PictureDialog({
           ) : null}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2 border-t border-edge bg-surface px-2 pb-[env(safe-area-inset-bottom)] md:hidden">
+        <div className="flex shrink-0 items-center gap-2 border-t border-edge bg-surface px-2 pb-(--nech-safe-bottom) md:hidden">
           {hasSteps ? (
             <StepButton {...steps.before} className="size-11 shrink-0" />
           ) : null}

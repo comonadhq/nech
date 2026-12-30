@@ -256,7 +256,7 @@ export function OversightConversationClient({
     ) : null;
 
   return (
-    <ShellMain className="relative min-h-[calc(100dvh-var(--shell-top))] md:h-[calc(100dvh-var(--shell-top))] md:min-h-0 md:overflow-hidden">
+    <ShellMain className="relative min-h-[calc(100dvh-var(--shell-top)-var(--shell-bottom))] md:h-[calc(100dvh-var(--shell-top)-var(--shell-bottom))] md:min-h-0 md:overflow-hidden">
       <OversightConversationHeader
         workspaceSlug={workspaceSlug}
         workspaceScope={workspaceScope}

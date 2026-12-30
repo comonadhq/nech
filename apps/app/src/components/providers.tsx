@@ -237,7 +237,7 @@ export function Providers({
               toast={{
                 className: cn(
                   TOAST_REGION_CLASS,
-                  "bottom-[calc(1rem+var(--shell-bottom))] [&>ol]:space-y-2",
+                  "bottom-[calc(1rem+max(var(--shell-bottom),var(--nech-safe-bottom)))] right-[calc(1rem+var(--nech-safe-right))] w-[calc(var(--nech-safe-width)-2rem)] [&>ol]:space-y-2",
                 ),
                 children: (toast) => (
                   <Toast

@@ -19,8 +19,9 @@ export function ConversationComposerFooter({
 }: ConversationComposerFooterProps): React.JSX.Element {
   return (
     <footer
+      data-slot="chat-composer"
       data-testid="composer-area"
-      className="flex min-h-0 shrink flex-col border-t border-edge bg-surface px-4 py-2 sm:px-6"
+      className="flex min-h-0 shrink flex-col border-t border-edge bg-surface px-4 pt-2 pb-[calc(0.5rem+var(--nech-safe-bottom))] sm:px-6"
     >
       <ChatField
         {...field}
