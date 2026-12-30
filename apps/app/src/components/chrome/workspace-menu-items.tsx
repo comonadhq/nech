@@ -28,7 +28,6 @@ import type { WorkspaceMenuProps } from "./workspace-menu";
 export function WorkspaceMenuItems({
   view,
   variant,
-  onNavigate,
   setInviteOpen,
   setDetailsOpen,
   setRenameOpen,
@@ -45,7 +44,9 @@ export function WorkspaceMenuItems({
   const leave = useLeavePage();
   return (
     <Menu>
-      {variant === "rail" ? (
+      {typeof variant !== "string" ? (
+        variant
+      ) : variant === "rail" ? (
         <MenuTrigger
           data-testid="rail-workspace-menu-trigger"
           className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-md text-sidebar-ink hover:bg-sidebar-hover"
@@ -119,7 +120,6 @@ export function WorkspaceMenuItems({
                 label={`${ws.workspaceName} /w/${ws.workspaceSlug}`}
                 data-testid={`workspace-switch-item-${ws.workspaceSlug}`}
                 onSelect={() => {
-                  onNavigate?.();
                   if (!isCurrent) {
                     push(`/w/${encodeURIComponent(ws.workspaceSlug)}`);
                   }
@@ -204,7 +204,6 @@ export function WorkspaceMenuItems({
             label="All workspaces"
             data-testid="workspace-menu-directory"
             onSelect={() => {
-              onNavigate?.();
               push("/onboarding");
             }}
           >

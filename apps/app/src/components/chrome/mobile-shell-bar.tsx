@@ -14,7 +14,7 @@ import { Search } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import * as React from "react";
 import { MOVED_HEADER } from "../../lib/active-workspace";
-import { countForYou, type ChatNumbers } from "../../lib/chats-model";
+import { countForYou } from "../../lib/chats-model";
 import type { OversightConversationSummary } from "../../lib/oversight-model";
 import type { RealtimeConnectionStatus } from "../../lib/realtime-client";
 import { WORKSPACE_SLUG_PATTERN } from "../../lib/return-url";
@@ -31,14 +31,12 @@ import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { QuickSwitcher } from "../quick-switcher";
 import { BackToChats } from "./back-to-chats";
 import { FrameNavigationProvider } from "./frame-page-bar";
-import { MenuSign } from "./menu-sign";
-import { MobileNavDrawer } from "./mobile-nav-drawer";
+import { PageBack } from "./page-back";
 import {
   DESKTOP_MEDIA_QUERY,
   INITIAL_MOBILE_NAV_STATE,
   parseDesktopSidebarMode,
   reduceMobileNavState,
-  resolveDesktopSidebarRenderMode,
   resolveMobileHeaderTitle,
   SIDEBAR_MODE_STORAGE_KEY,
 } from "./mobile-shell-model";
@@ -53,20 +51,16 @@ import { WorkspaceSidebar } from "./workspace-sidebar";
 export interface MobileShellBarProps {
   readonly workspaceName: string;
   readonly title: string;
-  readonly drawerOpen: boolean;
+  readonly workspaceSlug: string;
   readonly backToChats?: ChatSteps | undefined;
-  readonly forYou: ChatNumbers;
-  readonly onOpenDrawer: () => void;
   readonly onOpenQuickSwitch: () => void;
 }
 
 export function MobileShellBar({
   workspaceName,
   title,
-  drawerOpen,
+  workspaceSlug,
   backToChats,
-  forYou,
-  onOpenDrawer,
   onOpenQuickSwitch,
 }: MobileShellBarProps): React.JSX.Element {
   return (
@@ -75,17 +69,7 @@ export function MobileShellBar({
       className="sticky top-(--nech-safe-top) z-30 flex h-(--frame-bar) items-center justify-between gap-2 border-b border-sidebar-border bg-sidebar px-3 text-sidebar-ink group-has-[[data-slot=frame-page-bar]]/frame:hidden md:hidden"
     >
       {backToChats === undefined ? (
-        <Button
-          type="button"
-          variant="sidebar"
-          size="icon"
-          aria-expanded={drawerOpen}
-          data-testid="mobile-nav-trigger"
-          onClick={onOpenDrawer}
-          className="w-9 shrink-0 justify-center text-sidebar-ink"
-        >
-          <MenuSign forYou={forYou} />
-        </Button>
+        <PageBack workspaceSlug={workspaceSlug} />
       ) : (
         <BackToChats steps={backToChats} />
       )}
@@ -228,34 +212,38 @@ function WorkspaceFrame({
     return () => media.removeEventListener("change", syncViewport);
   }, []);
 
-  React.useEffect(() => {
-    dispatchNav({ type: "route_changed" });
-  }, [pathname]);
-
   const frameRef = usePageNameFocus(pathname, navState);
   const chatSteps = useChatSteps(pathname, workspaceSlug);
   const forYou = React.useMemo(() => countForYou(view), [view]);
 
   const showAgentDms = hasOwnedAgents || agentDms.length > 0;
   const navigationInput = { view, hasOwnedAgents: showAgentDms };
-  const phoneGroups = phoneNavigation(navigationInput);
+
   const mobileTitle = resolveMobileHeaderTitle(pathname, view, agentDms);
-  const desktopRenderMode = resolveDesktopSidebarRenderMode(navState);
-  const frameSidebarMode =
-    desktopRenderMode === "unmounted" ? "collapsed" : desktopRenderMode;
+  const desktopRenderMode = navState.desktopSidebarMode;
   const frameNavigation = React.useMemo(
     () => ({
-      isOpen: navState.drawerOpen,
-      open: () => dispatchNav({ type: "drawer_set", open: true }),
+      workspaceSlug,
+      phoneGroups: phoneNavigation({ view, hasOwnedAgents: showAgentDms }),
+      signingOut,
+      onSignOut,
       openQuickSwitch: () => dispatchNav({ type: "quick_set", open: true }),
       chatSteps,
       forYou,
     }),
-    [chatSteps, forYou, navState.drawerOpen],
+    [
+      chatSteps,
+      forYou,
+      workspaceSlug,
+      signingOut,
+      onSignOut,
+      view,
+      showAgentDms,
+    ],
   );
 
   return (
-    <ShellFrame sidebarMode={frameSidebarMode}>
+    <ShellFrame sidebarMode={desktopRenderMode}>
       {desktopRenderMode === "expanded" ? (
         <WorkspaceSidebar
           view={view}
@@ -288,18 +276,6 @@ function WorkspaceFrame({
           onSignOut={onSignOut}
         />
       ) : null}
-      <MobileNavDrawer
-        open={navState.drawerOpen}
-        onOpenChange={(open) => dispatchNav({ type: "drawer_set", open })}
-        view={view}
-        groups={phoneGroups}
-        realtimeStatus={realtimeStatus}
-        signingOut={signingOut}
-        onOpenQuickSwitch={frameNavigation.openQuickSwitch}
-        onNavigate={() => dispatchNav({ type: "nav_link_tapped" })}
-        onDrawerExited={() => dispatchNav({ type: "drawer_exited" })}
-        onSignOut={onSignOut}
-      />
       <QuickSwitcher
         open={navState.quickOpen}
         onOpenChange={(open) => dispatchNav({ type: "quick_set", open })}
@@ -333,14 +309,12 @@ function WorkspaceFrame({
         <MobileShellBar
           workspaceName={view.workspace.name}
           title={mobileTitle}
-          drawerOpen={navState.drawerOpen}
-          forYou={forYou}
+          workspaceSlug={workspaceSlug}
           backToChats={
             pathname !== null && isChatPath(pathname, workspaceSlug)
               ? chatSteps
               : undefined
           }
-          onOpenDrawer={frameNavigation.open}
           onOpenQuickSwitch={frameNavigation.openQuickSwitch}
         />
         {moved ? (
@@ -379,9 +353,7 @@ function WorkspaceFrame({
         <PhoneTabs
           view={view}
           forYou={forYou}
-          groups={phoneGroups}
-          isMenuOpen={navState.drawerOpen}
-          onOpenMenu={frameNavigation.open}
+          groups={frameNavigation.phoneGroups}
         />
       </div>
     </ShellFrame>

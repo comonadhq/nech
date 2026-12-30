@@ -2,15 +2,20 @@
 
 import { CompactButton, PageBar, type PageBarProps } from "@nech/ui";
 import { Search } from "lucide-react";
+import Link from "next/link";
 import * as React from "react";
 import type { ChatNumbers } from "../../lib/chats-model";
+import type { NavigationGroup } from "../../lib/navigation-model";
+import { PageBack } from "./page-back";
 import { BackToChats } from "./back-to-chats";
 import { MenuSign } from "./menu-sign";
 import type { ChatSteps } from "./use-chat-steps";
 
 export interface FrameNavigation {
-  readonly isOpen: boolean;
-  readonly open: () => void;
+  readonly workspaceSlug: string;
+  readonly phoneGroups: readonly NavigationGroup[];
+  readonly signingOut: boolean;
+  readonly onSignOut: () => Promise<void>;
   readonly openQuickSwitch: () => void;
   readonly chatSteps: ChatSteps;
   readonly forYou: ChatNumbers;
@@ -25,7 +30,7 @@ export function useFrameNavigation(): FrameNavigation | null {
   return React.useContext(FrameNavigationContext);
 }
 
-export type WayOut = "menu" | "tabs" | "chats";
+export type WayOut = "back" | "tabs" | "chats";
 
 export interface FramePageBarProps extends Omit<PageBarProps, "navigation"> {
   readonly hasSearch?: boolean;
@@ -34,7 +39,7 @@ export interface FramePageBarProps extends Omit<PageBarProps, "navigation"> {
 
 export function FramePageBar({
   hasSearch = false,
-  wayOut = "menu",
+  wayOut = "back",
   actions,
   narrowActions,
   ...props
@@ -70,14 +75,14 @@ export function FramePageBar({
         navigation={
           wayOut === "chats" ? (
             <BackToChats steps={navigation.chatSteps} />
+          ) : wayOut === "back" ? (
+            <PageBack workspaceSlug={navigation.workspaceSlug} />
           ) : (
             <CompactButton
               variant="ghost"
               size="bar-icon"
-              aria-expanded={navigation.isOpen}
-              data-testid="mobile-nav-trigger"
-              data-low-window={wayOut === "tabs" ? "" : undefined}
-              onClick={navigation.open}
+              data-low-window=""
+              render={<Link href={`/w/${navigation.workspaceSlug}/more`} />}
             >
               <MenuSign forYou={navigation.forYou} />
             </CompactButton>

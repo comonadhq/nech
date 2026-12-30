@@ -6,18 +6,13 @@ import type { MobileNavState } from "./mobile-shell-model";
 
 export function usePageNameFocus(
   pathname: string | null,
-  {
-    viewport,
-    drawerMounted,
-    quickOpen,
-  }: Pick<MobileNavState, "viewport" | "drawerMounted" | "quickOpen">,
+  { viewport, quickOpen }: Pick<MobileNavState, "viewport" | "quickOpen">,
 ): React.RefObject<HTMLDivElement | null> {
   const isPhone = viewport === "mobile";
-  const isCovered = drawerMounted || quickOpen;
   const frameRef = React.useRef<HTMLDivElement>(null);
   const lastPathRef = React.useRef(pathname);
   React.useEffect(() => {
-    if (isCovered || lastPathRef.current === pathname) return;
+    if (quickOpen || lastPathRef.current === pathname) return;
     lastPathRef.current = pathname;
     const isInTabs =
       document.activeElement?.closest("[data-slot=shell-tabs]") != null;
@@ -25,6 +20,6 @@ export function usePageNameFocus(
       frameRef.current
         ?.querySelector<HTMLElement>("[data-slot=page-bar] h1")
         ?.focus({ preventScroll: true });
-  }, [isCovered, isPhone, pathname]);
+  }, [quickOpen, isPhone, pathname]);
   return frameRef;
 }

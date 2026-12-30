@@ -15,10 +15,11 @@ import {
 import { seedPerson } from "./support/people";
 import {
   backToChats,
+  back,
   expectSafeControls,
   listPlace,
-  menuButton,
-  menuOf,
+  lowMore,
+  morePage,
   moreTab,
   PHONE,
   setSafeArea,
@@ -31,6 +32,7 @@ const PAGES = [
   ["Chats", "/chats", "Chats"],
   ["Work", "/work", "Work"],
   ["People and AI", "/agents", "People and AI"],
+  ["More pages", "/more", "More"],
 ] as const;
 
 const title = (page: Page, name: string) =>
@@ -74,7 +76,7 @@ async function pressTwiceAtTheTabs(page: Page, button: Locator) {
 
 test.use({ viewport: PHONE });
 
-test("[control:phone-tabs] five tabs stand at the lower edge of the four main pages, and each page is one press away", async ({
+test("[control:phone-tabs] five tabs stand at the lower edge of the five main pages, and each page is one press away", async ({
   page,
   board,
 }) => {
@@ -138,34 +140,24 @@ test("[control:phone-tabs] five tabs stand at the lower edge of the four main pa
   await leaveBeforeSessionEnds(page);
 });
 
-test("[control:phone-tabs-more] More opens the menu with all other pages, and no chat stands there", async ({
+test("[control:phone-tabs-more] pressing More again keeps the page and scrolls to the top", async ({
   page,
   board,
 }) => {
   await startOnHome(page, board);
-  await moreTab(page).click();
-  const menu = menuOf(page);
-  await expect(menu).toBeVisible();
-  await expect(menu.getByRole("link")).toHaveText([
-    "Home",
-    "Chats",
-    "Work",
-    "People and AI",
-    "Library",
-    "Settings",
-  ]);
-  await expect(menu).not.toContainText("general");
-  await page.keyboard.press("Escape");
-  await expect(menu).toHaveCount(0);
-  await expect(moreTab(page)).toBeFocused();
   await moreTab(page).press("Enter");
-  await menu.getByRole("link", { name: "Work", exact: true }).press("Enter");
-  await expect(title(page, "Work")).toBeFocused();
+  await expect(title(page, "More")).toBeFocused();
+  const length = await page.evaluate(() => history.length);
+  await page.locator("[data-slot=list-scroller]").evaluate((el) => {
+    el.style.maxHeight = "100px";
+    el.scrollTop = 80;
+  });
+  expect(await listPlace(page)).toBeGreaterThan(0);
   await moreTab(page).press("Enter");
-  await menu.getByRole("link", { name: "Library", exact: true }).press("Enter");
-  await page.waitForURL(`${webOrigin}/w/${board.slug}/memory`);
-  await expect(tabs(page)).toBeHidden();
-  await expect(menuButton(page)).toBeVisible();
+  await expect.poll(() => listPlace(page)).toBe(0);
+  expect(await page.evaluate(() => history.length)).toBe(length);
+  await morePage(page).getByRole("link", { name: "Library" }).press("Enter");
+  await expect(back(page)).toBeVisible();
 });
 
 test("[control:phone-tabs-numbers] a tab shows what waits for the person, also from a different page", async ({
@@ -329,7 +321,7 @@ test("[control:phone-tabs-last] the last press wins while a different page still
   await expect(title(page, "Home")).toBeVisible();
 });
 
-test("[control:phone-tabs-way-out] each page of a phone has the tabs, the menu button or Back, and only one of them", async ({
+test("[control:phone-tabs-way-out] each page of a phone has the tabs, the link to More or Back, and only one of them", async ({
   page,
   board,
 }) => {
@@ -339,7 +331,8 @@ test("[control:phone-tabs-way-out] each page of a phone has the tabs, the menu b
   await startOnHome(page, board);
   const ways = [
     ["tabs", tabs(page)],
-    ["menu", menuButton(page)],
+    ["more", lowMore(page)],
+    ["back", back(page)],
     ["chats", backToChats(page)],
   ] as const;
   const wayOutOf = async (path: string, way: string) => {
@@ -349,7 +342,14 @@ test("[control:phone-tabs-way-out] each page of a phone has the tabs, the menu b
         name === way ? 1 : 0,
       );
   };
-  for (const path of ["", "/chats", "/work", "/work?view=approvals", "/agents"])
+  for (const path of [
+    "",
+    "/chats",
+    "/work",
+    "/work?view=approvals",
+    "/agents",
+    "/more",
+  ])
     await wayOutOf(path, "tabs");
   for (const path of [
     "/memory",
@@ -362,8 +362,11 @@ test("[control:phone-tabs-way-out] each page of a phone has the tabs, the menu b
     "/activity",
     "/connections",
     "/communications",
-  ])
-    await wayOutOf(path, "menu");
+  ]) {
+    await wayOutOf(path, "back");
+    await back(page).click();
+    await expect(page).toHaveURL(board.url + "more");
+  }
   for (const path of ["/channels/general", `/communications/${talk}`])
     await wayOutOf(path, "chats");
   await board.sql`delete from public.conversation_members where workspace_id = ${board.id} and participant_id = ${board.alice.id}`;
@@ -420,7 +423,7 @@ test("[control:phone-tabs-toast] a message about a text that did not go out stan
   await expect(title(page, "Work")).toBeVisible();
 });
 
-test("[control:phone-tabs-low] a low window has the menu button in place of the tabs, and a press after a search opens the last row", async ({
+test("[control:phone-tabs-low] a low window has the link to More in place of the tabs, and a press after a search opens the last row", async ({
   page,
   board,
 }) => {
@@ -429,7 +432,7 @@ test("[control:phone-tabs-low] a low window has the menu button in place of the 
   await board.alice.login(page, "agents");
   await page.setViewportSize({ width: 640, height: 360 });
   await expect(tabs(page)).toBeHidden();
-  await expect(menuButton(page)).toBeVisible();
+  await expect(lowMore(page)).toBeVisible();
   expect(
     await page.evaluate(
       () => document.querySelector("main")?.getBoundingClientRect().bottom,
@@ -453,10 +456,10 @@ test("[control:phone-tabs-low] a low window has the menu button in place of the 
   await expect(page).toHaveURL(/participantId=/u);
   await page.setViewportSize({ width: 640, height: 480 });
   await expect(tabs(page)).toBeVisible();
-  await expect(menuButton(page)).toBeHidden();
+  await expect(lowMore(page)).toBeHidden();
 });
 
-test("[control:phone-tabs-height] only the height of the window decides between the tabs and the menu button", async ({
+test("[control:phone-tabs-height] only the height of the window decides between the tabs and the link to More", async ({
   page,
   board,
 }) => {
@@ -473,8 +476,8 @@ test("[control:phone-tabs-height] only the height of the window decides between 
   ] as const) {
     await page.setViewportSize({ width, height });
     const [shown, hidden] = hasTabs
-      ? [tabs(page), menuButton(page)]
-      : [menuButton(page), tabs(page)];
+      ? [tabs(page), lowMore(page)]
+      : [lowMore(page), tabs(page)];
     await expect(shown, `${width} x ${height}`).toBeVisible();
     await expect(hidden, `${width} x ${height}`).toBeHidden();
   }
@@ -483,10 +486,10 @@ test("[control:phone-tabs-height] only the height of the window decides between 
     page.getByRole("navigation", { name: "Workspace navigation" }),
   ).toBeVisible();
   await expect(tabs(page)).toBeHidden();
-  await expect(menuButton(page)).toBeHidden();
+  await expect(lowMore(page)).toBeHidden();
 });
 
-test("[control:phone-tabs-turn] a phone on its side has the menu button with a number, and a turn back brings the tabs with the page, the filter and a typed text", async ({
+test("[control:phone-tabs-turn] a phone on its side has the link to More with a number, and a turn back brings the tabs with the page, the filter and a typed text", async ({
   page,
   board,
 }) => {
@@ -513,28 +516,26 @@ test("[control:phone-tabs-turn] a phone on its side has the menu button with a n
   };
 
   await page.setViewportSize({ width: 667, height: 375 });
-  await expect(menuButton(page)).toHaveAccessibleName("Open navigation");
+  await expect(lowMore(page)).toHaveAccessibleName("More");
   await same();
   await bob.write("messages", {
     conversationId: board.general,
     blocks: [{ type: "text", text: "@alice please look." }],
     mentionParticipantIds: [alice.id],
   });
-  await expect(menuButton(page)).toHaveAccessibleName(
-    "Open navigation, 1 mention",
-  );
-  await expect(menuButton(page)).toHaveText(/^1/u);
-  await assertZeroAxeViolations(page, "the menu button with a number");
+  await expect(lowMore(page)).toHaveAccessibleName("More, 1 mention");
+  await expect(lowMore(page)).toHaveText(/^1/u);
+  await assertZeroAxeViolations(page, "the link to More with a number");
 
   await page.setViewportSize(PHONE);
-  await expect(menuButton(page)).toBeHidden();
+  await expect(lowMore(page)).toBeHidden();
   await expect(tab(page, "Chats")).toHaveText(/^1Chats/u);
   await same();
 
   await page.setViewportSize({ width: 667, height: 375 });
-  await menuButton(page).click();
+  await lowMore(page).click();
   await expect(
-    menuOf(page).getByRole("link", { name: /^Chats/u }),
+    morePage(page).getByRole("link", { name: /^Chats/u }),
   ).toContainText("1");
 });
 
@@ -553,7 +554,7 @@ test("[control:phone-turn-text] a text that a person types stays when the phone 
   }
 });
 
-test("[control:menu-number] the menu button shows the sum of Home and Chats where no tab stands, and nothing when both are zero", async ({
+test("[control:menu-number] the link to More shows the sum of Home and Chats where no tab stands, and nothing when both are zero", async ({
   page,
   board,
 }) => {
@@ -564,27 +565,35 @@ test("[control:menu-number] the menu button shows the sum of Home and Chats wher
     consequences: "The customer gets a mail.",
     parameters: { target: "offer" },
   });
-  await alice.login(page, "memory");
-  await expect(menuButton(page)).toHaveAccessibleName(
-    "Open navigation, 1 needs you, 1 mention",
+  await alice.login(page, "work");
+  await page.setViewportSize({ width: 667, height: 375 });
+  await expect(lowMore(page)).toHaveAccessibleName(
+    "More, 1 needs you, 1 mention",
   );
-  await expect(menuButton(page)).toHaveText(/^2/u);
+  await expect(lowMore(page)).toHaveText(/^2/u);
   const conversationId = await openDirect(bob.api, alice.id);
   await bob.write("messages", {
     conversationId,
     blocks: [{ type: "text", text: "The van is here." }],
   });
-  const words =
-    "Open navigation, 1 needs you, 1 mention and 1 new direct message";
-  await expect(menuButton(page)).toHaveAccessibleName(words);
-  await assertZeroAxeViolations(page, "the menu button of the Library");
+  const words = "More, 1 needs you, 1 mention and 1 new direct message";
+  await expect(lowMore(page)).toHaveAccessibleName(words);
+  await lowMore(page).click();
+  await expect(
+    morePage(page).getByRole("link", { name: /Home.*1 needs you/u }),
+  ).toBeVisible();
+  await expect(
+    morePage(page).getByRole("link", {
+      name: /Chats.*1 mention and 1 new direct message/u,
+    }),
+  ).toBeVisible();
   await page.setViewportSize({ width: 667, height: 375 });
   for (const path of ["", "/work"]) {
     await page.goto(`${webOrigin}/w/${board.slug}${path}`);
-    await expect(menuButton(page)).toHaveAccessibleName(words);
-    await expect(menuButton(page)).toHaveText(/^3/u);
+    await expect(lowMore(page)).toHaveAccessibleName(words);
+    await expect(lowMore(page)).toHaveText(/^3/u);
   }
-  await assertZeroAxeViolations(page, "the menu button in a low window");
+  await assertZeroAxeViolations(page, "the link to More in a low window");
 
   for (const chat of [conversationId, board.general])
     await alice.api("conversations/read", { conversationId: chat });
@@ -593,7 +602,7 @@ test("[control:menu-number] the menu button shows the sum of Home and Chats wher
     decision: "approve",
   });
   await page.reload();
-  await expect(menuButton(page)).toHaveAccessibleName("Open navigation");
+  await expect(lowMore(page)).toHaveAccessibleName("More");
   await expect(page.getByTestId("menu-count")).toHaveCount(0);
 });
 
@@ -622,10 +631,8 @@ test("[control:phone-safe-tabs] the tabs and the actions of an open item clear t
   await assertZeroAxeViolations(page, "Work above the home indicator");
   await moreTab(page).click();
   await assertZeroAxeViolations(page, "navigation in the safe area");
-  await expectSafeControls(menuOf(page).getByTestId("mobile-nav-close"));
-  await expectSafeControls(menuOf(page).getByRole("button").last());
-  await page.keyboard.press("Escape");
-  await expect(menuOf(page)).toBeHidden();
+  await expectSafeControls(morePage(page).locator("a:visible,button:visible"));
+  await tab(page, "Work").click();
   await page.getByRole("button", { name: "New request" }).first().click();
   await page.getByLabel("Task", { exact: true }).fill("Book the van");
   await expect(tabs(page)).toBeHidden();

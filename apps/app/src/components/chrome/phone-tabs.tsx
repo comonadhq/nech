@@ -34,14 +34,10 @@ export function PhoneTabs({
   view,
   forYou,
   groups,
-  isMenuOpen,
-  onOpenMenu,
 }: {
   readonly view: WorkspaceShellView;
   readonly forYou: ChatNumbers;
   readonly groups: readonly NavigationGroup[];
-  readonly isMenuOpen: boolean;
-  readonly onOpenMenu: () => void;
 }): React.JSX.Element {
   const pathname = usePathname();
   const router = useRouter();
@@ -53,6 +49,23 @@ export function PhoneTabs({
   }, [pathname]);
   const { name } = view.workspace;
   const hasOtherWorkspaces = view.memberships.length > 1;
+
+  const moreHref = `/w/${view.workspace.slug}/more`;
+  function link(href: string) {
+    return (
+      <Link
+        href={href}
+        onNavigate={(event) => {
+          if (pathname !== href) {
+            leavesForRef.current = href;
+            return;
+          }
+          event.preventDefault();
+          stay();
+        }}
+      />
+    );
+  }
 
   function stay(): void {
     if (leavesForRef.current !== null) {
@@ -80,19 +93,7 @@ export function PhoneTabs({
             count={news === null ? undefined : formatCount(news.count)}
             hiddenText={describeGroup(group, news).slice(label.length)}
             aria-current={isHere ? "page" : undefined}
-            render={
-              <Link
-                href={group.href}
-                onNavigate={(event) => {
-                  if (!isHere) {
-                    leavesForRef.current = group.href;
-                    return;
-                  }
-                  event.preventDefault();
-                  stay();
-                }}
-              />
-            }
+            render={link(group.href)}
           />
         );
       })}
@@ -107,10 +108,9 @@ export function PhoneTabs({
           )
         }
         label="More"
+        aria-current={pathname === moreHref ? "page" : undefined}
+        render={link(moreHref)}
         hiddenText={hasOtherWorkspaces ? ` pages, ${name}` : " pages"}
-        aria-haspopup="dialog"
-        aria-expanded={isMenuOpen}
-        onClick={onOpenMenu}
       />
     </ShellTabs>
   );

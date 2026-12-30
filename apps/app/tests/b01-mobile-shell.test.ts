@@ -11,17 +11,13 @@ import {
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { MobileNavDrawer } from "../src/components/chrome/mobile-nav-drawer";
 import { MobileShellBar } from "../src/components/chrome/mobile-shell-bar";
-import { phoneNavigation } from "../src/lib/navigation-model";
 import {
   DESKTOP_MEDIA_QUERY,
   INITIAL_MOBILE_NAV_STATE,
   parseDesktopSidebarMode,
   reduceMobileNavState,
-  resolveDesktopSidebarRenderMode,
   resolveMobileHeaderTitle,
-  shouldMountDesktopSidebar,
   SIDEBAR_MODE_STORAGE_KEY,
   type MobileNavEvent,
   type MobileNavState,
@@ -215,15 +211,9 @@ function renderWithAppContext(
 const ALL_EVENTS: readonly MobileNavEvent[] = [
   { type: "viewport_changed", viewport: "mobile" },
   { type: "viewport_changed", viewport: "desktop" },
-  { type: "drawer_set", open: true },
-  { type: "drawer_set", open: false },
-  { type: "drawer_toggled" },
   { type: "quick_set", open: true },
   { type: "quick_set", open: false },
   { type: "quick_toggled" },
-  { type: "route_changed" },
-  { type: "nav_link_tapped" },
-  { type: "drawer_exited" },
   { type: "desktop_sidebar_set", mode: "expanded" },
   { type: "desktop_sidebar_set", mode: "minimized" },
   { type: "desktop_sidebar_set", mode: "collapsed" },
@@ -236,12 +226,10 @@ function nextPrng(seed: number): number {
 }
 
 describe("B01 mobile shell model and chrome", () => {
-  test("[control:b01-mobile-nav-model] enforces MS1 and MS2 invariants across random MobileNavEvent sequences and race paths", () => {
+  test("[control:b01-mobile-nav-model] preserves the sidebar mode and quick switch across viewport changes", () => {
     expect(DESKTOP_MEDIA_QUERY).toBe("(min-width: 48rem)");
     expect(INITIAL_MOBILE_NAV_STATE).toEqual({
       viewport: "desktop",
-      drawerOpen: false,
-      drawerMounted: false,
       quickOpen: false,
       desktopSidebarMode: "expanded",
       lastOpenDesktopSidebarMode: "expanded",
@@ -252,40 +240,21 @@ describe("B01 mobile shell model and chrome", () => {
       event: MobileNavEvent,
       next: MobileNavState,
     ) => {
-      if (next.viewport === "desktop") {
-        expect(next.drawerOpen).toBe(false);
-      }
-      if (next.drawerOpen) {
-        expect(next.drawerMounted).toBe(true);
-      }
-      expect(next.drawerOpen && next.quickOpen).toBe(false);
-      expect(shouldMountDesktopSidebar(next)).toBe(
-        !next.drawerOpen && !next.drawerMounted,
-      );
+      if (event.type === "viewport_changed")
+        expect(next).toEqual({ ...prev, viewport: event.viewport });
+      if (event.type === "quick_set") expect(next.quickOpen).toBe(event.open);
+      if (event.type === "quick_toggled")
+        expect(next.quickOpen).toBe(!prev.quickOpen);
       expect(["expanded", "minimized", "collapsed"]).toContain(
         next.desktopSidebarMode,
       );
       expect(["expanded", "minimized"]).toContain(
         next.lastOpenDesktopSidebarMode,
       );
-      expect(resolveDesktopSidebarRenderMode(next)).toBe(
-        shouldMountDesktopSidebar(next) ? next.desktopSidebarMode : "unmounted",
-      );
-
-      if (event.type === "route_changed" || event.type === "nav_link_tapped") {
-        expect(next.drawerOpen).toBe(false);
-        expect(next.drawerMounted).toBe(prev.drawerMounted);
-      }
-      if (event.type === "drawer_toggled" && prev.drawerOpen) {
-        expect(next.drawerOpen).toBe(false);
-      }
-      if (event.type === "drawer_exited") {
-        expect(next.drawerMounted).toBe(prev.drawerOpen);
-      }
     };
 
     const stateKey = (item: MobileNavState): string =>
-      `${item.viewport}:${String(item.drawerOpen)}:${String(item.drawerMounted)}:${String(item.quickOpen)}:${item.desktopSidebarMode}:${item.lastOpenDesktopSidebarMode}`;
+      `${item.viewport}:${String(item.quickOpen)}:${item.desktopSidebarMode}:${item.lastOpenDesktopSidebarMode}`;
     const visited = new Map<string, MobileNavState>([
       [stateKey(INITIAL_MOBILE_NAV_STATE), INITIAL_MOBILE_NAV_STATE],
     ]);
@@ -306,8 +275,8 @@ describe("B01 mobile shell model and chrome", () => {
         }
       }
     }
-    expect(visited.size).toBe(36);
-    expect(transitionsChecked).toBe(36 * ALL_EVENTS.length);
+    expect(visited.size).toBe(16);
+    expect(transitionsChecked).toBe(16 * ALL_EVENTS.length);
 
     let seed = 0x51a7b01;
     let state: MobileNavState = INITIAL_MOBILE_NAV_STATE;
@@ -320,99 +289,6 @@ describe("B01 mobile shell model and chrome", () => {
       state = reduceMobileNavState(prev, event);
       assertTransitionInvariants(prev, event, state);
     }
-
-    const mobileOpen = reduceMobileNavState(
-      reduceMobileNavState(INITIAL_MOBILE_NAV_STATE, {
-        type: "viewport_changed",
-        viewport: "mobile",
-      }),
-      { type: "drawer_set", open: true },
-    );
-    expect(mobileOpen).toEqual({
-      viewport: "mobile",
-      drawerOpen: true,
-      drawerMounted: true,
-      quickOpen: false,
-      desktopSidebarMode: "expanded",
-      lastOpenDesktopSidebarMode: "expanded",
-    });
-    expect(shouldMountDesktopSidebar(mobileOpen)).toBe(false);
-
-    const switchedToQuick = reduceMobileNavState(mobileOpen, {
-      type: "quick_toggled",
-    });
-    expect(switchedToQuick).toEqual({
-      viewport: "mobile",
-      drawerOpen: false,
-      drawerMounted: true,
-      quickOpen: true,
-      desktopSidebarMode: "expanded",
-      lastOpenDesktopSidebarMode: "expanded",
-    });
-    expect(shouldMountDesktopSidebar(switchedToQuick)).toBe(false);
-
-    const quickAfterExit = reduceMobileNavState(switchedToQuick, {
-      type: "drawer_exited",
-    });
-    expect(quickAfterExit).toEqual({
-      viewport: "mobile",
-      drawerOpen: false,
-      drawerMounted: false,
-      quickOpen: true,
-      desktopSidebarMode: "expanded",
-      lastOpenDesktopSidebarMode: "expanded",
-    });
-    expect(shouldMountDesktopSidebar(quickAfterExit)).toBe(true);
-
-    const resizedWithQuick = reduceMobileNavState(quickAfterExit, {
-      type: "viewport_changed",
-      viewport: "desktop",
-    });
-    expect(resizedWithQuick).toEqual({
-      viewport: "desktop",
-      drawerOpen: false,
-      drawerMounted: false,
-      quickOpen: true,
-      desktopSidebarMode: "expanded",
-      lastOpenDesktopSidebarMode: "expanded",
-    });
-
-    const resizedWithDrawer = reduceMobileNavState(mobileOpen, {
-      type: "viewport_changed",
-      viewport: "desktop",
-    });
-    expect(resizedWithDrawer).toEqual({
-      viewport: "desktop",
-      drawerOpen: false,
-      drawerMounted: true,
-      quickOpen: false,
-      desktopSidebarMode: "expanded",
-      lastOpenDesktopSidebarMode: "expanded",
-    });
-    expect(shouldMountDesktopSidebar(resizedWithDrawer)).toBe(false);
-
-    const desktopAfterExit = reduceMobileNavState(resizedWithDrawer, {
-      type: "drawer_exited",
-    });
-    expect(desktopAfterExit).toEqual({
-      viewport: "desktop",
-      drawerOpen: false,
-      drawerMounted: false,
-      quickOpen: false,
-      desktopSidebarMode: "expanded",
-      lastOpenDesktopSidebarMode: "expanded",
-    });
-    expect(shouldMountDesktopSidebar(desktopAfterExit)).toBe(true);
-
-    const staleExitWhileOpen = reduceMobileNavState(mobileOpen, {
-      type: "drawer_exited",
-    });
-    expect(staleExitWhileOpen).toEqual(mobileOpen);
-
-    const sameRouteTap = reduceMobileNavState(mobileOpen, {
-      type: "nav_link_tapped",
-    });
-    expect(sameRouteTap.drawerOpen).toBe(false);
 
     expect(
       resolveMobileHeaderTitle("/w/acme/channels/general", SAMPLE_VIEW, [
@@ -448,73 +324,19 @@ describe("B01 mobile shell model and chrome", () => {
     );
   });
 
-  test("[control:b01-mobile-shell-ssr] renders single sidebar nav landmark, mobile top bar, and side-left navigation drawer", () => {
+  test("[control:b01-mobile-shell-ssr] renders one sidebar landmark, Back and quick switch", () => {
     const barHtml = renderWithAppContext(
       React.createElement(MobileShellBar, {
         workspaceName: "Acme HQ",
-        title: "#general",
-        drawerOpen: false,
-        forYou: { mentions: 1, directMessages: 0 },
-        onOpenDrawer: () => {},
+        workspaceSlug: "acme",
+        title: "Memory",
         onOpenQuickSwitch: () => {},
       }),
     );
     expect(barHtml).toContain("md:hidden");
-    expect(barHtml).toContain('data-testid="mobile-nav-trigger"');
+    expect(barHtml).toContain('aria-label="Back"');
     expect(barHtml).toContain('data-testid="mobile-quick-switch-trigger"');
-    expect(barHtml).toContain('aria-expanded="false"');
-    expect(barHtml).toContain("Open navigation, 1 mention");
-    expect(barHtml).toContain("#general");
-
-    const closedDrawerHtml = renderWithAppContext(
-      React.createElement(MobileNavDrawer, {
-        open: false,
-        onOpenChange: () => {},
-        view: SAMPLE_VIEW,
-        groups: phoneNavigation({ view: SAMPLE_VIEW, hasOwnedAgents: true }),
-        realtimeStatus: "connected",
-        signingOut: false,
-        onOpenQuickSwitch: () => {},
-        onNavigate: () => {},
-        onDrawerExited: () => {},
-        onSignOut: async () => {},
-      }),
-    );
-    expect(closedDrawerHtml).not.toContain('aria-label="Workspace navigation"');
-
-    const openDrawerHtml = renderWithAppContext(
-      React.createElement(MobileNavDrawer, {
-        open: true,
-        onOpenChange: () => {},
-        view: SAMPLE_VIEW,
-        groups: phoneNavigation({ view: SAMPLE_VIEW, hasOwnedAgents: true }),
-        realtimeStatus: "connected",
-        signingOut: false,
-        onOpenQuickSwitch: () => {},
-        onNavigate: () => {},
-        onDrawerExited: () => {},
-        onSignOut: async () => {},
-      }),
-    );
-    expect(openDrawerHtml).toContain('data-testid="mobile-nav-drawer"');
-    expect(openDrawerHtml).toContain("left-0");
-    expect(openDrawerHtml).toContain("border-r");
-    expect(openDrawerHtml).toContain('aria-label="Close navigation"');
-    expect(
-      [...openDrawerHtml.matchAll(/href="(\/w\/acme[^"]*)"/g)].map(
-        ([, href]) => href,
-      ),
-    ).toEqual([
-      "/w/acme",
-      "/w/acme/chats",
-      "/w/acme/work",
-      "/w/acme/agents",
-      "/w/acme/memory",
-      "/w/acme/settings",
-    ]);
-    expect(
-      openDrawerHtml.match(/<nav[^>]*aria-label="Workspace navigation"/g),
-    ).toHaveLength(1);
+    expect(barHtml).toContain("Memory");
 
     const chromeHtml = renderWithAppContext(
       React.createElement(WorkspaceChrome, {
@@ -532,7 +354,6 @@ describe("B01 mobile shell model and chrome", () => {
       }),
     );
     expect(chromeHtml).toContain('aria-label="Back to Chats"');
-    expect(chromeHtml).not.toContain('data-testid="mobile-nav-trigger"');
     expect(chromeHtml).toContain('data-testid="sidebar-minimize-button"');
     expect(chromeHtml).toContain('data-testid="sidebar-section-channels"');
     expect(chromeHtml).toContain('data-testid="sidebar-section-dms"');
@@ -561,37 +382,22 @@ describe("B01 mobile shell model and chrome", () => {
     });
     expect(minimized.desktopSidebarMode).toBe("minimized");
     expect(minimized.lastOpenDesktopSidebarMode).toBe("minimized");
-    expect(resolveDesktopSidebarRenderMode(minimized)).toBe("minimized");
 
     const collapsedFromRail = reduceMobileNavState(minimized, {
       type: "desktop_sidebar_toggle_collapse",
     });
     expect(collapsedFromRail.desktopSidebarMode).toBe("collapsed");
     expect(collapsedFromRail.lastOpenDesktopSidebarMode).toBe("minimized");
-    expect(resolveDesktopSidebarRenderMode(collapsedFromRail)).toBe(
-      "collapsed",
-    );
-
     const restoredToRail = reduceMobileNavState(collapsedFromRail, {
       type: "desktop_sidebar_toggle_collapse",
     });
     expect(restoredToRail.desktopSidebarMode).toBe("minimized");
-    expect(resolveDesktopSidebarRenderMode(restoredToRail)).toBe("minimized");
 
     const expandedFromRail = reduceMobileNavState(restoredToRail, {
       type: "desktop_sidebar_toggle_minimize",
     });
     expect(expandedFromRail.desktopSidebarMode).toBe("expanded");
     expect(expandedFromRail.lastOpenDesktopSidebarMode).toBe("expanded");
-
-    const mobileWithDrawer = reduceMobileNavState(
-      reduceMobileNavState(minimized, {
-        type: "viewport_changed",
-        viewport: "mobile",
-      }),
-      { type: "drawer_set", open: true },
-    );
-    expect(resolveDesktopSidebarRenderMode(mobileWithDrawer)).toBe("unmounted");
 
     const railHtml = renderWithAppContext(
       React.createElement(SidebarRail, {
@@ -640,7 +446,7 @@ describe("B01 mobile shell model and chrome", () => {
     const files = [
       join(APP_COMPONENTS_ROOT, "chrome", "mobile-shell-model.ts"),
       join(APP_COMPONENTS_ROOT, "chrome", "mobile-shell-bar.tsx"),
-      join(APP_COMPONENTS_ROOT, "chrome", "mobile-nav-drawer.tsx"),
+      join(APP_COMPONENTS_ROOT, "more", "more-client.tsx"),
       join(APP_COMPONENTS_ROOT, "chrome", "sidebar-chats.tsx"),
       join(APP_COMPONENTS_ROOT, "chrome", "workspace-sidebar.tsx"),
       join(APP_COMPONENTS_ROOT, "chats", "chats-client.tsx"),
@@ -669,15 +475,6 @@ describe("B01 mobile shell model and chrome", () => {
     );
     expect(shellBarSource).toContain("allowInInput: false");
     expect(shellBarSource).toContain('viewportRef.current === "desktop"');
-  });
-
-  test("F5 regression: ShellFrame uses collapsed grid mode while desktop sidebar is unmounted during drawer exit", () => {
-    const shellBarSource = readFileSync(
-      join(APP_COMPONENTS_ROOT, "chrome", "mobile-shell-bar.tsx"),
-      "utf8",
-    );
-    expect(shellBarSource).toContain('desktopRenderMode === "unmounted"');
-    expect(shellBarSource).toContain('? "collapsed"');
   });
 
   test("F7 regression: SidebarRail includes unread counts in channel aria-label", () => {

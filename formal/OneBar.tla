@@ -3,9 +3,10 @@ EXTENDS Naturals
 
 CONSTANTS ScreenHeight, BarHeight, TabsHeight, TopInset, BottomInset
 
-PagesWithTabs == {"home", "chats", "work", "people"}
-PagesWithTheirOwnBar == PagesWithTabs \cup {"chat"}
-OtherPages == {"knowledge", "connections", "talk"}
+PagesWithTabs == {"home", "chats", "work", "people", "more"}
+PagesWithTheirOwnBar == PagesWithTabs \cup {"chat", "settings", "governance"}
+OtherPages == {"memory", "knowledge", "artefacts", "connections", "communications",
+               "adapters", "billing", "activity", "talk"}
 ChatPages == {"chat", "talk"}
 Widths == {"phone", "wide phone", "desktop"}
 Pages == PagesWithTheirOwnBar \cup OtherPages
@@ -41,7 +42,8 @@ Draw(newPage, newWidth, low, hidden, hasItem) ==
                ELSE IF newPage \in ChatPages THEN "chats"
                ELSE IF Covers(newWidth, hasItem) THEN "back"
                ELSE IF newPage \in PagesWithTabs /\ ~low THEN "none"
-               ELSE "menu"
+               ELSE IF newPage \in PagesWithTabs THEN "more"
+               ELSE "back"
   /\ shellTop' = TopInset + (IF newWidth # "desktop"
                  THEN IF newPage \in PagesWithTheirOwnBar THEN 0 ELSE BarHeight
                  ELSE IF hidden THEN BarHeight ELSE 0)
@@ -90,7 +92,7 @@ TypeOK ==
   /\ width \in Widths
   /\ {isLow, isSidebarHidden, isItemOpen, frameBar, pageBar, tabs}
        \subseteq BOOLEAN
-  /\ button \in {"none", "menu", "back", "chats"}
+  /\ button \in {"none", "more", "back", "chats"}
   /\ shellTop \in {TopInset, TopInset + BarHeight}
   /\ shellBottom \in {0, BottomInset, TabsHeight + BottomInset}
 
@@ -98,6 +100,12 @@ APhoneHasOneBar == width # "desktop" => (frameBar # pageBar)
 
 APhoneAlwaysHasAWayOut ==
   width # "desktop" => (tabs # (button # "none"))
+
+APhoneLeavesTheSection ==
+  /\ (width # "desktop" /\ page \notin (PagesWithTabs \cup ChatPages)) => button = "back"
+  /\ (width # "desktop" /\ page \in ChatPages) => button = "chats"
+  /\ (width # "desktop" /\ page \in PagesWithTabs /\ ~Covers(width, isItemOpen))
+     => (IF isLow THEN button = "more" ELSE tabs)
 
 BarsAboveThePage ==
   (IF frameBar THEN BarHeight ELSE 0)

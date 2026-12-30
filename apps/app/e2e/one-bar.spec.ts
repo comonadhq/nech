@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { requestApproval, test } from "./support/harness";
-import { menuOf, moreTab } from "./support/phone";
+import { lowMore, moreTab, tab } from "./support/phone";
 
 const bars = (page: Page) =>
   page
@@ -55,9 +55,7 @@ for (const [name, path] of [
           () => document.documentElement.scrollWidth - innerWidth,
         ),
       ).toBeLessThanOrEqual(0);
-      await expect(
-        page.getByRole("button", { name: "Open navigation" }),
-      ).toHaveCount(0);
+      await expect(lowMore(page)).toHaveCount(0);
     }
   });
 
@@ -86,16 +84,18 @@ test("[control:one-bar-focus] after a page change on a phone, the focus is on th
   await board.alice.login(page);
   await page.goto(board.url);
   await moreTab(page).press("Enter");
-  await menuOf(page)
-    .getByRole("link", { name: "Work", exact: true })
-    .press("Enter");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "More" }),
+  ).toBeFocused();
+  await tab(page, "Work").press("Enter");
   const title = (name: string) =>
     page.getByRole("heading", { level: 1, name, exact: true });
   await expect(title("Work")).toBeFocused();
   await moreTab(page).press("Enter");
-  await menuOf(page)
-    .getByRole("link", { name: "People and AI", exact: true })
-    .press("Enter");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "More" }),
+  ).toBeFocused();
+  await tab(page, "People and AI").press("Enter");
   await expect(title("People and AI")).toBeFocused();
 });
 

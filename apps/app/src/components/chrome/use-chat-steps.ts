@@ -17,7 +17,7 @@ export interface ChatSteps {
   readonly keepPlace: (place: ChatsPlace) => void;
 }
 
-function goToStep(key: string): void {
+export function goToStep(key: string): void {
   const { committed, finished } = window.navigation.traverseTo(key);
   void Promise.allSettled([committed, finished]);
 }

@@ -18,6 +18,7 @@ import { notice, pane, paneButton } from "./support/work";
 const PAGES = [
   "",
   "chats",
+  "more",
   "work",
   "channels/general",
   "approvals",

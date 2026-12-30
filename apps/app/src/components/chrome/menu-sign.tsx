@@ -30,7 +30,7 @@ export function MenuSign({
         )}
       </span>
       <span className="sr-only">
-        {["Open navigation", ...news.map(({ words }) => words)].join(", ")}
+        {["More", ...news.map(({ words }) => words)].join(", ")}
       </span>
     </>
   );

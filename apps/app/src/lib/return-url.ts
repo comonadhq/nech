@@ -35,6 +35,7 @@ const detailFields = {
   memory: "memoryId",
   communications: "",
   chats: "",
+  more: "",
 };
 export const oversightConversationTabs = [
   "messages",
