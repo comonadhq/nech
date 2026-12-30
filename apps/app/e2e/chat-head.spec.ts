@@ -7,7 +7,7 @@ import {
   webOrigin,
   type Board,
 } from "./support/harness";
-import { backToChats, menuButton } from "./support/phone";
+import { backToChats, back, lowMore } from "./support/phone";
 
 const LONG_SLUG = "offers-and-invoices-of-the-spring-fair-1";
 
@@ -96,13 +96,13 @@ test("[control:chat-head-e2e-one-bar] at each width below the sidebar there is o
   for (const width of [700, 767, 640, 360]) {
     await page.setViewportSize({ width, height: 844 });
     await expect(backToChats(page)).toHaveCount(1);
-    await expect(menuButton(page)).toHaveCount(0);
+    await expect(lowMore(page)).toHaveCount(0);
     await expect(page.getByTestId("mobile-shell-bar")).toBeHidden();
   }
 
   await page.goto(webOrigin + `/w/${board.slug}/knowledge`);
   await expect(page.getByTestId("mobile-shell-bar")).toBeVisible();
-  await expect(menuButton(page)).toHaveCount(1);
+  await expect(back(page)).toHaveCount(1);
 
   await page.setViewportSize({ width: 768, height: 844 });
   await board.alice.message("The last line of the chat");

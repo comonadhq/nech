@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/app-redesign/B21.md"],
+  "tests": [
+    "apps/app/e2e/phone-more.spec.ts",
+    "apps/app/tests/phone-more.test.ts",
+    "apps/app/e2e/phone-tabs.spec.ts",
+    "apps/app/e2e/b01-mobile.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "PHONE-MORE-01",
+      "controls": [
+        "phone-more-rows",
+        "phone-more-login",
+        "phone-more-low",
+        "phone-tabs",
+        "phone-tabs-more",
+        "phone-tabs-numbers",
+        "phone-tabs-low",
+        "phone-tabs-height",
+        "phone-tabs-turn",
+        "menu-number",
+        "phone-safe-tabs",
+        "phone-more-resize"
+      ]
+    },
+    {
+      "criterion": "PHONE-MORE-02",
+      "controls": [
+        "phone-page-step",
+        "phone-more-back",
+        "phone-more-draft",
+        "phone-tabs-way-out",
+        "phone-tabs-away",
+        "phone-tabs-late",
+        "phone-tabs-same",
+        "phone-tabs-last",
+        "b01-mobile-overflow-app",
+        "phone-more-direct"
+      ]
+    },
+    {
+      "criterion": "PHONE-MORE-03",
+      "controls": ["phone-no-drawer"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b03-mobile-onboarding-390",
+      "kind": "regression",
+      "reason": "The mobile shell suite also checks the form that connects an AI."
+    },
+    {
+      "control": "phone-turn-text",
+      "kind": "regression",
+      "reason": "The tabs suite checks an open form when a phone turns."
+    },
+    {
+      "control": "phone-tabs-toast",
+      "kind": "regression",
+      "reason": "The tabs suite also checks notices about failed Messages."
+    }
+  ]
+}

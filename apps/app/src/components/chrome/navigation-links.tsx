@@ -82,12 +82,10 @@ export function NavigationLinks({
   groups,
   pathname,
   forYou = null,
-  onNavigate,
 }: {
   readonly groups: readonly NavigationGroup[];
   readonly pathname: string | null;
   readonly forYou?: ChatNumbers | null;
-  readonly onNavigate?: (() => void) | undefined;
 }): React.JSX.Element {
   const needsYou = useNeedsYouCount();
   return (
@@ -103,7 +101,7 @@ export function NavigationLinks({
             size="sm"
             data-active={isActive}
             aria-current={groupCurrent(group, pathname)}
-            render={<Link href={group.href} onClick={() => onNavigate?.()} />}
+            render={<Link href={group.href} />}
             className="px-2.5"
           >
             <Icon className="h-4 w-4" aria-hidden />

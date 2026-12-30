@@ -12,6 +12,7 @@ import {
 import type { OversightConversationSummary } from "../../lib/oversight-model";
 import type { RealtimeConnectionStatus } from "../../lib/realtime-client";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
+import { REALTIME_LABEL } from "./realtime-label";
 import { AccountMenu } from "./account-menu";
 import { NavigationLinks } from "./navigation-links";
 import { SidebarChats } from "./sidebar-chats";
@@ -25,9 +26,7 @@ export interface WorkspaceSidebarContentProps {
   readonly signingOut: boolean;
   readonly onOpenQuickSwitch: () => void;
   readonly onSignOut: () => Promise<void>;
-  readonly onNavigate?: (() => void) | undefined;
-  readonly onMinimizeSidebar?: (() => void) | undefined;
-  readonly headerAction?: React.ReactNode | undefined;
+  readonly onMinimizeSidebar: () => void;
 }
 
 export function WorkspaceSidebarContent({
@@ -38,9 +37,7 @@ export function WorkspaceSidebarContent({
   signingOut,
   onOpenQuickSwitch,
   onSignOut,
-  onNavigate,
   onMinimizeSidebar,
-  headerAction,
 }: WorkspaceSidebarContentProps): React.JSX.Element {
   const pathname = usePathname();
   const hint = useShortcutHint("mod+k");
@@ -51,23 +48,20 @@ export function WorkspaceSidebarContent({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="border-b border-sidebar-border px-3 py-2.5">
         <div className="flex items-center justify-between gap-1.5">
-          <WorkspaceMenu view={view} variant="header" onNavigate={onNavigate} />
+          <WorkspaceMenu view={view} variant="header" />
           <div className="flex shrink-0 items-center gap-1">
-            {onMinimizeSidebar !== undefined ? (
-              <Button
-                type="button"
-                variant="sidebar"
-                size="icon"
-                aria-label="Minimize sidebar"
-                title="Minimize sidebar to icon rail"
-                data-testid="sidebar-minimize-button"
-                onClick={onMinimizeSidebar}
-                className="h-7 w-7 shrink-0 justify-center text-sidebar-muted hover:text-sidebar-ink"
-              >
-                <ChevronsLeft className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            ) : null}
-            {headerAction ?? null}
+            <Button
+              type="button"
+              variant="sidebar"
+              size="icon"
+              aria-label="Minimize sidebar"
+              title="Minimize sidebar to icon rail"
+              data-testid="sidebar-minimize-button"
+              onClick={onMinimizeSidebar}
+              className="h-7 w-7 shrink-0 justify-center text-sidebar-muted hover:text-sidebar-ink"
+            >
+              <ChevronsLeft className="h-4 w-4" aria-hidden="true" />
+            </Button>
           </div>
         </div>
       </div>
@@ -91,7 +85,6 @@ export function WorkspaceSidebarContent({
             groups={mainGroups}
             pathname={pathname}
             forYou={countForYou(view)}
-            onNavigate={onNavigate}
           />
         </div>
         {chats}
@@ -99,11 +92,7 @@ export function WorkspaceSidebarContent({
 
       <div className="space-y-1 border-t border-sidebar-border p-3">
         <nav aria-label="Workspace settings">
-          <NavigationLinks
-            groups={settingsGroups}
-            pathname={pathname}
-            onNavigate={onNavigate}
-          />
+          <NavigationLinks groups={settingsGroups} pathname={pathname} />
         </nav>
         <div className="flex items-center justify-between gap-2">
           <AccountMenu
@@ -117,15 +106,7 @@ export function WorkspaceSidebarContent({
             data-testid="realtime-status"
             data-realtime-state={realtimeStatus}
           >
-            {realtimeStatus === "connected"
-              ? "Live"
-              : realtimeStatus === "revoked"
-                ? "Revoked"
-                : realtimeStatus === "reconnecting"
-                  ? "Reconnecting"
-                  : realtimeStatus === "connecting"
-                    ? "Connecting"
-                    : "Offline"}
+            {REALTIME_LABEL[realtimeStatus]}
           </Badge>
         </div>
       </div>

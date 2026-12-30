@@ -35,9 +35,9 @@ A late URL write cancels a click on another page. Only the choice of a person ch
 ### D4. A page with its own bar carries the way out, and the frame then shows no bar
 
 On a phone, the frame and the chat had two bars, and 188 of 844 px went away before the first Message.
-`FramePageBar` says how a person leaves the page: with the tabs (D5), with the menu button, or with "Back to Chats". The frame hides its own bar with CSS when it finds this bar, so the first paint is right.
+`FramePageBar` says how a person leaves the page: with the tabs or a link to More (D5), with "Back", or with "Back to Chats". The frame hides its own bar with CSS when it finds this bar, so the first paint is right.
 
-- Home, Chats, Work, and People and AI use the same bar. `--shell-top` of the frame gives the height of each page that fills the screen.
+- Home, Chats, Work, People and AI and More use the same bar. `--shell-top` of the frame gives the height of each page that fills the screen.
 - Below 384 px, the bar of a list page takes out the spaces between its buttons, and below 352 px also the spaces of its text. Each button stays 40 px wide. The number of items that need the person, and its words, then stay complete.
 - When nothing needs the person, Home says this in the bar only from 416 px. A smaller phone shows no number, as Work and People and AI do.
 - An open item covers the list and the tabs on a phone. Its bar has Back.
@@ -46,19 +46,22 @@ On a phone, the frame and the chat had two bars, and 188 of 844 px went away bef
 - The other numbers show as a whole or not at all. The menu has the full name, the kind of the chat and all numbers in words.
 - A private Channel has a lock in place of `#`, as in the sidebar.
 
-### D5. On a phone, five tabs stand below the four main pages
+### D5. On a phone, five tabs stand below the five main pages
 
 A person with a phone needed two presses for each page, and saw no number before the first one.
-Home, Chats, Work and People each have a tab. The tab "More" opens the menu with all other pages, the Workspace and the account.
+The five tabs open Home, Chats, Work, People and AI and More. More is a page with one row each for Library, Settings, the Workspace and the account. It replaces the navigation drawer.
 
-- The bar of a page has the mark for the tabs. This one mark shows the tabs, sets `--shell-bottom` for the height of the page, and takes the menu button away. An old link of Home that shows a chat has no mark, so it still has a way out.
+- Below More and on Connections and AI to AI, "Back" returns to the previous page in this Workspace. It skips steps inside the same group, so a switch from Memory to Artefacts does not send the person back through Library.
+- When no such step exists in this document, More replaces the current page. Adding a step would let the browser take the person back to the page they just left. Chats keep their own return rule (`0043 D10`).
+
+- The bar of a page has the mark for the tabs. This one mark shows the tabs, sets `--shell-bottom` for the height of the page, and hides the link to More in the top bar. An old link of Home that shows a chat has no mark, so it still has a way out.
 - No tab stands below an open item that covers the page, or below a chat. The page then ends at the lower edge.
-- A window with a height below 480 px has the menu button in place of the tabs. A phone on its side, a zoom of 200 percent or a keyboard makes a window so low, and the content then needs the space. The width does not decide, so a phone that stands always has the tabs. From a width of 768 px, a page has the sidebar. A rule for "while a person writes" moved the page under the finger, because a press takes the focus away.
+- A window with a height below 480 px has a link to More in place of the tabs. Without tabs, More also lists the other four main pages. A phone on its side, a zoom of 200 percent or a keyboard makes a window so low, and the content then needs the space. The width does not decide, so a phone that stands always has the tabs. From a width of 768 px, a page has the sidebar. A rule for "while a person writes" moved the page under the finger, because a press takes the focus away.
 - Home shows what needs the person. Chats shows Mentions in Channels and new Messages in direct Messages. Work and People show no number, because Home has the one list of what waits.
-- The menu button shows the sum of Home and Chats wherever it stands, because no tab shows them there. Its name says both numbers.
+- The link to More in the bar shows the sum of Home and Chats, because no tab shows them there. Its name says both numbers.
 - The number on Chats is the sum of the black badges on its page. A grey badge counts the other new Messages, so no Message counts two times.
 - A press on the tab of the present page goes to the top of its list. It changes no address and closes nothing, because an open form can have a text in it.
-- The page Chats has all Channels, direct Messages and talks of AI to AI. They are not in the menu of a phone any more, so each chat stands in one place. The sidebar of a wide screen has its lists as before, and no word for Chats.
+- The page Chats has all Channels, direct Messages and talks of AI to AI. More leaves them out so that each chat stands in one place. The sidebar of a wide screen has its lists as before, and no word for Chats.
 - A new Message moves no row on Chats. The order stays as it was when the person came, also after "Back to Chats" (`0043 D10`).
 - With two or more Workspaces, More shows the letters of the present one.
 

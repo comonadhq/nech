@@ -9,22 +9,13 @@ export const tab = (page: Page, name: string): Locator =>
   tabs(page).getByRole("link", { name: new RegExp(`^${name}( ?,|$)`, "u") });
 
 export const moreTab = (page: Page): Locator =>
-  tabs(page).getByRole("button", { name: /^More pages/u });
-
-export const menuButton = (page: Page): Locator =>
-  page.getByRole("button", { name: /^Open navigation(,|$)/u });
+  tabs(page).getByRole("link", { name: /^More pages/u });
 
 export const backToChats = (page: Page): Locator =>
   page.getByRole("link", { name: "Back to Chats", exact: true });
 
-export const menuOf = (page: Page): Locator =>
-  page.getByTestId("mobile-nav-drawer");
-
-export async function openMenu(page: Page): Promise<Locator> {
-  await menuButton(page).or(moreTab(page)).click();
-  await expect(menuOf(page)).toBeVisible();
-  return menuOf(page);
-}
+export const morePage = (page: Page): Locator =>
+  page.getByRole("navigation", { name: "More", exact: true });
 
 export const listPlace = (page: Page): Promise<number> =>
   page
@@ -79,3 +70,7 @@ export async function expectSafeControls(
   expect(overflow.horizontal).toBe(0);
   if (scroll === "inside") expect(overflow.vertical).toBe(0);
 }
+export const back = (page: Page) =>
+  page.getByRole("button", { name: "Back", exact: true });
+export const lowMore = (page: Page) =>
+  page.locator("a[data-low-window]:visible");

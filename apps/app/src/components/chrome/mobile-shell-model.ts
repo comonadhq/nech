@@ -11,8 +11,6 @@ export const SIDEBAR_MODE_STORAGE_KEY = "nech.sidebar.mode";
 export type ViewportBand = "mobile" | "desktop";
 export type DesktopSidebarMode = "expanded" | "minimized" | "collapsed";
 export type OpenDesktopSidebarMode = "expanded" | "minimized";
-export type DesktopSidebarRenderMode =
-  "expanded" | "minimized" | "collapsed" | "unmounted";
 
 export function parseDesktopSidebarMode(
   raw: string | null | undefined,
@@ -25,8 +23,6 @@ export function parseDesktopSidebarMode(
 
 export interface MobileNavState {
   readonly viewport: ViewportBand;
-  readonly drawerOpen: boolean;
-  readonly drawerMounted: boolean;
   readonly quickOpen: boolean;
   readonly desktopSidebarMode: DesktopSidebarMode;
   readonly lastOpenDesktopSidebarMode: OpenDesktopSidebarMode;
@@ -34,21 +30,14 @@ export interface MobileNavState {
 
 export type MobileNavEvent =
   | { readonly type: "viewport_changed"; readonly viewport: ViewportBand }
-  | { readonly type: "drawer_set"; readonly open: boolean }
-  | { readonly type: "drawer_toggled" }
-  | { readonly type: "drawer_exited" }
   | { readonly type: "quick_set"; readonly open: boolean }
   | { readonly type: "quick_toggled" }
-  | { readonly type: "route_changed" }
-  | { readonly type: "nav_link_tapped" }
   | { readonly type: "desktop_sidebar_set"; readonly mode: DesktopSidebarMode }
   | { readonly type: "desktop_sidebar_toggle_collapse" }
   | { readonly type: "desktop_sidebar_toggle_minimize" };
 
 export const INITIAL_MOBILE_NAV_STATE: MobileNavState = {
   viewport: "desktop",
-  drawerOpen: false,
-  drawerMounted: false,
   quickOpen: false,
   desktopSidebarMode: "expanded",
   lastOpenDesktopSidebarMode: "expanded",
@@ -60,74 +49,11 @@ export function reduceMobileNavState(
 ): MobileNavState {
   switch (event.type) {
     case "viewport_changed":
-      if (event.viewport === "desktop") {
-        return {
-          ...state,
-          viewport: "desktop",
-          drawerOpen: false,
-        };
-      }
-      return {
-        ...state,
-        viewport: "mobile",
-      };
-    case "drawer_set":
-      if (!event.open) {
-        return state.drawerOpen ? { ...state, drawerOpen: false } : state;
-      }
-      if (state.viewport === "desktop") {
-        return state.drawerOpen ? { ...state, drawerOpen: false } : state;
-      }
-      return {
-        ...state,
-        viewport: "mobile",
-        drawerOpen: true,
-        drawerMounted: true,
-        quickOpen: false,
-      };
-    case "drawer_toggled":
-      if (state.drawerOpen) {
-        return { ...state, drawerOpen: false };
-      }
-      if (state.viewport === "desktop") {
-        return state;
-      }
-      return {
-        ...state,
-        viewport: "mobile",
-        drawerOpen: true,
-        drawerMounted: true,
-        quickOpen: false,
-      };
-    case "drawer_exited":
-      if (state.drawerOpen || !state.drawerMounted) {
-        return state;
-      }
-      return {
-        ...state,
-        drawerMounted: false,
-      };
+      return { ...state, viewport: event.viewport };
     case "quick_set":
-      if (!event.open) {
-        return state.quickOpen ? { ...state, quickOpen: false } : state;
-      }
-      return {
-        ...state,
-        drawerOpen: false,
-        quickOpen: true,
-      };
+      return { ...state, quickOpen: event.open };
     case "quick_toggled":
-      if (state.quickOpen) {
-        return { ...state, quickOpen: false };
-      }
-      return {
-        ...state,
-        drawerOpen: false,
-        quickOpen: true,
-      };
-    case "route_changed":
-    case "nav_link_tapped":
-      return state.drawerOpen ? { ...state, drawerOpen: false } : state;
+      return { ...state, quickOpen: !state.quickOpen };
     case "desktop_sidebar_set":
       if (event.mode === "collapsed") {
         return {
@@ -177,19 +103,6 @@ export function reduceMobileNavState(
       return unhandled;
     }
   }
-}
-
-export function shouldMountDesktopSidebar(state: MobileNavState): boolean {
-  return !state.drawerOpen && !state.drawerMounted;
-}
-
-export function resolveDesktopSidebarRenderMode(
-  state: MobileNavState,
-): DesktopSidebarRenderMode {
-  if (!shouldMountDesktopSidebar(state)) {
-    return "unmounted";
-  }
-  return state.desktopSidebarMode;
 }
 
 const WORKSPACE_VIEW_LABELS: Readonly<Record<string, string>> = {

@@ -22,3 +22,24 @@ export function findStepOfChats(
   }
   return null;
 }
+
+export function pageSection(path: string): string {
+  return path
+    .replace(/\/(memory|knowledge|artefacts)$/u, "/library")
+    .replace(/\/(governance|adapters|billing|activity)$/u, "/settings");
+}
+
+export function findPageStep(
+  below: readonly HistoryStep[],
+  workspaceSlug: string,
+  current: string,
+): string | null {
+  const base = "/w/" + workspaceSlug;
+  for (const { key, url, sameDocument } of below) {
+    if (url === null || !sameDocument) return null;
+    const { pathname } = new URL(url);
+    if (pathname !== base && !pathname.startsWith(base + "/")) return null;
+    if (pageSection(pathname) !== pageSection(current)) return key;
+  }
+  return null;
+}

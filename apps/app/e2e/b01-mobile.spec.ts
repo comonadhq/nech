@@ -1,7 +1,14 @@
 import { expect, type Page } from "@playwright/test";
 import { assertZeroAxeViolations, test, webOrigin } from "./support/harness";
 import { choosePageAction } from "./support/people";
-import { backToChats, menuButton, openMenu, tabs } from "./support/phone";
+import {
+  backToChats,
+  back,
+  morePage,
+  moreTab,
+  tab,
+  tabs,
+} from "./support/phone";
 
 async function assertNoHorizontalOverflow(
   page: Page,
@@ -23,8 +30,8 @@ async function assertSingleNavLandmark(page: Page): Promise<void> {
   ).toHaveCount(1);
 }
 
-test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow gates", () => {
-  test("[control:b01-mobile-overflow-app] renders the tabs and the left drawer across auth and workspace views with zero overflow and zero WCAG violations", async ({
+test.describe("B01 mobile 390x844 shell, More, and zero-overflow gates", () => {
+  test("[control:b01-mobile-overflow-app] renders the tabs and More across auth and workspace views with zero overflow and zero WCAG violations", async ({
     page,
     board,
   }) => {
@@ -57,15 +64,11 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
     await page.waitForURL(`${webOrigin}/w/${board.slug}/chats`);
     await assertNoHorizontalOverflow(page, "Chats");
     await assertZeroAxeViolations(page, "Chats (390x844)");
-    const drawer = await openMenu(page);
-    const drawerBox = await drawer.boundingBox();
-    expect(drawerBox).not.toBeNull();
-    if (drawerBox !== null) {
-      expect(drawerBox.x).toBeLessThanOrEqual(1);
-    }
+    await moreTab(page).click();
+    await expect(morePage(page)).toBeVisible();
     await assertSingleNavLandmark(page);
-    await assertNoHorizontalOverflow(page, "Chats with open drawer");
-    await assertZeroAxeViolations(page, "Chats open drawer (390x844)");
+    await assertNoHorizontalOverflow(page, "More");
+    await assertZeroAxeViolations(page, "More (390x844)");
 
     const viewsToCheck = [
       ["Library", "Artefacts", `/w/${board.slug}/artefacts`],
@@ -79,7 +82,7 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
 
     const checkView = async (label: string, expectedPath: string) => {
       await page.waitForURL((url) => url.pathname === expectedPath);
-      await expect(drawer).not.toBeVisible();
+
       await expect(
         page.getByRole("heading", { level: 1 }).first(),
       ).toBeVisible();
@@ -87,17 +90,10 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
       await assertNoHorizontalOverflow(page, label);
       await assertZeroAxeViolations(page, `${label} (390x844)`);
     };
-    const openDestination = async (destination: string) => {
-      if (!(await drawer.isVisible())) {
-        await openMenu(page);
-      }
-      await drawer
+    for (const [destination, label, expectedPath] of viewsToCheck) {
+      await morePage(page)
         .getByRole("link", { name: destination, exact: true })
         .click();
-    };
-
-    for (const [destination, label, expectedPath] of viewsToCheck) {
-      await openDestination(destination);
       if (destination === "Settings") {
         if (label !== "Settings")
           await page
@@ -110,24 +106,30 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
           .getByRole("link", { name: label, exact: true })
           .click();
       await checkView(label, expectedPath);
+      await expect(tabs(page)).toBeHidden();
+      await back(page).click();
+      await expect(page).toHaveURL(board.url + "more");
     }
 
     const peoplePath = `/w/${board.slug}/agents`;
-    await openDestination("People and AI");
+    await tab(page, "People and AI").click();
     await expect(page.getByTestId("people-row").first()).toBeVisible();
     await checkView("People and AI", peoplePath);
     await choosePageAction(page, "Connections and keys");
     await checkView("Connections and keys", `/w/${board.slug}/connections`);
+    await back(page).click();
+    await expect(page).toHaveURL(board.url + "agents");
     await page.goto(`${webOrigin}/w/${board.slug}/contacts`);
     await expect(page.getByTestId("people-empty")).toBeVisible();
     await checkView("Contacts", peoplePath);
 
-    await openDestination("Home");
+    await tab(page, "Home").click();
     await checkView("Home", `/w/${board.slug}`);
     await page.getByRole("button", { name: "More", exact: true }).click();
     await page.getByRole("menuitem", { name: "All approvals" }).click();
     await checkView("Work", `/w/${board.slug}/work`);
-    await openDestination("Work");
+    await tab(page, "Home").click();
+    await tab(page, "Work").click();
     await checkView("Work", `/w/${board.slug}/work`);
 
     await page.goto(webOrigin + "/onboarding");
@@ -138,7 +140,7 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
     await assertZeroAxeViolations(page, "/onboarding (390x844)");
   });
 
-  test("[control:b01-same-route-drawer-close] closes mobile drawer on active link tap", async ({
+  test("[control:phone-more-direct] Back replaces a direct link with More", async ({
     page,
     board,
   }) => {
@@ -153,12 +155,10 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
     expect(headingFit.scrollWidth).toBeLessThanOrEqual(headingFit.clientWidth);
 
     await page.goto(webOrigin + `/w/${board.slug}/memory`);
-    await menuButton(page).click();
-    const drawer = page.getByTestId("mobile-nav-drawer");
-    await expect(drawer).toBeVisible();
-    await drawer.getByRole("link", { name: "Library", exact: true }).click();
-    await expect(drawer).not.toBeVisible();
-    expect(new URL(page.url()).pathname).toBe(`/w/${board.slug}/memory`);
+    await back(page).click();
+    await expect(page).toHaveURL(board.url + "more");
+    await page.goBack();
+    await expect(page).toHaveURL(board.url + "channels/general");
 
     await page.goto(webOrigin + `/w/${board.slug}/connections`);
     await expect(
@@ -168,55 +168,21 @@ test.describe("B01 mobile 390x844 shell, drawer navigation, and zero-overflow ga
     await assertZeroAxeViolations(page, "member /connections (390x844)");
   });
 
-  test("[control:b01-resize-drawer-race] clears drawer backdrop and scroll-lock on desktop resize and preserves QuickSwitcher across resize", async ({
+  test("[control:phone-more-resize] More and Quick switch survive a resize across the sidebar boundary", async ({
     page,
     board,
   }) => {
-    await board.alice.login(page, "memory");
-
-    const drawer = page.getByTestId("mobile-nav-drawer");
-    await menuButton(page).click();
-    await expect(drawer).toBeVisible();
-
-    await page.setViewportSize({ width: 1280, height: 800 });
-    const navCountDuringExit = await page
-      .locator('nav[aria-label="Workspace navigation"]')
-      .count();
-    expect(navCountDuringExit).toBeLessThanOrEqual(1);
-    await expect(drawer).not.toBeVisible();
-    await expect(page.locator('[data-slot="drawer-backdrop"]')).toHaveCount(0);
-    await expect(
-      page.locator('aside[aria-label="Workspace navigation"]'),
-    ).toBeVisible();
-    await expect(tabs(page)).toBeHidden();
-    await assertSingleNavLandmark(page);
-
-    const overflowAfterResize = await page.evaluate(() => ({
-      bodyOverflow: document.body.style.overflow,
-      docOverflow: document.documentElement.style.overflow,
-    }));
-    expect(overflowAfterResize.bodyOverflow).not.toBe("hidden");
-    expect(overflowAfterResize.docOverflow).not.toBe("hidden");
-
-    await page.setViewportSize({ width: 767, height: 844 });
-    await expect(menuButton(page)).toBeVisible();
-    await menuButton(page).click();
-    await expect(drawer).toBeVisible();
-
-    await page.setViewportSize({ width: 768, height: 844 });
-    await expect(drawer).not.toBeVisible();
-    await expect(
-      page.locator('aside[aria-label="Workspace navigation"]'),
-    ).toBeVisible();
-    await assertSingleNavLandmark(page);
-
-    await page.setViewportSize({ width: 390, height: 844 });
-    await expect(menuButton(page)).toBeVisible();
-    await menuButton(page).click();
-    await expect(drawer).toBeVisible();
-
+    await board.alice.login(page, "more");
+    for (const width of [1280, 767, 768, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect(morePage(page)).toBeVisible();
+      await expect(tabs(page)).toHaveCount(width < 768 ? 1 : 0);
+      await expect(
+        page.getByRole("complementary", { name: "Workspace navigation" }),
+      ).toHaveCount(width >= 768 ? 1 : 0);
+      await assertSingleNavLandmark(page);
+    }
     await page.keyboard.press("ControlOrMeta+k");
-    await expect(drawer).not.toBeVisible();
     const quickHeading = page.getByRole("heading", { name: "Quick switch" });
     await expect(quickHeading).toBeVisible();
     await assertNoHorizontalOverflow(page, "QuickSwitcher (390x844)");

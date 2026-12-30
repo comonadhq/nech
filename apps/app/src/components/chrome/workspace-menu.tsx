@@ -35,14 +35,12 @@ import { usePageRefresh } from "./page-refresh";
 
 export interface WorkspaceMenuProps {
   readonly view: WorkspaceShellView;
-  readonly variant: "header" | "rail";
-  readonly onNavigate?: (() => void) | undefined;
+  readonly variant: "header" | "rail" | React.ReactElement;
 }
 
 export function WorkspaceMenu({
   view,
   variant,
-  onNavigate,
 }: WorkspaceMenuProps): React.JSX.Element {
   const refreshPage = usePageRefresh();
   const queryClient = useQueryClient();
@@ -135,7 +133,7 @@ export function WorkspaceMenu({
     },
     onSuccess: async (receipt) => {
       setRenameOpen(false);
-      if (receipt.workspaceSlug !== view.workspace.slug) return onNavigate?.();
+      if (receipt.workspaceSlug !== view.workspace.slug) return;
       toast.success(`Workspace updated to ${receipt.workspaceName}`);
       await queryClient.invalidateQueries({
         queryKey: ["workspace-shell", view.workspace.id],
@@ -171,7 +169,6 @@ export function WorkspaceMenu({
         {...{
           view,
           variant,
-          onNavigate,
           setInviteOpen,
           setDetailsOpen,
           setRenameOpen,
@@ -279,7 +276,7 @@ export function WorkspaceMenu({
           </DialogDescription>
           <div className="mt-4">
             <CreateWorkspaceForm
-              idPrefix={`menu-ws-${variant}`}
+              idPrefix={`menu-ws-${typeof variant === "string" ? variant : "more"}`}
               onCreated={(createdSlug) => {
                 setCreateOpen(false);
                 window.location.assign(
