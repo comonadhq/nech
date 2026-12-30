@@ -28,11 +28,14 @@ export function GuestWebView(): React.JSX.Element {
   if (guest.loading || (guest.bootNotice !== null && guest.session === null)) {
     return (
       <main
-        className="mx-auto max-w-xl space-y-4 px-4 py-10 sm:px-6"
+        className="mx-auto max-w-xl space-y-4 px-4 py-6 sm:px-6"
         data-testid="guest-loading-state"
       >
-        <p className="text-sm text-ink-muted">Nech opens the chat...</p>
-        {guest.bootNotice !== null ? (
+        {guest.bootNotice === null ? (
+          <p aria-live="polite" className="text-sm text-ink-muted">
+            Nech opens the chat...
+          </p>
+        ) : (
           <div className="space-y-3" data-testid="guest-boot-retry-alert">
             <Alert tone="warning">
               <AlertTitle>Nech cannot open the chat now</AlertTitle>
@@ -41,14 +44,14 @@ export function GuestWebView(): React.JSX.Element {
             <Button
               type="button"
               variant="secondary"
-              size="sm"
+              size="lg"
               onClick={guest.retryBoot}
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Try again</span>
             </Button>
           </div>
-        ) : null}
+        )}
       </main>
     );
   }
@@ -84,15 +87,7 @@ export function GuestWebView(): React.JSX.Element {
         onLogout={guest.logout}
       />
 
-      {guest.session.state === "pending_approval" ? (
-        <Alert tone="warning" data-testid="guest-pending-approval-alert">
-          <AlertTitle>A manager must let you in first</AlertTitle>
-          <AlertDescription>
-            You do not need to do anything. This page opens the chat when
-            somebody lets you in.
-          </AlertDescription>
-        </Alert>
-      ) : (
+      {guest.session.state === "active" ? (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
             <Badge
@@ -138,7 +133,7 @@ export function GuestWebView(): React.JSX.Element {
             onUpload={guest.uploadArtefact}
           />
         </>
-      )}
+      ) : null}
 
       <GuestConfirmDialog
         request={guest.pendingConfirm}
