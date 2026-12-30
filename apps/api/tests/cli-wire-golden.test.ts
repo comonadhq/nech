@@ -247,6 +247,7 @@ const cases = [
   write("messages send --conversation #general --text-stdin --mention @Alex"),
   `messages search plan ${conversation} --sender @Alex --limit 10`,
   "inbox poll --after 22 --unread-only --limit 5",
+  `wait ${conversation} --thread ${second} --after 22 --unread-only --limit 5 --timeout 30s`,
   `requests list --role claimable --status open ${conversation} --match-capabilities --cursor page --limit 8`,
   "requests get " + id,
   write(
@@ -410,6 +411,14 @@ test("[control:b16-cli-wire-golden] exact serialized commands and decoded door i
               authenticated: authorization === "Bearer " + pat,
               redirect: init.redirect,
             });
+            if (path === "/v1/inbox/wait")
+              return Response.json({
+                changed: false,
+                timedOut: true,
+                items: [],
+                hasMore: false,
+                nextCursor: "22",
+              });
             if (path === "/v1/realtime/events")
               return new Response("event: ready\ndata: {}\n\n");
             if (path === "/v1/workspace-shell")

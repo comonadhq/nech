@@ -152,6 +152,8 @@ export {
   type HumanWorkspaceMembershipDto,
   type HumanWorkspacesResponseDto,
   type InboxItemDto,
+  type InboxWaitInputDto,
+  type InboxWaitResultDto,
   type InboxPollInputDto,
   type InboxPollResponseDto,
   type IssueCredentialInputDto,

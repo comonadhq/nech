@@ -342,6 +342,23 @@ export const CLI_OPERATIONS: readonly CliOperation[] = [
     messages,
     [],
     ["afterCursor", "unreadOnly", "limit"],
+    ["/nextCursor"],
+  ),
+  door(
+    "inbox.wait",
+    "GET",
+    "/v1/inbox/wait",
+    messages,
+    [],
+    [
+      "afterCursor",
+      "conversationId",
+      "threadRootMessageId",
+      "unreadOnly",
+      "limit",
+      "timeoutSeconds",
+    ],
+    ["/changed", "/timedOut", "/nextCursor"],
   ),
   door(
     "requests.list",

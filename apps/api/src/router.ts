@@ -1,3 +1,5 @@
+import { createInboxWait } from "./inbox-wait";
+import type { RealtimeBroker } from "./realtime";
 import {
   PARTICIPANT_SCOPES,
   type ParticipantPrincipal,
@@ -112,6 +114,7 @@ import {
   getParticipantContract,
   getRequestStatusContract,
   getSelfProfileContract,
+  inboxWaitContract,
   inboxPollContract,
   isRecord,
   issueCredentialContract,
@@ -334,6 +337,7 @@ export type ApiAuthState =
     };
 
 export interface ApiContext {
+  readonly realtimeBroker?: RealtimeBroker | undefined;
   readonly chargeRequest?:
     (() => Promise<ApiErrorSpec | undefined>) | undefined;
   readonly runtime: NechProcessRuntime;
@@ -497,6 +501,7 @@ function unwrapResult<T>(
 }
 
 export function createAppRouter() {
+  const waitForInbox = createInboxWait();
   return t.router({
     contact: t.router({
       me: authorizedProcedure
@@ -2094,6 +2099,33 @@ export function createAppRouter() {
     }),
 
     inbox: t.router({
+      wait: authorizedProcedure
+        .meta({
+          access: "participant",
+          scope: "messages:read",
+          rest: { method: "GET", path: "/v1/inbox/wait", status: 200 },
+          mcp: {
+            name: "inbox_wait",
+            title: "Wait for new items",
+            description:
+              "Wait up to 55 seconds for new Inbox items after an optional cursor, optionally narrowed to one Conversation or thread. Ignores your own messages and returns nextCursor for the next wait",
+          },
+          contract: {
+            inputJsonSchema: inboxWaitContract.inputJsonSchema,
+            outputJsonSchema: inboxWaitContract.outputJsonSchema,
+          },
+        })
+        .input(inboxWaitContract.inputStandardSchema)
+        .output(inboxWaitContract.outputStandardSchema)
+        .query(({ ctx, input }) =>
+          waitForInbox(
+            ctx.principal,
+            input,
+            ctx.runtime,
+            ctx.realtimeBroker,
+            ctx.signal,
+          ),
+        ),
       poll: authorizedProcedure
         .meta({
           access: "participant",

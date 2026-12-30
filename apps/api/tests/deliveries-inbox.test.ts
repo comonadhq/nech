@@ -24,6 +24,7 @@ import {
   noticeQueue,
 } from "../../../packages/runtime/tests/notices";
 import { createApiApp, createJoseJwtVerifier } from "../src";
+import { createRealtimeBroker, type RealtimeObserver } from "../src/realtime";
 import { stackSetting } from "../../../tooling/stack-settings";
 
 const ADMIN_URL = stackSetting("NECH_TEST_ADMIN_DB_URL");
@@ -75,6 +76,9 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
   let runtimeDb: RlsDb;
   let processRuntime: NechProcessRuntime;
   let app: ReturnType<typeof createApiApp>;
+  let broker: ReturnType<typeof createRealtimeBroker>;
+  const observers = new Set<RealtimeObserver>();
+  let afterCheck: (() => Promise<void>) | undefined;
   let ownerAJwt: string;
   let memberAJwt: string;
   let ownerBJwt: string;
@@ -184,14 +188,39 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
       issuer: TEST_ISSUER,
       audience: TEST_AUDIENCE,
     });
+    broker = createRealtimeBroker({
+      rlsDb: runtimeDb,
+      directDatabaseUrl: RUNTIME_URL,
+      lookupStore: createPgCredentialLookupStore(runtimeDb),
+    });
+    broker.setListenerReadyForTest(true);
     app = createApiApp({
-      runtime: processRuntime,
+      realtimeBroker: {
+        ...broker,
+        observe(observer) {
+          observers.add(observer);
+          const unsubscribe = broker.observe(observer);
+          return () => {
+            observers.delete(observer);
+            unsubscribe();
+          };
+        },
+      },
+      runtime: {
+        ...processRuntime,
+        runCheckInboxWait: async (...args) => {
+          const result = await processRuntime.runCheckInboxWait(...args);
+          await afterCheck?.();
+          return result;
+        },
+      },
       lookupStore: createPgCredentialLookupStore(runtimeDb),
       jwtVerifier,
     });
   });
 
   afterAll(async () => {
+    await broker.shutdown();
     await processRuntime.dispose();
     await runtimeDb.close();
     await admin.end({ timeout: 5 });
@@ -1003,5 +1032,278 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
       }),
     );
     expect(trpcRedriveNotFound.status).toBe(404);
+  });
+  function wait(
+    query: string,
+    headers = memberAHeaders(),
+    signal?: AbortSignal,
+  ) {
+    return app.request("/v1/inbox/wait?" + query, {
+      headers,
+      ...(signal ? { signal } : {}),
+    });
+  }
+  async function send(
+    conversationId: string,
+    threadRootMessageId?: string,
+    headers = ownerAHeaders(),
+  ) {
+    const res = await app.request("/v1/messages", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        conversationId,
+        threadRootMessageId,
+        idempotencyKey: randomUUID(),
+        blocks: [{ type: "text", text: "Waiting for a reply" }],
+      }),
+    });
+    expect(res.status).toBe(201);
+    const msg = await readJsonObj(res);
+    if (typeof msg.id !== "string") throw Error("Missing message id");
+    return msg.id;
+  }
+  async function subscribed(count: number) {
+    for (let i = 0; i < 200 && observers.size !== count; i++)
+      await Bun.sleep(5);
+    expect(observers.size).toBe(count);
+  }
+  test("[control:wait-isolation] wait snapshots history, preserves filtered cursors and denies inaccessible conversations immediately", async () => {
+    const first = await wait("timeoutSeconds=0", guestAHeaders());
+    expect(first.status).toBe(200);
+    const snapshot = await readJsonObj(first);
+    expect(snapshot).toMatchObject({
+      changed: false,
+      timedOut: true,
+      items: [],
+      hasMore: false,
+    });
+    const after = String(snapshot.nextCursor);
+    const root = await send(convPublicAId);
+    const other = await send(convPublicAId);
+    const child = await send(convPublicAId, root);
+    await send(convPrivateAId);
+    const filter =
+      "&conversationId=" +
+      convPublicAId.toUpperCase() +
+      "&threadRootMessageId=" +
+      root.toUpperCase();
+    const probe = "timeoutSeconds=0&afterCursor=" + after;
+    const page = await readJsonObj(
+      await wait(probe + filter + "&limit=1", guestAHeaders()),
+    );
+    expect(page).toMatchObject({
+      changed: true,
+      timedOut: false,
+      hasMore: true,
+      items: [{ message: { id: root } }],
+    });
+    const reply = await readJsonObj(
+      await wait(
+        "timeoutSeconds=0&afterCursor=" + String(page.nextCursor) + filter,
+        guestAHeaders(),
+      ),
+    );
+    expect(reply).toMatchObject({
+      hasMore: false,
+      items: [{ message: { id: child } }],
+    });
+    expect(reply.nextCursor).toBe(
+      Array.isArray(reply.items) && reply.items[0].inboxCursor,
+    );
+    const all = await readJsonObj(await wait(probe, guestAHeaders()));
+    expect(all.items).toMatchObject([
+      { message: { id: root } },
+      { message: { id: other } },
+      { message: { id: child } },
+    ]);
+    expect(
+      await readJsonObj(
+        await wait(
+          probe +
+            "&conversationId=" +
+            convPublicAId +
+            "&threadRootMessageId=" +
+            randomUUID(),
+          guestAHeaders(),
+        ),
+      ),
+    ).toEqual({
+      changed: false,
+      timedOut: true,
+      items: [],
+      hasMore: false,
+      nextCursor: after,
+    });
+    for (const query of [
+      "threadRootMessageId=" + root,
+      "limit=51",
+      "timeoutSeconds=56",
+      "timeoutSeconds=-1",
+      "timeoutSeconds=1.1",
+    ]) {
+      expect((await wait(query)).status).toBe(400);
+    }
+    expect(
+      await readJsonObj(
+        await wait("conversationId=" + convPrivateAId, guestAHeaders()),
+      ),
+    ).toMatchObject({ error: { code: "CONVERSATION_UNAVAILABLE" } });
+  });
+  test("a filtered timeout leaves another visible conversation available", async () => {
+    const snapshot = await readJsonObj(
+      await wait("timeoutSeconds=0", ownerAHeaders()),
+    );
+    const probe = "timeoutSeconds=0&afterCursor=" + String(snapshot.nextCursor);
+    const id = await send(convPrivateAId, undefined, agentAHeaders());
+    expect(
+      await readJsonObj(
+        await wait(probe + "&conversationId=" + convPublicAId, ownerAHeaders()),
+      ),
+    ).toEqual(snapshot);
+    expect(await readJsonObj(await wait(probe, ownerAHeaders()))).toMatchObject(
+      { changed: true, items: [{ message: { id } }] },
+    );
+  });
+  test("[control:wait-live] wait wakes on committed replies, ignores self and catches up after reconnect", async () => {
+    const { nextCursor } = await readJsonObj(await wait("timeoutSeconds=0"));
+    const query = "timeoutSeconds=3&afterCursor=" + String(nextCursor);
+    const pending = wait(query);
+    await subscribed(1);
+    const inject = (m: string) =>
+      broker.injectNotification(
+        JSON.stringify({
+          t: "message.created",
+          w: wsAId,
+          c: convPublicAId,
+          m,
+          s: "1",
+        }),
+      );
+    inject(await send(convPublicAId, undefined, memberAHeaders()));
+    const id = await send(convPublicAId);
+    inject(id);
+    const page = await readJsonObj(await pending);
+    expect(page).toMatchObject({ changed: true, items: [{ message: { id } }] });
+    const reconnect = wait(
+      "timeoutSeconds=3&afterCursor=" + String(page.nextCursor),
+    );
+    await subscribed(1);
+    const missed = await send(convPublicAId);
+    for (const observer of observers) observer.onListen?.({ reconnect: true });
+    expect(await readJsonObj(await reconnect)).toMatchObject({
+      changed: true,
+      items: [{ message: { id: missed } }],
+    });
+    expect(observers.size).toBe(0);
+  });
+  test("[control:wait-cap] wait returns on timeout and releases all five slots on disconnect", async () => {
+    expect(await readJsonObj(await wait("timeoutSeconds=1"))).toMatchObject({
+      changed: false,
+      timedOut: true,
+    });
+    const controller = new AbortController();
+    const requests = Array.from({ length: 5 }, () =>
+      wait("timeoutSeconds=5", memberAHeaders(), controller.signal),
+    );
+    try {
+      await subscribed(5);
+      expect((await wait("timeoutSeconds=1")).status).toBe(429);
+    } finally {
+      controller.abort();
+      await Promise.all(requests);
+    }
+    expect(observers.size).toBe(0);
+    expect((await wait("timeoutSeconds=0")).status).toBe(200);
+  });
+  test("[control:wait-race] a burst while the snapshot returns schedules just one more read", async () => {
+    const snapshot = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    let checks = 0;
+    afterCheck = async () => {
+      checks++;
+      snapshot.resolve();
+      await resume.promise;
+    };
+    try {
+      const pending = wait("timeoutSeconds=3");
+      await snapshot.promise;
+      expect(observers.size).toBe(1);
+      const id = await send(convPublicAId);
+      for (let i = 0; i < 20; i++)
+        broker.injectNotification(
+          JSON.stringify({
+            t: "message.created",
+            w: wsAId,
+            c: convPublicAId,
+            m: id,
+            s: "1",
+          }),
+        );
+      resume.resolve();
+      expect(await readJsonObj(await pending)).toMatchObject({
+        changed: true,
+        items: [{ message: { id } }],
+      });
+      expect(checks).toBe(2);
+    } finally {
+      resume.resolve();
+      afterCheck = undefined;
+    }
+  });
+  test("[control:wait-credential] a revoked guest credential ends an unfiltered wait", async () => {
+    const pending = wait("timeoutSeconds=4", guestAHeaders());
+    await subscribed(1);
+    await admin`update private.credentials set revoked_at=now() where id=${credGuestAId}`;
+    broker.injectNotification(
+      JSON.stringify({
+        t: "auth.credential",
+        w: wsAId,
+        p: partGuestAId,
+        k: credGuestAId,
+      }),
+    );
+    expect((await pending).status).toBe(403);
+    expect(observers.size).toBe(0);
+  });
+  test("[control:wait-membership] membership loss ends a wait during a quiet period", async () => {
+    const pending = wait("conversationId=" + convPublicAId);
+    await subscribed(1);
+    await admin`update public.conversation_members set revoked_at=now() where workspace_id=${wsAId} and conversation_id=${convPublicAId} and participant_id=${partMemberAId}`;
+    broker.injectNotification(
+      JSON.stringify({
+        t: "membership.changed",
+        w: wsAId,
+        c: convPublicAId,
+        p: partMemberAId,
+      }),
+    );
+    expect((await pending).status).toBe(404);
+    expect(observers.size).toBe(0);
+  });
+  test("[control:wait-listen] PostgreSQL wakes an idle wait without an injected notification", async () => {
+    expect((await broker.start()).ok).toBe(true);
+    const ready = Promise.withResolvers<void>();
+    afterCheck = async () => {
+      ready.resolve();
+    };
+    try {
+      const pending = wait("timeoutSeconds=25", ownerAHeaders());
+      await ready.promise;
+      const id = await send(convPrivateAId, undefined, agentAHeaders());
+      expect(await readJsonObj(await pending)).toMatchObject({
+        changed: true,
+        items: [{ message: { id } }],
+      });
+    } finally {
+      afterCheck = undefined;
+    }
+  });
+  test("[control:wait-shutdown] broker shutdown ends a wait and removes its observer", async () => {
+    const pending = wait("timeoutSeconds=4", agentAHeaders());
+    await subscribed(1);
+    await broker.shutdown();
+    expect((await pending).status).toBe(503);
+    expect(observers.size).toBe(0);
   });
 });

@@ -286,6 +286,7 @@ async function resolveApiContext(
   );
   const context = {
     runtime: deps.runtime,
+    realtimeBroker: deps.realtimeBroker,
     signal: request.signal,
     canonicalMcpResource,
     ...(checkUncachedCimdFetchRateLimit !== undefined
@@ -1428,6 +1429,11 @@ export function createBunApiFetchHandler(app: Hono) {
         const path = new URL(request.url).pathname;
         if (path === "/v1/realtime/events" || path === "/mcp") {
           server.timeout(request, 0);
+        } else if (
+          path === "/v1/inbox/wait" ||
+          (path.startsWith("/trpc/") && path.includes("inbox.wait"))
+        ) {
+          server.timeout(request, 60);
         } else if (canWaitForAPicture(path)) {
           server.timeout(request, PICTURE_WAIT_SECONDS);
         }

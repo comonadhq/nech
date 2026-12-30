@@ -1,3 +1,12 @@
+export {
+  InboxWaitInputSchema,
+  InboxWaitResultSchema,
+  inboxWaitPage,
+  inboxWaitSignal,
+  parseInboxWaitQuery,
+  type InboxWaitInput,
+  type InboxWaitResult,
+} from "./inbox-wait";
 import { Data } from "effect";
 export class ContactRateLimited extends Data.TaggedError("RateLimited")<{
   readonly retryAfterMs: number;

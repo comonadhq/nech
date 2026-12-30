@@ -1,3 +1,4 @@
+import { runCli } from "../../../packages/sdk/cli/src/cli";
 import { randomUUID } from "node:crypto";
 import { parseMemoryId } from "@nech/auth";
 import {
@@ -3753,6 +3754,7 @@ export async function* runDoorParitySections(
     readOnlyToolNames.includes("messages_list_revisions") &&
     readOnlyToolNames.includes("messages_search") &&
     readOnlyToolNames.includes("conversations_mark_read") &&
+    readOnlyToolNames.includes("inbox_wait") &&
     readOnlyToolNames.includes("inbox_poll") &&
     !readOnlyToolNames.includes("messages_send") &&
     !readOnlyToolNames.includes("messages_edit") &&
@@ -3773,6 +3775,7 @@ export async function* runDoorParitySections(
     !sendOnlyToolNames.includes("messages_list_revisions") &&
     !sendOnlyToolNames.includes("messages_search") &&
     !sendOnlyToolNames.includes("conversations_mark_read") &&
+    !sendOnlyToolNames.includes("inbox_wait") &&
     !sendOnlyToolNames.includes("inbox_poll") &&
     allRequestMcpTools.every((tool) => !sendOnlyToolNames.includes(tool)) &&
     allArtefactMcpTools.every((tool) => !sendOnlyToolNames.includes(tool)) &&
@@ -4530,6 +4533,64 @@ export async function* runDoorParitySections(
     detail: inboxPollMatched
       ? "all 3 doors returned identical non-empty unread InboxPollResponse"
       : "mismatch across doors on inbox.poll",
+  });
+
+  const probe = { afterCursor: "0", timeoutSeconds: 0, limit: 1 };
+  const waitOutcomes = {
+    trpc: await callGenericTrpcDoor(
+      app,
+      "query",
+      "inbox.wait",
+      agentHeaders,
+      probe,
+    ),
+    rest: await callGenericRestDoor(
+      app,
+      "GET",
+      "/v1/inbox/wait",
+      agentHeaders,
+      probe,
+    ),
+    mcp: await callGenericMcpDoor(app, "inbox_wait", agentHeaders, probe),
+  };
+  let cliOutput = "";
+  const exit = await runCli(
+    ["wait", "--after", "0", "--timeout", "0", "--limit", "1", "--json"],
+    {
+      NECH_CONFIG_PATH: "/tmp/" + randomUUID(),
+      NECH_API_URL: "http://localhost",
+      NECH_WORKSPACE_ID: fixture.workspaceId,
+      NECH_TOKEN: fixture.agentToken,
+    },
+    {
+      stdin: async () => "",
+      stdout: (text) => {
+        cliOutput += text;
+      },
+      stderr: () => {},
+    },
+    { fetch: async (url, init) => app.fetch(new Request(url, init)) },
+  );
+  rawTexts.push(
+    ...Object.values(waitOutcomes).map((outcome) => outcome.rawText),
+    cliOutput,
+  );
+  const waitMatched =
+    exit === 0 &&
+    Object.values(waitOutcomes).every(
+      (outcome) =>
+        outcome.ok &&
+        isRecord(outcome.body) &&
+        outcome.body.changed === true &&
+        JSON.stringify(outcome.body) === cliOutput.trim(),
+    );
+  cases.push({
+    name: "b20-inbox-wait-parity",
+    matched: waitMatched,
+    outcomes: waitOutcomes,
+    detail: waitMatched
+      ? "tRPC, REST, MCP and CLI returned the same inbox page"
+      : "inbox.wait did not agree across clients",
   });
 
   const invalidInboxBoolOutcomes = {

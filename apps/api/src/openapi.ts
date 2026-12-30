@@ -821,7 +821,11 @@ export function buildOpenApiDocument(
       case "participant":
         operation = {
           operationId: door.procedurePath,
-          description: door.meta.mcp.description,
+          description:
+            door.procedurePath === "inbox.wait"
+              ? door.meta.mcp.description +
+                ". Omit afterCursor to start now. Use a separate cursor for each filter. The default wait is 25 seconds. Set timeoutSeconds to 0 for one immediate check. A thread requires conversationId."
+              : door.meta.mcp.description,
           security: [{ bearerAuth: [] }],
           parameters,
           "x-nech-scope": door.meta.scope,
