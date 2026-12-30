@@ -75,6 +75,9 @@ test("[control:guest-wait-phone] a guest sees who can let them in before the cha
       "Board / #General",
     );
     await expect(tab.getByText(/You are here as Dana Reed/)).toBeVisible();
+    await expect(tab.getByTestId("guest-guardrails-banner")).toContainText(
+      "A manager must let you in first",
+    );
     await expect(tab.getByText("Before you write")).toHaveCount(0);
     await expect(tab.getByTestId("webmcp-status")).toHaveCount(0);
     await thumb(tab.getByTestId("guest-logout-button"));

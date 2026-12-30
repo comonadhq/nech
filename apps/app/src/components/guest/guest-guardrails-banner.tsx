@@ -122,13 +122,15 @@ export function GuestGuardrailsBanner({
       ) : null}
 
       {session.state === "pending_approval" ? (
-        <Alert tone="warning" data-testid="guest-pending-approval-alert">
-          <AlertTitle>A manager must let you in first</AlertTitle>
-          <AlertDescription>
-            You do not need to do anything. This page opens the chat when
-            somebody lets you in.
-          </AlertDescription>
-        </Alert>
+        <div data-testid="guest-guardrails-banner">
+          <Alert tone="warning" data-testid="guest-pending-approval-alert">
+            <AlertTitle>A manager must let you in first</AlertTitle>
+            <AlertDescription>
+              You do not need to do anything. This page opens the chat when
+              somebody lets you in.
+            </AlertDescription>
+          </Alert>
+        </div>
       ) : (
         <ActiveGuardrails
           session={session}
