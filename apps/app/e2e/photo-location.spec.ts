@@ -155,6 +155,7 @@ test("[control:photo-before-guest] the guest sees why the photo stays on the dev
   try {
     await joinChat(tab, link);
     const calls = uploads(tab);
+    await tab.getByRole("button", { name: "Files", exact: true }).click();
     const input = tab.locator('#guest-artefact-file-input input[type="file"]');
     const form = tab.getByTestId("guest-artefacts-panel");
     await input.setInputFiles(PRIVATE);

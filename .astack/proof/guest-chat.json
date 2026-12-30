@@ -36,6 +36,10 @@
       "obligation": "GUEST-CHAT-03"
     },
     {
+      "path": "apps/app/e2e/photo-location.spec.ts",
+      "obligation": "GUEST-CHAT-03"
+    },
+    {
       "path": "apps/app/e2e/share-flow.spec.ts",
       "obligation": "GUEST-CHAT-01"
     },
