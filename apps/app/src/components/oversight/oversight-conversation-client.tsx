@@ -256,7 +256,7 @@ export function OversightConversationClient({
     ) : null;
 
   return (
-    <ShellMain className="relative min-h-[calc(100dvh-var(--shell-top)-var(--shell-bottom))] md:h-[calc(100dvh-var(--shell-top)-var(--shell-bottom))] md:min-h-0 md:overflow-hidden">
+    <ShellMain className="relative h-[calc(100dvh-var(--shell-top)-var(--shell-bottom))] min-h-0 overflow-hidden">
       <OversightConversationHeader
         workspaceSlug={workspaceSlug}
         workspaceScope={workspaceScope}
@@ -277,20 +277,36 @@ export function OversightConversationClient({
         }}
         className="flex min-h-0 flex-1 flex-col"
       >
-        <div className="shrink-0 overflow-x-auto border-b border-edge bg-surface px-4 py-1">
-          <TabsList aria-label="Parts of this conversation">
-            <TabsTab value="messages">Messages</TabsTab>
-            <TabsTab value="requests">Requests</TabsTab>
-            <TabsTab value="handoffs">Handoffs</TabsTab>
-            <TabsTab value="approvals">Approvals</TabsTab>
-            <TabsTab value="knowledge">Knowledge</TabsTab>
-            <TabsTab value="memory">Memory</TabsTab>
-            <TabsTab value="artefacts">Artefacts</TabsTab>
-            <TabsTab value="members">
+        <div className="shrink-0">
+          <TabsList look="line" aria-label="Parts of this conversation">
+            <TabsTab look="line" value="messages">
+              Messages
+            </TabsTab>
+            <TabsTab look="line" value="requests">
+              Requests
+            </TabsTab>
+            <TabsTab look="line" value="handoffs">
+              Handoffs
+            </TabsTab>
+            <TabsTab look="line" value="approvals">
+              Approvals
+            </TabsTab>
+            <TabsTab look="line" value="knowledge">
+              Knowledge
+            </TabsTab>
+            <TabsTab look="line" value="memory">
+              Memory
+            </TabsTab>
+            <TabsTab look="line" value="artefacts">
+              Artefacts
+            </TabsTab>
+            <TabsTab look="line" value="members">
               Members ({conversation.members.length})
             </TabsTab>
             {isChannel ? (
-              <TabsTab value="instructions">Instructions</TabsTab>
+              <TabsTab look="line" value="instructions">
+                Instructions
+              </TabsTab>
             ) : null}
           </TabsList>
         </div>

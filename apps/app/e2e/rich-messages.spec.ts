@@ -1372,14 +1372,23 @@ test.describe("Rich message presentation E2E", () => {
         .click();
 
       await mobilePage.goto(`${webOrigin}/w/${board.slug}/communications`);
+      await expect(mobilePage.getByTestId("realtime-status")).toHaveText(
+        "Live",
+      );
+      await mobilePage
+        .getByRole("button", { name: "Filter", exact: true })
+        .tap();
       await mobilePage.getByLabel("Also conversations that I am in").click();
       await mobilePage
         .getByLabel("Search the messages of your AI")
         .fill("previewwrapcheck");
-      await mobilePage.getByRole("button", { name: "Search" }).click();
+      await mobilePage
+        .getByRole("button", { name: "Search", exact: true })
+        .tap();
       const oversightSnippet = mobilePage
         .getByTestId("oversight-search-hit-snippet")
         .first();
+      await expect(oversightSnippet).toBeVisible();
       await expect(oversightSnippet).toContainText("previewwrapcheck");
       const oversightMetrics = await oversightSnippet.evaluate((el) => {
         const style = getComputedStyle(el);

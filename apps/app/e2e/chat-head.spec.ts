@@ -101,7 +101,7 @@ test("[control:chat-head-e2e-one-bar] at each width below the sidebar there is o
   }
 
   await page.goto(webOrigin + `/w/${board.slug}/knowledge`);
-  await expect(page.getByTestId("mobile-shell-bar")).toBeVisible();
+  await expect(page.getByTestId("mobile-shell-bar")).toBeHidden();
   await expect(back(page)).toHaveCount(1);
 
   await page.setViewportSize({ width: 768, height: 844 });

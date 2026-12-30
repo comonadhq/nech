@@ -5,6 +5,7 @@ import { parseAsString, useQueryState } from "nuqs";
 import * as React from "react";
 import { UUID_PATTERN } from "../lib/return-url";
 import type { WorkspaceShellView } from "../lib/workspace-shell-model";
+import { CreateButton, Subpage } from "./chrome/subpage";
 import { useDecisionStores } from "./home/decision-store";
 import { forgetDecidedItem } from "./home/use-agent-reports";
 import { AskQuestion } from "./knowledge/ask-question-dialog";
@@ -61,11 +62,58 @@ function KnowledgePanelBody({
   });
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Knowledge</h1>
-        <Button onClick={() => setAsking(true)}>Ask question</Button>
-      </div>
+    <Subpage
+      title="Knowledge"
+      embedded={conversationId !== undefined}
+      actions={
+        <CreateButton label="Ask question" onClick={() => setAsking(true)} />
+      }
+      filters={{
+        count: [
+          data.role !== "any",
+          data.status !== "all",
+          !conversationId && data.conversation !== "all",
+        ].filter(Boolean).length,
+        clear: () => {
+          data.setRole("any");
+          data.setStatus("all");
+          if (!conversationId) data.setConversation("all");
+        },
+        fields: (
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div>
+              <Choice
+                label="Role"
+                value={data.role}
+                options={KNOWLEDGE_ROLES}
+                onChange={data.setRole}
+              />
+            </div>
+            <div>
+              <Choice
+                label="Status"
+                value={data.status}
+                options={KNOWLEDGE_STATUSES}
+                onChange={data.setStatus}
+              />
+            </div>
+            {!conversationId ? (
+              <div>
+                <Choice
+                  label="Conversation"
+                  value={data.conversation}
+                  options={[
+                    { id: "all", label: "All conversations" },
+                    ...conversationOptions(view),
+                  ]}
+                  onChange={data.setConversation}
+                />
+              </div>
+            ) : null}
+          </div>
+        ),
+      }}
+    >
       {asking ? (
         <AskQuestion
           view={view}
@@ -92,37 +140,6 @@ function KnowledgePanelBody({
           onChanged={data.refreshAll}
         />
       ) : null}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div>
-          <Choice
-            label="Role"
-            value={data.role}
-            options={KNOWLEDGE_ROLES}
-            onChange={data.setRole}
-          />
-        </div>
-        <div>
-          <Choice
-            label="Status"
-            value={data.status}
-            options={KNOWLEDGE_STATUSES}
-            onChange={data.setStatus}
-          />
-        </div>
-        {!conversationId ? (
-          <div>
-            <Choice
-              label="Conversation"
-              value={data.conversation}
-              options={[
-                { id: "all", label: "All conversations" },
-                ...conversationOptions(view),
-              ]}
-              onChange={data.setConversation}
-            />
-          </div>
-        ) : null}
-      </div>
       <div className="grid gap-5 lg:grid-cols-[2fr_3fr]">
         <div className="space-y-2">
           {data.listError ? (
@@ -132,7 +149,8 @@ function KnowledgePanelBody({
             <Button
               key={item.id}
               variant={data.activeId === item.id ? "secondary" : "ghost"}
-              className="h-auto w-full justify-start whitespace-normal text-left"
+              size="lg"
+              className="h-auto w-full justify-start whitespace-normal text-left [overflow-wrap:anywhere]"
               onClick={() => onSelect(item.id)}
             >
               {item.question} · {item.status}
@@ -157,7 +175,7 @@ function KnowledgePanelBody({
           onCancel={data.cancelRequest}
         />
       </div>
-    </div>
+    </Subpage>
   );
 }
 

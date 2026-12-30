@@ -208,9 +208,10 @@ Trigger: a member opens a Workspace page on a screen narrower than 48rem.
 
 1. Five tabs open Home, Chats, Work, People and AI and More. Home counts items that need you. Chats counts Mentions and new direct Messages. Press the current tab to go to the top without closing anything.
 2. More has one row each for Library, Settings, your Workspace and your account. Library opens Memory. Settings includes Rules for AI. With two or more Workspaces, the More tab shows the letters of the current one.
-3. In Library, Settings, Connections and keys or AI to AI, press Back to return to the page you came from. Back skips changes between pages of Library or Settings. When you open a link directly, Back takes you to More. An open chat has "Back to Chats".
+3. In Library, Settings, Connections and keys or AI to AI, press Back to return to the page you came from. Back skips changes between pages of Library or Settings. When you open a link directly, Back takes you to More. A Channel or direct Message has "Back to Chats". An AI to AI conversation has Back.
 4. An open item covers the list and the tabs. Its bar has Back. Below 480 px in height, a link to More replaces the tabs and shows the sum of Home and Chats. More then also lists all four other main pages with their counts.
-5. When a page has its own bar, focus moves to its name.
+5. Each page has one bar with its name. In Library, the links to Memory, Knowledge and Artefacts sit just below it. Settings lists its links on the Settings page.
+6. On Memory, Knowledge, Artefacts, AI to AI and the Audit tab of Activity, select **Filter** to change the list. The number shows how many filters you changed. Select **Show results** to close the filters or **Clear filters** to restore the defaults.
 
 On an iPhone, the tabs and the buttons of an open item sit above the line at the bottom. When you turn the phone, the controls stay clear of the camera.
 

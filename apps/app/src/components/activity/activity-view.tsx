@@ -21,7 +21,8 @@ import {
   updateWorkspaceDeletion,
   type ActivityTab,
 } from "./activity-api";
-import { ChannelAuditPanel } from "./channel-audit-panel";
+import { Subpage } from "../chrome/subpage";
+import { ChannelAuditPanel, useAuditFilters } from "./channel-audit-panel";
 import { DeletionTabPanel } from "./deletion-tab-panel";
 import { ExportsTabPanel } from "./exports-tab-panel";
 import { RetentionTabPanel } from "./retention-tab-panel";
@@ -176,77 +177,84 @@ export function ActivityClient({
     });
   }
 
+  const audit = useAuditFilters(auditQuery);
   return (
-    <main className="space-y-4 p-4 sm:p-6">
-      <h1 className="text-2xl font-semibold">Activity</h1>
-      <Tabs
-        value={activeTab}
-        onValueChange={(value) => {
-          if (isActivityTab(value)) void setUrlTab(value);
-        }}
+    <main>
+      <Subpage
+        title="Activity"
+        filters={activeTab === "audit" ? audit.controls : undefined}
       >
-        <TabsList aria-label="Activity views">
-          {["Audit", "Retention", "Exports", "Deletion"].map((label) => (
-            <TabsTab key={label} value={label.toLowerCase()}>
-              {label}
-            </TabsTab>
-          ))}
-        </TabsList>
-        <TabsPanel value="audit">
-          <ChannelAuditPanel
-            workspaceSlug={workspaceSlug}
-            initialQuery={auditQuery}
-          />
-        </TabsPanel>
-        <TabsPanel value="retention">
-          <RetentionTabPanel
-            retention={retention}
-            change={change}
-            busy={busy}
-            onSave={(mayDelete) => void runAction(() => change.save(mayDelete))}
-          />
-        </TabsPanel>
-        <TabsPanel value="exports">
-          {initialExports === "owner_only" ? (
-            <p>{EXPORT_OWNER_ONLY}</p>
-          ) : (
-            <ExportsTabPanel
+        <Tabs
+          value={activeTab}
+          onValueChange={(value) => {
+            if (isActivityTab(value)) void setUrlTab(value);
+          }}
+        >
+          <TabsList look="line" aria-label="Activity views">
+            {["Audit", "Retention", "Exports", "Deletion"].map((label) => (
+              <TabsTab look="line" key={label} value={label.toLowerCase()}>
+                {label}
+              </TabsTab>
+            ))}
+          </TabsList>
+          <TabsPanel value="audit">
+            <ChannelAuditPanel
               workspaceSlug={workspaceSlug}
-              viewerParticipantId={viewerParticipantId}
-              exportsList={exportsQuery.data?.exports ?? null}
-              busy={busy}
-              onCreate={handleCreateExport}
-              onRefresh={refreshExports}
+              filters={audit.filters}
             />
-          )}
-        </TabsPanel>
-        <TabsPanel value="deletion">
-          <DeletionTabPanel
-            workspaceName={workspaceName}
-            deletionDueAt={retention.deletionDueAt}
-            viewerIsOwner={retention.viewerIsOwner}
-            viewerParticipantId={viewerParticipantId}
-            exports={
-              exportsQuery.isFetching
-                ? "loads"
-                : exportsQuery.isError
-                  ? "unknown"
-                  : (exportsQuery.data?.exports ?? "unknown")
-            }
-            onAsk={() => void exportsQuery.refetch()}
-            isUnknown={retentionQuery.isRefetchError}
-            busy={deletionMutation.isPending || retentionQuery.isFetching}
-            onChangeDeletion={handleChangeDeletion}
-            onLookAgain={() =>
-              void runAction(async () => {
-                await readRetention();
-              })
-            }
-          />
-        </TabsPanel>
-      </Tabs>
-      {error && <Alert tone="danger">{error}</Alert>}
-      {notice && <Alert tone="info">{notice}</Alert>}
+          </TabsPanel>
+          <TabsPanel value="retention">
+            <RetentionTabPanel
+              retention={retention}
+              change={change}
+              busy={busy}
+              onSave={(mayDelete) =>
+                void runAction(() => change.save(mayDelete))
+              }
+            />
+          </TabsPanel>
+          <TabsPanel value="exports">
+            {initialExports === "owner_only" ? (
+              <p>{EXPORT_OWNER_ONLY}</p>
+            ) : (
+              <ExportsTabPanel
+                workspaceSlug={workspaceSlug}
+                viewerParticipantId={viewerParticipantId}
+                exportsList={exportsQuery.data?.exports ?? null}
+                busy={busy}
+                onCreate={handleCreateExport}
+                onRefresh={refreshExports}
+              />
+            )}
+          </TabsPanel>
+          <TabsPanel value="deletion">
+            <DeletionTabPanel
+              workspaceName={workspaceName}
+              deletionDueAt={retention.deletionDueAt}
+              viewerIsOwner={retention.viewerIsOwner}
+              viewerParticipantId={viewerParticipantId}
+              exports={
+                exportsQuery.isFetching
+                  ? "loads"
+                  : exportsQuery.isError
+                    ? "unknown"
+                    : (exportsQuery.data?.exports ?? "unknown")
+              }
+              onAsk={() => void exportsQuery.refetch()}
+              isUnknown={retentionQuery.isRefetchError}
+              busy={deletionMutation.isPending || retentionQuery.isFetching}
+              onChangeDeletion={handleChangeDeletion}
+              onLookAgain={() =>
+                void runAction(async () => {
+                  await readRetention();
+                })
+              }
+            />
+          </TabsPanel>
+        </Tabs>
+        {error && <Alert tone="danger">{error}</Alert>}
+        {notice && <Alert tone="info">{notice}</Alert>}
+      </Subpage>
     </main>
   );
 }

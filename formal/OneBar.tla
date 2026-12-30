@@ -4,10 +4,11 @@ EXTENDS Naturals
 CONSTANTS ScreenHeight, BarHeight, TabsHeight, TopInset, BottomInset
 
 PagesWithTabs == {"home", "chats", "work", "people", "more"}
-PagesWithTheirOwnBar == PagesWithTabs \cup {"chat", "settings", "governance"}
-OtherPages == {"memory", "knowledge", "artefacts", "connections", "communications",
-               "adapters", "billing", "activity", "talk"}
-ChatPages == {"chat", "talk"}
+PagesWithTheirOwnBar == PagesWithTabs \cup {"chat", "settings", "governance",
+    "memory", "knowledge", "artefacts", "connections", "communications",
+    "adapters", "billing", "activity", "talk"}
+OtherPages == {}
+ChatPages == {"chat"}
 Widths == {"phone", "wide phone", "desktop"}
 Pages == PagesWithTheirOwnBar \cup OtherPages
 PagesWithAPane == {"home", "work", "people"}

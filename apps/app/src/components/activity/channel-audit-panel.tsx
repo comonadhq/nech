@@ -23,20 +23,48 @@ const AUDIT_FILTER_FIELDS = [
 
 type AuditCursor = { readonly id: string; readonly occurredAt: string };
 
-export function ChannelAuditPanel({
-  workspaceSlug,
-  conversationId,
-  initialQuery = "",
-}: {
-  readonly workspaceSlug: string;
-  readonly conversationId?: string;
-  readonly initialQuery?: string;
-}) {
-  const queryClient = useOptionalQueryClient();
-  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
+export function useAuditFilters(initialQuery: string) {
   const [filters, setFilters] = useState(
     () => new URLSearchParams(initialQuery),
   );
+  return {
+    filters,
+    controls: {
+      count: AUDIT_FILTER_FIELDS.filter((field) => filters.has(field)).length,
+      clear: () => setFilters(new URLSearchParams()),
+      fields: (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {AUDIT_FILTER_FIELDS.map((field) => (
+            <Label key={field}>
+              {field}
+              <Input
+                value={filters.get(field) ?? ""}
+                onChange={(e) => {
+                  const next = new URLSearchParams(filters);
+                  if (e.target.value) next.set(field, e.target.value);
+                  else next.delete(field);
+                  setFilters(next);
+                }}
+              />
+            </Label>
+          ))}
+        </div>
+      ),
+    },
+  };
+}
+
+export function ChannelAuditPanel({
+  workspaceSlug,
+  conversationId,
+  filters,
+}: {
+  readonly workspaceSlug: string;
+  readonly conversationId?: string;
+  readonly filters?: URLSearchParams;
+}) {
+  const queryClient = useOptionalQueryClient();
+  const workspaceScope = useOptionalWorkspaceId() ?? workspaceSlug;
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
 
   const query = new URLSearchParams(filters);
@@ -98,25 +126,7 @@ export function ChannelAuditPanel({
   const busy = auditQuery.isPending || auditQuery.isFetchingNextPage;
 
   return (
-    <section className="space-y-4 p-4" aria-label="Audit events">
-      {!conversationId && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {AUDIT_FILTER_FIELDS.map((field) => (
-            <Label key={field}>
-              {field}
-              <Input
-                value={filters.get(field) ?? ""}
-                onChange={(e) => {
-                  const next = new URLSearchParams(filters);
-                  if (e.target.value) next.set(field, e.target.value);
-                  else next.delete(field);
-                  setFilters(next);
-                }}
-              />
-            </Label>
-          ))}
-        </div>
-      )}
+    <section className="space-y-4 md:p-4" aria-label="Audit events">
       {error && (
         <div className="space-y-2">
           <Alert tone="danger">{error}</Alert>

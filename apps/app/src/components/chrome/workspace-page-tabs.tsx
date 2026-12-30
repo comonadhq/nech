@@ -1,6 +1,6 @@
 "use client";
 
-import { Button } from "@nech/ui";
+import { CompactButton, cn } from "@nech/ui";
 import Link from "next/link";
 import type * as React from "react";
 import type { NavigationGroup } from "../../lib/navigation-model";
@@ -26,15 +26,17 @@ export function WorkspacePageTabs({
   return (
     <nav
       aria-label={`${group.name} pages`}
-      className="flex gap-1 overflow-x-auto border-b border-edge bg-surface px-4 py-1.5 sm:px-6"
+      className={cn(
+        "flex shrink-0 gap-1 overflow-x-auto border-b border-edge bg-surface px-2 md:px-4 md:py-1",
+        group.id === "settings" && "max-md:hidden",
+      )}
     >
       {group.views.map(({ name, href }) => {
         const isActive = href === pathname;
         return (
-          <Button
+          <CompactButton
             key={href}
             variant="ghost"
-            size="sm"
             aria-current={isActive ? "page" : undefined}
             render={<Link href={href} />}
             className={
@@ -42,7 +44,7 @@ export function WorkspacePageTabs({
             }
           >
             {name}
-          </Button>
+          </CompactButton>
         );
       })}
     </nav>

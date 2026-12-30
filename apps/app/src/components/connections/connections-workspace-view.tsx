@@ -19,6 +19,7 @@ import {
   TabsPanel,
   TabsTab,
 } from "@nech/ui";
+import { Plus, X } from "lucide-react";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import * as React from "react";
 import {
@@ -216,7 +217,7 @@ export function ConnectionsWorkspaceView({
 
   return (
     <div className="min-h-[calc(100dvh-var(--shell-top)-var(--shell-bottom))] bg-canvas text-ink">
-      <main className="mx-auto max-w-6xl space-y-3 px-4 py-3 sm:px-6">
+      <main className="max-md:[&_h1]:text-base">
         <ConnectionsHeaderBar
           workspaceSlug={workspaceSlug}
           viewerRole={viewerRole}
@@ -226,7 +227,6 @@ export function ConnectionsWorkspaceView({
             admin.activeTab === "connections" &&
             admin.connections.length > 0 ? (
               <CompactButton
-                size="form"
                 variant={adding ? "secondary" : "primary"}
                 aria-expanded={adding}
                 disabled={onboarding.creating}
@@ -235,116 +235,125 @@ export function ConnectionsWorkspaceView({
                   setAdding(!adding);
                 }}
               >
-                {adding ? "Close form" : "Add connection"}
+                {adding ? (
+                  <X aria-hidden className="size-4" />
+                ) : (
+                  <Plus aria-hidden className="size-4" />
+                )}
+                <span className="max-lg:sr-only">
+                  {adding ? "Close form" : "Add connection"}
+                </span>
               </CompactButton>
             ) : null
           }
           channels={channels}
           onRefresh={() => void admin.refreshConnections()}
-        />
+        >
+          <Tabs value={admin.activeTab} onValueChange={admin.handleTabChange}>
+            <TabsList look="line" className="grid grid-cols-3 sm:flex">
+              <TabsTab
+                look="line"
+                className="whitespace-normal"
+                value="connections"
+              >
+                Connections ({admin.connections.length})
+              </TabsTab>
+              <TabsTab
+                look="line"
+                className="whitespace-normal"
+                value="deliveries"
+              >
+                Failed deliveries
+              </TabsTab>
+              <TabsTab look="line" className="whitespace-normal" value="held">
+                Waiting to send
+              </TabsTab>
+            </TabsList>
 
-        <Tabs value={admin.activeTab} onValueChange={admin.handleTabChange}>
-          <TabsList look="line" className="grid grid-cols-3 sm:flex">
-            <TabsTab
-              look="line"
-              className="whitespace-normal"
-              value="connections"
-            >
-              Connections ({admin.connections.length})
-            </TabsTab>
-            <TabsTab
-              look="line"
-              className="whitespace-normal"
-              value="deliveries"
-            >
-              Failed deliveries
-            </TabsTab>
-            <TabsTab look="line" className="whitespace-normal" value="held">
-              Waiting to send
-            </TabsTab>
-          </TabsList>
+            <TabsPanel value="held">
+              <HeldWakesPanel workspaceSlug={workspaceSlug} />
+            </TabsPanel>
 
-          <TabsPanel value="held">
-            <HeldWakesPanel workspaceSlug={workspaceSlug} />
-          </TabsPanel>
+            <TabsPanel value="connections" className="mt-3 space-y-3">
+              {admin.connectionsError !== null ? (
+                <Alert tone="danger">
+                  <AlertTitle>Connection error</AlertTitle>
+                  <AlertDescription>{admin.connectionsError}</AlertDescription>
+                </Alert>
+              ) : null}
+              {admin.connectionsNotice !== null ? (
+                <Alert tone="success">
+                  <AlertDescription>{admin.connectionsNotice}</AlertDescription>
+                </Alert>
+              ) : null}
 
-          <TabsPanel value="connections" className="mt-3 space-y-3">
-            {admin.connectionsError !== null ? (
-              <Alert tone="danger">
-                <AlertTitle>Connection error</AlertTitle>
-                <AlertDescription>{admin.connectionsError}</AlertDescription>
-              </Alert>
-            ) : null}
-            {admin.connectionsNotice !== null ? (
-              <Alert tone="success">
-                <AlertDescription>{admin.connectionsNotice}</AlertDescription>
-              </Alert>
-            ) : null}
+              {guide}
+              {showForm ? newConnection : null}
 
-            {guide}
-            {showForm ? newConnection : null}
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+                <ConnectionsListSidebar
+                  heading={listHeading}
+                  connections={admin.connections}
+                  selectedConnectionId={admin.selectedConnectionId}
+                  onSelect={handleSelectConnection}
+                />
 
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-              <ConnectionsListSidebar
-                heading={listHeading}
-                connections={admin.connections}
-                selectedConnectionId={admin.selectedConnectionId}
-                onSelect={handleSelectConnection}
-              />
-
-              <div className="min-w-0 space-y-3 lg:col-span-8">
-                {admin.selectedConnection === null ? (
-                  <Card>
-                    <CardContent className="py-8 text-center text-sm text-ink-muted">
-                      Select a connection to inspect credentials, signing
-                      secrets, and destination settings.
-                    </CardContent>
-                  </Card>
-                ) : (
-                  <SelectedConnectionPanel
-                    connection={admin.selectedConnection}
-                    viewer={viewer}
-                    people={people}
-                    workspaceSlug={workspaceSlug}
-                    channels={channels}
-                    apiOrigin={apiOrigin}
-                    docsOrigin={docsOrigin}
-                    admin={admin}
-                    onboarding={onboarding}
-                    onSelectConnection={handleSelectConnection}
-                  />
-                )}
+                <div className="min-w-0 space-y-3 lg:col-span-8">
+                  {admin.selectedConnection === null ? (
+                    <Card>
+                      <CardContent className="py-8 text-center text-sm text-ink-muted">
+                        Select a connection to inspect credentials, signing
+                        secrets, and destination settings.
+                      </CardContent>
+                    </Card>
+                  ) : (
+                    <SelectedConnectionPanel
+                      connection={admin.selectedConnection}
+                      viewer={viewer}
+                      people={people}
+                      workspaceSlug={workspaceSlug}
+                      channels={channels}
+                      apiOrigin={apiOrigin}
+                      docsOrigin={docsOrigin}
+                      admin={admin}
+                      onboarding={onboarding}
+                      onSelectConnection={handleSelectConnection}
+                    />
+                  )}
+                </div>
               </div>
-            </div>
-          </TabsPanel>
+            </TabsPanel>
 
-          <TabsPanel value="deliveries" className="mt-6 space-y-6">
-            <DeliveriesTabPanel
-              viewer={viewer}
-              people={people}
-              connections={admin.connections}
-              connectionById={deliveries.connectionById}
-              filteredBatchConnection={deliveries.filteredBatchConnection}
-              deliveryStatusFilter={deliveries.deliveryStatusFilter}
-              deliveryConnectionFilter={deliveries.deliveryConnectionFilter}
-              onStatusFilterChange={deliveries.handleStatusFilterChange}
-              onConnectionFilterChange={deliveries.handleConnectionFilterChange}
-              deliveries={deliveries.deliveries}
-              loadingDeliveries={deliveries.loadingDeliveries}
-              deliveriesHasMore={deliveries.deliveriesHasMore}
-              deliveriesError={deliveries.deliveriesError}
-              redriveSummary={deliveries.redriveSummary}
-              redrivingKey={deliveries.redrivingKey}
-              onReload={() => {
-                void admin.refreshConnections();
-                deliveries.reloadDeliveries();
-              }}
-              onLoadMore={deliveries.loadMoreDeliveries}
-              onRedriveSingle={deliveries.handleRedriveSingle}
-              onRedriveBatch={deliveries.handleRedriveBatch}
-            />
-          </TabsPanel>
-        </Tabs>
+            <TabsPanel value="deliveries" className="mt-6 space-y-6">
+              <DeliveriesTabPanel
+                viewer={viewer}
+                people={people}
+                connections={admin.connections}
+                connectionById={deliveries.connectionById}
+                filteredBatchConnection={deliveries.filteredBatchConnection}
+                deliveryStatusFilter={deliveries.deliveryStatusFilter}
+                deliveryConnectionFilter={deliveries.deliveryConnectionFilter}
+                onStatusFilterChange={deliveries.handleStatusFilterChange}
+                onConnectionFilterChange={
+                  deliveries.handleConnectionFilterChange
+                }
+                deliveries={deliveries.deliveries}
+                loadingDeliveries={deliveries.loadingDeliveries}
+                deliveriesHasMore={deliveries.deliveriesHasMore}
+                deliveriesError={deliveries.deliveriesError}
+                redriveSummary={deliveries.redriveSummary}
+                redrivingKey={deliveries.redrivingKey}
+                onReload={() => {
+                  void admin.refreshConnections();
+                  deliveries.reloadDeliveries();
+                }}
+                onLoadMore={deliveries.loadMoreDeliveries}
+                onRedriveSingle={deliveries.handleRedriveSingle}
+                onRedriveBatch={deliveries.handleRedriveBatch}
+              />
+            </TabsPanel>
+          </Tabs>
+        </ConnectionsHeaderBar>
       </main>
 
       {admin.copyOnceDialog}

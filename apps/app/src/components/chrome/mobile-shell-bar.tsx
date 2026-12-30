@@ -22,10 +22,7 @@ import {
   fetchWorkspaceApi,
   prepareWorkspaceMove,
 } from "../../lib/workspace-fetch";
-import {
-  phoneNavigation,
-  workspaceNavigation,
-} from "../../lib/navigation-model";
+import { phoneNavigation } from "../../lib/navigation-model";
 import { isChatPath } from "../../lib/step-of-chats";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import { QuickSwitcher } from "../quick-switcher";
@@ -45,7 +42,6 @@ import { PageLeaveProvider, useLeavePage } from "./page-leave";
 import { PhoneTabs } from "./phone-tabs";
 import { useChatSteps, type ChatSteps } from "./use-chat-steps";
 import { usePageNameFocus } from "./use-page-name-focus";
-import { WorkspacePageTabs } from "./workspace-page-tabs";
 import { WorkspaceSidebar } from "./workspace-sidebar";
 
 export interface MobileShellBarProps {
@@ -217,7 +213,6 @@ function WorkspaceFrame({
   const forYou = React.useMemo(() => countForYou(view), [view]);
 
   const showAgentDms = hasOwnedAgents || agentDms.length > 0;
-  const navigationInput = { view, hasOwnedAgents: showAgentDms };
 
   const mobileTitle = resolveMobileHeaderTitle(pathname, view, agentDms);
   const desktopRenderMode = navState.desktopSidebarMode;
@@ -343,10 +338,6 @@ function WorkspaceFrame({
             </Alert>
           </div>
         ) : null}
-        <WorkspacePageTabs
-          groups={workspaceNavigation(navigationInput)}
-          pathname={pathname}
-        />
         <FrameNavigationProvider value={frameNavigation}>
           {children}
         </FrameNavigationProvider>

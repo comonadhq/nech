@@ -367,7 +367,7 @@ describe("WorkspaceMenu, QuickSwitcher Workspaces, forms, and rename BFF route",
     expect(oversightSource).toContain("useOptionalWorkspaceId()");
 
     const commsSource = readFileSync(
-      join(root, "oversight", "communications-list-client.tsx"),
+      join(root, "oversight", "use-communications-list.ts"),
       "utf8",
     );
     expect(commsSource).not.toContain('"oversight",\n      workspaceSlug');

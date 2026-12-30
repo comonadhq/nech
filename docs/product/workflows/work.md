@@ -134,7 +134,7 @@ An archived chat refuses each action of a side. **End it** of an admin still wor
 
 ### Upload an Artefact
 
-1. Open **Library**, then **Artefacts**. Select a chat, and choose or drop one file of up to 25 MB. Enter a title if you want. The form has the chat already when the address of the page names it with `conversationId`.
+1. Open **Library**, then **Artefacts**. On a phone, select **Upload file** in the bar. Select a chat, and choose or drop one file of up to 25 MB. Enter a title if you want. The form has the chat already when the address of the page names it with `conversationId`.
 2. Select **Upload a file**. The button says what is missing. For a file above 4 MB, the tile shows how much of it is on its way, and **Stop** ends the upload.
 3. The upload goes on when you open a different page of the app. On a phone, keep the app open until the file is there.
 4. The form says in which chat the file arrived. **Open** shows it. The Artefact has version 1 with the scan status `pending`, then `scanning`.
@@ -300,6 +300,8 @@ The list has three groups: Needs you, Waits for other people and Decided. A row 
 The server gives Approvals in the order of their ID. The page reads all pages, 1,000 Approvals at most, and then sorts them. With more, each number says "or more".
 
 ### Upload a file form
+
+On a phone, the form opens when you have a file, title or description in this tab. It stays open during an upload and after a failed attempt. Select **Filter** to choose a conversation, include revoked files or refresh the list.
 
 | Function               | What it does                                                            | Who         | Route or endpoint                                                                                                               |
 | ---------------------- | ----------------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------- |
