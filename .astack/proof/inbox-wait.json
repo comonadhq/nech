@@ -96,6 +96,10 @@
       "obligation": "WAIT-03"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "WAIT-03"
+    },
+    {
       "path": "apps/web/src/content/communication.ts",
       "obligation": "WAIT-03"
     },
