@@ -41,7 +41,6 @@ export function useGuestHistory(
     const controller = new AbortController();
     older.current = controller;
     setLoadingOlder(true);
-    setOlderError(null);
     const result = await fetchGuestMessages(contactId, {
       beforeSequence,
       signal: controller.signal,
@@ -49,6 +48,7 @@ export function useGuestHistory(
     if (controller.signal.aborted) return;
     older.current = null;
     setLoadingOlder(false);
+    setOlderError(null);
     if (!result.ok) {
       if (!handleFailure(result.status, result.code))
         setOlderError("Nech could not load older messages. Try again.");

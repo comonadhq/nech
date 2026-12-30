@@ -5,6 +5,7 @@ import {
   closeContext,
   field,
   randomClientAddress,
+  signInPasswordToken,
   test,
 } from "./support/harness";
 import { expectSafeControls, setSafeArea } from "./support/phone";
@@ -75,7 +76,7 @@ for (const phone of [true, false]) {
           hour: "2-digit",
           minute: "2-digit",
           hour12: false,
-        }).format(new Date(node.dateTime)),
+        }).format(new Date(node.getAttribute("datetime") ?? "")),
       );
       await expect(timestamp).toHaveText(local);
       expect(errors).toEqual([]);
@@ -85,7 +86,17 @@ for (const phone of [true, false]) {
             .or(tab.getByLabel("Post to #General"))
             .or(tab.getByTestId("guest-logout-button")),
         );
-        expect((await send.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+        for (const button of [
+          send,
+          tab.getByTestId("guest-logout-button"),
+          tab.getByRole("button", { name: "Files", exact: true }),
+          tab.getByRole("button", { name: "Before you write" }),
+          tab.getByRole("button", { name: "Refresh" }),
+        ]) {
+          const box = await button.boundingBox();
+          expect(box?.height).toBeGreaterThanOrEqual(44);
+          expect(box?.width).toBeGreaterThanOrEqual(44);
+        }
       }
       expect((await feed.boundingBox())?.height).toBeGreaterThan(
         phone ? 422 : 450,
@@ -106,6 +117,18 @@ for (const phone of [true, false]) {
       await feed.evaluate((node) => {
         node.scrollTop = 0;
       });
+      if (phone) {
+        await tab.route(
+          "**/api/guest/messages?beforeSequence=*",
+          (route) => route.abort("connectionreset"),
+          { times: 1 },
+        );
+        await older.click();
+        await expect(
+          feed.getByText("Nech could not load older messages. Try again."),
+        ).toBeVisible();
+        await expect(last).toHaveCount(1);
+      }
       const anchor = tab.getByText(/^Trip 12\./);
       const top = await anchor.evaluate(
         (node) => node.getBoundingClientRect().top,
@@ -120,11 +143,33 @@ for (const phone of [true, false]) {
       await expect(feed.getByText("See you there!")).toHaveCount(1);
       await expect(first).toHaveCount(1);
       await expect(anchor).toBeInViewport();
-      await board.alice.api(`messages/${original}/redact`, {
-        messageId: original,
-        reason: "confidential",
+      const endpoint =
+        (process.env.NECH_API_URL ?? "http://127.0.0.1:3701") + "/v1/messages";
+      const headers = {
+        authorization:
+          "Bearer " +
+          (await signInPasswordToken(board.alice.email, board.alice.password)),
+        "x-nech-workspace-id": board.id,
+      };
+      const target = { conversationId: board.general, messageId: original };
+      const edit = await tab.request.patch(endpoint, {
+        headers,
+        data: {
+          ...target,
+          blocks: [{ type: "text", text: "Meet at platform nine." }],
+        },
       });
+      expect(edit.status()).toBe(200);
+      const updated = feed.getByText("Meet at platform nine.");
+      await expect(updated).toHaveCount(1);
       await expect(first).toHaveCount(0);
+      const deleted = await tab.request.delete(endpoint, {
+        headers,
+        params: target,
+      });
+      expect(deleted.status()).toBe(200);
+      await expect(updated).toHaveCount(0);
+      await expect(feed.getByText("Message deleted.")).toHaveCount(1);
       await expect(feed.getByText(/^Trip 2\./)).toHaveCount(1);
       await expect(feed.getByText("See you there!")).toHaveCount(1);
       await expect(older).toHaveCount(0);

@@ -170,7 +170,7 @@ export function GuestFeed({
         {hasMoreMessages ? (
           <div className="flex flex-col items-center gap-1">
             {olderError ? (
-              <Alert tone="danger">
+              <Alert tone="danger" className={loadingOlder ? "invisible" : ""}>
                 <AlertDescription>{olderError}</AlertDescription>
               </Alert>
             ) : null}
