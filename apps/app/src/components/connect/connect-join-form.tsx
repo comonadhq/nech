@@ -91,7 +91,13 @@ export function ConnectJoinForm({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
-      <Button variant="primary" type="submit" disabled={busy}>
+      <Button
+        variant="primary"
+        size="lg"
+        className="w-full sm:w-auto"
+        type="submit"
+        disabled={busy}
+      >
         {busy ? "Joining" : submitLabel}
       </Button>
     </form>

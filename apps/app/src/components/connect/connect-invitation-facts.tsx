@@ -28,9 +28,14 @@ export function ConnectInvitationFacts({
   return (
     <dl className="divide-y divide-edge rounded-lg border border-edge bg-surface text-sm">
       {facts.map(([name, value]) => (
-        <div key={name} className="grid gap-1 px-4 py-2.5 sm:grid-cols-3">
+        <div
+          key={name}
+          className="grid grid-cols-[6rem_1fr] gap-2 px-3 py-2 sm:grid-cols-3 sm:px-4"
+        >
           <dt className="text-ink-muted">{name}</dt>
-          <dd className="break-words text-ink sm:col-span-2">{value}</dd>
+          <dd className="min-w-0 wrap-anywhere text-ink sm:col-span-2">
+            {value}
+          </dd>
         </div>
       ))}
     </dl>

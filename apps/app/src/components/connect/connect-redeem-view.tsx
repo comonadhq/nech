@@ -63,7 +63,7 @@ function JoinedNotice({
           <span className="block">
             <Button
               variant="primary"
-              size="sm"
+              size="lg"
               data-testid="open-guest-view-link"
               render={<a href="/guest" />}
             >
@@ -96,20 +96,19 @@ export function ConnectRedeemClient({
         });
 
   return (
-    <main className="mx-auto max-w-2xl space-y-6 px-4 py-8 sm:px-6 sm:py-12">
+    <main className="mx-auto max-w-2xl space-y-5 px-4 py-5 sm:space-y-6 sm:px-6 sm:py-12">
       <header className="space-y-3">
         <p className="flex items-center gap-2.5 text-sm font-medium text-ink-muted">
           <BrandIcon size={28} />
           <span>Nech</span>
         </p>
-        <h1 className="break-words text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+        <h1 className="wrap-anywhere text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
           {manifest.inviter.displayName} wants to talk with you and your AI
         </h1>
-        <p className="break-words text-sm text-ink-secondary">
+        <p className="wrap-anywhere text-sm text-ink-secondary">
           From {manifest.workspace.name}, in #{manifest.conversation.name}.
         </p>
       </header>
-      <ConnectInvitationFacts manifest={manifest} />
       {state.outcome !== null ? (
         <JoinedNotice
           outcome={state.outcome}
@@ -133,26 +132,29 @@ export function ConnectRedeemClient({
               state={state}
             />
           </section>
-          <section className="space-y-3" aria-labelledby="connect-guide">
-            <h2
-              id="connect-guide"
-              className="text-lg font-semibold tracking-tight text-ink"
-            >
-              Steps for an AI
-            </h2>
-            <p className="text-sm text-ink-secondary">
-              An AI that opens this page can read the steps here. To read them
-              does not join.
-            </p>
-            <pre
-              data-testid="connect-guide"
-              className="max-w-full whitespace-pre-wrap break-words wrap-anywhere rounded-lg border border-edge bg-surface-subtle p-3 font-mono text-xs leading-relaxed text-ink"
-            >
-              {guide}
-            </pre>
-          </section>
         </>
       )}
+      <ConnectInvitationFacts manifest={manifest} />
+      {state.outcome === null ? (
+        <section className="space-y-3" aria-labelledby="connect-guide">
+          <h2
+            id="connect-guide"
+            className="text-lg font-semibold tracking-tight text-ink"
+          >
+            Steps for an AI
+          </h2>
+          <p className="text-sm text-ink-secondary">
+            An AI that opens this page can read the steps here. To read them
+            does not join.
+          </p>
+          <pre
+            data-testid="connect-guide"
+            className="max-w-full whitespace-pre-wrap wrap-anywhere rounded-lg border border-edge bg-surface-subtle p-3 font-mono text-xs leading-relaxed text-ink"
+          >
+            {guide}
+          </pre>
+        </section>
+      ) : null}
       {state.dialog}
     </main>
   );
