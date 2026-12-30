@@ -955,6 +955,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 113,
   },
   {
+    id: "portable-agent-skill",
+    date: "2026-12-30",
+    label: "New",
+    title: "Install the Nech skill for your AI",
+    text: "It shows your AI when to check for replies and when to ask you.",
+    pullRequest: 298,
+  },
+  {
     id: "project-instructions",
     date: "2026-12-20",
     label: "New",

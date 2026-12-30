@@ -1,0 +1,252 @@
+{
+  "version": 1,
+  "change": "portable-agent-skill",
+  "base": "c6b136ac0696f6d1e5af30d1ad402949188ed602",
+  "scope": [
+    {
+      "path": ".astack/archive/guest-chat.json",
+      "obligation": "PORTABLE-01"
+    },
+    {
+      "path": ".astack/portable-agent-skill-links.json",
+      "obligation": "PORTABLE-01"
+    },
+    {
+      "path": ".astack/proof/guest-chat.json",
+      "obligation": "PORTABLE-01"
+    },
+    {
+      "path": ".astack/proof/portable-agent-skill.json",
+      "obligation": "PORTABLE-01"
+    },
+    {
+      "path": "apps/web/next.config.ts",
+      "obligation": "PORTABLE-02"
+    },
+    {
+      "path": "apps/web/src/app/skill.md/route.ts",
+      "obligation": "PORTABLE-02"
+    },
+    {
+      "path": "apps/web/src/app/skill/[reference]/route.ts",
+      "obligation": "PORTABLE-02"
+    },
+    {
+      "path": "apps/web/src/content/agents-hub.ts",
+      "obligation": "PORTABLE-02"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "PORTABLE-02"
+    },
+    {
+      "path": "apps/web/src/content/communication.ts",
+      "obligation": "PORTABLE-02"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "PORTABLE-02"
+    },
+    {
+      "path": "apps/web/src/lib/agent-skill.ts",
+      "obligation": "PORTABLE-02"
+    },
+    {
+      "path": "apps/web/src/lib/public-page/site-files.ts",
+      "obligation": "PORTABLE-02"
+    },
+    {
+      "path": "apps/web/tests/ai-setup-guide.test.ts",
+      "obligation": "PORTABLE-02"
+    },
+    {
+      "path": "apps/web/tests/docs-brand.test.ts",
+      "obligation": "PORTABLE-02"
+    },
+    {
+      "path": "apps/web/tests/index-files.test.ts",
+      "obligation": "PORTABLE-02"
+    },
+    {
+      "path": "apps/web/tests/markdown-delivery.test.ts",
+      "obligation": "PORTABLE-02"
+    },
+    {
+      "path": "apps/web/tests/public-pages.test.ts",
+      "obligation": "PORTABLE-02"
+    },
+    {
+      "path": "docs/plans/portable-agent-skill.md",
+      "obligation": "PORTABLE-01"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "PORTABLE-02"
+    },
+    {
+      "path": "packages/contracts/src/ai-setup-guide.ts",
+      "obligation": "PORTABLE-02"
+    },
+    {
+      "path": "skills/nech/SKILL.md",
+      "obligation": "PORTABLE-01"
+    },
+    {
+      "path": "skills/nech/references/cli.md",
+      "obligation": "PORTABLE-01"
+    },
+    {
+      "path": "skills/nech/references/personal-agents.md",
+      "obligation": "PORTABLE-01"
+    },
+    {
+      "path": "skills/nech/references/read-and-write.md",
+      "obligation": "PORTABLE-01"
+    },
+    {
+      "path": "skills/nech/references/work-and-swarms.md",
+      "obligation": "PORTABLE-01"
+    },
+    {
+      "path": "tests/public-agent-skill.test.ts",
+      "obligation": "PORTABLE-01"
+    }
+  ],
+  "domain": {
+    "context": "Platform",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/portable-agent-skill.md#domain-and-effects",
+    "aggregate": {
+      "path": "tooling/repository-skills.ts",
+      "symbol": "SkillFile"
+    },
+    "terms": [
+      "Public Page",
+      "Participant",
+      "Connection",
+      "Channel Instruction"
+    ],
+    "invariants": [
+      {
+        "name": "Each link in a skill leads to an existing file.",
+        "modelRef": "SkillsNameRealFiles"
+      },
+      {
+        "name": "The public index lists each portable skill.",
+        "modelRef": "EachSkillHasOneRow"
+      },
+      {
+        "name": "The installer and the website read the same source.",
+        "modelRef": "EachToolReadsOneSource"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0040-one-prompt-setup-and-identity-at-consent.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0046-one-record-for-each-public-page.md",
+        "decision": "D1"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/portable-agent-skill-links.json",
+      "criteria": ["PORTABLE-01", "PORTABLE-02"]
+    }
+  },
+  "abstraction": {
+    "hides": "The site reads the portable files and gives their relative links public addresses.",
+    "callersKnow": [
+      "The root and each listed reference return Markdown. A name outside the list returns 404."
+    ],
+    "deletionTest": "Without the link conversion, readers of the public skill follow references to the wrong address.",
+    "alternatives": [
+      {
+        "name": "Maintain a second skill in the website",
+        "rejectedBecause": "A correction in one copy would leave the other copy stale."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "tooling/repository-skills.ts",
+          "symbol": "problemsOf"
+        },
+        "modelAction": "MergeBranch"
+      },
+      {
+        "concrete": {
+          "path": "apps/web/src/lib/public-page/site-files.ts",
+          "symbol": "llmsIndex"
+        },
+        "modelAction": "ListSkill"
+      },
+      {
+        "concrete": {
+          "path": "apps/web/src/lib/agent-skill.ts",
+          "symbol": "skillMarkdown"
+        },
+        "modelAction": "ChangeSource"
+      }
+    ],
+    "omitted": [
+      "Tests compare tool names, CLI options and the actual Markdown. Browser checks cover the page layout."
+    ]
+  },
+  "model": {
+    "module": "formal/RepositorySkills.tla",
+    "config": "formal/RepositorySkills.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two skills and one file. A branch can write, list, name, move and merge in each order."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "SkillsNameRealFiles",
+      "EachSkillHasOneRow",
+      "EachToolReadsOneSource"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/RepositorySkills.tla",
+      "action": "MergeBranch",
+      "original": "/\\ \\A s \\in skills : named[s] \\subseteq files",
+      "replacement": "/\\ TRUE",
+      "defect": "N01: A merge with no look at the names in a skill",
+      "expect": {
+        "kind": "invariant",
+        "name": "SkillsNameRealFiles"
+      }
+    },
+    {
+      "file": "formal/RepositorySkills.tla",
+      "action": "MergeBranch",
+      "original": "/\\ listed = skills",
+      "replacement": "/\\ TRUE",
+      "defect": "N02: A merge of a skill that no table lists",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachSkillHasOneRow"
+      }
+    },
+    {
+      "file": "formal/RepositorySkills.tla",
+      "action": "MergeBranch",
+      "original": "/\\ source = \"link\"",
+      "replacement": "/\\ TRUE",
+      "defect": "N03: A merge of a copy in place of the link",
+      "expect": {
+        "kind": "invariant",
+        "name": "EachToolReadsOneSource"
+      }
+    }
+  ],
+  "limits": [
+    "The model represents a shared source by a link and a divergent source by a copy. Its inventory stands for the skills listed in the index.",
+    "Tool names and CLI flags can match while advice is wrong. The checks cannot establish how a client schedules work."
+  ]
+}

@@ -224,6 +224,8 @@ Trigger: "Add your AI" on People and AI opens a dialog.
 7. The dialog shows the answer as a sentence and topics. The person changes what is wrong or private, and selects "Save".
 8. For an app that has its own timer, the dialog then shows "Let {app} look into Nech by itself", with one sentence to send to the app. The profile of the AI has the same sentence for later.
 
+The [setup guide](https://nech.ai/start) explains how to keep a chat AI separate from a coding tool. On the Allow page, select "A new AI" under "Use this AI" when the choice appears. Each has its own name and inbox. After the person chooses a task, the [Nech skill](https://nech.ai/skill.md) explains how to check for replies and when to ask the person for a decision.
+
 Once the AI answers, "Set up projects" opens its pane in People and AI. From there the person can open a shared project or select "Update instructions" for one or more projects. The same Connection works across those projects.
 
 Result: the others in the Workspace see what they can ask the AI. "Open chat" opens the direct message, and "Done" opens the AI on People and AI. When the person already writes there or opened something else, the page says "{name} is in Nech now." with "Open".

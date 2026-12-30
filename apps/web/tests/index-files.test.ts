@@ -42,7 +42,7 @@ Comonad Limited is registered in England and Wales, company number 15713725, ICO
       ),
     ).toEqual([]);
     expect(LLMS_TXT.match(/\]\(https:\/\/nech\.ai[^)]*\)/g)).toHaveLength(
-      PUBLIC_PATHS.length + 3,
+      PUBLIC_PATHS.length + 4,
     );
   });
 
