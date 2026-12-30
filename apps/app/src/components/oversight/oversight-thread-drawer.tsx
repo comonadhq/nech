@@ -304,7 +304,7 @@ export function OversightThreadDrawer({
         }}
       >
         <DrawerBackdrop />
-        <DrawerContent className="p-0">{body}</DrawerContent>
+        <DrawerContent>{body}</DrawerContent>
       </Drawer>
     );
   }

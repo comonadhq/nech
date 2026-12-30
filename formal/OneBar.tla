@@ -1,7 +1,7 @@
 ---- MODULE OneBar ----
 EXTENDS Naturals
 
-CONSTANTS ScreenHeight, BarHeight, TabsHeight
+CONSTANTS ScreenHeight, BarHeight, TabsHeight, TopInset, BottomInset
 
 PagesWithTabs == {"home", "chats", "work", "people"}
 PagesWithTheirOwnBar == PagesWithTabs \cup {"chat"}
@@ -25,6 +25,9 @@ HasTabs(newPage, newWidth, low, hasItem) ==
   /\ ~low
   /\ ~Covers(newWidth, hasItem)
 
+OwnFoot(newPage, newWidth, low, hasItem) ==
+  newPage = "chat" \/ (newPage \in PagesWithTabs /\ ~low /\ Covers(newWidth, hasItem))
+
 Draw(newPage, newWidth, low, hidden, hasItem) ==
   /\ page' = newPage
   /\ width' = newWidth
@@ -39,11 +42,13 @@ Draw(newPage, newWidth, low, hidden, hasItem) ==
                ELSE IF Covers(newWidth, hasItem) THEN "back"
                ELSE IF newPage \in PagesWithTabs /\ ~low THEN "none"
                ELSE "menu"
-  /\ shellTop' = IF newWidth # "desktop"
+  /\ shellTop' = TopInset + (IF newWidth # "desktop"
                  THEN IF newPage \in PagesWithTheirOwnBar THEN 0 ELSE BarHeight
-                 ELSE IF hidden THEN BarHeight ELSE 0
+                 ELSE IF hidden THEN BarHeight ELSE 0)
   /\ shellBottom' = IF HasTabs(newPage, newWidth, low, hasItem)
-                    THEN TabsHeight ELSE 0
+                    THEN TabsHeight + BottomInset
+                    ELSE IF OwnFoot(newPage, newWidth, low, hasItem)
+                         THEN 0 ELSE BottomInset
 
 Init ==
   /\ page = "home"
@@ -55,8 +60,8 @@ Init ==
   /\ pageBar = TRUE
   /\ tabs = TRUE
   /\ button = "none"
-  /\ shellTop = 0
-  /\ shellBottom = TabsHeight
+  /\ shellTop = TopInset
+  /\ shellBottom = TabsHeight + BottomInset
 
 OpenPage ==
   \E next \in Pages : Draw(next, width, isLow, isSidebarHidden, FALSE)
@@ -86,8 +91,8 @@ TypeOK ==
   /\ {isLow, isSidebarHidden, isItemOpen, frameBar, pageBar, tabs}
        \subseteq BOOLEAN
   /\ button \in {"none", "menu", "back", "chats"}
-  /\ shellTop \in {0, BarHeight}
-  /\ shellBottom \in {0, TabsHeight}
+  /\ shellTop \in {TopInset, TopInset + BarHeight}
+  /\ shellBottom \in {0, BottomInset, TabsHeight + BottomInset}
 
 APhoneHasOneBar == width # "desktop" => (frameBar # pageBar)
 
@@ -98,9 +103,11 @@ BarsAboveThePage ==
   (IF frameBar THEN BarHeight ELSE 0)
     + (IF width = "desktop" /\ isSidebarHidden THEN BarHeight ELSE 0)
 
-TabsBelowThePage == IF tabs THEN TabsHeight ELSE 0
+BelowThePage ==
+  IF tabs THEN TabsHeight + BottomInset
+  ELSE IF OwnFoot(page, width, isLow, isItemOpen) THEN 0 ELSE BottomInset
 
 ThePageEndsAtTheLowerEdge ==
-  BarsAboveThePage + (ScreenHeight - shellTop - shellBottom) + TabsBelowThePage
+  TopInset + BarsAboveThePage + (ScreenHeight - shellTop - shellBottom) + BelowThePage
     = ScreenHeight
 ====

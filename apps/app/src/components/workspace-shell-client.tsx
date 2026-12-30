@@ -112,7 +112,7 @@ export function WorkspaceShellClient({
     (patch) => void setUrlState(patch),
   );
   return (
-    <ShellMain className="relative h-[calc(100dvh-var(--shell-top))] min-h-0 overflow-hidden">
+    <ShellMain className="relative h-[calc(100dvh-var(--shell-top)-var(--shell-bottom))] min-h-0 overflow-hidden">
       <ConversationHeader
         workspaceSlug={workspaceSlug}
         activeLabel={activeLabel}

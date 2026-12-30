@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/app-redesign/B21.md"],
+  "tests": [
+    "apps/app/e2e/phone-tabs.spec.ts",
+    "apps/app/e2e/phone-safe.spec.ts",
+    "packages/ui/tests/safe-area.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "PHONE-SAFE-01",
+      "controls": [
+        "phone-safe-edges",
+        "phone-safe-tabs",
+        "phone-tabs-toast",
+        "phone-tabs",
+        "phone-tabs-away",
+        "phone-tabs-low",
+        "phone-tabs-height",
+        "phone-tabs-turn",
+        "phone-tabs-way-out"
+      ]
+    },
+    {
+      "criterion": "PHONE-SAFE-02",
+      "controls": ["phone-safe-chat", "phone-safe-guest"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "phone-tabs-more",
+      "kind": "regression",
+      "reason": "The existing navigation test also runs without safe insets."
+    },
+    {
+      "control": "phone-tabs-late",
+      "kind": "regression",
+      "reason": "The existing navigation test also runs without safe insets."
+    },
+    {
+      "control": "phone-tabs-same",
+      "kind": "regression",
+      "reason": "The existing navigation test also runs without safe insets."
+    },
+    {
+      "control": "phone-tabs-last",
+      "kind": "regression",
+      "reason": "The existing navigation test also runs without safe insets."
+    },
+    {
+      "control": "phone-turn-text",
+      "kind": "regression",
+      "reason": "The existing navigation test also runs without safe insets."
+    },
+    {
+      "control": "phone-tabs-numbers",
+      "kind": "regression",
+      "reason": "The count of unread messages stays the same when the tabs move."
+    },
+    {
+      "control": "menu-number",
+      "kind": "regression",
+      "reason": "The count of unread messages stays the same when the tabs move."
+    }
+  ]
+}

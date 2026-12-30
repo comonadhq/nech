@@ -15,11 +15,13 @@ import {
 import { seedPerson } from "./support/people";
 import {
   backToChats,
+  expectSafeControls,
   listPlace,
   menuButton,
   menuOf,
   moreTab,
   PHONE,
+  setSafeArea,
   tab,
   tabs,
 } from "./support/phone";
@@ -399,6 +401,21 @@ test("[control:phone-tabs-toast] a message about a text that did not go out stan
       return box === null ? null : Math.round(box.y + box.height);
     })
     .toBeLessThanOrEqual(792 - 8);
+  await setSafeArea(page);
+  await expect(page.locator("[data-slot=toast-region]")).toHaveCSS(
+    "bottom",
+    "102px",
+  );
+  expect(
+    await toast.evaluate((node) => node.getBoundingClientRect().bottom),
+  ).toBeLessThanOrEqual(758);
+  await setSafeArea(page, "landscape");
+  await expect(page.locator("[data-slot=toast-region]")).toHaveCSS(
+    "bottom",
+    "50px",
+  );
+  await expectSafeControls(toast);
+  await setSafeArea(page);
   await tab(page, "Work").click();
   await expect(title(page, "Work")).toBeVisible();
 });
@@ -578,4 +595,50 @@ test("[control:menu-number] the menu button shows the sum of Home and Chats wher
   await page.reload();
   await expect(menuButton(page)).toHaveAccessibleName("Open navigation");
   await expect(page.getByTestId("menu-count")).toHaveCount(0);
+});
+
+test("[control:phone-safe-tabs] the tabs and the actions of an open item clear the phone edges", async ({
+  page,
+  board,
+}) => {
+  await board.alice.login(page, "work");
+  await setSafeArea(page);
+  await expect(tabs(page)).toBeVisible();
+  expect(await tabs(page).boundingBox()).toEqual({
+    x: 0,
+    y: 758,
+    width: 390,
+    height: 86,
+  });
+  const controls = tabs(page).locator("a, button");
+  await expect(controls).toHaveCount(5);
+  await expect(controls.first()).toHaveCSS("height", "52px");
+  await expectSafeControls(controls);
+  await expectSafeControls(title(page, "Work"));
+  await expect(page.locator("meta[name=viewport]")).toHaveAttribute(
+    "content",
+    /viewport-fit=cover/u,
+  );
+  await assertZeroAxeViolations(page, "Work above the home indicator");
+  await moreTab(page).click();
+  await assertZeroAxeViolations(page, "navigation in the safe area");
+  await expectSafeControls(menuOf(page).getByTestId("mobile-nav-close"));
+  await expectSafeControls(menuOf(page).getByRole("button").last());
+  await page.keyboard.press("Escape");
+  await expect(menuOf(page)).toBeHidden();
+  await page.getByRole("button", { name: "New request" }).first().click();
+  await page.getByLabel("Task", { exact: true }).fill("Book the van");
+  await expect(tabs(page)).toBeHidden();
+  const foot = pane(page).locator("[data-slot=side-pane-foot] button");
+  await expectSafeControls(foot);
+  await assertZeroAxeViolations(page, "an open item above the home indicator");
+  await setSafeArea(page, "landscape");
+  await pane(page).evaluate((item) =>
+    item.scrollTo({ top: item.scrollHeight }),
+  );
+  await expectSafeControls(foot);
+  await expectSafeControls(
+    page.getByRole("navigation", { name: "Workspace navigation" }),
+  );
+  await assertZeroAxeViolations(page, "an open item in landscape");
 });

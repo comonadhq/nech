@@ -3,7 +3,24 @@
 
 @layer base {
   :root {
+    --shell-bottom: var(--nech-safe-bottom);
+    --pane-bottom: max(0px, var(--nech-safe-bottom) - var(--shell-bottom));
+  }
+
+  body {
+    padding: var(--nech-safe-top) var(--nech-safe-right) var(--shell-bottom)
+      var(--nech-safe-left);
+  }
+
+  :root:has([data-slot="chat-composer"]) {
     --shell-bottom: 0rem;
+  }
+
+  @container not style(--nech-safe-bottom: 0px) {
+    [data-slot="thread-head"] {
+      max-height: calc(var(--nech-safe-height) * 0.3);
+      overflow-y: auto;
+    }
   }
 
   [data-slot="shell-tabs"] {
@@ -12,7 +29,11 @@
 
   @media (width < 48rem) and (height >= 30rem) {
     :root:has([data-way-out="tabs"]) {
-      --shell-bottom: var(--nech-size-tabs);
+      --shell-bottom: var(--nech-tabs-height);
+
+      & body {
+        padding-bottom: 0;
+      }
 
       & [data-slot="shell-tabs"] {
         display: grid;
@@ -29,9 +50,15 @@
       }
 
       & [data-slot="list-column"] {
-        padding-bottom: var(--nech-size-tabs);
+        padding-bottom: var(--nech-tabs-height);
       }
     }
+  }
+}
+
+@layer utilities {
+  .min-h-screen {
+    min-height: var(--nech-safe-height);
   }
 }
 

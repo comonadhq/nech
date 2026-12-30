@@ -45,7 +45,7 @@ export function ShellSidebar({
       aria-label="Workspace navigation"
       data-sidebar-mode={mode}
       className={cn(
-        "hidden md:flex flex-col border-r border-sidebar-border bg-sidebar text-sidebar-ink md:h-screen md:sticky md:top-0",
+        "hidden md:flex flex-col border-r border-sidebar-border bg-sidebar text-sidebar-ink md:h-(--nech-safe-height) md:sticky md:top-(--nech-safe-top)",
         mode === "minimized" ? "md:w-16 overflow-x-hidden" : null,
         className,
       )}

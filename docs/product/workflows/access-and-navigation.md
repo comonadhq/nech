@@ -212,6 +212,8 @@ Trigger: a member opens a Workspace page on a screen narrower than 48rem.
 4. An open item covers the list and the tabs, and its bar has Back. A window with a height below 480 px, such as a phone on its side, has the menu button in place of the tabs. The menu button shows the sum of the numbers of Home and Chats, because no tab shows them there.
 5. A link closes the drawer and opens the page. On a page with its own bar, the focus goes to the name of the page.
 
+On an iPhone, the tabs and the buttons of an open item sit above the line at the bottom. When you turn the phone, the controls stay clear of the camera.
+
 Result: the page opens at full width.
 
 ### Read all chats on one page

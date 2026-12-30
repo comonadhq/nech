@@ -72,7 +72,7 @@ export function MobileShellBar({
   return (
     <header
       data-testid="mobile-shell-bar"
-      className="sticky top-0 z-30 flex h-12 items-center justify-between gap-2 border-b border-sidebar-border bg-sidebar px-3 text-sidebar-ink group-has-[[data-slot=frame-page-bar]]/frame:hidden md:hidden"
+      className="sticky top-(--nech-safe-top) z-30 flex h-(--frame-bar) items-center justify-between gap-2 border-b border-sidebar-border bg-sidebar px-3 text-sidebar-ink group-has-[[data-slot=frame-page-bar]]/frame:hidden md:hidden"
     >
       {backToChats === undefined ? (
         <Button
@@ -310,11 +310,11 @@ function WorkspaceFrame({
       <div
         ref={frameRef}
         className={cn(
-          "group/frame min-w-0 max-md:[--shell-top:3rem] max-md:has-[[data-slot=frame-page-bar]]:[--shell-top:0rem]",
-          moved && "flex h-dvh flex-col",
+          "group/frame min-w-0 [--shell-top:calc(var(--frame-bar)+var(--nech-safe-top))] max-md:[--frame-bar:3rem] max-md:has-[[data-slot=frame-page-bar]]:[--frame-bar:0rem]",
+          moved && "flex h-(--nech-safe-height) flex-col",
           desktopRenderMode === "collapsed"
-            ? "md:[--shell-top:3rem]"
-            : "md:[--shell-top:0rem]",
+            ? "md:[--frame-bar:3rem]"
+            : "md:[--frame-bar:0rem]",
         )}
       >
         {desktopRenderMode === "collapsed" ? (

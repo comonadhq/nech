@@ -6,12 +6,18 @@ import {
   SHARE_CARD,
 } from "@nech/contracts";
 import { TYPED_TEXT_SCRIPT } from "@nech/ui";
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import type * as React from "react";
 import { Providers } from "../components/providers";
 import { EARLY_PRESS_SCRIPT } from "../lib/early-press";
 import { LOST_PAGE_SCRIPT } from "../lib/lost-page";
 import "./globals.css";
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
 
 export const metadata: Metadata = {
   ...PORTAL_PREVIEWS.portal,
@@ -37,7 +43,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: EARLY_PRESS_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: LOST_PAGE_SCRIPT }} />
       </head>
-      <body className="min-h-screen bg-canvas text-ink antialiased">
+      <body className="min-h-dvh bg-canvas text-ink antialiased">
         <Providers>{children}</Providers>
       </body>
     </html>

@@ -215,7 +215,7 @@ export function ConnectionsWorkspaceView({
     ) : null;
 
   return (
-    <div className="min-h-[calc(100dvh-var(--shell-top))] bg-canvas text-ink">
+    <div className="min-h-[calc(100dvh-var(--shell-top)-var(--shell-bottom))] bg-canvas text-ink">
       <main className="mx-auto max-w-6xl space-y-3 px-4 py-3 sm:px-6">
         <ConnectionsHeaderBar
           workspaceSlug={workspaceSlug}

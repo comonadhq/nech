@@ -1,0 +1,250 @@
+{
+  "version": 1,
+  "change": "phone-safe-area",
+  "base": "3e9a82058a669730e598add72275b9d02315d026",
+  "scope": [
+    {
+      "path": ".astack/archive/workspace-loss-notes.json",
+      "obligation": "PHONE-SAFE-01"
+    },
+    {
+      "path": ".astack/phone-safe-links.json",
+      "obligation": "PHONE-SAFE-01"
+    },
+    {
+      "path": ".astack/proof/phone-safe-area.json",
+      "obligation": "PHONE-SAFE-01"
+    },
+    {
+      "path": ".astack/proof/workspace-loss-notes.json",
+      "obligation": "PHONE-SAFE-01"
+    },
+    {
+      "path": "apps/app/e2e/phone-safe.spec.ts",
+      "obligation": "PHONE-SAFE-02"
+    },
+    {
+      "path": "apps/app/e2e/phone-tabs.spec.ts",
+      "obligation": "PHONE-SAFE-01"
+    },
+    {
+      "path": "apps/app/e2e/support/phone.ts",
+      "obligation": "PHONE-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/app/globals.css",
+      "obligation": "PHONE-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/app/layout.tsx",
+      "obligation": "PHONE-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/mobile-nav-drawer.tsx",
+      "obligation": "PHONE-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/mobile-shell-bar.tsx",
+      "obligation": "PHONE-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/chrome/sidebar-rail.tsx",
+      "obligation": "PHONE-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/connections/connections-workspace-view.tsx",
+      "obligation": "PHONE-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/files/picture-dialog.tsx",
+      "obligation": "PHONE-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/oversight/oversight-conversation-client.tsx",
+      "obligation": "PHONE-SAFE-02"
+    },
+    {
+      "path": "apps/app/src/components/oversight/oversight-thread-drawer.tsx",
+      "obligation": "PHONE-SAFE-02"
+    },
+    {
+      "path": "apps/app/src/components/providers.tsx",
+      "obligation": "PHONE-SAFE-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/conversation-composer-footer.tsx",
+      "obligation": "PHONE-SAFE-02"
+    },
+    {
+      "path": "apps/app/src/components/thread-drawer.tsx",
+      "obligation": "PHONE-SAFE-02"
+    },
+    {
+      "path": "apps/app/src/components/workspace-shell-client.tsx",
+      "obligation": "PHONE-SAFE-02"
+    },
+    {
+      "path": "apps/app/src/lib/lost-page.ts",
+      "obligation": "PHONE-SAFE-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/B21.md",
+      "obligation": "PHONE-SAFE-01"
+    },
+    {
+      "path": "docs/product/workflows/access-and-navigation.md",
+      "obligation": "PHONE-SAFE-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "PHONE-SAFE-02"
+    },
+    {
+      "path": "formal/OneBar.cfg",
+      "obligation": "PHONE-SAFE-01"
+    },
+    {
+      "path": "formal/OneBar.tla",
+      "obligation": "PHONE-SAFE-01"
+    },
+    {
+      "path": "packages/ui/src/components/alert-dialog.tsx",
+      "obligation": "PHONE-SAFE-01"
+    },
+    {
+      "path": "packages/ui/src/components/dialog.tsx",
+      "obligation": "PHONE-SAFE-01"
+    },
+    {
+      "path": "packages/ui/src/components/drawer.tsx",
+      "obligation": "PHONE-SAFE-01"
+    },
+    {
+      "path": "packages/ui/src/components/shell-layout.tsx",
+      "obligation": "PHONE-SAFE-01"
+    },
+    {
+      "path": "packages/ui/src/components/shell-tabs.tsx",
+      "obligation": "PHONE-SAFE-01"
+    },
+    {
+      "path": "packages/ui/src/components/side-pane.tsx",
+      "obligation": "PHONE-SAFE-01"
+    },
+    {
+      "path": "packages/ui/src/styles/ui.css",
+      "obligation": "PHONE-SAFE-01"
+    },
+    {
+      "path": "packages/ui/tests/primitives.test.tsx",
+      "obligation": "PHONE-SAFE-01"
+    },
+    {
+      "path": "packages/ui/tests/safe-area.test.ts",
+      "obligation": "PHONE-SAFE-01"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/app-redesign/B21.md",
+    "aggregate": {
+      "path": "apps/app/src/components/chrome/frame-page-bar.tsx",
+      "symbol": "FramePageBarProps"
+    },
+    "terms": ["Workspace", "Message", "Thread"],
+    "invariants": [
+      {
+        "name": "A phone shows one bar on each page",
+        "modelRef": "APhoneHasOneBar"
+      },
+      {
+        "name": "A phone has the tabs, the menu button or Back.",
+        "modelRef": "APhoneAlwaysHasAWayOut"
+      },
+      {
+        "name": "The page, its bars and the safe edges use the height of the screen once.",
+        "modelRef": "ThePageEndsAtTheLowerEdge"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/phone-safe-links.json",
+      "criteria": ["PHONE-SAFE-01", "PHONE-SAFE-02"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0037-app-themes-and-five-destinations.md",
+        "decision": "D5"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Which part of the frame takes the space that the phone reserves at each edge.",
+    "callersKnow": [
+      "The frame supplies the space above and below each page.",
+      "The tabs, an open item or the chat field can fill the lower edge with their background."
+    ],
+    "deletionTest": "Without the shared insets, each page has to measure both the phone edges and the bars around it.",
+    "alternatives": [
+      {
+        "name": "A fixed gap under each button",
+        "rejectedBecause": "The gap depends on the device and its orientation."
+      },
+      {
+        "name": "A gap below the frame and each footer",
+        "rejectedBecause": "The same space goes away twice."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/components/chrome/mobile-shell-bar.tsx",
+          "symbol": "WorkspaceChromeShell"
+        },
+        "modelAction": "Draw"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/chrome/frame-page-bar.tsx",
+          "symbol": "FramePageBar"
+        },
+        "modelAction": "Draw"
+      }
+    ],
+    "omitted": [
+      "Browser tests measure controls, side insets, drawers and notices. The model checks the vertical space for the frame and page."
+    ]
+  },
+  "model": {
+    "module": "formal/OneBar.tla",
+    "config": "formal/OneBar.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Eight pages, three widths, two height bands, the sidebar and an open item. One screen has a top inset of 47 and a bottom inset of 34."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "APhoneHasOneBar",
+      "APhoneAlwaysHasAWayOut",
+      "ThePageEndsAtTheLowerEdge"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/OneBar.tla",
+      "action": "Draw",
+      "original": "THEN 0 ELSE BottomInset",
+      "replacement": "THEN BottomInset ELSE BottomInset",
+      "defect": "N01: The frame takes the lower inset again when the field or item already includes it.",
+      "expect": {
+        "kind": "invariant",
+        "name": "ThePageEndsAtTheLowerEdge"
+      }
+    }
+  ],
+  "limits": [
+    "The browser tests simulate the safe area. Nobody has checked this change on a physical iPhone yet."
+  ]
+}

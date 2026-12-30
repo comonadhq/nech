@@ -932,7 +932,10 @@ export function ThreadDrawer({
       data-testid="thread-drawer"
       className="flex h-full min-h-0 w-full flex-col bg-surface-subtle"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-edge bg-surface px-4 py-3">
+      <div
+        data-slot="thread-head"
+        className="flex flex-wrap items-center justify-between gap-2 border-b border-edge bg-surface px-4 py-3"
+      >
         <div className="min-w-0">
           {isMobile ? (
             <DrawerTitle className="text-sm font-semibold text-ink">
@@ -1116,7 +1119,7 @@ export function ThreadDrawer({
           )}
         </ScrollArea>
 
-        <div className="flex min-h-0 shrink flex-col border-t border-edge bg-surface px-4 py-2">
+        <div className="flex min-h-0 shrink flex-col border-t border-edge bg-surface px-4 pt-2 pb-[calc(0.5rem+var(--nech-safe-bottom))]">
           {rootDeleted ? (
             <Alert tone="warning">
               <AlertDescription>
@@ -1200,7 +1203,7 @@ export function ThreadDrawer({
         }}
       >
         <DrawerBackdrop />
-        <DrawerContent className="p-0">{panelBody}</DrawerContent>
+        <DrawerContent className="pb-0">{panelBody}</DrawerContent>
       </Drawer>
     );
   }

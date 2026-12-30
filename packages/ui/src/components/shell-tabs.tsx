@@ -5,7 +5,7 @@ import { cn } from "../lib/cn";
 import { Button, type ButtonProps } from "./button";
 
 const TAB_CLASS = cn(
-  "relative h-full min-w-0 flex-col gap-0.5 rounded-none px-0.5 text-xs/3.5 text-ink-muted hover:bg-transparent focus-visible:-outline-offset-2",
+  "relative h-full min-w-0 flex-col gap-0.5 rounded-none px-0.5 pt-px text-xs/3.5 text-ink-muted hover:bg-transparent focus-visible:-outline-offset-2",
   "aria-[current=page]:font-semibold aria-[current=page]:text-ink",
   "forced-colors:aria-[current=page]:before:absolute forced-colors:aria-[current=page]:before:inset-x-3 forced-colors:aria-[current=page]:before:top-0 forced-colors:aria-[current=page]:before:h-0.5 forced-colors:aria-[current=page]:before:bg-[Highlight]",
 );
@@ -18,7 +18,7 @@ export function ShellTabs({
     <nav
       data-slot="shell-tabs"
       className={cn(
-        "sticky bottom-0 z-20 h-(--nech-size-tabs) auto-cols-fr grid-flow-col border-t border-edge bg-surface",
+        "sticky bottom-0 z-20 h-(--nech-tabs-height) pb-(--nech-safe-bottom) auto-cols-fr grid-flow-col bg-surface before:absolute before:inset-x-0 before:top-0 before:border-t before:border-edge",
         className,
       )}
       {...props}
