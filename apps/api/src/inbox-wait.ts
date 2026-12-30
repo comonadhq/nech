@@ -1,4 +1,5 @@
-import type { ParticipantPrincipal } from "@nech/auth";
+import type { ConversationId, ParticipantPrincipal } from "@nech/auth";
+import { EMPTY_REALTIME_OBJECT_IDS } from "@nech/db";
 import {
   inboxWaitPage,
   inboxWaitSignal,
@@ -8,6 +9,15 @@ import {
 import type { NechProcessRuntime } from "@nech/runtime";
 import { mapDomainFailureToApiError, toTrpcError } from "./errors";
 import { matchesAuthNotification, type RealtimeBroker } from "./realtime";
+
+function accessChanged() {
+  return toTrpcError({
+    code: "FORBIDDEN",
+    httpStatus: 403,
+    trpcCode: "FORBIDDEN",
+    message: "Access changed. Check your access before waiting again.",
+  });
+}
 
 export function createInboxWait() {
   const counts = new Map<string, number>();
@@ -45,6 +55,7 @@ export function createInboxWait() {
           message: "The wait ended early. Try again with the same cursor.",
         });
     }
+    const memberships = new Set<ConversationId>();
     let dirty = false;
     let verify = false;
     let wake: (() => void) | undefined;
@@ -66,6 +77,11 @@ export function createInboxWait() {
           );
           if (action === "ignore") return;
           if (action === "verify") verify = true;
+          if (
+            event.t === "membership.changed" &&
+            input.conversationId === undefined
+          )
+            memberships.add(event.c);
           notify();
         },
         onListen() {
@@ -83,6 +99,28 @@ export function createInboxWait() {
         checkCancellation();
         dirty = false;
         verify = false;
+        if (broker && memberships.size > 0) {
+          const changed = [...memberships];
+          memberships.clear();
+          const access = await broker.verifyAccess(
+            principal,
+            changed,
+            EMPTY_REALTIME_OBJECT_IDS,
+          );
+          checkCancellation();
+          if (!access.ok)
+            throw toTrpcError({
+              code: "STORAGE_UNAVAILABLE",
+              httpStatus: 503,
+              trpcCode: "INTERNAL_SERVER_ERROR",
+              message: "Nech could not check your access. Try again.",
+            });
+          if (
+            !access.value.active ||
+            changed.some((id) => !access.value.allowed.has(id))
+          )
+            throw accessChanged();
+        }
         const result = await runtime.runCheckInboxWait(
           principal,
           cursor === undefined ? input : { ...input, afterCursor: cursor },
@@ -96,13 +134,7 @@ export function createInboxWait() {
         const page = inboxWaitPage(principal, input, cursor, items, hasMore);
         const remaining = deadline - performance.now();
         if (verify && remaining > 0) continue;
-        if (verify)
-          throw toTrpcError({
-            code: "FORBIDDEN",
-            httpStatus: 403,
-            trpcCode: "FORBIDDEN",
-            message: "Access changed. Check your access before waiting again.",
-          });
+        if (verify) throw accessChanged();
         if (page.changed || remaining <= 0) return page;
         if (dirty) continue;
         await new Promise<void>((resolve) => {

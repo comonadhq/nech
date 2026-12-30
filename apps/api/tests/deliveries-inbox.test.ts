@@ -1268,7 +1268,8 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
   });
   test("[control:wait-membership] membership loss ends a wait during a quiet period", async () => {
     const pending = wait("conversationId=" + convPublicAId);
-    await subscribed(1);
+    const wholeInbox = wait("timeoutSeconds=2");
+    await subscribed(2);
     await admin`update public.conversation_members set revoked_at=now() where workspace_id=${wsAId} and conversation_id=${convPublicAId} and participant_id=${partMemberAId}`;
     broker.injectNotification(
       JSON.stringify({
@@ -1279,6 +1280,7 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
       }),
     );
     expect((await pending).status).toBe(404);
+    expect((await wholeInbox).status).toBe(403);
     expect(observers.size).toBe(0);
   });
   test("[control:wait-listen] PostgreSQL wakes an idle wait without an injected notification", async () => {
