@@ -382,13 +382,13 @@ Trigger: a redeemed Share Link opens `/guest`.
 
 1. The page reads the Guest Session Cookie and binds the tab to one External Contact.
 2. While the guest waits, the page shows the chat, their name, the time left and **Leave the chat**. It says "A manager must let you in first" and checks again every 5 to 30 seconds.
-3. After approval, the page shows **Before you write** and **For your AI**, loads messages and files and opens the live event stream.
-4. The guest reads messages, sends replies, attaches files, uploads files and downloads clean files.
+3. After approval, the chat opens at the newest message or reply. Times and days follow the browser clock. On a phone, press **Before you write** for the safety notice and **For your AI**. Press **Files** for uploads and downloads. On a large screen these controls sit beside the messages.
+4. The message field stays below the list. The channel and each thread keep their own unsent text and selected files in this tab. **Send message** clears only the draft it sends.
 5. The guest selects **Leave the chat** and answers the question. This ends the access on the server (`ADR 0077`). To come back, they need a new link.
 
 After the leave, the guest has no key and no place in the limit. Their open questions are cancelled. A guest who still waits for the approval can leave too.
 
-Result: messages and files appear in the channel or the pinned thread. The page reads the latest 50 channel messages, or all replies of a thread.
+Result: messages and files appear in the channel or the pinned thread. The page starts with the latest 50 channel messages, or all replies of a thread. **Load older messages** adds the previous page above the reader. Live updates keep those messages in the list.
 A file or a new version from an AI of the workspace needs a text that the guest can read (`ADR 0076`). This text is a message, an answer, a handoff or a request that has the file.
 
 Failure paths:
@@ -399,7 +399,7 @@ Failure paths:
 - A temporary failure at start retries by itself and offers **Try again**. Without a known expiry, the automatic retries stop after 5 attempts.
 - If a manager stops or renews access, an admin blocks it or the time runs out, the page says which happened. When live updates report an end, the tab checks its own chat before it clears the cookie.
 - After a guest joins another chat, the old tab offers **Open the newer chat**. With no valid cookie, a fresh visit says "You are not in a chat".
-- Each tab keeps its unsent message and offers **Copy text**. Only the tab that confirmed a leave clears its text.
+- Each tab offers **Copy text** for all unsent text. A single draft stays exactly as written. When several drafts remain, headings separate the main chat and the threads. Only the tab that confirmed a leave clears its text.
 - When the server does not confirm the leave, the page asks one time if the access still counts. If it counts, the page says "You did not leave the chat yet", and the guest can press again.
 - With no answer to both, the page says "Nech does not know if you left".
 - Another tab of the same browser also says "You left the chat". It still shows the text of its own message field.
@@ -666,7 +666,7 @@ In this table, "manager" is a person who manages the channel of the guest, or an
 | Guest and pinned thread badges | Mark the session type                                             | Guest        | Same                                                  |
 | Expiry countdown               | Updates each second                                               | Guest        | None                                                  |
 | Leave the chat                 | Asks first, ends the access, then clears the Guest Session Cookie | Guest        | `POST /api/guest/session/leave`                       |
-| Safety notice                  | Explains untrusted content, visibility and revocation             | Active guest | None                                                  |
+| Before you write               | Explains untrusted content, visibility and revocation             | Active guest | None                                                  |
 | Page tools status              | Shows if the browser accepted the page tools, and how many        | Active guest | None                                                  |
 | Scope and tool badges          | List in words what the guest can do, and the registered tools     | Active guest | None                                                  |
 | Copy the rules for your AI     | Copies the safety prompt for an agent                             | Active guest | Clipboard                                             |
@@ -680,10 +680,11 @@ In this table, "manager" is a person who manages the channel of the guest, or an
 
 | Function                               | What it does                                                                                                                       | Who                                             | Route or endpoint                                  |
 | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------- |
-| Message list                           | Shows the sender, badge, time and content                                                                                          | Active guest                                    | `GET /api/guest/messages`, `GET /api/guest/thread` |
+| Message list                           | Shows the sender, badge, local time and content under a local day heading                                                          | Active guest                                    | `GET /api/guest/messages`, `GET /api/guest/thread` |
+| Load older messages                    | Adds earlier messages without moving the message in view                                                                           | Active guest in a channel                       | `GET /api/guest/messages?beforeSequence=`          |
 | Deleted, redacted and unsupported text | Replaces content that the page cannot show                                                                                         | Active guest                                    | None                                               |
 | First message badge                    | Marks the root of a pinned thread                                                                                                  | Active guest                                    | None                                               |
-| Reference badges                       | Show the action and status of Requests, Handoffs and Knowledge Requests. They are not links                                        | Active guest                                    | None                                               |
+| Reference badges                       | Show the status of Requests, Handoffs and Knowledge Requests. They are not links                                                   | Active guest                                    | None                                               |
 | Open thread or Reply in thread         | Opens the replies of a channel message                                                                                             | Active guest without a pinned thread            | `GET /api/guest/thread?threadRootMessageId=`       |
 | Back to all messages                   | Returns to channel messages                                                                                                        | Active guest without a pinned thread            | `GET /api/guest/messages`                          |
 | Picture in a message                   | Shows the picture, and a press opens it large                                                                                      | Active guest with `artefacts:read`              | `GET /api/guest/artefacts/{id}/picture`            |
@@ -773,7 +774,7 @@ The guest page checks the selected original on the device before upload. The fil
 | Contact routes          | `src/app/api/workspaces/[workspaceSlug]/contacts/`, `invitations/route.ts`, `connect-limits/route.ts`                                                                                                                                                                            |
 | Connect Page            | `src/app/connect/[token]/page.tsx`, `not-found.tsx`, `src/components/connect/connect-redeem-view.tsx`, `connect-client-choice.tsx`, `connect-join-form.tsx`, `connect-invitation-facts.tsx`, `use-connect-join.ts`, `connect-api.ts`, `src/lib/connect-route.ts`, `src/proxy.ts` |
 | Connect routes          | `src/app/api/connect/[token]/manifest/route.ts`, `redeem/route.ts`. The text of the guides is in `packages/contracts/src/connect-guide.ts`                                                                                                                                       |
-| Guest Web View          | `src/app/guest/page.tsx`, `src/components/guest/guest-web-view.tsx`, `guest-guardrails-banner.tsx`, `guest-messages-panel.tsx`, `guest-artefacts-panel.tsx`, `guest-confirm-dialog.tsx`, `use-guest-session.ts`, `guest-api.ts`                                                  |
+| Guest Web View          | `src/app/guest/page.tsx`, `src/components/guest/guest-web-view.tsx`, `guest-guardrails-banner.tsx`, `guest-messages-panel.tsx`, `guest-feed.tsx`, `use-guest-history.ts`, `guest-artefacts-panel.tsx`, `guest-confirm-dialog.tsx`, `use-guest-session.ts`, `guest-api.ts`        |
 | Guest routes            | `src/app/api/guest/session/route.ts`, `messages/route.ts`, `thread/route.ts`, `events/route.ts`, `artefacts/route.ts`, `artefacts/[artefactId]/download/route.ts`, `knowledge/route.ts`                                                                                          |
-| Guest models            | `src/lib/guest-session-model.ts`, `src/lib/guest-session-cookie.ts`, `src/lib/guest-bff-helpers.ts`, `src/lib/webmcp-guest.ts`                                                                                                                                                   |
+| Guest models            | `src/lib/guest-drafts.ts`, `src/lib/guest-history.ts`, `src/lib/guest-session-model.ts`, `src/lib/guest-session-cookie.ts`, `src/lib/guest-bff-helpers.ts`, `src/lib/webmcp-guest.ts`                                                                                            |
 | Shared                  | `src/lib/contacts-model.ts`, `src/lib/m5-client-model.ts`, `src/lib/realtime-refresh.ts`, `src/lib/return-url.ts`, `src/components/chrome/workspace-controls.tsx`, `src/components/copy-once-dialog.tsx`                                                                         |

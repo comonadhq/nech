@@ -109,9 +109,11 @@ test.describe("Shareable WebMCP Links S2 E2E", () => {
       await expect(
         guestPage.getByTestId("guest-message-list"),
       ).not.toContainText("Unrelated internal channel thread");
+      await guestPage.getByRole("button", { name: "Before you write" }).click();
       await expect(
         guestPage.getByTestId("webmcp-tool-badge-nech_post_message"),
       ).toBeVisible();
+      await guestPage.getByRole("button", { name: "Before you write" }).click();
       await assertNoHorizontalOverflow(guestPage, "/guest active (390x844)");
       await assertZeroAxeViolations(guestPage, "/guest active (390x844)");
 

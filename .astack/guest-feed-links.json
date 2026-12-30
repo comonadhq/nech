@@ -1,0 +1,205 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/app-redesign/B23.md"],
+  "tests": [
+    "apps/app/tests/guest-end.test.ts",
+    "apps/app/tests/guest-keeps-messages.test.ts",
+    "packages/db/tests/guest-leaves.test.ts",
+    "packages/db/tests/random-ways.test.ts",
+    "apps/app/e2e/guest-chat.spec.ts",
+    "apps/app/tests/guest-chat.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "GUEST-CHAT-01",
+      "controls": ["guest-history", "guest-history-merge", "guest-long-thread"]
+    },
+    {
+      "criterion": "GUEST-CHAT-02",
+      "controls": [
+        "guest-drafts",
+        "guest-draft-store",
+        "guest-deadline",
+        "guest-check-end",
+        "guest-end-cause",
+        "guest-send-once",
+        "guest-leave-words",
+        "guest-end-page",
+        "guest-access-words",
+        "guest-ends-questions",
+        "guest-leaves-law"
+      ]
+    },
+    {
+      "criterion": "GUEST-CHAT-03",
+      "controls": ["guest-local-time", "guest-history"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "guest-send-words",
+      "kind": "regression",
+      "reason": "Existing regression in apps/app/tests/guest-keeps-messages.test.ts."
+    },
+    {
+      "control": "guest-notice-words",
+      "kind": "regression",
+      "reason": "Existing regression in apps/app/tests/guest-keeps-messages.test.ts."
+    },
+    {
+      "control": "guest-earlier-try",
+      "kind": "regression",
+      "reason": "Existing regression in apps/app/tests/guest-keeps-messages.test.ts."
+    },
+    {
+      "control": "guest-form-send",
+      "kind": "regression",
+      "reason": "Existing regression in apps/app/tests/guest-keeps-messages.test.ts."
+    },
+    {
+      "control": "guest-file-choice",
+      "kind": "regression",
+      "reason": "Existing regression in apps/app/tests/guest-keeps-messages.test.ts."
+    },
+    {
+      "control": "guest-leaves",
+      "kind": "regression",
+      "reason": "Existing regression in packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-stop-stays",
+      "kind": "regression",
+      "reason": "Existing regression in packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-leaves-waiting",
+      "kind": "regression",
+      "reason": "Existing regression in packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-leaves-keys",
+      "kind": "regression",
+      "reason": "Existing regression in packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-keeps-replies",
+      "kind": "regression",
+      "reason": "Existing regression in packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-words-wait",
+      "kind": "regression",
+      "reason": "Existing regression in packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-second-answer",
+      "kind": "regression",
+      "reason": "Existing regression in packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-words-wait-removed",
+      "kind": "regression",
+      "reason": "Existing regression in packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-words-wait-sweep",
+      "kind": "regression",
+      "reason": "Existing regression in packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-words-wait-yes",
+      "kind": "regression",
+      "reason": "Existing regression in packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-words-wait-card",
+      "kind": "regression",
+      "reason": "Existing regression in packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-words-wait-declined",
+      "kind": "regression",
+      "reason": "Existing regression in packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-reply-stays",
+      "kind": "regression",
+      "reason": "Existing regression in packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-words-free",
+      "kind": "regression",
+      "reason": "Existing regression in packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-words-wait-message",
+      "kind": "regression",
+      "reason": "Existing regression in packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-words-wait-file",
+      "kind": "regression",
+      "reason": "Existing regression in packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-words-wait-redacted",
+      "kind": "regression",
+      "reason": "Existing regression in packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-words-wait-message-limits",
+      "kind": "regression",
+      "reason": "Existing regression in packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-leaves-each-chat",
+      "kind": "regression",
+      "reason": "Existing regression in packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-words-wait-limits",
+      "kind": "regression",
+      "reason": "Existing regression in packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-leaves-held-message",
+      "kind": "regression",
+      "reason": "Existing regression in packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-leaves-read-only",
+      "kind": "regression",
+      "reason": "Existing regression in packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-leaves-together",
+      "kind": "regression",
+      "reason": "Existing regression in packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-leaves-ai-goes",
+      "kind": "regression",
+      "reason": "Existing regression in packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-leaves-block",
+      "kind": "regression",
+      "reason": "Existing regression in packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "guest-leaves-lock-order",
+      "kind": "regression",
+      "reason": "Existing regression in packages/db/tests/guest-leaves.test.ts."
+    },
+    {
+      "control": "pending-message-law",
+      "kind": "regression",
+      "reason": "Existing regression in packages/db/tests/random-ways.test.ts."
+    },
+    {
+      "control": "message-file-law",
+      "kind": "regression",
+      "reason": "Existing regression in packages/db/tests/random-ways.test.ts."
+    }
+  ]
+}

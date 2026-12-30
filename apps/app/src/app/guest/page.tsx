@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 export default function GuestPage(): React.JSX.Element {
   return (
     <>
-      <header className="border-b border-edge bg-surface">
+      <header className="has-[+main[data-active=true]]:hidden border-b border-edge bg-surface">
         <div className="mx-auto max-w-4xl px-4 py-3 sm:px-6">
           <BrandLockup />
         </div>

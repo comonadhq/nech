@@ -158,7 +158,7 @@ export function GuestArtefactsPanel({
           <form
             method="post"
             toolname="nech_upload_artefact_form"
-            tooldescription="Upload a file to the Nech quarantine pipeline for this shared thread or channel. Human file selection and submit required."
+            tooldescription="A person must choose the file and press Upload file. Nech checks it for viruses."
             onSubmit={(event) => void handleSubmit(event)}
             className="space-y-3 rounded-lg border border-edge bg-surface-subtle p-3"
             data-testid="guest-artefact-upload-form"
@@ -219,7 +219,7 @@ export function GuestArtefactsPanel({
               ) : null}
             </Field>
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 grid-cols-1">
               <Field name="title">
                 <FieldLabel htmlFor="guest-artefact-title">
                   Title (optional)
@@ -230,7 +230,7 @@ export function GuestArtefactsPanel({
                   maxLength={200}
                   disabled={uploading}
                   value={title}
-                  toolparamdescription="Optional display title for the uploaded artefact"
+                  toolparamdescription="Optional display title for the uploaded file"
                   onChange={(event) =>
                     onDraftChange({ ...draft, title: event.target.value })
                   }
@@ -259,7 +259,7 @@ export function GuestArtefactsPanel({
               <Button
                 type="submit"
                 variant="primary"
-                size="sm"
+                size="lg"
                 data-testid="guest-upload-artefact-button"
                 disabled={cannotSend}
               >
@@ -316,16 +316,15 @@ export function GuestArtefactsPanel({
                       {state.reason !== null ? (
                         <p className="text-sm text-ink">{state.reason}</p>
                       ) : null}
-                      <p className="text-xs text-ink-muted">
-                        {version.filename} · {version.detectedMimeType} ·{" "}
-                        {formatByteSize(version.sizeBytes)} · v
-                        {version.versionNumber}
+                      <p className="wrap-anywhere text-xs text-ink-muted">
+                        {version.filename}, {formatByteSize(version.sizeBytes)},
+                        version {version.versionNumber}
                       </p>
                     </div>
                     {downloadable ? (
                       <Button
                         variant="secondary"
-                        size="sm"
+                        size="lg"
                         data-testid={`guest-download-artefact-${item.id}`}
                         render={
                           <a

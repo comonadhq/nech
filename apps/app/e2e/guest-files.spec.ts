@@ -80,6 +80,7 @@ async function joinAsGuest(browser: Browser, link: string) {
   await guest.getByLabel("Your name").fill("Dana Reed");
   await guest.getByRole("button", { name: "Join the chat" }).click();
   await guest.waitForURL(({ pathname }) => pathname === "/guest");
+  await guest.getByRole("button", { name: "Files", exact: true }).click();
   const files = guest.getByTestId("guest-artefacts-panel");
   await expect(files).toContainText("No files shared yet.");
   const messages = guest.getByTestId("guest-message-list");

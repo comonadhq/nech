@@ -23,13 +23,19 @@ import {
   type GuestSessionPublicView,
 } from "../../lib/guest-session-model";
 import { formatUtcDateTime } from "../../lib/shared";
-import type { GuestWebMcpSurface } from "../../lib/webmcp-guest";
+import {
+  GUEST_TOOL_TITLES,
+  type GuestWebMcpSurface,
+} from "../../lib/webmcp-guest";
 import { describeShareScope } from "../contacts/share-model";
+import { BrandIcon } from "../brand-mark";
 import { GuestLeave, type UnsentParts } from "./guest-leave";
 import type { LeaveFailure } from "./use-guest-session";
 
 export interface GuestGuardrailsBannerProps {
   readonly session: GuestSessionPublicView;
+  readonly files?: React.ReactNode;
+  readonly actions?: React.ReactNode;
   readonly nowMs: number;
   readonly webMcpSurface: GuestWebMcpSurface | "pending";
   readonly webMcpToolNames: readonly string[];
@@ -60,6 +66,8 @@ function describePageTools(
 
 export function GuestGuardrailsBanner({
   session,
+  files,
+  actions,
   nowMs,
   webMcpSurface,
   webMcpToolNames,
@@ -69,6 +77,124 @@ export function GuestGuardrailsBanner({
 }: GuestGuardrailsBannerProps): React.JSX.Element {
   const countdown = formatGuestExpiryCountdown(session.hardExpiresAt, nowMs);
 
+  const [panel, setPanel] = React.useState<"rules" | "files" | null>(null);
+  const failure =
+    logoutError !== null ? (
+      <div
+        className="col-span-full flex flex-wrap items-center justify-between gap-2"
+        data-testid="guest-logout-error-alert"
+      >
+        <Alert tone="danger" className="w-full">
+          <AlertTitle>{logoutError.title}</AlertTitle>
+          <AlertDescription>{logoutError.text}</AlertDescription>
+        </Alert>
+      </div>
+    ) : null;
+  if (session.state === "active")
+    return (
+      <>
+        <header
+          data-testid="guest-guardrails-section"
+          className="col-span-full shrink-0 border-b border-edge bg-surface px-3 py-1 lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-x-3 lg:px-5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <BrandIcon size={24} />
+              <h1
+                className="min-w-0 truncate text-sm font-semibold"
+                title={
+                  session.workspaceName + " / #" + session.conversationName
+                }
+              >
+                #{session.conversationName}
+                <span className="hidden sm:inline">
+                  {" "}
+                  in {session.workspaceName}
+                </span>
+              </h1>
+              <Badge tone="warning" data-testid="guest-external-badge">
+                Guest
+              </Badge>
+              {session.historyMode === "thread_only" ? (
+                <Badge
+                  className="hidden sm:inline-flex"
+                  tone="accent"
+                  data-testid="guest-thread-only-badge"
+                >
+                  One thread only
+                </Badge>
+              ) : null}
+            </div>
+            <div className="hidden min-w-0 items-center gap-3 lg:flex">
+              <span className="truncate text-xs text-ink-muted">
+                {session.displayName}
+              </span>
+              <span
+                className="shrink-0 text-xs text-ink-secondary"
+                data-testid="guest-expiry-countdown"
+              >
+                {countdown}
+              </span>
+            </div>
+            <GuestLeave session={session} unsent={unsent} onLeave={onLogout} />
+          </div>
+          <div className="flex flex-wrap items-center justify-between">
+            <Button
+              size="lg"
+              type="button"
+              variant="ghost"
+              className="lg:hidden"
+              aria-expanded={panel === "rules"}
+              aria-controls="guest-rules"
+              onClick={() => setPanel(panel === "rules" ? null : "rules")}
+            >
+              Before you write
+            </Button>
+            {files ? (
+              <Button
+                size="lg"
+                variant="ghost"
+                type="button"
+                className="lg:hidden"
+                aria-expanded={panel === "files"}
+                aria-controls="guest-files"
+                onClick={() => setPanel(panel === "files" ? null : "files")}
+              >
+                Files
+              </Button>
+            ) : null}
+            {actions}
+          </div>
+          {failure}
+        </header>
+        <aside
+          aria-label="About this chat"
+          className={`${panel === null ? "hidden" : "block"} max-h-[42%] overflow-y-auto overscroll-contain border-edge p-3 lg:col-start-2 lg:row-start-2 lg:block lg:max-h-none lg:border-l`}
+        >
+          <div
+            id="guest-rules"
+            className={`${panel === "rules" ? "block" : "hidden"} space-y-3 lg:block`}
+          >
+            <p className="wrap-anywhere text-xs text-ink-secondary">
+              You are here as {session.displayName} in {session.workspaceName}.
+              Your access ends on {formatUtcDateTime(session.hardExpiresAt)}{" "}
+              UTC.
+            </p>
+            <ActiveGuardrails
+              session={session}
+              webMcpSurface={webMcpSurface}
+              webMcpToolNames={webMcpToolNames}
+            />
+          </div>
+          <div
+            id="guest-files"
+            className={`${panel === "files" ? "block" : "hidden"} lg:mt-3 lg:block`}
+          >
+            {files}
+          </div>
+        </aside>
+      </>
+    );
   return (
     <section
       aria-label="This chat"
@@ -109,38 +235,21 @@ export function GuestGuardrailsBanner({
         </div>
       </div>
 
-      {logoutError !== null ? (
-        <div
-          className="flex flex-wrap items-center justify-between gap-2"
-          data-testid="guest-logout-error-alert"
-        >
-          <Alert tone="danger" className="w-full">
-            <AlertTitle>{logoutError.title}</AlertTitle>
-            <AlertDescription>{logoutError.text}</AlertDescription>
-          </Alert>
-        </div>
-      ) : null}
-
-      {session.state === "pending_approval" ? (
-        <div data-testid="guest-guardrails-banner">
-          <Alert tone="warning" data-testid="guest-pending-approval-alert">
-            <AlertTitle>A manager must let you in first</AlertTitle>
-            <AlertDescription>
-              You do not need to do anything. This page opens the chat when
-              somebody lets you in.
-            </AlertDescription>
-          </Alert>
-        </div>
-      ) : (
-        <ActiveGuardrails
-          session={session}
-          webMcpSurface={webMcpSurface}
-          webMcpToolNames={webMcpToolNames}
-        />
-      )}
+      {failure}
+      <div data-testid="guest-guardrails-banner">
+        <Alert tone="warning" data-testid="guest-pending-approval-alert">
+          <AlertTitle>A manager must let you in first</AlertTitle>
+          <AlertDescription>
+            You do not need to do anything. This page opens the chat when
+            somebody lets you in.
+          </AlertDescription>
+        </Alert>
+      </div>
     </section>
   );
 }
+
+const toolLabels: Readonly<Record<string, string>> = GUEST_TOOL_TITLES;
 
 function ActiveGuardrails({
   session,
@@ -212,7 +321,7 @@ function ActiveGuardrails({
             <Button
               type="button"
               variant="secondary"
-              size="sm"
+              size="lg"
               data-testid="copy-guest-guardrail-prompt"
               onClick={() => void handleCopyPrompt()}
             >
@@ -240,7 +349,7 @@ function ActiveGuardrails({
                 tone="accent"
                 data-testid={`webmcp-tool-badge-${toolName}`}
               >
-                {toolName}
+                {toolLabels[toolName] ?? "Other tool"}
               </Badge>
             ))}
           </div>

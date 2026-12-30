@@ -67,6 +67,15 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 202,
   },
   {
+    id: "a-guest-opens-the-newest-message",
+    date: "2026-12-30",
+    label: "Better",
+    title: "Guests open a chat at the newest message",
+    text: "Load older messages without losing your place.",
+    points: ["Each thread keeps its own draft and the files you selected."],
+    pullRequest: 297,
+  },
+  {
     id: "a-guest-reads-what-to-do-with-a-refused-file",
     date: "2026-12-26",
     label: "Better",
