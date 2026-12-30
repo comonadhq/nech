@@ -5061,7 +5061,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         const first = await open();
         const leaving = await press();
         await endStream();
-        expect(guest.now?.terminal).toBe("logged_out");
+        expect(guest.now?.terminal).toBeNull();
         await React.act(async () => {
           answerLeave(Response.json({ ok: true }));
           await leaving.end;
@@ -5119,7 +5119,7 @@ describe("B06 Admin, Governance, Compliance, Billing, and Auth refactor", () => 
         const gone = await open();
         await answer(await press(), 401, "UNAUTHENTICATED");
         expect(guest.now?.terminal).toBe("missing");
-        expect(guest.now?.leaveResult).toBeNull();
+        expect(guest.now?.leaveResult).toBe("not_sent");
         await gone.unmount();
 
         const blocked = await open();

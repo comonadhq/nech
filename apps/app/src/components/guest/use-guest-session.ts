@@ -18,6 +18,7 @@ import {
   type GuestSessionPublicView,
   type GuestSessionTransitionState,
 } from "../../lib/guest-session-model";
+import { withGuestCookieLock } from "../../lib/guest-cookie-lock";
 import { openGuestTabs, type GuestTabs } from "../../lib/guest-tabs";
 import {
   computeRealtimeReconnectDelayMs,
@@ -51,8 +52,10 @@ import {
   uploadGuestArtefactMultipart,
 } from "./guest-api";
 
-export type GuestTerminalReason =
-  "missing" | "revoked" | "blocked" | "expired" | "replaced" | "logged_out";
+export type GuestTerminalReason = Extract<
+  GuestSessionTransitionState,
+  { phase: "terminal" }
+>["reason"];
 export type GuestLeaveResult = "confirmed" | "not_sent";
 
 function readStreamErrorCode(raw: unknown): string {
@@ -152,7 +155,6 @@ export function useGuestSession() {
   );
 
   const boundContactIdRef = React.useRef<string | null>(null);
-  const isLeavingRef = React.useRef(false);
   const endRef = React.useRef<GuestTerminalReason | null>(null);
   const tabsRef = React.useRef<GuestTabs | null>(null);
   const knownBootHardExpiresAtRef = React.useRef<string | null>(null);
@@ -185,10 +187,10 @@ export function useGuestSession() {
       purgeServerCookie = false,
       contactIdOverride?: string | null,
     ) => {
-      if (endRef.current === "logged_out") return;
-      const end =
-        reason === "revoked" && isLeavingRef.current ? "logged_out" : reason;
-      endRef.current = end;
+      if (endRef.current !== null && reason !== "logged_out") return;
+      endRef.current = reason;
+      setLoading(false);
+      setBootNotice(null);
       pendingPollAttemptRef.current = 0;
       pendingPollContactIdRef.current = null;
       knownBootHardExpiresAtRef.current = null;
@@ -202,7 +204,7 @@ export function useGuestSession() {
       artefactsAbortRef.current?.abort();
       artefactsAbortRef.current = null;
       setSession(null);
-      setTerminal(end);
+      setTerminal(reason);
       setLogoutError(null);
       setStreamStatus("idle");
       setWebMcpToolNames([]);
@@ -224,17 +226,6 @@ export function useGuestSession() {
     [confirmations],
   );
 
-  React.useEffect(() => {
-    const tabs = openGuestTabs((contactId) => {
-      if (contactId === boundContactIdRef.current) enterTerminal("logged_out");
-    });
-    tabsRef.current = tabs;
-    return () => {
-      tabsRef.current = null;
-      tabs?.close();
-    };
-  }, [enterTerminal]);
-
   const currentTransitionState = React.useCallback(
     (override?: GuestSessionPublicView | null): GuestSessionTransitionState => {
       const active = override !== undefined ? override : sessionRef.current;
@@ -255,7 +246,7 @@ export function useGuestSession() {
     [],
   );
 
-  const handleApiFailure = React.useCallback(
+  const handleSessionFailure = React.useCallback(
     (status: number, code: string): boolean => {
       const current = currentTransitionState();
       const tabContactId =
@@ -280,6 +271,63 @@ export function useGuestSession() {
       return false;
     },
     [currentTransitionState, enterTerminal],
+  );
+
+  const checkEnd = React.useCallback(
+    async (cause: "expired" | "revoked" | "joined") => {
+      const id = boundContactIdRef.current;
+      if (id === null || endRef.current !== null) return;
+      const result = await withGuestCookieLock(() => fetchGuestSession(id));
+      if (endRef.current !== null || id !== boundContactIdRef.current) return;
+      if (
+        !result.ok &&
+        (result.status === 409 || result.code === "CONTACT_BLOCKED")
+      ) {
+        handleSessionFailure(result.status, result.code);
+        return;
+      }
+      if (cause === "expired") {
+        enterTerminal("expired", true);
+        return;
+      }
+      if (result.ok) {
+        if (result.data.contactId !== id) enterTerminal("replaced");
+        else if (cause === "revoked") enterTerminal("revoked", true);
+        return;
+      }
+      if (!handleSessionFailure(result.status, result.code)) {
+        setSession(null);
+        setLoading(true);
+        setBootTrigger((count) => count + 1);
+      }
+    },
+    [enterTerminal, handleSessionFailure],
+  );
+
+  React.useEffect(() => {
+    const tabs = openGuestTabs(
+      (contactId) => {
+        if (contactId === boundContactIdRef.current)
+          enterTerminal("logged_out");
+      },
+      () => void checkEnd("joined"),
+    );
+    tabsRef.current = tabs;
+    return () => {
+      tabsRef.current = null;
+      tabs?.close();
+    };
+  }, [checkEnd, enterTerminal]);
+
+  const handleApiFailure = React.useCallback(
+    (status: number, code: string): boolean => {
+      if (status === 401 && code === "UNAUTHENTICATED") {
+        void checkEnd("revoked");
+        return true;
+      }
+      return handleSessionFailure(status, code);
+    },
+    [checkEnd, handleSessionFailure],
   );
 
   const loadFeed = React.useCallback(
@@ -425,68 +473,21 @@ export function useGuestSession() {
         knownDeadline !== null &&
         isGuestSessionExpired(knownDeadline, Date.now())
       ) {
-        setLoading(false);
-        setBootNotice(null);
         enterTerminal("expired", true, boundContactIdRef.current);
         return;
       }
       const res = await fetchGuestSession(boundContactIdRef.current);
-      if (cancelled) return;
+      if (cancelled || endRef.current !== null) return;
       if (!res.ok) {
-        if (res.code === "GUEST_SESSION_EXPIRED") {
-          setLoading(false);
-          setBootNotice(null);
-          enterTerminal(
-            "expired",
-            true,
-            res.contactId ?? boundContactIdRef.current,
-          );
-          return;
-        }
-        if (res.code === "GUEST_SESSION_MALFORMED") {
-          setLoading(false);
-          setBootNotice(null);
-          enterTerminal("missing", true, null);
-          return;
-        }
-        if (res.code === "CONTACT_BLOCKED") {
-          setLoading(false);
-          setBootNotice(null);
-          enterTerminal(
-            "blocked",
-            true,
-            res.contactId ?? boundContactIdRef.current,
-          );
-          return;
-        }
-        if (
-          res.code === "CONTACT_REVOKED" ||
-          (res.status === 401 &&
-            (typeof res.contactId === "string" ||
-              boundContactIdRef.current !== null))
-        ) {
-          setLoading(false);
-          setBootNotice(null);
-          enterTerminal(
-            "revoked",
-            true,
-            res.contactId ?? boundContactIdRef.current,
-          );
-          return;
-        }
-        if (res.status === 409 && res.code === "GUEST_SESSION_REPLACED") {
-          setLoading(false);
-          setBootNotice(null);
-          enterTerminal("replaced");
+        const id = res.contactId ?? boundContactIdRef.current;
+        if (id !== null) {
+          boundContactIdRef.current = id;
+          if (handleSessionFailure(res.status, res.code)) return;
+        } else if (res.code === "GUEST_SESSION_MALFORMED") {
+          enterTerminal("missing", true);
           return;
         }
         if (isTransientGuestBootError(res.status, res.code)) {
-          if (
-            boundContactIdRef.current === null &&
-            typeof res.contactId === "string"
-          ) {
-            boundContactIdRef.current = res.contactId;
-          }
           if (
             typeof res.hardExpiresAt === "string" &&
             res.hardExpiresAt.length > 0
@@ -506,7 +507,6 @@ export function useGuestSession() {
               deadline !== null &&
               isGuestSessionExpired(deadline, Date.now())
             ) {
-              setBootNotice(null);
               enterTerminal("expired", true, boundContactIdRef.current);
             } else {
               setBootNotice(describeClosedStart(res, null));
@@ -514,7 +514,6 @@ export function useGuestSession() {
                 const waitMs = Math.max(10, Date.parse(deadline) - Date.now());
                 retryTimer = window.setTimeout(() => {
                   if (cancelled) return;
-                  setBootNotice(null);
                   enterTerminal("expired", true, boundContactIdRef.current);
                 }, waitMs);
               }
@@ -528,8 +527,6 @@ export function useGuestSession() {
           }, delay);
           return;
         }
-        setLoading(false);
-        setBootNotice(null);
         enterTerminal("missing");
         return;
       }
@@ -537,8 +534,6 @@ export function useGuestSession() {
         boundContactIdRef.current !== null &&
         boundContactIdRef.current !== res.data.contactId
       ) {
-        setLoading(false);
-        setBootNotice(null);
         enterTerminal("replaced");
         return;
       }
@@ -557,7 +552,7 @@ export function useGuestSession() {
       cancelled = true;
       if (retryTimer !== undefined) window.clearTimeout(retryTimer);
     };
-  }, [bootTrigger, enterTerminal]);
+  }, [bootTrigger, enterTerminal, handleSessionFailure]);
 
   React.useEffect(() => {
     if (session === null) return;
@@ -627,7 +622,7 @@ export function useGuestSession() {
       const res = await fetchGuestSession(contactId);
       if (cancelled) return;
       if (!res.ok) {
-        if (handleApiFailure(res.status, res.code)) return;
+        if (handleSessionFailure(res.status, res.code)) return;
         pendingPollAttemptRef.current += 1;
         schedule(pendingHardExpiresAt, res.retryAfterSeconds);
         return;
@@ -665,7 +660,7 @@ export function useGuestSession() {
   }, [
     currentTransitionState,
     enterTerminal,
-    handleApiFailure,
+    handleSessionFailure,
     pendingContactId,
     pendingHardExpiresAt,
     pendingState,
@@ -745,7 +740,9 @@ export function useGuestSession() {
             if (parsed === undefined) continue;
             const frameKind =
               parsed.type === "revoked"
-                ? "revoked"
+                ? parsed.reason === "expired"
+                  ? "expired"
+                  : "revoked"
                 : parsed.type === "resync"
                   ? "resync"
                   : "message";
@@ -758,6 +755,11 @@ export function useGuestSession() {
                 nowMs: Date.now(),
               },
             });
+            if (transition.recheck !== undefined) {
+              void reader.cancel().catch(() => undefined);
+              await checkEnd(transition.recheck);
+              return;
+            }
             if (transition.next.phase === "terminal") {
               void reader.cancel().catch(() => undefined);
               enterTerminal(transition.next.reason, transition.purgeCookie);
@@ -804,7 +806,13 @@ export function useGuestSession() {
       activeController?.abort();
       if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
     };
-  }, [currentTransitionState, enterTerminal, handleApiFailure, session]);
+  }, [
+    checkEnd,
+    currentTransitionState,
+    enterTerminal,
+    handleApiFailure,
+    session,
+  ]);
 
   React.useEffect(() => {
     setWebMcpSurface("pending");
@@ -1010,9 +1018,7 @@ export function useGuestSession() {
     const contactId = boundContactIdRef.current ?? session?.contactId ?? null;
     if (contactId === null) return;
     setLogoutError(null);
-    isLeavingRef.current = true;
     const res = await leaveGuestChat(contactId);
-    if (!res.ok && res.code === "CONTACT_BLOCKED") endRef.current = null;
     if (res.ok) {
       tabsRef.current?.tellLeft(contactId);
       setLeaveResult("confirmed");
@@ -1026,24 +1032,34 @@ export function useGuestSession() {
           : "logged_out",
       );
     } else if (endRef.current === null) {
-      if (res.status === 401 && res.code !== "GUEST_SESSION_EXPIRED") {
+      if (res.code === "CONTACT_REVOKED") {
+        await checkEnd("revoked");
+      } else if (res.status === 401 && res.code !== "GUEST_SESSION_EXPIRED") {
+        setLeaveResult("not_sent");
         enterTerminal("missing");
       } else if (res.status === 0 || res.status >= 500) {
         const look = await fetchGuestSession(contactId);
-        if (!look.ok && look.status === 401 && look.contactId === contactId)
+        if (
+          !look.ok &&
+          look.status === 401 &&
+          look.code === "UNAUTHENTICATED" &&
+          look.contactId === contactId
+        ) {
           tabsRef.current?.tellLeft(contactId);
-        if (look.ok) setLogoutError(NOT_ENDED);
-        else if (!handleApiFailure(look.status, look.code))
+          enterTerminal("logged_out", true);
+        } else if (look.ok) setLogoutError(NOT_ENDED);
+        else if (!handleSessionFailure(look.status, look.code))
           setLogoutError(NOT_KNOWN);
       } else if (handleApiFailure(res.status, res.code)) {
         if (res.status === 409) setLeaveResult("not_sent");
       } else setLogoutError(NOT_ENDED);
     }
-    isLeavingRef.current = false;
   }, [
     currentTransitionState,
     enterTerminal,
     handleApiFailure,
+    handleSessionFailure,
+    checkEnd,
     session?.contactId,
   ]);
 

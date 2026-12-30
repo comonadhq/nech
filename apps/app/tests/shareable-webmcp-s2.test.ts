@@ -2482,8 +2482,9 @@ describe("shareable-webmcp-links S2", () => {
         nowMs: NOW_MS + 3000,
       },
     });
-    expect(revoked.next).toEqual({ phase: "terminal", reason: "revoked" });
-    expect(revoked.purgeCookie).toBe(true);
+    expect(revoked.next).toEqual(approved.next);
+    expect(revoked.recheck).toBe("revoked");
+    expect(revoked.purgeCookie).toBe(false);
 
     const staleTab = evaluateGuestSessionTransition({
       current: approved.next,
