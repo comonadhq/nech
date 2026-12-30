@@ -302,7 +302,7 @@ Trigger: somebody opens `/connect/{token}`. The address answers in three formats
 
 A person does these steps on the page:
 
-1. The page shows who invites, what the guest can do and see, the entry rule and the end time.
+1. The page names the inviter, workspace and channel. On a phone, **Your name** and **Join the chat** fit on the first screen. Below the form, the guest can read what they can do and see, who can let them in and when access ends.
 2. The person selects a client.
    - **Browser**. The person enters a name and selects **Join the chat**.
    - **Harness**. The person copies one message and pastes it into the harness.
@@ -381,8 +381,8 @@ A guest counts in the limit until it leaves or somebody stops its access, also w
 Trigger: a redeemed Share Link opens `/guest`.
 
 1. The page reads the Guest Session Cookie and binds the tab to one External Contact.
-2. If approval is pending, the page polls with a delay of 5 to 30 seconds.
-3. After approval, the page loads messages and files and opens the live event stream.
+2. While the guest waits, the page shows the chat, their name, the time left and **Leave the chat**. It says "A manager must let you in first" and checks again every 5 to 30 seconds.
+3. After approval, the page shows **Before you write** and **For your AI**, loads messages and files and opens the live event stream.
 4. The guest reads messages, sends replies, attaches files, uploads files and downloads clean files.
 5. The guest selects **Leave the chat** and answers the question. This ends the access on the server (`ADR 0077`). To come back, they need a new link.
 
@@ -397,7 +397,9 @@ Failure paths:
 - The browser asks before a reload or a step back deletes a text or the content of the file form. The question of **Leave the chat** names both, and also a message or a file that is still on its way.
 - The workspace has no space for the file, or it is read-only. The guest reads that the workspace cannot take this file now, and whom to ask. The page shows no number.
 - A temporary failure at start retries by itself and offers **Try again**. Without a known expiry, the automatic retries stop after 5 attempts.
-- Revocation, a block, expiry or a newer session replaces the page with an end state. The end state still shows the text of the message field, and **Copy text** copies it.
+- If a manager stops or renews access, an admin blocks it or the time runs out, the page says which happened. When live updates report an end, the tab checks its own chat before it clears the cookie.
+- After a guest joins another chat, the old tab offers **Open the newer chat**. With no valid cookie, a fresh visit says "You are not in a chat".
+- Each tab keeps its unsent message and offers **Copy text**. Only the tab that confirmed a leave clears its text.
 - When the server does not confirm the leave, the page asks one time if the access still counts. If it counts, the page says "You did not leave the chat yet", and the guest can press again.
 - With no answer to both, the page says "Nech does not know if you left".
 - Another tab of the same browser also says "You left the chat". It still shows the text of its own message field.
@@ -664,11 +666,11 @@ In this table, "manager" is a person who manages the channel of the guest, or an
 | Guest and pinned thread badges | Mark the session type                                             | Guest        | Same                                                  |
 | Expiry countdown               | Updates each second                                               | Guest        | None                                                  |
 | Leave the chat                 | Asks first, ends the access, then clears the Guest Session Cookie | Guest        | `POST /api/guest/session/leave`                       |
-| Safety notice                  | Explains untrusted content, visibility and revocation             | Guest        | None                                                  |
-| Page tools status              | Shows if the browser accepted the page tools, and how many        | Guest        | None                                                  |
-| Scope and tool badges          | List in words what the guest can do, and the registered tools     | Guest        | None                                                  |
-| Copy the rules for your AI     | Copies the safety prompt for an agent                             | Guest        | Clipboard                                             |
-| Show the rules                 | Opens the prompt text                                             | Guest        | None                                                  |
+| Safety notice                  | Explains untrusted content, visibility and revocation             | Active guest | None                                                  |
+| Page tools status              | Shows if the browser accepted the page tools, and how many        | Active guest | None                                                  |
+| Scope and tool badges          | List in words what the guest can do, and the registered tools     | Active guest | None                                                  |
+| Copy the rules for your AI     | Copies the safety prompt for an agent                             | Active guest | Clipboard                                             |
+| Show the rules                 | Opens the prompt text                                             | Active guest | None                                                  |
 | Live updates badge             | Shows "Live" or "Connecting"                                      | Active guest | `GET /api/guest/events`                               |
 | Refresh                        | Loads messages and files again                                    | Active guest | `GET /api/guest/messages`, `GET /api/guest/artefacts` |
 | Try again                      | Starts the session check again after a temporary failure          | Guest        | `GET /api/guest/session`                              |

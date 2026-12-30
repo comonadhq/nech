@@ -1,0 +1,292 @@
+{
+  "version": 1,
+  "change": "guest-pages",
+  "base": "fb8efc1ba9e21dd30d85005482eb15b03ef61d21",
+  "scope": [
+    {
+      "path": ".astack/archive/phone-content-space.json",
+      "obligation": "GUEST-PAGE-03"
+    },
+    {
+      "path": ".astack/guest-pages-links.json",
+      "obligation": "GUEST-PAGE-03"
+    },
+    {
+      "path": ".astack/proof/guest-pages.json",
+      "obligation": "GUEST-PAGE-03"
+    },
+    {
+      "path": ".astack/proof/phone-content-space.json",
+      "obligation": "GUEST-PAGE-03"
+    },
+    {
+      "path": "apps/api/src/main.ts",
+      "obligation": "GUEST-PAGE-03"
+    },
+    {
+      "path": "apps/api/src/realtime.ts",
+      "obligation": "GUEST-PAGE-03"
+    },
+    {
+      "path": "apps/api/tests/b17-contact-doors.test.ts",
+      "obligation": "GUEST-PAGE-03"
+    },
+    {
+      "path": "apps/api/tests/b17-realtime-scope.test.ts",
+      "obligation": "GUEST-PAGE-03"
+    },
+    {
+      "path": "apps/app/e2e/guest-pages.spec.ts",
+      "obligation": "GUEST-PAGE-03"
+    },
+    {
+      "path": "apps/app/src/app/api/connect/[token]/redeem/route.ts",
+      "obligation": "GUEST-PAGE-03"
+    },
+    {
+      "path": "apps/app/src/app/api/guest/session/leave/route.ts",
+      "obligation": "GUEST-PAGE-03"
+    },
+    {
+      "path": "apps/app/src/app/api/guest/session/route.ts",
+      "obligation": "GUEST-PAGE-03"
+    },
+    {
+      "path": "apps/app/src/components/connect/connect-api.ts",
+      "obligation": "GUEST-PAGE-03"
+    },
+    {
+      "path": "apps/app/src/components/connect/connect-invitation-facts.tsx",
+      "obligation": "GUEST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/connect/connect-join-form.tsx",
+      "obligation": "GUEST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/connect/connect-redeem-view.tsx",
+      "obligation": "GUEST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-end.tsx",
+      "obligation": "GUEST-PAGE-03"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-guardrails-banner.tsx",
+      "obligation": "GUEST-PAGE-02"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-leave.tsx",
+      "obligation": "GUEST-PAGE-02"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-web-view.tsx",
+      "obligation": "GUEST-PAGE-02"
+    },
+    {
+      "path": "apps/app/src/components/guest/use-guest-session.ts",
+      "obligation": "GUEST-PAGE-03"
+    },
+    {
+      "path": "apps/app/src/components/reload-button.tsx",
+      "obligation": "GUEST-PAGE-01"
+    },
+    {
+      "path": "apps/app/src/lib/guest-bff-helpers.ts",
+      "obligation": "GUEST-PAGE-03"
+    },
+    {
+      "path": "apps/app/src/lib/guest-session-model.ts",
+      "obligation": "GUEST-PAGE-03"
+    },
+    {
+      "path": "apps/app/src/lib/guest-tabs.ts",
+      "obligation": "GUEST-PAGE-03"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "GUEST-PAGE-03"
+    },
+    {
+      "path": "apps/app/tests/guest-end.test.ts",
+      "obligation": "GUEST-PAGE-03"
+    },
+    {
+      "path": "apps/app/tests/guest-keeps-messages.test.ts",
+      "obligation": "GUEST-PAGE-03"
+    },
+    {
+      "path": "apps/app/tests/guest-leave-route.test.ts",
+      "obligation": "GUEST-PAGE-03"
+    },
+    {
+      "path": "apps/app/tests/shareable-webmcp-s2.test.ts",
+      "obligation": "GUEST-PAGE-03"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "GUEST-PAGE-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/B23.md",
+      "obligation": "GUEST-PAGE-03"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "GUEST-PAGE-03"
+    },
+    {
+      "path": "formal/GuestPages.cfg",
+      "obligation": "GUEST-PAGE-03"
+    },
+    {
+      "path": "formal/GuestPages.tla",
+      "obligation": "GUEST-PAGE-03"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/app-redesign/B23.md",
+    "aggregate": {
+      "path": "apps/app/src/components/guest/use-guest-session.ts",
+      "symbol": "GuestTerminalReason"
+    },
+    "terms": [
+      "Workspace",
+      "Invitation",
+      "External Contact",
+      "Guest Web View",
+      "Guest Session Cookie",
+      "Message"
+    ],
+    "invariants": [
+      {
+        "name": "A stream closure alone never decides which page to show.",
+        "modelRef": "CheckBeforeClearing"
+      },
+      {
+        "name": "A checked tab reports the cause of the end. A missing cookie can precede the leave notice from the other tab.",
+        "modelRef": "TheEndMatchesAccess"
+      },
+      {
+        "name": "Only a confirmed leave in this tab discards the draft.",
+        "modelRef": "OnlyConfirmationClearsText"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/guest-pages-links.json",
+      "criteria": ["GUEST-PAGE-01", "GUEST-PAGE-02", "GUEST-PAGE-03"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0029-shareable-webmcp-links-and-thread-isolation.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0029-shareable-webmcp-links-and-thread-isolation.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0077-a-guest-who-leaves-has-no-access-any-more.md",
+        "decision": "D1"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "How a tab checks its own chat when a stream closes, a request fails or a different tab joins.",
+    "callersKnow": [
+      "GuestEnd takes the reason and the text the guest can still copy.",
+      "A successful leave clears the text only in the tab that asked."
+    ],
+    "deletionTest": "Without the session check, each action and the stream must decide which chat the cookie names and why it ended.",
+    "alternatives": [
+      {
+        "name": "Treat every closed stream as a stop",
+        "rejectedBecause": "A block and an expired key also close the stream."
+      },
+      {
+        "name": "Clear the text in every tab after a leave",
+        "rejectedBecause": "A second tab can hold a message the guest never agreed to lose."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/api/src/realtime.ts",
+          "symbol": "createRealtimeBroker"
+        },
+        "modelAction": "CloseStream"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/guest/use-guest-session.ts",
+          "symbol": "useGuestSession"
+        },
+        "modelAction": "CheckSession"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/guest-tabs.ts",
+          "symbol": "openGuestTabs"
+        },
+        "modelAction": "TellLeft"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/app/api/guest/session/leave/route.ts",
+          "symbol": "POST"
+        },
+        "modelAction": "ConfirmLeave"
+      }
+    ],
+    "omitted": [
+      "Playwright checks phone dimensions, the waiting message and contrast.",
+      "The model takes the cause of a session failure as input. API tests cover the clock and credential checks."
+    ]
+  },
+  "model": {
+    "module": "formal/GuestPages.tla",
+    "config": "formal/GuestPages.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One active or waiting tab, an optional draft, one end of access and a leave notice from another tab."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "CheckBeforeClearing",
+      "TheEndMatchesAccess",
+      "OnlyConfirmationClearsText"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/GuestPages.tla",
+      "action": "CheckSession",
+      "original": "  /\\ page' = IF access = \"logged_out\" THEN \"missing\" ELSE access\n",
+      "replacement": "  /\\ page' = \"revoked\"\n",
+      "defect": "N01: The page calls each end a stop.",
+      "expect": {
+        "kind": "invariant",
+        "name": "TheEndMatchesAccess"
+      }
+    },
+    {
+      "file": "formal/GuestPages.tla",
+      "action": "TellLeft",
+      "original": "  /\\ UNCHANGED <<access, confirmedHere, hasDraft>>",
+      "replacement": "  /\\ hasDraft' = FALSE\n  /\\ UNCHANGED <<access, confirmedHere>>",
+      "defect": "N02: A second tab loses its text when the first tab leaves.",
+      "expect": {
+        "kind": "invariant",
+        "name": "OnlyConfirmationClearsText"
+      }
+    }
+  ],
+  "limits": [
+    "Chromium simulates the phone safe areas. The tests use no physical iPhone.",
+    "The model checks safety, not delivery of a notice after the browser closes."
+  ]
+}
