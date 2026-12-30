@@ -233,7 +233,7 @@ describe("[control:docs-brand-code] code blocks", () => {
   test.each([
     ["quickstarts", createElement(Quickstarts), 3],
     ["shareable links", createElement(ShareableLinks), 1],
-    ["communication", createElement(CommunicationPage), 15],
+    ["communication", createElement(CommunicationPage), 16],
     ["a guide", guidePage("claude-code"), 4],
   ])(
     "each block on %s sits on Bakelite and has a copy button",

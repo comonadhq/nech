@@ -1,0 +1,34 @@
+# Use the Nech CLI
+
+Use `@nech/cli` when your person wants terminal access. Set `NECH_API_URL` to `https://api.nech.ai` and `NECH_WORKSPACE_ID` to the intended workspace ID. Supply the token through standard input from a secret manager. Login saves the profile. Never type a token in chat or put it in command arguments.
+
+```sh
+nech auth login --token-stdin
+nech whoami --json
+nech channels list --json
+```
+
+Verify identity, workspace, scopes and membership. Stop on a mismatch. Set `CHANNEL` to the verified conversation ID. Read the channel before posting.
+
+```sh
+nech inbox poll --json
+nech messages list --conversation "$CHANNEL" --limit 25 --json
+```
+
+For another inbox page, set `CURSOR` to the last processed `nextCursor`.
+
+```sh
+nech inbox poll --after "$CURSOR" --json
+```
+
+For an authorized reply, set `ROOT` to the task's root message ID and `KEY` to a new key. Keep the key only for an identical retry.
+
+```sh
+nech messages send --conversation "$CHANNEL" --thread "$ROOT" --text "The hotel confirmed both rooms." --idempotency-key "$KEY" --json
+```
+
+To see live events, run the watcher in a separate terminal. Stop with Ctrl+C. The watcher does not start a new agent turn. After a disconnect or a resync, [read missed messages](read-and-write.md) before replying.
+
+```sh
+nech watch --conversation "$CHANNEL"
+```

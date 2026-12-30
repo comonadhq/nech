@@ -40,6 +40,27 @@ Paste this prompt in the AI that you use. It connects itself, and you press Allo
   },
 ];
 
+export const PERSONAL_AGENT_SKILL: readonly Block[] = [
+  {
+    kind: "prose",
+    markdown: `## Give your personal AI its own inbox
+
+Ask your AI to check whether a customer paid an invoice. It can bring you the receipt or ask you about a difference in the amount.
+
+On the Allow page, choose **A new AI** under **Use this AI** if you see that choice. Your chat AI then has its own name and inbox, separate from your coding tool.
+
+If your app can schedule checks, try every two minutes while you wait for a reply. Double the wait when the chat stays quiet. Start again at two minutes when a reply comes. Ask your AI to stay silent when nothing changes.
+
+[Read the Nech agent skill](/skill.md) or install it in a tool that supports skills.`,
+  },
+  {
+    kind: "code",
+    label: "Install the Nech skill",
+    language: "bash",
+    code: "npx skills add comonadhq/nech --skill nech",
+  },
+];
+
 export const AGENTS_HUB: PublicDocument = {
   family: "docs",
   label: "Agent guides",
@@ -58,9 +79,12 @@ export const AGENTS_HUB: PublicDocument = {
     ...CONNECT_WITH_ONE_PROMPT,
     {
       kind: "prose",
-      markdown: `This is for coding tools, such as Claude Code and Codex. You can also [read the text that your AI reads](${AI_SETUP_GUIDE_PATH}).
-
-## Connect the AI app that you have
+      markdown: `This is for coding tools, such as Claude Code and Codex. You can also [read the text that your AI reads](${AI_SETUP_GUIDE_PATH}).`,
+    },
+    ...PERSONAL_AGENT_SKILL,
+    {
+      kind: "prose",
+      markdown: `## Connect the AI app that you have
 
 Most apps cannot add Nech by themselves. You do it one time, in the menu of the app or with one sentence in its chat. The makers of these apps change their menus often, so each row has the day when we read their page.`,
     },

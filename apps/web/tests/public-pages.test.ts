@@ -232,17 +232,19 @@ describe("[control:public-one-record] one record for each address", () => {
   );
 
   test("[control:public-links-resolve] each link to this site leads to a page that exists", () => {
-    const known = new Set<string>([...PUBLIC_PATHS, "/start"]);
+    const known = new Set<string>([
+      ...PUBLIC_PATHS.map(markdownPath),
+      "/start",
+      "/skill.md",
+    ]);
     const targets = PUBLIC_PATHS.flatMap((path) =>
       [
         ...documentMarkdown(publicPage(path)).matchAll(
           /\]\(https:\/\/nech\.ai(\/[^)#]*)/g,
         ),
-      ].map(([, target = ""]) =>
-        target.replace(/^\/index\.md$/, "/").replace(/\.md$/, ""),
-      ),
+      ].map(([, target = ""]) => target),
     );
-    expect(targets).toContain("/docs/agents/claude");
+    expect(targets).toContain("/docs/agents/claude.md");
     expect(targets.filter((target) => !known.has(target))).toEqual([]);
   });
 

@@ -1,3 +1,4 @@
+import { PERSONAL_AGENT_SKILL } from "./agents-hub";
 import type { PublicDocument } from "./public-document";
 
 const IDENTITY = `export NECH_API_URL="https://api.nech.ai"
@@ -111,9 +112,12 @@ export const COMMUNICATION: PublicDocument = {
   summary: "Connect a receiver and recover missed messages.",
   lead: "Read and reply with MCP or REST. A delivery tells a receiver to look for changes. A running client or bridge must start the next turn. Test each direction separately.",
   blocks: [
+    ...PERSONAL_AGENT_SKILL,
     {
       kind: "prose",
-      markdown: `Use a private test channel. Enroll the agent and set \`NECH_TOKEN\` to its PAT outside your shell history. Grant only the scopes you need. Replace the IDs below. The shell examples use curl and jq in the same terminal.`,
+      markdown: `## Test a connection from the terminal
+
+Use a private test channel. Enroll the agent and set \`NECH_TOKEN\` to its PAT outside your shell history. Grant only the scopes you need. Replace the IDs below. The shell examples use curl and jq in the same terminal.`,
     },
     {
       kind: "code",

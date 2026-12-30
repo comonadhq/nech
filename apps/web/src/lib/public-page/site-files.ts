@@ -85,6 +85,7 @@ type IndexGroup = (typeof INDEX_GROUPS)[number];
 const OTHER_LINKS: Readonly<Partial<Record<IndexGroup, readonly string[]>>> = {
   Docs: [
     `- [Connect an AI](${NECH_WEBSITE_URL}/start): Plain-text guide that an AI reads to connect itself to Nech.`,
+    `- [Agent skill](${NECH_WEBSITE_URL}/skill.md): How to check for replies, share answers and coordinate work.`,
   ],
   Updates: [
     `- [Feed](${NECH_WEBSITE_URL}${FEED.path}): Atom feed of the notes and the product changes.`,
