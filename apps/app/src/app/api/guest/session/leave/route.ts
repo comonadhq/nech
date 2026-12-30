@@ -11,9 +11,6 @@ import {
 } from "../../../../../lib/guest-bff-helpers";
 import { isRecord } from "../../../../../lib/shared";
 
-const isOver = (body: unknown): boolean =>
-  isRecord(body) && (body.status === "left" || body.status === "ended");
-
 export async function POST(request: NextRequest): Promise<Response> {
   const ctx = resolveGuestSessionFromRequest(request, {
     requireMutationOrigin: true,
@@ -23,15 +20,24 @@ export async function POST(request: NextRequest): Promise<Response> {
   const result = await leaveContact(ctx.session.token, {
     headers: request.headers,
   });
-  if (result.status !== 401) {
-    if (result.status !== 200) return relayConnectResult(result);
-    if (!isOver(result.body))
-      return guestJsonError(
-        502,
-        "MALFORMED_RESPONSE",
-        "Nech could not end the access.",
-      );
-  }
+  if (
+    result.status === 401 ||
+    (result.status === 200 &&
+      isRecord(result.body) &&
+      result.body.status === "ended")
+  )
+    return guestJsonError(
+      401,
+      "CONTACT_REVOKED",
+      "This access had already ended.",
+    );
+  if (result.status !== 200) return relayConnectResult(result);
+  if (!isRecord(result.body) || result.body.status !== "left")
+    return guestJsonError(
+      502,
+      "MALFORMED_RESPONSE",
+      "Nech could not end the access.",
+    );
   return clearGuestSessionCookieOnResponse(
     NextResponse.json(
       { ok: true },

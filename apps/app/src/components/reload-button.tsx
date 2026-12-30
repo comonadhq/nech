@@ -9,7 +9,11 @@ export function ReloadButton({
   readonly children: string;
 }): React.JSX.Element {
   return (
-    <Button variant="secondary" onClick={() => window.location.reload()}>
+    <Button
+      size="lg"
+      variant="secondary"
+      onClick={() => window.location.reload()}
+    >
       {children}
     </Button>
   );

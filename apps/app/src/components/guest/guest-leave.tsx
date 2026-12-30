@@ -68,7 +68,7 @@ export function GuestLeave({
       <Button
         type="button"
         variant="secondary"
-        size="sm"
+        size="lg"
         data-testid="guest-logout-button"
         disabled={isLeaving}
         onClick={() => setIsAsking(true)}

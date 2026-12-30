@@ -600,6 +600,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 62,
   },
   {
+    id: "guests-can-join-on-a-phone",
+    date: "2026-12-30",
+    label: "Better",
+    title: "Guests can join a chat on a phone without scrolling",
+    text: "You see who can let you in. When your access ends, you see why.",
+    pullRequest: 296,
+  },
+  {
     id: "guests-in-the-browser",
     date: "2026-12-20",
     label: "New",

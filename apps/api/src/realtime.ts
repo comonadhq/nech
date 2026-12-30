@@ -574,15 +574,21 @@ export function createRealtimeBroker(
     }
   };
 
-  const revokeStream = (sub: StreamSubscription): void => {
+  const revokeStream = (
+    sub: StreamSubscription,
+    reason: "expired" | "revoked" = "revoked",
+  ): void => {
     if (sub.state === "revoked" || sub.state === "closed") return;
     sub.state = "revoked";
-    closeStream(sub, formatSseFrame("revoked", { reason: "revoked" }));
+    closeStream(sub, formatSseFrame("revoked", { reason }));
   };
 
   const expireStream = (sub: StreamSubscription): void => {
     if (sub.closeOnExpiryAsRevoked) {
-      revokeStream(sub);
+      revokeStream(
+        sub,
+        sub.principal.kind === "external-contact" ? "expired" : "revoked",
+      );
       return;
     }
     closeStream(sub, "retry: 1000\n\n");

@@ -25,7 +25,10 @@ import {
   truncateCodePoints,
   validateGuestSessionPreRedeem,
 } from "../../../../../lib/guest-session-cookie";
-import { GUEST_GRANT_SCOPES } from "../../../../../lib/guest-session-model";
+import {
+  guestDeadline,
+  GUEST_GRANT_SCOPES,
+} from "../../../../../lib/guest-session-model";
 import { getCanonicalWebOrigin } from "../../../../../lib/origin";
 import { jsonError, requireSameOrigin } from "../../../../../lib/route-helpers";
 import { isRecord } from "../../../../../lib/shared";
@@ -121,10 +124,10 @@ function sealWebViewRedemptionResponse(
     readonly canonicalOrigin: string;
   },
 ): NextResponse {
-  const hardExpiresAt =
-    parsed.contact.hardExpiresAt ??
-    parsed.credential.expiresAt ??
-    options.fallbackExpiresAt;
+  const hardExpiresAt = guestDeadline(
+    parsed.contact.hardExpiresAt ?? options.fallbackExpiresAt,
+    parsed.credential.expiresAt,
+  );
   const sealed = encodeGuestSessionCookie(
     {
       version: 1,

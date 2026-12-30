@@ -67,33 +67,6 @@ export function GuestGuardrailsBanner({
   logoutError = null,
   onLogout,
 }: GuestGuardrailsBannerProps): React.JSX.Element {
-  const [copiedPrompt, setCopiedPrompt] = React.useState(false);
-  const [copyError, setCopyError] = React.useState(false);
-
-  const guardrailPrompt = React.useMemo(
-    () =>
-      buildGuestAgentGuardrailPrompt({
-        workspaceName: session.workspaceName,
-        conversationName: session.conversationName,
-        historyMode: session.historyMode,
-        pinnedThreadRootId: session.pinnedThreadRootId,
-        hardExpiresAt: session.hardExpiresAt,
-        scopes: session.scopes,
-      }),
-    [session],
-  );
-
-  async function handleCopyPrompt(): Promise<void> {
-    setCopyError(false);
-    try {
-      await navigator.clipboard.writeText(guardrailPrompt);
-      setCopiedPrompt(true);
-    } catch {
-      setCopiedPrompt(false);
-      setCopyError(true);
-    }
-  }
-
   const countdown = formatGuestExpiryCountdown(session.hardExpiresAt, nowMs);
 
   return (
@@ -105,7 +78,7 @@ export function GuestGuardrailsBanner({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="break-words text-xl font-semibold text-ink sm:text-2xl">
+            <h1 className="min-w-0 wrap-anywhere text-xl font-semibold text-ink sm:text-2xl">
               {session.workspaceName} / #{session.conversationName}
             </h1>
             <Badge tone="warning" data-testid="guest-external-badge">
@@ -117,7 +90,7 @@ export function GuestGuardrailsBanner({
               </Badge>
             ) : null}
           </div>
-          <p className="text-xs text-ink-muted">
+          <p className="wrap-anywhere text-sm text-ink-muted">
             You are here as {session.displayName}. Your access ends on{" "}
             {formatUtcDateTime(session.hardExpiresAt)} UTC.
           </p>
@@ -148,6 +121,64 @@ export function GuestGuardrailsBanner({
         </div>
       ) : null}
 
+      {session.state === "pending_approval" ? (
+        <div data-testid="guest-guardrails-banner">
+          <Alert tone="warning" data-testid="guest-pending-approval-alert">
+            <AlertTitle>A manager must let you in first</AlertTitle>
+            <AlertDescription>
+              You do not need to do anything. This page opens the chat when
+              somebody lets you in.
+            </AlertDescription>
+          </Alert>
+        </div>
+      ) : (
+        <ActiveGuardrails
+          session={session}
+          webMcpSurface={webMcpSurface}
+          webMcpToolNames={webMcpToolNames}
+        />
+      )}
+    </section>
+  );
+}
+
+function ActiveGuardrails({
+  session,
+  webMcpSurface,
+  webMcpToolNames,
+}: Pick<
+  GuestGuardrailsBannerProps,
+  "session" | "webMcpSurface" | "webMcpToolNames"
+>): React.JSX.Element {
+  const [copiedPrompt, setCopiedPrompt] = React.useState(false);
+  const [copyError, setCopyError] = React.useState(false);
+
+  const guardrailPrompt = React.useMemo(
+    () =>
+      buildGuestAgentGuardrailPrompt({
+        workspaceName: session.workspaceName,
+        conversationName: session.conversationName,
+        historyMode: session.historyMode,
+        pinnedThreadRootId: session.pinnedThreadRootId,
+        hardExpiresAt: session.hardExpiresAt,
+        scopes: session.scopes,
+      }),
+    [session],
+  );
+
+  async function handleCopyPrompt(): Promise<void> {
+    setCopyError(false);
+    try {
+      await navigator.clipboard.writeText(guardrailPrompt);
+      setCopiedPrompt(true);
+    } catch {
+      setCopiedPrompt(false);
+      setCopyError(true);
+    }
+  }
+
+  return (
+    <>
       <Alert tone="warning" data-testid="guest-guardrails-banner">
         <AlertTitle className="flex items-center gap-2">
           <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -239,6 +270,6 @@ export function GuestGuardrailsBanner({
           </span>
         </CardContent>
       </Card>
-    </section>
+    </>
   );
 }

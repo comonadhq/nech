@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { NextRequest } from "next/server";
 import { POST } from "../src/app/api/guest/session/leave/route";
+import { GET } from "../src/app/api/guest/session/route";
 import {
   encodeGuestSessionCookie,
   getGuestSessionCookieName,
@@ -110,10 +111,20 @@ test("[control:guest-leave-route] the app server ends the access with the key of
   expect(new Headers(call?.init?.headers).get("authorization")).toBe(
     `Bearer ${TOKEN}`,
   );
-  answer = () => Response.json({ status: "ended" });
-  expect(await leave()).toEqual(DONE);
-  answer = () => Response.json(errorOf("UNAUTHENTICATED"), { status: 401 });
-  expect(await leave()).toEqual(DONE);
+});
+
+test("[control:guest-leave-ended] an earlier end still needs the bound session to check the cause", async () => {
+  for (const response of [
+    Response.json({ status: "ended" }),
+    Response.json(errorOf("UNAUTHENTICATED"), { status: 401 }),
+  ]) {
+    answer = () => response;
+    expect(await leave()).toMatchObject({
+      status: 401,
+      body: { error: { code: "CONTACT_REVOKED" } },
+      isForgotten: false,
+    });
+  }
 });
 
 test("[control:guest-leave-keeps] the browser keeps the chat when nobody confirmed the end", async () => {
@@ -142,4 +153,25 @@ test("[control:guest-leave-own-tab] a call from a different site, with no tab or
   expect((await leave({ tab: OTHER })).status).toBe(409);
   expect((await leave({ session: null })).status).toBe(401);
   expect(calls).toEqual([]);
+});
+
+test("[control:guest-api-clock] a 401 at the session deadline means expired even if the app clock is behind", async () => {
+  const session = sessionOf({});
+  const cookie = encodeGuestSessionCookie(session);
+  if (!cookie.ok) throw new Error(cookie.reason);
+  answer = () =>
+    Response.json(errorOf("UNAUTHENTICATED"), {
+      status: 401,
+      headers: { "x-nech-server-time": session.hardExpiresAt },
+    });
+  const response = await GET(
+    new NextRequest(ORIGIN + "/api/guest/session", {
+      headers: { cookie: getGuestSessionCookieName() + "=" + cookie.value },
+    }),
+  );
+  expect(response.status).toBe(401);
+  expect(await response.json()).toMatchObject({
+    error: { code: "GUEST_SESSION_EXPIRED" },
+  });
+  expect(response.headers.get(GUEST_CONTACT_HEADER)).toBe(CONTACT);
 });

@@ -356,7 +356,7 @@ test("[control:guest-end-page] only a block has the red sign, and only a kept te
   expect(show("expired", "The offer")).toContain("The offer</textarea>");
   expect(show("replaced")).toContain("Open the newer chat");
   expect(show("revoked")).toContain(
-    "This happens when a manager stops or renews your access, or when you leave the chat.",
+    "A manager stopped or renewed your access.",
   );
   const STILL_IN =
     "Your access to this chat still counts. The person who sent you its link can stop it.";

@@ -25,7 +25,7 @@ const END_WORDS: Readonly<
   },
   revoked: {
     title: "Your access to this chat has ended",
-    body: "This happens when a manager stops or renews your access, or when you leave the chat. To come back, ask the person who sent your link for a new one.",
+    body: "A manager stopped or renewed your access. To come back, ask the person who sent your link for a new one.",
   },
   blocked: {
     title: "An admin blocked your access",
@@ -70,7 +70,7 @@ function KeptText({ text }: { readonly text: string }): React.JSX.Element {
         <Button
           type="button"
           variant="secondary"
-          size="sm"
+          size="lg"
           onClick={() => void copy()}
         >
           <Copy className="h-3.5 w-3.5" aria-hidden="true" />
@@ -101,7 +101,7 @@ export function GuestEnd({
     <main
       ref={ref}
       tabIndex={-1}
-      className="mx-auto max-w-xl px-4 py-12 outline-none sm:px-6"
+      className="mx-auto max-w-xl px-4 py-6 outline-none sm:px-6 sm:py-12"
       data-testid="guest-terminal-state"
       data-terminal-reason={reason}
     >
@@ -124,7 +124,7 @@ export function GuestEnd({
               <Button
                 type="button"
                 variant="secondary"
-                size="sm"
+                size="lg"
                 onClick={() => window.location.reload()}
               >
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
