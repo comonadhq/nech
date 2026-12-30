@@ -923,7 +923,7 @@ export const CHANGES: readonly DatedChange[] = [
     label: "Better",
     title:
       "See your files, memories and questions as soon as you open the page",
-    text: "On a phone, tap Filter to narrow the list or Upload file to add a file. If you leave a file upload unfinished, the form opens again when you come back.",
+    text: "On your phone, tap Filter to narrow the list or Upload file to add a file. Unfinished upload forms reopen when you return.",
     pullRequest: 295,
   },
   {
