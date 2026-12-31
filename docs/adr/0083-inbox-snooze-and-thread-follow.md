@@ -25,8 +25,14 @@ preferences. The deletion worker counts and deletes rows with their Workspace.
 
 ### D2. Evaluate snooze in the inbox snapshot
 
-Store the last visible live sequence and a UTC deadline between one minute
-and 30 days ahead. A later visible reply from another Participant ends the
+The client chooses a UTC deadline between one minute and 30 days ahead.
+Allow ten seconds for the request to reach the runtime and five more for
+the database to take its locks. The runtime requires at least 50 seconds
+left and PostgreSQL requires 45. Both enforce the 30-day maximum and
+keep the original deadline.
+
+Store the deadline and the last visible live sequence.
+A later visible reply from another Participant ends the
 snooze for the Thread. A reply by the caller leaves the deadline in place.
 Compute this in the read snapshot so that a hidden reply reveals nothing.
 If the only later reply disappears, the original snooze can apply again

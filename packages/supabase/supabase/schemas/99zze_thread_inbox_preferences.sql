@@ -159,7 +159,7 @@ begin
   checked_at := pg_catalog.clock_timestamp();
   if p_action is null or p_action not in ('snooze','unsnooze','follow','unfollow')
      or (p_action = 'snooze') <> (p_until is not null)
-     or p_until < checked_at + interval '1 minute' or p_until > checked_at + interval '720 hours' then
+     or p_until < checked_at + interval '45 seconds' or p_until > checked_at + interval '720 hours' then
     return query select 'invalid_input', null::boolean, null::timestamptz;
     return;
   end if;

@@ -1396,32 +1396,39 @@ describe("[control:message-files-cli] a message with only a file", () => {
 });
 
 test("[control:snooze-cli] inbox snooze sends an absolute UTC deadline and rejects bad durations locally", async () => {
-  for (const [duration, ms] of [
-    ["30m", 1800000],
-    ["3h", 10800000],
-    ["1d", 86400000],
+  const now = () => new Date("2028-02-01T12:00:00Z");
+  const snooze = (until: string) => [
+    "inbox",
+    "snooze",
+    "--thread",
+    id,
+    "--until",
+    until,
+  ];
+  for (const [duration, deadline] of [
+    ["1m", "2028-02-01T12:01:00.000Z"],
+    ["30m", "2028-02-01T12:30:00.000Z"],
+    ["3h", "2028-02-01T15:00:00.000Z"],
+    ["1d", "2028-02-02T12:00:00.000Z"],
+    ["30d", "2028-03-02T12:00:00.000Z"],
   ] as const) {
     const { run, calls } = setup();
-    const before = Date.now();
-    const result = await run([
-      "inbox",
-      "snooze",
-      "--thread",
-      id,
-      "--until",
-      duration,
-    ]);
+    const result = await run(snooze(duration), undefined, { deps: { now } });
     expect(result.exit).toBe(0);
-    const until = Date.parse(JSON.parse(calls[0]?.body ?? "{}").until);
-    expect(until).toBeGreaterThanOrEqual(before + ms);
-    expect(until).toBeLessThanOrEqual(Date.now() + ms);
+    expect(JSON.parse(calls[0]?.body ?? "{}").until).toBe(deadline);
   }
-  for (const duration of ["31d", "0m", "3.5h", "tomorrow"]) {
+  for (const duration of [
+    "31d",
+    "0m",
+    "3.5h",
+    "tomorrow",
+    "2028-02-01T12:00:59.999Z",
+    "2028-03-02T12:00:00.001Z",
+  ]) {
     const { run, calls } = setup();
     expect(
-      (await run(["inbox", "snooze", "--thread", id, "--until", duration]))
-        .exit,
-    ).not.toBe(0);
+      (await run(snooze(duration), undefined, { deps: { now } })).exit,
+    ).toBe(2);
     expect(calls).toHaveLength(0);
   }
 });

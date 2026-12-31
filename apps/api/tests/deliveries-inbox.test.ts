@@ -1,4 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
   createSecretCipher,
@@ -25,6 +27,7 @@ import {
 } from "../../../packages/runtime/tests/notices";
 import { createApiApp, createJoseJwtVerifier } from "../src";
 import { createRealtimeBroker, type RealtimeObserver } from "../src/realtime";
+import { runCli } from "../../../packages/sdk/cli/src/cli";
 import { stackSetting } from "../../../tooling/stack-settings";
 
 const ADMIN_URL = stackSetting("NECH_TEST_ADMIN_DB_URL");
@@ -1070,6 +1073,40 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
       await Bun.sleep(5);
     expect(observers.size).toBe(count);
   }
+  test("[control:snooze-transit] a one-minute CLI snooze reaches the inbox after two seconds in transit", async () => {
+    const root = await send(convPublicAId);
+    const sentAt = Date.now() - 2000;
+    let stdout = "",
+      stderr = "";
+    const exit = await runCli(
+      ["inbox", "snooze", "--thread", root, "--until", "1m", "--json"],
+      {
+        HOME: join(tmpdir(), randomUUID()),
+        NECH_TOKEN: agentTokenA,
+        NECH_WORKSPACE_ID: wsAId,
+        NECH_API_URL: "https://api.example.test",
+      },
+      {
+        stdin: async () => "",
+        stdout: (chunk) => {
+          stdout += chunk;
+        },
+        stderr: (chunk) => {
+          stderr += chunk;
+        },
+      },
+      {
+        now: () => new Date(sentAt),
+        fetch: async (url, init) => app.fetch(new Request(url, init)),
+      },
+    );
+    expect({ exit, stderr }).toEqual({ exit: 0, stderr: "" });
+    expect(JSON.parse(stdout)).toEqual({
+      threadRootMessageId: root,
+      following: true,
+      snoozedUntil: new Date(sentAt + 60_000).toISOString(),
+    });
+  });
   test("[control:snooze-inbox] poll and wait share a private snooze and a new reply wakes it", async () => {
     const { nextCursor } = await readJsonObj(await wait("timeoutSeconds=0"));
     const root = await send(convPublicAId);

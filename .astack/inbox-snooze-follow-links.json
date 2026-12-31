@@ -14,7 +14,12 @@
     },
     {
       "criterion": "INBOX-02",
-      "controls": ["snooze-window", "thread-preference", "snooze-inbox"]
+      "controls": [
+        "snooze-window",
+        "snooze-transit",
+        "thread-preference",
+        "snooze-inbox"
+      ]
     },
     {
       "criterion": "INBOX-03",

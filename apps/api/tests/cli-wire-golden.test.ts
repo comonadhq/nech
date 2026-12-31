@@ -265,7 +265,7 @@ const cases = [
   `messages unlabel --message ${id} --key invoice --expected-value paid`,
   `messages list ${conversation} --label invoice=paid`,
   "inbox poll --snoozed-only",
-  `inbox snooze --thread ${id} --until 2030-04-01T12:00:00Z`,
+  `inbox snooze --thread ${id} --until 2026-10-02T12:00:00Z`,
   `inbox unsnooze --thread ${id}`,
   `inbox follow --thread ${id}`,
   `inbox unfollow --thread ${id}`,

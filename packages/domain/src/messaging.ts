@@ -510,11 +510,12 @@ export function parseThreadPreference(
       action: input.action,
     });
   const time = Date.parse(input.until);
+  const transitAllowanceMs = 10_000;
   if (
     !Schema.is(IsoUtcTimestampSchema)(input.until) ||
     !Number.isFinite(time) ||
     new Date(time).toISOString().slice(0, 19) !== input.until.slice(0, 19) ||
-    time - now < 60000 ||
+    time - now < 60_000 - transitAllowanceMs ||
     time - now > 30 * 86400000
   ) {
     const reason = "Choose a UTC time between one minute and 30 days from now.";

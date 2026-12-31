@@ -975,7 +975,7 @@
     "exit": 0
   },
   {
-    "command": "inbox snooze --thread dc333333-3333-4333-8333-333333333333 --until 2030-04-01T12:00:00Z",
+    "command": "inbox snooze --thread dc333333-3333-4333-8333-333333333333 --until 2026-10-02T12:00:00Z",
     "requests": [
       {
         "method": "POST",
@@ -984,7 +984,7 @@
           "content-type": "application/json",
           "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
         },
-        "body": "{\"threadRootMessageId\":\"dc333333-3333-4333-8333-333333333333\",\"until\":\"2030-04-01T12:00:00Z\"}",
+        "body": "{\"threadRootMessageId\":\"dc333333-3333-4333-8333-333333333333\",\"until\":\"2026-10-02T12:00:00Z\"}",
         "authenticated": true,
         "redirect": "manual",
         "query": {}

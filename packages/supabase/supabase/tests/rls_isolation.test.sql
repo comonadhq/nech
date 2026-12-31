@@ -1,6 +1,6 @@
 begin;
 
-select plan(1351);
+select plan(1355);
 
 select is(
   (
@@ -754,6 +754,10 @@ select is((select count(*)::integer from public.workspaces), 1, 'human Alice see
 select is((select count(*)::integer from public.messages where workspace_id = '10000000-0000-4000-8000-000000000002'), 0, 'human Alice sees 0 messages in Workspace B');
 select is((select count(*)::integer from public.messages), 2, 'human Alice sees both messages in Workspace A');
 select is((select outcome from private.set_thread_label_in_tx('80000000-0000-4000-8000-000000000001','invoice','pending')), 'ok', 'The owner sets a label');
+select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-000000000001','snooze',clock_timestamp()+interval '56 seconds')), 'ok', 'A minute survives two seconds to the API and two more to the database');
+select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-000000000001','snooze',clock_timestamp()+interval '48 seconds')), 'ok', 'A deadline accepted with 50 seconds left survives two more seconds');
+select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-000000000001','snooze',clock_timestamp()+interval '44 seconds')), 'invalid_input', 'A snooze needs at least 45 seconds at the database');
+select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-000000000001','snooze',clock_timestamp()+interval '31 days')), 'invalid_input', 'A snooze cannot exceed 30 days');
 select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-000000000001','snooze',now()+interval '1 hour')), 'ok', 'An owner snoozes a thread');
 select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-000000000001','snooze',now()+interval '10 seconds')), 'invalid_input', 'A short snooze is refused');
 select is((select count(*)::integer from public.thread_inbox_preferences), 1, 'An owner sees one preference');
