@@ -8,6 +8,7 @@ import {
   SetThreadLabelInputSchema,
   MessageReactionInputSchema,
   CreateRequestInputSchema,
+  CreateRequestBatchInputSchema,
   AcceptRequestInputSchema,
   DeclineRequestInputSchema,
   AskRequestInputInputSchema,
@@ -148,6 +149,7 @@ const decoders = new Map<string, (raw: unknown) => unknown>([
   ["/v1/messages/{messageId}/labels", strict(SetThreadLabelInputSchema)],
   ["/v1/messages/{messageId}/reactions", strict(MessageReactionInputSchema)],
   ["/v1/requests", strict(CreateRequestInputSchema)],
+  ["/v1/requests/batch", strict(CreateRequestBatchInputSchema)],
   ["/v1/requests/accept", strict(AcceptRequestInputSchema)],
   ["/v1/requests/decline", strict(DeclineRequestInputSchema)],
   ["/v1/requests/ask-input", strict(AskRequestInputInputSchema)],
@@ -187,6 +189,9 @@ const memory = {
   currentVersion: 4,
 };
 const detail = { record: memory, latestSources: [{ redacted: false }] };
+const steps = JSON.stringify([
+  { stepKey: "train", title: "Train", body: "Check", claimable: true },
+]);
 const fixture = join(import.meta.dir, "fixtures/cli-wire-golden.v1.json");
 const conversation = "--conversation " + id;
 const filters = `--scope conversation ${conversation} --kind decision --kind fact --status active --status proposed --tag tag --domain ops --cursor abc --limit 12`;
@@ -260,7 +265,7 @@ const cases = [
   `messages search plan ${conversation} --sender @Alex --limit 10`,
   "inbox poll --after 22 --unread-only --limit 5",
   `wait ${conversation} --thread ${second} --after 22 --unread-only --limit 5 --timeout 30s`,
-  `requests list --role claimable --status open ${conversation} --match-capabilities --cursor page --limit 8`,
+  `requests list --role claimable --status open ${conversation} --match-capabilities --ready-only --cursor page --limit 8`,
   "requests get " + id,
   write(
     `requests create ${conversation} --title task --body brief --assignee @Alex --expires-in 600 --requires-review --thread ${id} --causation ${second} --input-json FILE`,
@@ -268,6 +273,12 @@ const cases = [
   write(
     `requests create ${conversation} --title task --body-stdin --claimable --require-capability code --require-capability sql`,
   ),
+  write(
+    `requests send ${conversation} --title trip --body send --assignee @Alex --depends-on ${id} --depends-on ${second}`,
+  ),
+  write(`requests plan ${conversation} --items-stdin`),
+  write(`requests plan ${conversation} --items-file STEPS`),
+  write(`requests plan ${conversation} --items ${steps}`),
   write("requests accept " + id),
   write(`requests decline ${id} --reason busy`),
   write(`requests ask-input ${id} --question When --lease-token 2`),
@@ -355,6 +366,8 @@ const cases = [
 test("[control:b16-cli-wire-golden] exact serialized commands and decoded door inputs", async () => {
   const doors = listProjectedDoors(createAppRouter());
   const HOME = mkdtempSync(join(tmpdir(), "wire-cli-"));
+  const stepFile = join(HOME, "steps.json");
+  writeFileSync(stepFile, steps);
   const file = join(HOME, "input.json");
   writeFileSync(file, '{"value":true}');
   const rules = join(HOME, "rules.json"),
@@ -379,13 +392,15 @@ test("[control:b16-cli-wire-golden] exact serialized commands and decoded door i
       const args = command
         .split(" ")
         .map((s) =>
-          s === "FILE"
-            ? file
-            : s === "RULES"
-              ? rules
-              : s === "SETTINGS"
-                ? settings
-                : s,
+          s === "STEPS"
+            ? stepFile
+            : s === "FILE"
+              ? file
+              : s === "RULES"
+                ? rules
+                : s === "SETTINGS"
+                  ? settings
+                  : s,
         );
       let stdout = "",
         stderr = "";
@@ -394,11 +409,13 @@ test("[control:b16-cli-wire-golden] exact serialized commands and decoded door i
         { HOME, NECH_API_URL: apiUrl, NECH_WORKSPACE_ID: id, NECH_TOKEN: pat },
         {
           stdin: async () =>
-            command.startsWith("auth login")
-              ? pat
-              : command.includes("--secret-stdin")
-                ? "fixture-only-value"
-                : "stdin text",
+            command.includes("--items-stdin")
+              ? steps
+              : command.startsWith("auth login")
+                ? pat
+                : command.includes("--secret-stdin")
+                  ? "fixture-only-value"
+                  : "stdin text",
           stdout: (s) => {
             stdout += s;
           },

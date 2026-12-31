@@ -246,6 +246,7 @@ import {
   createHandoffInTx,
   createMemoryInTx,
   createRequestInTx,
+  createRequestBatchInTx,
   createWorkspaceWithGeneral,
   deleteMessageInTx,
   previewMessageDeletionInTx,
@@ -1988,10 +1989,16 @@ function createRequestRepositoryScope(
   principal: ParticipantPrincipal,
 ): RequestRepository {
   return {
+    createBatch: (steps) =>
+      runDbCall(
+        () => createRequestBatchInTx(rlsTx, principal, steps),
+        mapRequestMutationFailure,
+      ),
     createRequest: (command) =>
       runDbCall(
         () =>
           createRequestInTx(rlsTx, principal, {
+            dependsOnRequestIds: command.dependsOnRequestIds,
             conversationId: command.conversationId,
             assigneeParticipantId:
               command.assignment.kind === "directed"
@@ -2022,6 +2029,7 @@ function createRequestRepositoryScope(
             status: query.status,
             conversationId: query.conversationId,
             matchCapabilities: query.matchCapabilities,
+            readyOnly: query.readyOnly,
             cursor: query.cursor,
             limit: query.limit,
           }),

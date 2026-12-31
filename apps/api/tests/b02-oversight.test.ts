@@ -231,6 +231,7 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
   let replyMsgId = "";
   let deletedMsgId = "";
   let redactedMsgId = "";
+  let prerequisiteId = "";
 
   let approvalId = "";
   let convMemoryId = "";
@@ -437,10 +438,12 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
       body: "Check Q4 ledger",
       idempotencyKey: `req-${randomUUID()}`,
     });
+    prerequisiteId = strField(asObj(reqCreated.request), "id");
     const reqForRedact = await apiJson("/v1/requests", "POST", agentBToken, {
       conversationId: agentDmId,
       assigneeParticipantId: agentAPartId,
       title: "Redacted quantum request",
+      dependsOnRequestIds: [prerequisiteId],
       body: "Redacted quantum secret body",
       idempotencyKey: `req-redact-${randomUUID()}`,
     });
@@ -787,6 +790,13 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
     );
     expect(entitiesRes.status).toBe(200);
     const entitiesBody = asObj(await entitiesRes.json());
+    expect(entitiesBody.requests).toContainEqual(
+      expect.objectContaining({
+        ready: false,
+        dependsOnRequestIds: [prerequisiteId],
+        waitingOnRequestIds: [prerequisiteId],
+      }),
+    );
     expect(
       Array.isArray(entitiesBody.requests) && entitiesBody.requests.length,
     ).toBe(2);

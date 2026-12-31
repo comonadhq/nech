@@ -298,6 +298,9 @@ export function parseRequestSummary(
     typeof raw.requesterParticipantId !== "string" ||
     !isNullableString(raw.assigneeParticipantId) ||
     typeof raw.claimable !== "boolean" ||
+    !isStringArray(raw.dependsOnRequestIds) ||
+    !isStringArray(raw.waitingOnRequestIds) ||
+    typeof raw.ready !== "boolean" ||
     !isStringArray(raw.requiredCapabilities) ||
     typeof raw.title !== "string" ||
     !isRequestStatus(raw.status) ||
@@ -323,6 +326,9 @@ export function parseRequestSummary(
     requesterParticipantId: raw.requesterParticipantId,
     assigneeParticipantId: raw.assigneeParticipantId,
     claimable: raw.claimable,
+    dependsOnRequestIds: raw.dependsOnRequestIds,
+    waitingOnRequestIds: raw.waitingOnRequestIds,
+    ready: raw.ready,
     requiredCapabilities: [...raw.requiredCapabilities],
     lease,
     title: raw.title,

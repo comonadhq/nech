@@ -96,6 +96,7 @@ const commandNames = new Map(
     "messages.setLabel": "messages label",
     "messages.removeLabel": "messages unlabel",
     "messages.listThread": "messages thread",
+    "requests.createBatch": "requests plan",
     "requests.status": "requests get",
     "requests.askInput": "requests ask-input",
     "requests.provideInput": "requests provide-input",
@@ -128,6 +129,7 @@ interface Command {
 const commands = new Map<string, Command>();
 for (const op of CLI_OPERATIONS) {
   commands.set(commandNames.get(op.id) ?? op.id.replace(".", " "), { op });
+  if (op.id === "requests.create") commands.set("requests send", { op });
   if (op.id === "contact.setDomain")
     commands.set("contact domain clear", { op, fixed: { domain: null } });
 }
@@ -161,6 +163,8 @@ const switches = new Set([
   "text-stdin",
   "answer-stdin",
   "body-stdin",
+  "items-stdin",
+  "ready-only",
   "all",
   "broadcast",
   "unread-only",
@@ -192,6 +196,7 @@ const globalFlags = [
 const listFlags = new Set([
   "mention",
   "require-capability",
+  "depends-on",
   "kind",
   "status",
   "capability",
@@ -267,6 +272,7 @@ const wireFlags = new Map(
     includeMemberConversations: "include-member-conversations",
     assigneeParticipantId: "assignee",
     requiredCapabilities: "require-capability",
+    dependsOnRequestIds: "depends-on",
     expiresInSeconds: "expires-in",
     causationMessageId: "causation",
     parameters: "parameters-json",
@@ -309,6 +315,7 @@ const clearFlags = new Map(
 const arrays = new Set([
   "mentionParticipantIds",
   "requiredCapabilities",
+  "dependsOnRequestIds",
   "domains",
   "sources",
   "uncertainties",
@@ -379,6 +386,7 @@ function allowed(op: CliOperation) {
       continue;
     const name = flag(field);
     names.push(name);
+    if (field === "items") names.push("items-file", "items-stdin");
     if (["body", "text", "answer"].includes(name)) names.push(name + "-stdin");
     if (field === "body" && op.id.startsWith("memories.")) {
       names.splice(names.indexOf("body"), 1);
@@ -732,6 +740,7 @@ async function inputs(
       name,
       ...(["text", "answer", "body"].includes(name) ? [name + "-stdin"] : []),
       ...(name === "body" ? ["body-file"] : []),
+      ...(name === "items" ? ["items-file", "items-stdin"] : []),
       ...(clear ? [clear] : []),
     ].filter((n) => flags.has(n));
     if (choices.length > 1) usage("Conflicting options for " + name);
@@ -748,6 +757,20 @@ async function inputs(
     const value = choice.endsWith("-stdin")
       ? await session.io.stdin()
       : flags.one(choice);
+    if (field === "items" && value !== undefined) {
+      let items: unknown;
+      if (choice === "items-file") items = fileInput(value, true);
+      else
+        try {
+          items = JSON.parse(value);
+        } catch {
+          usage("Pass a JSON array of steps.");
+        }
+      if (!Array.isArray(items) || items.length < 1 || items.length > 20)
+        usage("Pass 1 to 20 steps.");
+      fields[field] = items;
+      continue;
+    }
     if (value !== undefined)
       fields[field] =
         choice === "body-file"

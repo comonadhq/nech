@@ -236,6 +236,7 @@ import {
   type ConversationMembershipResponse,
   type CreateConnectionResponse,
   type CreateHandoffResponse,
+  type CreateRequestBatchResponse,
   type CreateRequestResponse,
   type CreateWorkspaceResponse,
   type RenameWorkspaceResponse,
@@ -431,6 +432,7 @@ import {
   decodeCreateDirectMessageInput,
   decodeCreateHandoffInput,
   decodeCreateMemoryInput,
+  decodeCreateRequestBatchInput,
   decodeCreateRequestInput,
   decodeCreateWorkspaceInput,
   decodeRenameWorkspaceInput,
@@ -535,6 +537,7 @@ import {
   encodeCreatedWorkspace,
   encodeRenamedWorkspace,
   encodeCreateHandoff,
+  encodeCreateRequestBatch,
   encodeCreateRequest,
   encodeDeletedMessage,
   encodeMessageDeletionPreview,
@@ -2021,6 +2024,11 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<RedriveDeliveriesResponse, DeliveryAdminDomainFailure>>;
+  readonly runCreateRequestBatch: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<CreateRequestBatchResponse, RequestOperationFailure>>;
   readonly runCreateRequest: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -4580,6 +4588,28 @@ export function createProcessRuntime(
       );
     },
 
+    runCreateRequestBatch: (principal, rawInput, options) => {
+      const program = Effect.gen(function* () {
+        const steps = yield* decodeCreateRequestBatchInput(rawInput);
+        const service = yield* RequestService;
+        const results = yield* service.createBatch(steps);
+        for (const created of results) {
+          if (!created.replayed && created.outboxId !== null)
+            yield* enqueueDeliveryNotification({
+              workspaceId: principal.workspaceId,
+              outboxId: created.outboxId,
+              idempotencyKey: `outbox:${created.outboxId}`,
+            });
+        }
+        return yield* encodeCreateRequestBatch(results);
+      });
+      return runTenant(
+        principal,
+        program,
+        "request plan creation interrupted or failed",
+        options,
+      );
+    },
     runCreateRequest: (principal, rawInput, options) => {
       const program = decodeCreateRequestInput(rawInput).pipe(
         Effect.flatMap((command) =>

@@ -21,6 +21,7 @@ import {
   type ConversationUnavailable,
   type CreatedRequestSnapshot,
   type CreateRequestCommand,
+  type RequestPlanStep,
   type DueRequestRow,
   type GetRequestStatusQuery,
   type IdempotencyConflict,
@@ -111,6 +112,12 @@ export type AdminCancelOutcome =
     };
 
 export interface RequestRepository {
+  readonly createBatch: (
+    steps: readonly RequestPlanStep[],
+  ) => Effect.Effect<
+    readonly CreatedRequestSnapshot[],
+    RequestMutationTxFailure
+  >;
   readonly createRequest: (
     command: CreateRequestCommand,
   ) => Effect.Effect<CreatedRequestSnapshot, RequestMutationTxFailure>;
@@ -225,6 +232,13 @@ export function transitionRequest(
 }
 
 export interface RequestServiceShape {
+  readonly createBatch: (
+    steps: readonly RequestPlanStep[],
+  ) => Effect.Effect<
+    readonly CreatedRequestSnapshot[],
+    Unauthenticated | RequestMutationTxFailure,
+    ParticipantInvocation
+  >;
   readonly create: (
     command: CreateRequestCommand,
   ) => Effect.Effect<
@@ -291,6 +305,22 @@ export const RequestServiceLive: Layer.Layer<
     const uow = yield* RequestUnitOfWork;
     const uowLayer = Layer.succeed(RequestUnitOfWork, uow);
     return {
+      createBatch: (steps) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          for (const step of steps) {
+            if (step.assignment.kind === "directed")
+              yield* validateCreateRequestParticipants(
+                principal.participantId,
+                step.assignment.assigneeParticipantId,
+              );
+            yield* chargeContactMessage(principal);
+          }
+          return yield* uow.transaction(principal, (repo) =>
+            repo.createBatch(steps),
+          );
+        }),
       create: (command) =>
         Effect.gen(function* () {
           const invocation = yield* ParticipantInvocation;

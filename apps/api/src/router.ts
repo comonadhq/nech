@@ -94,6 +94,7 @@ import {
   createHandoffContract,
   createMemoryContract,
   createRequestContract,
+  createRequestBatchContract,
   declineHandoffContract,
   declineRequestContract,
   deleteMessageContract,
@@ -506,6 +507,32 @@ function unwrapResult<T>(
 
 export function createAppRouter() {
   const waitForInbox = createInboxWait();
+  const sendRequest = authorizedProcedure
+    .meta({
+      access: "participant",
+      rest: { method: "POST", path: "/v1/requests", status: 201 },
+      mcp: {
+        name: "send_request",
+        title: "Ask somebody to do work",
+        writes: "adds",
+        description:
+          "Assign work to a member or let someone claim it. Use dependsOnRequestIds to wait for up to 20 requests in this conversation to finish. Request expiry commits without push delivery; check expiresAt and poll get_request_status for expiry convergence.",
+      },
+      scope: "requests:write",
+      contract: {
+        inputJsonSchema: createRequestContract.inputJsonSchema,
+        outputJsonSchema: createRequestContract.outputJsonSchema,
+      },
+    })
+    .input(createRequestContract.inputStandardSchema)
+    .output(createRequestContract.outputStandardSchema)
+    .mutation(async ({ ctx, input }) =>
+      unwrapResult(
+        await ctx.runtime.runCreateRequest(ctx.principal, input, {
+          signal: ctx.signal,
+        }),
+      ),
+    );
   return t.router({
     contact: t.router({
       me: authorizedProcedure
@@ -2837,28 +2864,30 @@ export function createAppRouter() {
     }),
 
     requests: t.router({
-      create: authorizedProcedure
+      create: sendRequest,
+      send: sendRequest,
+      createBatch: authorizedProcedure
         .meta({
           access: "participant",
-          rest: { method: "POST", path: "/v1/requests", status: 201 },
+          rest: { method: "POST", path: "/v1/requests/batch", status: 201 },
           mcp: {
-            name: "send_request",
-            title: "Ask somebody to do work",
+            name: "requests_create_batch",
+            title: "Create a plan of linked requests",
             writes: "adds",
             description:
-              "Create a tracked work Request assigned to an active Conversation member and post a correlated request Message. Request expiry commits without push delivery; check expiresAt and poll get_request_status for expiry convergence.",
+              "Create 1 to 20 requests together. Give each step a unique stepKey. Use dependsOnStepKeys for steps in this plan and dependsOnRequestIds for existing work in the same conversation. If any step fails, Nech creates none. Reuse the key only for the same plan.",
           },
           scope: "requests:write",
           contract: {
-            inputJsonSchema: createRequestContract.inputJsonSchema,
-            outputJsonSchema: createRequestContract.outputJsonSchema,
+            inputJsonSchema: createRequestBatchContract.inputJsonSchema,
+            outputJsonSchema: createRequestBatchContract.outputJsonSchema,
           },
         })
-        .input(createRequestContract.inputStandardSchema)
-        .output(createRequestContract.outputStandardSchema)
+        .input(createRequestBatchContract.inputStandardSchema)
+        .output(createRequestBatchContract.outputStandardSchema)
         .mutation(async ({ ctx, input }) =>
           unwrapResult(
-            await ctx.runtime.runCreateRequest(ctx.principal, input, {
+            await ctx.runtime.runCreateRequestBatch(ctx.principal, input, {
               signal: ctx.signal,
             }),
           ),
@@ -2872,7 +2901,7 @@ export function createAppRouter() {
             name: "list_requests",
             title: "See requests",
             description:
-              "List tracked Requests visible in the caller's joined Conversations using role, status, conversationId, and keyset cursor filters",
+              "List requests by role, status or conversation. Set readyOnly to see requested work with no unfinished prerequisites.",
           },
           scope: "requests:read",
           contract: {
@@ -5328,6 +5357,11 @@ export function listProjectedDoors(
   const seenMcpNames = new Set<string>();
   const procedures: Readonly<Record<string, unknown>> = router._def.procedures;
   for (const [procedurePath, rawProc] of Object.entries(procedures)) {
+    if (
+      procedurePath === "requests.send" &&
+      rawProc === procedures["requests.create"]
+    )
+      continue;
     const meta = readProcedureMeta(rawProc);
     if (meta === undefined) continue;
     const restKey = `${meta.rest.method} ${meta.rest.path}`;

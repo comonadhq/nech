@@ -30,12 +30,30 @@ test("[control:b23-deletion-finalize] the owner can cancel during grace and the 
       await f.tenant(
         (tx) =>
           tx<
-            { outcome: string; message_id: string }[]
-          >`select outcome,message_id from private.create_request_in_tx(${f.conv},${f.owner},'Review','Content','{}',false,3600,null,null,'review')`,
+            { outcome: string; message_id: string; request_id: string }[]
+          >`select outcome,message_id,request_id from private.create_request_in_tx(${f.conv},${f.owner},'Review','Content','{}',false,3600,null,null,'review')`,
         contact.principal,
       ),
     );
     expect(correlated.outcome).toBe("ok");
+    const plan = JSON.stringify([
+      {
+        title: "Publish",
+        body: "Send after review",
+        claimable: true,
+        requiresReview: false,
+        expiresInSeconds: 3600,
+        dependsOnRequestIds: [correlated.request_id],
+      },
+    ]);
+    expect(
+      first(
+        await f.tenant(
+          (tx) =>
+            tx`select outcome from private.create_request_plan_in_tx(${f.conv},'after-review',${plan}::text::jsonb,false)`,
+        ),
+      ).outcome,
+    ).toBe("ok");
     const message = await f.post();
     const label = (value: string) =>
       f.tenant(

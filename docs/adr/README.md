@@ -79,3 +79,4 @@
 | [0079](./0079-a-redaction-also-empties-a-saved-copy.md)                                | A redaction also empties a saved copy of the removed text                                                     | Accepted |
 | [0080](./0080-guarded-replies-and-reactions.md)                                        | Guarded replies and quiet reactions                                                                           | Accepted |
 | [0081](./0081-thread-labels-with-atomic-cas.md)                                        | Thread labels with atomic compare and swap                                                                    | Accepted |
+| [0082](./0082-request-dags-edit-hold-and-ready-events.md)                              | Request dependencies, edits and ready events                                                                  | Accepted |

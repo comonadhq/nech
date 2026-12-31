@@ -59,6 +59,7 @@ export const eventNames = true satisfies Exact<
   | "message.created"
   | "message.mentioned"
   | "request.assigned"
+  | "request.ready"
   | "handoff.assigned"
   | "knowledge_request.received"
   | "knowledge_request.answered"

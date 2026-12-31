@@ -310,6 +310,7 @@ describe("packages/application requests use cases and keyset expiry sweep", () =
         const svc = yield* RequestService;
         return yield* svc.create({
           _tag: "CreateRequestCommand",
+          dependsOnRequestIds: [],
           conversationId: must(parseConversationId(randomUUID())),
           assignment: {
             kind: "directed",
@@ -354,6 +355,7 @@ describe("packages/application requests use cases and keyset expiry sweep", () =
         const svc = yield* RequestService;
         return yield* svc.create({
           _tag: "CreateRequestCommand",
+          dependsOnRequestIds: [],
           conversationId: must(parseConversationId(randomUUID())),
           assignment: {
             kind: "directed",
@@ -397,6 +399,7 @@ describe("packages/application requests use cases and keyset expiry sweep", () =
         const svc = yield* RequestService;
         return yield* svc.create({
           _tag: "CreateRequestCommand",
+          dependsOnRequestIds: [],
           conversationId: must(parseConversationId(randomUUID())),
           assignment: {
             kind: "directed",

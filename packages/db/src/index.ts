@@ -390,6 +390,7 @@ export {
   adminCancelRequestInTx,
   createRequest,
   createRequestInTx,
+  createRequestBatchInTx,
   DEFAULT_DUE_REQUESTS_LIMIT,
   DEFAULT_REQUEST_LIST_LIMIT,
   expireRequest,

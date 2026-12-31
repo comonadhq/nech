@@ -35040,7 +35040,7 @@ export const REFERENCE = {
       "/v1/requests": {
         "post": {
           "operationId": "requests.create",
-          "description": "Create a tracked work Request assigned to an active Conversation member and post a correlated request Message. Request expiry commits without push delivery; check expiresAt and poll get_request_status for expiry convergence.",
+          "description": "Assign work to a member or let someone claim it. Use dependsOnRequestIds to wait for up to 20 requests in this conversation to finish. Request expiry commits without push delivery; check expiresAt and poll get_request_status for expiry convergence.",
           "security": [
             {
               "bearerAuth": []
@@ -35073,6 +35073,25 @@ export const REFERENCE = {
                       "request": {
                         "type": "object",
                         "properties": {
+                          "dependsOnRequestIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            }
+                          },
+                          "waitingOnRequestIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            }
+                          },
+                          "ready": {
+                            "type": "boolean"
+                          },
                           "id": {
                             "type": "string",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -35217,6 +35236,9 @@ export const REFERENCE = {
                           }
                         },
                         "required": [
+                          "dependsOnRequestIds",
+                          "waitingOnRequestIds",
+                          "ready",
                           "id",
                           "conversationId",
                           "requesterParticipantId",
@@ -35296,10 +35318,14 @@ export const REFERENCE = {
                   "title": "CreateRequestInput",
                   "type": "object",
                   "properties": {
-                    "conversationId": {
-                      "type": "string",
-                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
-                      "format": "uuid"
+                    "dependsOnRequestIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      },
+                      "maxItems": 20
                     },
                     "assigneeParticipantId": {
                       "type": "string",
@@ -35334,6 +35360,11 @@ export const REFERENCE = {
                     "requiresReview": {
                       "type": "boolean"
                     },
+                    "conversationId": {
+                      "type": "string",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                      "format": "uuid"
+                    },
                     "expiresInSeconds": {
                       "type": "integer",
                       "minimum": 60,
@@ -35357,9 +35388,9 @@ export const REFERENCE = {
                     }
                   },
                   "required": [
-                    "conversationId",
                     "title",
                     "body",
+                    "conversationId",
                     "idempotencyKey"
                   ],
                   "additionalProperties": false
@@ -35370,7 +35401,7 @@ export const REFERENCE = {
         },
         "get": {
           "operationId": "requests.list",
-          "description": "List tracked Requests visible in the caller's joined Conversations using role, status, conversationId, and keyset cursor filters",
+          "description": "List requests by role, status or conversation. Set readyOnly to see requested work with no unfinished prerequisites.",
           "security": [
             {
               "bearerAuth": []
@@ -35419,6 +35450,14 @@ export const REFERENCE = {
             },
             {
               "name": "matchCapabilities",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "boolean"
+              }
+            },
+            {
+              "name": "readyOnly",
               "in": "query",
               "required": false,
               "schema": {
@@ -35478,6 +35517,25 @@ export const REFERENCE = {
                         "items": {
                           "type": "object",
                           "properties": {
+                            "dependsOnRequestIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                "format": "uuid"
+                              }
+                            },
+                            "waitingOnRequestIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                "format": "uuid"
+                              }
+                            },
+                            "ready": {
+                              "type": "boolean"
+                            },
                             "id": {
                               "type": "string",
                               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -35622,6 +35680,9 @@ export const REFERENCE = {
                             }
                           },
                           "required": [
+                            "dependsOnRequestIds",
+                            "waitingOnRequestIds",
+                            "ready",
                             "id",
                             "conversationId",
                             "requesterParticipantId",
@@ -35692,6 +35753,381 @@ export const REFERENCE = {
           }
         }
       },
+      "/v1/requests/batch": {
+        "post": {
+          "operationId": "requests.createBatch",
+          "description": "Create 1 to 20 requests together. Give each step a unique stepKey. Use dependsOnStepKeys for steps in this plan and dependsOnRequestIds for existing work in the same conversation. If any step fails, Nech creates none. Reuse the key only for the same plan.",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-scope": "requests:write",
+          "x-nech-mcp-tool": "requests_create_batch",
+          "responses": {
+            "201": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "CreateRequestBatchResponse",
+                    "type": "object",
+                    "properties": {
+                      "requests": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "dependsOnRequestIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                "format": "uuid"
+                              }
+                            },
+                            "waitingOnRequestIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                "format": "uuid"
+                              }
+                            },
+                            "ready": {
+                              "type": "boolean"
+                            },
+                            "id": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "conversationId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "requesterParticipantId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "assigneeParticipantId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "claimable": {
+                              "type": "boolean"
+                            },
+                            "requiredCapabilities": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64,
+                                "pattern": "^[a-z0-9](?:[a-z0-9._:-]{0,62}[a-z0-9])?$"
+                              }
+                            },
+                            "lease": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "token": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 2147483647
+                                    },
+                                    "expiresAt": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "date-time"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "token",
+                                    "expiresAt"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "requested",
+                                "accepted",
+                                "needs_input",
+                                "submitted",
+                                "completed",
+                                "declined",
+                                "failed",
+                                "cancelled",
+                                "expired"
+                              ]
+                            },
+                            "awaiting": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "requester",
+                                    "assignee"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "requiresReview": {
+                              "type": "boolean"
+                            },
+                            "expiresAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "overdue": {
+                              "type": "boolean"
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "updatedAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "terminalAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "correlationId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "transitionCount": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 2147483647
+                            }
+                          },
+                          "required": [
+                            "dependsOnRequestIds",
+                            "waitingOnRequestIds",
+                            "ready",
+                            "id",
+                            "conversationId",
+                            "requesterParticipantId",
+                            "assigneeParticipantId",
+                            "claimable",
+                            "requiredCapabilities",
+                            "lease",
+                            "title",
+                            "status",
+                            "awaiting",
+                            "requiresReview",
+                            "expiresAt",
+                            "overdue",
+                            "createdAt",
+                            "updatedAt",
+                            "terminalAt",
+                            "correlationId",
+                            "transitionCount"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "replayed": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "requests",
+                      "replayed"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "402": {
+              "description": "Workspace quota exceeded or read-only"
+            },
+            "403": {
+              "description": "Forbidden"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          },
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "title": "CreateRequestBatchInput",
+                  "type": "object",
+                  "properties": {
+                    "conversationId": {
+                      "type": "string",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                      "format": "uuid"
+                    },
+                    "threadRootMessageId": {
+                      "type": "string",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                      "format": "uuid"
+                    },
+                    "idempotencyKey": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256,
+                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "dependsOnRequestIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "maxItems": 20
+                          },
+                          "assigneeParticipantId": {
+                            "type": "string",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                            "format": "uuid"
+                          },
+                          "claimable": {
+                            "type": "boolean"
+                          },
+                          "requiredCapabilities": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "maxItems": 32
+                          },
+                          "title": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "pattern": "^\\s*\\S[\\s\\S]*$"
+                          },
+                          "body": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 12000,
+                            "pattern": "^\\s*\\S[\\s\\S]*$"
+                          },
+                          "input": {
+                            "type": "object"
+                          },
+                          "requiresReview": {
+                            "type": "boolean"
+                          },
+                          "stepKey": {
+                            "type": "string"
+                          },
+                          "ttlSeconds": {
+                            "type": "integer",
+                            "minimum": 60,
+                            "maximum": 2592000
+                          },
+                          "dependsOnStepKeys": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "maxItems": 20
+                          }
+                        },
+                        "required": [
+                          "title",
+                          "body",
+                          "stepKey"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "minItems": 1,
+                      "maxItems": 20
+                    }
+                  },
+                  "required": [
+                    "conversationId",
+                    "idempotencyKey",
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
       "/v1/requests/status": {
         "get": {
           "operationId": "requests.status",
@@ -35738,6 +36174,25 @@ export const REFERENCE = {
                       "request": {
                         "type": "object",
                         "properties": {
+                          "dependsOnRequestIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            }
+                          },
+                          "waitingOnRequestIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            }
+                          },
+                          "ready": {
+                            "type": "boolean"
+                          },
                           "id": {
                             "type": "string",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -35888,6 +36343,9 @@ export const REFERENCE = {
                           }
                         },
                         "required": [
+                          "dependsOnRequestIds",
+                          "waitingOnRequestIds",
+                          "ready",
                           "id",
                           "conversationId",
                           "requesterParticipantId",
@@ -36218,6 +36676,25 @@ export const REFERENCE = {
                       "request": {
                         "type": "object",
                         "properties": {
+                          "dependsOnRequestIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            }
+                          },
+                          "waitingOnRequestIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            }
+                          },
+                          "ready": {
+                            "type": "boolean"
+                          },
                           "id": {
                             "type": "string",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -36362,6 +36839,9 @@ export const REFERENCE = {
                           }
                         },
                         "required": [
+                          "dependsOnRequestIds",
+                          "waitingOnRequestIds",
+                          "ready",
                           "id",
                           "conversationId",
                           "requesterParticipantId",
@@ -36521,6 +37001,25 @@ export const REFERENCE = {
                       "request": {
                         "type": "object",
                         "properties": {
+                          "dependsOnRequestIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            }
+                          },
+                          "waitingOnRequestIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            }
+                          },
+                          "ready": {
+                            "type": "boolean"
+                          },
                           "id": {
                             "type": "string",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -36665,6 +37164,9 @@ export const REFERENCE = {
                           }
                         },
                         "required": [
+                          "dependsOnRequestIds",
+                          "waitingOnRequestIds",
+                          "ready",
                           "id",
                           "conversationId",
                           "requesterParticipantId",
@@ -36830,6 +37332,25 @@ export const REFERENCE = {
                       "request": {
                         "type": "object",
                         "properties": {
+                          "dependsOnRequestIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            }
+                          },
+                          "waitingOnRequestIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            }
+                          },
+                          "ready": {
+                            "type": "boolean"
+                          },
                           "id": {
                             "type": "string",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -36974,6 +37495,9 @@ export const REFERENCE = {
                           }
                         },
                         "required": [
+                          "dependsOnRequestIds",
+                          "waitingOnRequestIds",
+                          "ready",
                           "id",
                           "conversationId",
                           "requesterParticipantId",
@@ -37145,6 +37669,25 @@ export const REFERENCE = {
                       "request": {
                         "type": "object",
                         "properties": {
+                          "dependsOnRequestIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            }
+                          },
+                          "waitingOnRequestIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            }
+                          },
+                          "ready": {
+                            "type": "boolean"
+                          },
                           "id": {
                             "type": "string",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -37289,6 +37832,9 @@ export const REFERENCE = {
                           }
                         },
                         "required": [
+                          "dependsOnRequestIds",
+                          "waitingOnRequestIds",
+                          "ready",
                           "id",
                           "conversationId",
                           "requesterParticipantId",
@@ -37455,6 +38001,25 @@ export const REFERENCE = {
                       "request": {
                         "type": "object",
                         "properties": {
+                          "dependsOnRequestIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            }
+                          },
+                          "waitingOnRequestIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            }
+                          },
+                          "ready": {
+                            "type": "boolean"
+                          },
                           "id": {
                             "type": "string",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -37599,6 +38164,9 @@ export const REFERENCE = {
                           }
                         },
                         "required": [
+                          "dependsOnRequestIds",
+                          "waitingOnRequestIds",
+                          "ready",
                           "id",
                           "conversationId",
                           "requesterParticipantId",
@@ -37773,6 +38341,25 @@ export const REFERENCE = {
                       "request": {
                         "type": "object",
                         "properties": {
+                          "dependsOnRequestIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            }
+                          },
+                          "waitingOnRequestIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            }
+                          },
+                          "ready": {
+                            "type": "boolean"
+                          },
                           "id": {
                             "type": "string",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -37917,6 +38504,9 @@ export const REFERENCE = {
                           }
                         },
                         "required": [
+                          "dependsOnRequestIds",
+                          "waitingOnRequestIds",
+                          "ready",
                           "id",
                           "conversationId",
                           "requesterParticipantId",
@@ -38082,6 +38672,25 @@ export const REFERENCE = {
                       "request": {
                         "type": "object",
                         "properties": {
+                          "dependsOnRequestIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            }
+                          },
+                          "waitingOnRequestIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            }
+                          },
+                          "ready": {
+                            "type": "boolean"
+                          },
                           "id": {
                             "type": "string",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -38226,6 +38835,9 @@ export const REFERENCE = {
                           }
                         },
                         "required": [
+                          "dependsOnRequestIds",
+                          "waitingOnRequestIds",
+                          "ready",
                           "id",
                           "conversationId",
                           "requesterParticipantId",
@@ -38397,6 +39009,25 @@ export const REFERENCE = {
                       "request": {
                         "type": "object",
                         "properties": {
+                          "dependsOnRequestIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            }
+                          },
+                          "waitingOnRequestIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            }
+                          },
+                          "ready": {
+                            "type": "boolean"
+                          },
                           "id": {
                             "type": "string",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -38541,6 +39172,9 @@ export const REFERENCE = {
                           }
                         },
                         "required": [
+                          "dependsOnRequestIds",
+                          "waitingOnRequestIds",
+                          "ready",
                           "id",
                           "conversationId",
                           "requesterParticipantId",
@@ -38711,6 +39345,25 @@ export const REFERENCE = {
                       "request": {
                         "type": "object",
                         "properties": {
+                          "dependsOnRequestIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            }
+                          },
+                          "waitingOnRequestIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            }
+                          },
+                          "ready": {
+                            "type": "boolean"
+                          },
                           "id": {
                             "type": "string",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -38855,6 +39508,9 @@ export const REFERENCE = {
                           }
                         },
                         "required": [
+                          "dependsOnRequestIds",
+                          "waitingOnRequestIds",
+                          "ready",
                           "id",
                           "conversationId",
                           "requesterParticipantId",
@@ -39201,6 +39857,25 @@ export const REFERENCE = {
                       "request": {
                         "type": "object",
                         "properties": {
+                          "dependsOnRequestIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            }
+                          },
+                          "waitingOnRequestIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            }
+                          },
+                          "ready": {
+                            "type": "boolean"
+                          },
                           "id": {
                             "type": "string",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -39345,6 +40020,9 @@ export const REFERENCE = {
                           }
                         },
                         "required": [
+                          "dependsOnRequestIds",
+                          "waitingOnRequestIds",
+                          "ready",
                           "id",
                           "conversationId",
                           "requesterParticipantId",
@@ -39633,6 +40311,25 @@ export const REFERENCE = {
                       "request": {
                         "type": "object",
                         "properties": {
+                          "dependsOnRequestIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            }
+                          },
+                          "waitingOnRequestIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            }
+                          },
+                          "ready": {
+                            "type": "boolean"
+                          },
                           "id": {
                             "type": "string",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -39777,6 +40474,9 @@ export const REFERENCE = {
                           }
                         },
                         "required": [
+                          "dependsOnRequestIds",
+                          "waitingOnRequestIds",
+                          "ready",
                           "id",
                           "conversationId",
                           "requesterParticipantId",
@@ -73407,6 +74107,25 @@ export const REFERENCE = {
                         "items": {
                           "type": "object",
                           "properties": {
+                            "dependsOnRequestIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                "format": "uuid"
+                              }
+                            },
+                            "waitingOnRequestIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                "format": "uuid"
+                              }
+                            },
+                            "ready": {
+                              "type": "boolean"
+                            },
                             "id": {
                               "type": "string",
                               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -73551,6 +74270,9 @@ export const REFERENCE = {
                             }
                           },
                           "required": [
+                            "dependsOnRequestIds",
+                            "waitingOnRequestIds",
+                            "ready",
                             "id",
                             "conversationId",
                             "requesterParticipantId",
@@ -77575,7 +78297,7 @@ export const REFERENCE = {
     },
     {
       "name": "send_request",
-      "description": "Create a tracked work Request assigned to an active Conversation member and post a correlated request Message. Request expiry commits without push delivery; check expiresAt and poll get_request_status for expiry convergence.",
+      "description": "Assign work to a member or let someone claim it. Use dependsOnRequestIds to wait for up to 20 requests in this conversation to finish. Request expiry commits without push delivery; check expiresAt and poll get_request_status for expiry convergence.",
       "scope": [
         "requests:write"
       ],
@@ -77584,10 +78306,14 @@ export const REFERENCE = {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "CreateRequestInput",
         "properties": {
-          "conversationId": {
-            "type": "string",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
-            "format": "uuid"
+          "dependsOnRequestIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "maxItems": 20
           },
           "assigneeParticipantId": {
             "type": "string",
@@ -77622,6 +78348,11 @@ export const REFERENCE = {
           "requiresReview": {
             "type": "boolean"
           },
+          "conversationId": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          },
           "expiresInSeconds": {
             "type": "integer",
             "minimum": 60,
@@ -77645,17 +78376,126 @@ export const REFERENCE = {
           }
         },
         "required": [
-          "conversationId",
           "title",
           "body",
+          "conversationId",
           "idempotencyKey"
         ],
         "additionalProperties": false
       }
     },
     {
+      "name": "requests_create_batch",
+      "description": "Create 1 to 20 requests together. Give each step a unique stepKey. Use dependsOnStepKeys for steps in this plan and dependsOnRequestIds for existing work in the same conversation. If any step fails, Nech creates none. Reuse the key only for the same plan.",
+      "scope": [
+        "requests:write"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "CreateRequestBatchInput",
+        "properties": {
+          "conversationId": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          },
+          "threadRootMessageId": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^\\s*\\S[\\s\\S]*$"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "dependsOnRequestIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                    "format": "uuid"
+                  },
+                  "maxItems": 20
+                },
+                "assigneeParticipantId": {
+                  "type": "string",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                  "format": "uuid"
+                },
+                "claimable": {
+                  "type": "boolean"
+                },
+                "requiredCapabilities": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 32
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "pattern": "^\\s*\\S[\\s\\S]*$"
+                },
+                "body": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 12000,
+                  "pattern": "^\\s*\\S[\\s\\S]*$"
+                },
+                "input": {
+                  "type": "object"
+                },
+                "requiresReview": {
+                  "type": "boolean"
+                },
+                "stepKey": {
+                  "type": "string"
+                },
+                "ttlSeconds": {
+                  "type": "integer",
+                  "minimum": 60,
+                  "maximum": 2592000
+                },
+                "dependsOnStepKeys": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 20
+                }
+              },
+              "required": [
+                "title",
+                "body",
+                "stepKey"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 20
+          }
+        },
+        "required": [
+          "conversationId",
+          "idempotencyKey",
+          "items"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "list_requests",
-      "description": "List tracked Requests visible in the caller's joined Conversations using role, status, conversationId, and keyset cursor filters",
+      "description": "List requests by role, status or conversation. Set readyOnly to see requested work with no unfinished prerequisites.",
       "scope": [
         "requests:read"
       ],
@@ -77664,6 +78504,9 @@ export const REFERENCE = {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "ListRequestsInput",
         "properties": {
+          "readyOnly": {
+            "type": "boolean"
+          },
           "role": {
             "type": "string",
             "enum": [
@@ -81576,7 +82419,8 @@ export const REFERENCE = {
         "conversationId",
         "cursor",
         "limit",
-        "matchCapabilities"
+        "matchCapabilities",
+        "readyOnly"
       ],
       "readsOutputFields": [],
       "idempotencyKey": false
@@ -81618,11 +82462,33 @@ export const REFERENCE = {
         "assigneeParticipantId",
         "claimable",
         "requiredCapabilities",
+        "dependsOnRequestIds",
         "expiresInSeconds",
         "requiresReview",
         "threadRootMessageId",
         "causationMessageId",
         "input"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": true
+    },
+    {
+      "id": "requests.createBatch",
+      "method": "POST",
+      "path": "/v1/requests/batch",
+      "scopes": [
+        "requests:write"
+      ],
+      "requiredInputFields": [
+        "conversationId",
+        "idempotencyKey",
+        "items"
+      ],
+      "inputFields": [
+        "conversationId",
+        "idempotencyKey",
+        "items",
+        "threadRootMessageId"
       ],
       "readsOutputFields": [],
       "idempotencyKey": true

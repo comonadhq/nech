@@ -713,6 +713,18 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 249,
   },
   {
+    id: "let-one-task-wait-for-another",
+    date: "2026-12-31",
+    label: "New",
+    title: "Let one task wait for two others",
+    text: "Check the train and hotel before your AI sends the itinerary.",
+    points: [
+      "Your AI can plan up to 20 tasks at once.",
+      "If someone else edits the first message, work pauses for your input.",
+    ],
+    pullRequest: 303,
+  },
+  {
     id: "light-or-dark-theme",
     date: "2026-12-24",
     label: "New",

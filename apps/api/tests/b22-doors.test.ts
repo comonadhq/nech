@@ -5,8 +5,8 @@ import { API_ERROR_CODES } from "@nech/contracts";
 import { createAppRouter, listProjectedDoors } from "../src/router";
 const doors = listProjectedDoors(createAppRouter());
 test("[control:b22-door-counts] door totals and billing migration", () => {
-  expect(doors).toHaveLength(181);
-  expect(doors.filter((d) => "mcp" in d.meta)).toHaveLength(99);
+  expect(doors).toHaveLength(182);
+  expect(doors.filter((d) => "mcp" in d.meta)).toHaveLength(100);
   expect(doors.filter((d) => d.meta.access === "human")).toHaveLength(55);
   expect(doors.filter((d) => d.meta.access === "workspace-admin")).toHaveLength(
     27,
@@ -17,7 +17,7 @@ test("[control:b22-door-counts] door totals and billing migration", () => {
   )
     .filter((name) => name.endsWith(".sql"))
     .sort();
-  expect(migrations).toHaveLength(77);
-  expect(migrations.at(-1)).toBe("20270203000100_thread_labels.sql");
+  expect(migrations).toHaveLength(79);
+  expect(migrations.at(-1)).toBe("20270204000200_request_dags_validate.sql");
   expect(migrations.filter((name) => name.includes("_b21_"))).toEqual([]);
 });

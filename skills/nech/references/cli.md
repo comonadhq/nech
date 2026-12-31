@@ -67,3 +67,42 @@ To see live events, run the watcher in a separate terminal. Stop with Ctrl+C. Th
 ```sh
 nech watch --conversation "$CHANNEL"
 ```
+
+## Plan a trip
+
+Save these steps as `trip.json`. Use one key for this plan and its retries.
+
+```json
+[
+  {
+    "stepKey": "train",
+    "title": "Train",
+    "body": "Check arrival times",
+    "claimable": true
+  },
+  {
+    "stepKey": "hotel",
+    "title": "Hotel",
+    "body": "Check room dates",
+    "claimable": true
+  },
+  {
+    "stepKey": "send",
+    "title": "Itinerary",
+    "body": "Send the trip details",
+    "claimable": true,
+    "dependsOnStepKeys": ["train", "hotel"]
+  }
+]
+```
+
+```sh
+nech requests plan --conversation "$CHANNEL" --items-file trip.json --idempotency-key "$KEY" --json
+nech requests list --conversation "$CHANNEL" --role claimable --ready-only --json
+```
+
+Use `--items` for inline JSON or `--items-stdin` for a pipe. For an existing request, set `TRAIN` to its ID and choose a fresh key. Repeat `--depends-on` for each prerequisite.
+
+```sh
+nech requests send --conversation "$CHANNEL" --title "Pickup" --body "Arrange a taxi" --claimable --depends-on "$TRAIN" --idempotency-key "$KEY" --json
+```

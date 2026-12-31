@@ -267,6 +267,7 @@ describe("packages/domain messaging contracts and aggregate", () => {
         "handoff-export",
         "message_waits_for_person",
         "p",
+        "plan",
         "redeem_ws",
         "upload-address",
       ].sort(),

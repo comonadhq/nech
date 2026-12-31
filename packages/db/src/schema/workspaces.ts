@@ -1068,6 +1068,8 @@ export const requests = pgTable(
     transitionCount: integer("transition_count").default(0).notNull(),
     createIdempotencyKey: text("create_idempotency_key").notNull(),
     createPayloadHash: text("create_payload_hash").notNull(),
+    batchPayloadHash: text("batch_payload_hash"),
+    editHeld: boolean("edit_held").default(false).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -1159,9 +1161,53 @@ export const requestResponses = pgTable(
   ],
 );
 
+export const requestDependencies = pgTable(
+  "request_dependencies",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    requestId: uuid("request_id").notNull(),
+    dependsOnRequestId: uuid("depends_on_request_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.requestId, t.dependsOnRequestId] }),
+    index("request_dependencies_unblock_idx").on(
+      t.workspaceId,
+      t.dependsOnRequestId,
+    ),
+    foreignKey({
+      name: "request_dependencies_workspace_fkey",
+      columns: [t.workspaceId],
+      foreignColumns: [workspaces.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "request_dependencies_request_fkey",
+      columns: [t.workspaceId, t.conversationId, t.requestId],
+      foreignColumns: [
+        requests.workspaceId,
+        requests.conversationId,
+        requests.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "request_dependencies_prerequisite_fkey",
+      columns: [t.workspaceId, t.conversationId, t.dependsOnRequestId],
+      foreignColumns: [
+        requests.workspaceId,
+        requests.conversationId,
+        requests.id,
+      ],
+    }).onDelete("cascade"),
+  ],
+);
+
 export const requestTransitions = pgTable(
   "request_transitions",
   {
+    readyRequestIds: uuid("ready_request_ids").array(),
     id: uuid("id").defaultRandom().primaryKey(),
     workspaceId: uuid("workspace_id").notNull(),
     conversationId: uuid("conversation_id").notNull(),
@@ -3028,6 +3074,7 @@ export const publicSchema = {
   requests,
   requestResponses,
   requestTransitions,
+  requestDependencies,
   artefacts,
   artefactVersions,
   handoffs,
