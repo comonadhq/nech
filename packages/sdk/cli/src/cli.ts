@@ -93,6 +93,8 @@ const commandNames = new Map(
     "adapters.revokeMine": "adapters revoke-mine",
     "participants.me": "whoami",
     "workspaces.shell": "channels list",
+    "messages.setLabel": "messages label",
+    "messages.removeLabel": "messages unlabel",
     "messages.listThread": "messages thread",
     "requests.status": "requests get",
     "requests.askInput": "requests ask-input",
@@ -148,6 +150,7 @@ function matchCommand(words: string[]) {
   usage("Unknown command. Use nech --help.");
 }
 const switches = new Set([
+  "if-unset",
   "secret-stdin",
   "json",
   "help",
@@ -569,6 +572,8 @@ function validate(op: CliOperation, body: Fields, flags: Flags) {
     !body.conversationId
   )
     usage("--thread requires --conversation");
+  if (body.ifUnset && body.expectedValue !== undefined)
+    usage("Choose either --if-unset or --expected-value");
   if (body.broadcastToChannel && !body.threadRootMessageId)
     usage("--broadcast requires --thread");
   if (
@@ -963,6 +968,8 @@ function printInbox(
   if (query.conversationId) flags.push("--conversation", query.conversationId);
   if (query.threadRootMessageId)
     flags.push("--thread", query.threadRootMessageId);
+  if (query.label)
+    flags.push("--label", "'" + query.label.replaceAll("'", "'\\''") + "'");
   if (query.unreadOnly === "true") flags.push("--unread-only");
   session.io.stdout("Next: nech wait " + flags.join(" ") + "\n");
 }
@@ -1031,7 +1038,7 @@ async function execute(
       },
       session.signal,
     );
-  if (op.method === "POST" || op.method === "PATCH") {
+  if (op.method === "POST" || op.method === "PUT" || op.method === "PATCH") {
     if (merge) await mergeMemory(fields, session);
     const result = unwrap(await sendWithRetry(op, fields, session));
     if (op.id === "adapters.createLinkCode") {

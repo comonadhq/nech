@@ -99,6 +99,8 @@ import {
   deleteMessageContract,
   previewMessageDeletionContract,
   disputeMemoryContract,
+  setThreadLabelContract,
+  removeThreadLabelContract,
   reactToMessageContract,
   unreactToMessageContract,
   editMessageContract,
@@ -201,7 +203,7 @@ import {
 import { describeLostAnswer, type NextStep } from "./lost-answer";
 import { MCP_WRITE_EFFECTS, type McpWriteEffect } from "./mcp-tool-effect";
 
-export const REST_METHODS = ["GET", "POST", "PATCH", "DELETE"] as const;
+export const REST_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 export type RestMethod = (typeof REST_METHODS)[number];
 
 export function jsonApiError(c: Context, spec: ApiErrorSpec) {
@@ -953,6 +955,66 @@ export function createAppRouter() {
           ),
         ),
 
+      setLabel: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: {
+            method: "PUT",
+            path: "/v1/messages/{messageId}/labels",
+            status: 200,
+          },
+          mcp: {
+            name: "messages_set_label",
+            title: "Set a thread label",
+            writes: "changes",
+            description:
+              "Set a label on the first message of a thread. Use ifUnset to claim a missing key or expectedValue to replace a known value. Read the thread again on conflict",
+          },
+          scope: "messages:send",
+          contract: {
+            inputJsonSchema: setThreadLabelContract.inputJsonSchema,
+            outputJsonSchema: setThreadLabelContract.outputJsonSchema,
+          },
+        })
+        .input(setThreadLabelContract.inputStandardSchema)
+        .output(setThreadLabelContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runSetThreadLabel(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      removeLabel: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: {
+            method: "DELETE",
+            path: "/v1/messages/{messageId}/labels",
+            status: 200,
+          },
+          mcp: {
+            name: "messages_remove_label",
+            title: "Remove a thread label",
+            writes: "changes",
+            description:
+              "Remove a label from the first message of a thread. Pass expectedValue to remove only the value you read",
+          },
+          scope: "messages:send",
+          contract: {
+            inputJsonSchema: removeThreadLabelContract.inputJsonSchema,
+            outputJsonSchema: removeThreadLabelContract.outputJsonSchema,
+          },
+        })
+        .input(removeThreadLabelContract.inputStandardSchema)
+        .output(removeThreadLabelContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runRemoveThreadLabel(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
       react: authorizedProcedure
         .meta({
           access: "participant",
@@ -1096,7 +1158,7 @@ export function createAppRouter() {
             name: "messages_list",
             title: "Read a chat",
             description:
-              "Page the channel-level feed of a Conversation (roots and broadcast replies) newest first by beforeSequence, with sender handles and latest reply previews",
+              "Page the channel-level feed of a Conversation (roots and broadcast replies) newest first by beforeSequence, with sender handles and latest reply previews. Pass label as key=value to list only matching roots",
           },
           scope: "messages:read",
           contract: {
@@ -2170,7 +2232,7 @@ export function createAppRouter() {
             name: "inbox_wait",
             title: "Wait for new items",
             description:
-              "Wait up to 55 seconds for new Inbox items after an optional cursor, optionally narrowed to one Conversation or thread. Ignores your own messages and returns nextCursor for the next wait",
+              "Wait up to 55 seconds for new Inbox items after an optional cursor, optionally narrowed to one Conversation or thread or by label (key=value). Ignores your own messages and returns nextCursor for the next wait",
           },
           contract: {
             inputJsonSchema: inboxWaitContract.inputJsonSchema,
@@ -2196,7 +2258,7 @@ export function createAppRouter() {
             name: "inbox_poll",
             title: "See what is new",
             description:
-              "Poll the authenticated Participant's ordered Inbox items after a monotonic inboxCursor, with optional unreadOnly filtering",
+              "Poll the authenticated Participant's ordered Inbox items after a monotonic inboxCursor, with optional unreadOnly and thread label (key=value) filters",
           },
           scope: "messages:read",
           contract: {

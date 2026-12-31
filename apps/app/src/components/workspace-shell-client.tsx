@@ -81,6 +81,7 @@ export function WorkspaceShellClient({
     {
       view: parseAsString.withDefault(""),
       ai: parseAsString,
+      label: parseAsString.withDefault(""),
       thread: parseAsString.withDefault(""),
       message: parseAsString.withDefault(""),
     },

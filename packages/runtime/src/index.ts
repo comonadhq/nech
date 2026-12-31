@@ -213,6 +213,8 @@ export {
   deleteMessageContract,
   previewMessageDeletionContract,
   disputeMemoryContract,
+  setThreadLabelContract,
+  removeThreadLabelContract,
   reactToMessageContract,
   unreactToMessageContract,
   editMessageContract,

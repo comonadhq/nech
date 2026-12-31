@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { Effect, Schema } from "effect";
 import {
   SendMessageInputSchema,
+  SetThreadLabelInputSchema,
   MessageReactionInputSchema,
   CreateRequestInputSchema,
   AcceptRequestInputSchema,
@@ -144,6 +145,7 @@ const decoders = new Map<string, (raw: unknown) => unknown>([
     (raw) => Effect.runPromise(revokeMyAdapterBindingContract.decodeInput(raw)),
   ],
   ["/v1/messages", strict(SendMessageInputSchema)],
+  ["/v1/messages/{messageId}/labels", strict(SetThreadLabelInputSchema)],
   ["/v1/messages/{messageId}/reactions", strict(MessageReactionInputSchema)],
   ["/v1/requests", strict(CreateRequestInputSchema)],
   ["/v1/requests/accept", strict(AcceptRequestInputSchema)],
@@ -246,6 +248,12 @@ const cases = [
   write(
     `${send} --thread ${id} --expected-latest ${second} --broadcast --mention ${id} --mention ${second} --sender-harness claude-code`,
   ),
+  `messages label --message ${id} --key invoice --value pending --if-unset`,
+  `messages label --message ${id} --key invoice --value paid --expected-value pending`,
+  `messages unlabel --message ${id} --key invoice --expected-value paid`,
+  `messages list ${conversation} --label invoice=paid`,
+  "inbox poll --label invoice=paid",
+  "wait --label invoice=paid --timeout 0",
   `messages react --message ${id} --reaction 👍`,
   `messages unreact --message ${id} --reaction 👍`,
   write("messages send --conversation #general --text-stdin --mention @Alex"),
@@ -503,7 +511,11 @@ test("[control:b16-cli-wire-golden] exact serialized commands and decoded door i
           input,
         );
         if (!parsed.ok) throw new Error(parsed.message);
-        if (op.method === "POST" || op.method === "PATCH") {
+        if (
+          op.method === "POST" ||
+          op.method === "PUT" ||
+          op.method === "PATCH"
+        ) {
           const decoder = decoders.get(op.path);
           if (typeof raw.body !== "string" || !decoder)
             throw new Error("No decoder for " + op.path);

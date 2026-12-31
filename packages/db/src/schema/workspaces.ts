@@ -910,6 +910,57 @@ export const messageReactions = pgTable(
     }).onDelete("cascade"),
   ],
 );
+export const threadLabels = pgTable(
+  "thread_labels",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    threadRootMessageId: uuid("thread_root_message_id").notNull(),
+    updatedByParticipantId: uuid("updated_by_participant_id").notNull(),
+    labelKey: text("label_key").notNull(),
+    labelValue: text("label_value").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("thread_labels_filter_idx").on(
+      table.workspaceId,
+      table.conversationId,
+      table.labelKey,
+      table.labelValue,
+    ),
+    primaryKey({
+      columns: [table.workspaceId, table.threadRootMessageId, table.labelKey],
+    }),
+    foreignKey({
+      name: "thread_labels_workspace_fkey",
+      columns: [table.workspaceId],
+      foreignColumns: [workspaces.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "thread_labels_message_fkey",
+      columns: [
+        table.workspaceId,
+        table.conversationId,
+        table.threadRootMessageId,
+      ],
+      foreignColumns: [
+        messages.workspaceId,
+        messages.conversationId,
+        messages.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "thread_labels_participant_fkey",
+      columns: [table.workspaceId, table.updatedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("cascade"),
+  ],
+);
 export const messageMentions = pgTable(
   "message_mentions",
   {
@@ -2965,6 +3016,7 @@ export const publicSchema = {
   conversationMembers,
   messages,
   messageReactions,
+  threadLabels,
   messageMentions,
   messageRevisions,
   inboxItems,

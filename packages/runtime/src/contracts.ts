@@ -124,6 +124,14 @@ import {
   PreviewMessageDeletionInputSchema,
   PreviewMessageDeletionResponseSchema,
   DisputeMemoryInputSchema,
+  type SetThreadLabelInput,
+  SetThreadLabelInputSchema,
+  type SetThreadLabelResponse,
+  SetThreadLabelResponseSchema,
+  type RemoveThreadLabelInput,
+  RemoveThreadLabelInputSchema,
+  type RemoveThreadLabelResponse,
+  RemoveThreadLabelResponseSchema,
   type MessageReactionInput,
   type ReactToMessageResponse,
   type UnreactToMessageResponse,
@@ -1701,6 +1709,24 @@ export const sendMessageContract: ContractBridge<
   { input: "SendMessageInput", output: "SendMessageResponse" },
 );
 
+export const setThreadLabelContract: ContractBridge<
+  SetThreadLabelInput,
+  SetThreadLabelResponse
+> = createContractBridge(
+  "messages.setLabel",
+  SetThreadLabelInputSchema,
+  SetThreadLabelResponseSchema,
+  { input: "SetThreadLabelInput", output: "SetThreadLabelResponse" },
+);
+export const removeThreadLabelContract: ContractBridge<
+  RemoveThreadLabelInput,
+  RemoveThreadLabelResponse
+> = createContractBridge(
+  "messages.removeLabel",
+  RemoveThreadLabelInputSchema,
+  RemoveThreadLabelResponseSchema,
+  { input: "RemoveThreadLabelInput", output: "RemoveThreadLabelResponse" },
+);
 export const reactToMessageContract: ContractBridge<
   MessageReactionInput,
   ReactToMessageResponse
@@ -5905,6 +5931,22 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "SendMessageResponseDto",
       sendMessageContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "SetThreadLabelInputDto",
+      setThreadLabelContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "SetThreadLabelResponseDto",
+      setThreadLabelContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RemoveThreadLabelInputDto",
+      removeThreadLabelContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RemoveThreadLabelResponseDto",
+      removeThreadLabelContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "MessageReactionInputDto",

@@ -1,0 +1,446 @@
+{
+  "version": 1,
+  "change": "thread-labels",
+  "base": "3e5460d08a26848359f37027674f383604699a3b",
+  "scope": [
+    {
+      "path": ".astack/archive/message-reactions.json",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": ".astack/proof/message-reactions.json",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": ".astack/proof/thread-labels.json",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": ".astack/thread-labels-links.json",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "apps/api/src/main.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "apps/api/src/parity.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "apps/api/tests/b02-member-onboarding.test.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "apps/api/tests/b16-doors.test.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "apps/api/tests/b17-acceptance.test.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "apps/api/tests/b17-contact-doors.test.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "apps/api/tests/b21-doors.test.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "apps/api/tests/cli-openapi-conformance.test.ts",
+      "obligation": "LABEL-02"
+    },
+    {
+      "path": "apps/api/tests/cli-wire-golden.test.ts",
+      "obligation": "LABEL-02"
+    },
+    {
+      "path": "apps/api/tests/deliveries-inbox.test.ts",
+      "obligation": "LABEL-02"
+    },
+    {
+      "path": "apps/api/tests/doors.test.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "apps/api/tests/fixtures/cli-wire-golden.v1.json",
+      "obligation": "LABEL-02"
+    },
+    {
+      "path": "apps/api/tests/thread-labels.test.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "apps/app/e2e/thread-labels.spec.ts",
+      "obligation": "LABEL-02"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/messages/labels/route.ts",
+      "obligation": "LABEL-02"
+    },
+    {
+      "path": "apps/app/src/components/feed/filtered-threads.tsx",
+      "obligation": "LABEL-02"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-card.tsx",
+      "obligation": "LABEL-02"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-reactions.tsx",
+      "obligation": "LABEL-02"
+    },
+    {
+      "path": "apps/app/src/components/feed/thread-labels.tsx",
+      "obligation": "LABEL-02"
+    },
+    {
+      "path": "apps/app/src/components/message-feed.tsx",
+      "obligation": "LABEL-02"
+    },
+    {
+      "path": "apps/app/src/components/shell/use-conversation-reader.tsx",
+      "obligation": "LABEL-02"
+    },
+    {
+      "path": "apps/app/src/components/thread-drawer.tsx",
+      "obligation": "LABEL-02"
+    },
+    {
+      "path": "apps/app/src/components/workspace-shell-client.tsx",
+      "obligation": "LABEL-02"
+    },
+    {
+      "path": "apps/app/src/lib/api-client.ts",
+      "obligation": "LABEL-02"
+    },
+    {
+      "path": "apps/app/src/lib/m5-client-model.ts",
+      "obligation": "LABEL-02"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell-model.ts",
+      "obligation": "LABEL-02"
+    },
+    {
+      "path": "apps/web/src/components/docs/api-operation.ts",
+      "obligation": "LABEL-02"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "LABEL-02"
+    },
+    {
+      "path": "apps/web/src/content/public-document.ts",
+      "obligation": "LABEL-02"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "LABEL-02"
+    },
+    {
+      "path": "apps/web/tests/b24-web.test.ts",
+      "obligation": "LABEL-02"
+    },
+    {
+      "path": "docs/adr/0081-thread-labels-with-atomic-cas.md",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "docs/plans/thread-labels.md",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "formal/ThreadLabels.cfg",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "formal/ThreadLabels.tla",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "packages/application/src/messaging.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "packages/application/tests/messaging.test.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "packages/db/src/messaging.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "packages/db/src/schema/workspaces.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "packages/db/tests/b02-member-onboarding.test.ts",
+      "obligation": "LABEL-03"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "LABEL-03"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "LABEL-03"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "LABEL-03"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "LABEL-03"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "LABEL-03"
+    },
+    {
+      "path": "packages/db/tests/b23-deletion.test.ts",
+      "obligation": "LABEL-03"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "LABEL-03"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "LABEL-03"
+    },
+    {
+      "path": "packages/db/tests/thread-labels.test.ts",
+      "obligation": "LABEL-03"
+    },
+    {
+      "path": "packages/domain/src/delivery.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "packages/domain/src/messaging.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "packages/runtime/src/contracts.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "packages/runtime/src/index.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "packages/runtime/src/runtime.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "packages/sdk/cli/src/cli.ts",
+      "obligation": "LABEL-02"
+    },
+    {
+      "path": "packages/sdk/cli/src/operations.ts",
+      "obligation": "LABEL-02"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270203000100_thread_labels.sql",
+      "obligation": "LABEL-03"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zzc_thread_labels.sql",
+      "obligation": "LABEL-03"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "LABEL-03"
+    },
+    {
+      "path": "skills/nech/references/cli.md",
+      "obligation": "LABEL-02"
+    },
+    {
+      "path": "skills/nech/references/read-and-write.md",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "skills/nech/references/work-and-swarms.md",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "tests/b21-cli-boundary.test.ts",
+      "obligation": "LABEL-02"
+    },
+    {
+      "path": "tests/b24-docs-reference.test.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "tests/schema-drift.test.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "tooling/parity-doors.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "tooling/sdk-pack-smoke.ts",
+      "obligation": "LABEL-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/thread-labels.md#domain-and-effects",
+    "aggregate": {
+      "path": "packages/domain/src/messaging.ts",
+      "symbol": "ChangeThreadLabel"
+    },
+    "terms": ["Message", "Thread", "Participant", "Conversation"],
+    "invariants": [
+      {
+        "name": "At most one competing claim changes an absent or known value.",
+        "modelRef": "SingleWinner"
+      },
+      {
+        "name": "A change leaves deliveries, wakes and revisions alone.",
+        "modelRef": "Silent"
+      },
+      {
+        "name": "A caller can only read or change a visible root.",
+        "modelRef": "VisibleOnly"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0081-thread-labels-with-atomic-cas.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0081-thread-labels-with-atomic-cas.md",
+        "decision": "D2"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/thread-labels-links.json",
+      "criteria": ["LABEL-01", "LABEL-02", "LABEL-03"]
+    }
+  },
+  "abstraction": {
+    "hides": "The root row serializes claims, including an absent key. The database filters labels before paging.",
+    "callersKnow": [
+      "Pass ifUnset or expectedValue. Read the Thread again on conflict."
+    ],
+    "deletionTest": "Without the lock, two writers could both see a missing key and claim it.",
+    "alternatives": [
+      {
+        "name": "Check in the browser",
+        "rejectedBecause": "A concurrent write can land before the update."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "changeThreadLabelInTx"
+        },
+        "modelAction": "Claim"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "readLabels"
+        },
+        "modelAction": "Read"
+      }
+    ],
+    "omitted": [
+      "Database and browser tests cover the label limit, pagination, history windows and refresh."
+    ]
+  },
+  "model": {
+    "module": "formal/ThreadLabels.tla",
+    "config": "formal/ThreadLabels.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Two writers, one visible root, one key, a missing or pending value and one attempt per writer."
+    ],
+    "fairness": [],
+    "invariants": ["TypeOK", "SingleWinner", "Silent", "VisibleOnly"],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/ThreadLabels.tla",
+      "action": "Claim",
+      "original": "/\\ value = observed",
+      "replacement": "/\\ TRUE",
+      "defect": "N01: Skip the comparison after locking.",
+      "expect": {
+        "kind": "invariant",
+        "name": "SingleWinner"
+      }
+    },
+    {
+      "file": "formal/ThreadLabels.tla",
+      "action": "Claim",
+      "original": "/\\ noise' = noise",
+      "replacement": "/\\ noise' = {\"inbox\"}",
+      "defect": "N02: Wake the inbox on a label change.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Silent"
+      }
+    },
+    {
+      "file": "formal/ThreadLabels.tla",
+      "action": "Read",
+      "original": "/\\ visible \\cap {p} = {p}",
+      "replacement": "/\\ TRUE",
+      "defect": "N03: Reveal a label after access ends.",
+      "expect": {
+        "kind": "invariant",
+        "name": "VisibleOnly"
+      }
+    }
+  ],
+  "limits": [
+    "One round of competing writes without restoration of the original value. Visibility represents the active role, scope, membership and history window."
+  ]
+}

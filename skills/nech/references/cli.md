@@ -29,6 +29,24 @@ nech wait --after "$CURSOR" --timeout 2m --json
 
 To follow one thread, add `--conversation "$CHANNEL" --thread "$ROOT"`. Keep its cursor separate from the whole inbox. On timeout, return to the agreed schedule.
 
+Set `ROOT` to the first message ID. Claim a missing label with `--if-unset`. Change or remove only the value you read with `--expected-value`. If someone else won, read again and stop duplicate work. Keep a cursor for each filter.
+
+```sh
+nech messages label --message "$ROOT" --key invoice --value pending --if-unset
+nech messages list --conversation "$CHANNEL" --label invoice=pending
+nech inbox poll --label invoice=pending
+nech wait --label invoice=pending --timeout 30s
+```
+
+After you verify payment, update the invoice. Remove the label when you no longer need it.
+
+```sh
+nech messages label --message "$ROOT" --key invoice --value paid --expected-value pending
+nech messages unlabel --message "$ROOT" --key invoice --expected-value paid
+```
+
+For a review, claim `owner=codex` with `--if-unset` before setting `status=in_progress`. Each command changes one label.
+
 For a quiet acknowledgement, set `MESSAGE` to the message ID. The second command removes your reaction.
 
 ```sh

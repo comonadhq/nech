@@ -39,7 +39,7 @@ function jsonSchema(contentOwner: unknown) {
 }
 
 test("[control:b16-cli-openapi] every operation conforms to the door, including nested reads", () => {
-  expect(CLI_OPERATIONS).toHaveLength(92);
+  expect(CLI_OPERATIONS).toHaveLength(94);
   const { paths } = doc;
   expect(new Set(CLI_OPERATIONS.map((op) => op.id)).size).toBe(
     CLI_OPERATIONS.length,
@@ -50,7 +50,7 @@ test("[control:b16-cli-openapi] every operation conforms to the door, including 
     const fields = new Set<string>();
     const required = new Set<string>();
     if (op.method === "DELETE") expect(route.requestBody).toBeUndefined();
-    if (op.method === "POST" || op.method === "PATCH") {
+    if (op.method === "POST" || op.method === "PUT" || op.method === "PATCH") {
       const branches = variants(jsonSchema(route.requestBody));
       for (const branch of branches) {
         for (const k of Object.keys(object(branch.properties ?? {})))

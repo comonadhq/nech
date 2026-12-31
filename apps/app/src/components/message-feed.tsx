@@ -56,6 +56,7 @@ export interface MessageFeedProps {
   readonly refreshTick?: number | undefined;
   readonly onOpenThread: (rootMessageId: string) => void;
   readonly onOpenRevisions: (messageId: string) => void;
+  readonly onFilterLabel?: ((label: string) => void) | undefined;
   readonly onMutated: () => Promise<void>;
   readonly onRetryUnsent?: ((key: string) => void) | undefined;
   readonly onDeleteUnsent?: ((key: string) => void) | undefined;
@@ -75,6 +76,7 @@ export function MessageFeed({
   refreshTick,
   onOpenThread,
   onOpenRevisions,
+  onFilterLabel,
   onMutated,
   onRetryUnsent,
   onDeleteUnsent,
@@ -266,6 +268,7 @@ export function MessageFeed({
                     key={row.message.id}
                     workspaceSlug={workspaceSlug}
                     view={view}
+                    onFilterLabel={onFilterLabel}
                     message={row.message}
                     members={readers.members}
                     activeThreadRootId={activeThreadRootId}

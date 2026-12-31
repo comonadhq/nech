@@ -6,6 +6,7 @@ import * as React from "react";
 import { UUID_PATTERN } from "../../lib/uuid-pattern";
 import type { WebSearchMessageHit } from "../../lib/workspace-shell-model";
 import { COMPOSER_INPUT_ID } from "../message-composer";
+import { FilteredThreads } from "../feed/filtered-threads";
 import { MessageFeed } from "../message-feed";
 import { UnreadNoticeBar } from "../feed/unread-notice-bar";
 import { useReading } from "../feed/use-reading";
@@ -43,7 +44,7 @@ function focusReader(readerIsIn: "feed" | "thread"): void {
 export function useConversationReader(
   state: ReturnType<typeof useConversationView>,
   activeTab: ConversationTab,
-  urlState: { thread: string; message: string },
+  urlState: { thread: string; message: string; label: string },
   write: (patch: AddressPatch) => void,
 ) {
   const {
@@ -107,7 +108,10 @@ export function useConversationReader(
   const activeThreadTargetMessageId =
     urlThreadTargetMessageId ?? pressedThread?.targetMessageId ?? null;
 
-  const isFeedShown = activeTab === "threads";
+  function filterLabel(label: string) {
+    write({ ...CLOSED_THREAD, label: label || null });
+  }
+  const isFeedShown = activeTab === "threads" && !urlState.label;
   React.useEffect(
     () => (isFeedShown ? memory.openChat(scope) : undefined),
     [isFeedShown, memory, scope],
@@ -258,24 +262,42 @@ export function useConversationReader(
           </div>
         ) : null}
 
-        <MessageFeed
-          key={activeConvId}
-          activeThreadRootId={activeThreadRootId}
-          workspaceSlug={workspaceSlug}
-          view={view}
-          readers={readers}
-          canWrite={view.viewer.canSend && !activeIsArchived}
-          refreshTick={historyRefreshTick}
-          reading={reading}
-          outbox={outbox}
-          onRetryUnsent={(key) => memory.retry(scope, key)}
-          onDeleteUnsent={(key) => memory.remove(scope, key)}
-          onStopUnsent={(key) => memory.stop(scope, key)}
-          onSendWithout={(key, files) => memory.sendWithout(scope, key, files)}
-          onOpenThread={openThread}
-          onOpenRevisions={(msgId) => setRevisionsMessageId(msgId)}
-          onMutated={refreshShell}
-        />
+        {urlState.label && activeConvId ? (
+          <FilteredThreads
+            workspaceSlug={workspaceSlug}
+            conversationId={activeConvId}
+            view={view}
+            members={activeMemberOptions}
+            label={urlState.label}
+            onFilterLabel={filterLabel}
+            onOpenThread={openThread}
+            onOpenRevisions={setRevisionsMessageId}
+            onMutated={refreshShell}
+            activeThreadRootId={activeThreadRootId}
+          />
+        ) : (
+          <MessageFeed
+            onFilterLabel={filterLabel}
+            key={activeConvId}
+            activeThreadRootId={activeThreadRootId}
+            workspaceSlug={workspaceSlug}
+            view={view}
+            readers={readers}
+            canWrite={view.viewer.canSend && !activeIsArchived}
+            refreshTick={historyRefreshTick}
+            reading={reading}
+            outbox={outbox}
+            onRetryUnsent={(key) => memory.retry(scope, key)}
+            onDeleteUnsent={(key) => memory.remove(scope, key)}
+            onStopUnsent={(key) => memory.stop(scope, key)}
+            onSendWithout={(key, files) =>
+              memory.sendWithout(scope, key, files)
+            }
+            onOpenThread={openThread}
+            onOpenRevisions={(msgId) => setRevisionsMessageId(msgId)}
+            onMutated={refreshShell}
+          />
+        )}
       </ScrollArea>
 
       <UnreadNoticeBar
@@ -300,6 +322,7 @@ export function useConversationReader(
   const threadDrawerNode =
     showThreadPanel && activeConvId !== null && activeThreadRootId !== null ? (
       <ThreadDrawer
+        onFilterLabel={filterLabel}
         chatScope={scope}
         isPrivate={readers.isPrivate}
         attachableArtefacts={attachableArtefacts}

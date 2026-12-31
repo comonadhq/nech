@@ -642,7 +642,7 @@ interface RawDoorResponse {
 
 async function requestGenericRestDoor(
   app: Hono,
-  method: "GET" | "POST" | "PATCH" | "DELETE",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   headers: Readonly<Record<string, string>>,
   payload: Readonly<Record<string, unknown>>,
@@ -678,7 +678,7 @@ async function requestGenericRestDoor(
 
 async function callGenericRestDoor(
   app: Hono,
-  method: "GET" | "POST" | "PATCH" | "DELETE",
+  method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
   path: string,
   headers: Readonly<Record<string, string>>,
   payload: Readonly<Record<string, unknown>>,
@@ -3658,6 +3658,8 @@ export async function* runDoorParitySections(
         )
       : [
           "messages_send",
+          "messages_set_label",
+          "messages_remove_label",
           "messages_react",
           "messages_unreact",
           "messages_edit",
@@ -3763,6 +3765,8 @@ export async function* runDoorParitySections(
     readOnlyToolNames.includes("inbox_wait") &&
     readOnlyToolNames.includes("inbox_poll") &&
     !readOnlyToolNames.includes("messages_send") &&
+    !readOnlyToolNames.includes("messages_set_label") &&
+    !readOnlyToolNames.includes("messages_remove_label") &&
     !readOnlyToolNames.includes("messages_react") &&
     !readOnlyToolNames.includes("messages_unreact") &&
     !readOnlyToolNames.includes("messages_edit") &&
@@ -3775,6 +3779,8 @@ export async function* runDoorParitySections(
     allKnowledgeMcpTools.every((tool) => !readOnlyToolNames.includes(tool)) &&
     allMemoryMcpTools.every((tool) => !readOnlyToolNames.includes(tool)) &&
     sendOnlyToolNames.includes("messages_send") &&
+    sendOnlyToolNames.includes("messages_set_label") &&
+    sendOnlyToolNames.includes("messages_remove_label") &&
     sendOnlyToolNames.includes("messages_react") &&
     sendOnlyToolNames.includes("messages_unreact") &&
     sendOnlyToolNames.includes("messages_edit") &&
@@ -4294,6 +4300,61 @@ export async function* runDoorParitySections(
         ? "all 3 doors converged on monotonic read cursor with 0 unread"
         : "mismatch across doors on conversations.markRead",
     });
+
+    for (const [method, operation, tool, result] of [
+      ["PUT", "setLabel", "set_label", "changed"],
+      ["DELETE", "removeLabel", "remove_label", "removed"],
+    ] as const) {
+      const fields =
+        operation === "setLabel"
+          ? { key: "invoice", value: "paid" }
+          : { key: "invoice" };
+      const input = { messageId: b06RootId, ...fields };
+      const outcomes = {
+        trpc: await callGenericTrpcDoor(
+          app,
+          "mutation",
+          `messages.${operation}`,
+          humanHeaders,
+          input,
+        ),
+        rest: await callGenericRestDoor(
+          app,
+          method,
+          `/v1/messages/${b06RootId}/labels`,
+          humanHeaders,
+          fields,
+        ),
+        mcp: await callGenericMcpDoor(
+          app,
+          `messages_${tool}`,
+          humanHeaders,
+          input,
+        ),
+      };
+      rawTexts.push(
+        outcomes.trpc.rawText,
+        outcomes.rest.rawText,
+        outcomes.mcp.rawText,
+      );
+      const matched = Object.entries(outcomes).every(
+        ([door, outcome]) =>
+          outcome.ok &&
+          isRecord(outcome.body) &&
+          outcome.body[result] === (door === "trpc") &&
+          outcome.body.messageId === b06RootId &&
+          Array.isArray(outcome.body.labels) &&
+          outcome.body.labels.length === (operation === "setLabel" ? 1 : 0),
+      );
+      cases.push({
+        name: `messages-${operation}-parity`,
+        matched,
+        outcomes,
+        detail: matched
+          ? "All three calls returned the same labels after one change"
+          : `Mismatch on messages.${operation}`,
+      });
+    }
 
     for (const [method, operation, result] of [
       ["POST", "react", "added"],

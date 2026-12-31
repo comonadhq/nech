@@ -91,6 +91,10 @@ import {
   type RenameWorkspaceResponseDto,
   type DeclineHandoffInputDto,
   type DeclineRequestInputDto,
+  type SetThreadLabelInputDto,
+  type RemoveThreadLabelInputDto,
+  type SetThreadLabelResponseDto,
+  type RemoveThreadLabelResponseDto,
   type MessageReactionInputDto,
   type ReactToMessageResponseDto,
   type UnreactToMessageResponseDto,
@@ -219,6 +223,7 @@ import {
 import { getAccessToken } from "./supabase-server";
 import {
   parseDeleteMessageResponse,
+  isLabelList,
   isReactionList,
   parseEditMessageResponse,
   parseHumanWorkspacesResponse,
@@ -275,7 +280,7 @@ function parseErrorPayload(raw: unknown, fallbackStatus: number): ApiErrorView {
 }
 
 async function callApi<T>(params: {
-  readonly method: "GET" | "POST" | "PATCH" | "DELETE";
+  readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   readonly path: string;
   readonly accessToken?: string | undefined;
   readonly workspaceId?: string | undefined;
@@ -738,6 +743,55 @@ export async function sendMessage(
     parse: parseSendMessageResponse,
     malformedMessage: "malformed send message response",
     signal: options?.signal,
+  });
+}
+
+export function changeThreadLabel(
+  accessToken: string,
+  workspaceId: string,
+  input: SetThreadLabelInputDto | RemoveThreadLabelInputDto,
+  signal: AbortSignal,
+) {
+  const { messageId, key, expectedValue } = input;
+  return callApi<SetThreadLabelResponseDto | RemoveThreadLabelResponseDto>({
+    accessToken,
+    workspaceId,
+    signal,
+    path: `/v1/messages/${encodeURIComponent(messageId)}/labels`,
+    ...("value" in input
+      ? {
+          method: "PUT",
+          body: {
+            key,
+            value: input.value,
+            expectedValue,
+            ifUnset: input.ifUnset,
+          },
+        }
+      : { method: "DELETE", query: { key, expectedValue } }),
+    parse(raw) {
+      if (
+        !isRecord(raw) ||
+        raw.messageId !== messageId ||
+        raw.key !== key ||
+        !isLabelList(raw.labels)
+      )
+        return undefined;
+      if ("value" in input)
+        return raw.value === input.value && typeof raw.changed === "boolean"
+          ? {
+              messageId,
+              key,
+              value: input.value,
+              changed: raw.changed,
+              labels: raw.labels,
+            }
+          : undefined;
+      return typeof raw.removed === "boolean"
+        ? { messageId, key, removed: raw.removed, labels: raw.labels }
+        : undefined;
+    },
+    malformedMessage: "Invalid label response",
   });
 }
 

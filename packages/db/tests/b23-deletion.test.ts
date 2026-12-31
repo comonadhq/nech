@@ -37,6 +37,12 @@ test("[control:b23-deletion-finalize] the owner can cancel during grace and the 
     );
     expect(correlated.outcome).toBe("ok");
     const message = await f.post();
+    const label = (value: string) =>
+      f.tenant(
+        (tx) =>
+          tx`select outcome from private.set_thread_label_in_tx(${message.id},'invoice',${value})`,
+      );
+    expect(first(await label("pending")).outcome).toBe("ok");
     expect(
       first(
         await f.tenant(
@@ -70,6 +76,9 @@ test("[control:b23-deletion-finalize] the owner can cancel during grace and the 
         ),
       ).outcome,
     ).toBe("created");
+    await expect(label("paid")).rejects.toThrow(
+      "workspace_read_only:deletion_scheduled",
+    );
     await expect(f.post()).rejects.toThrow(
       "workspace_read_only:deletion_scheduled",
     );

@@ -468,6 +468,7 @@ export function toSavedProfileResponse({
 
 export const parseListMessagesInput = queryParser(
   exact<Dto.ListMessagesInputDto>({
+    label: optional(nonBlank(161)),
     conversationId: id,
     beforeSequence: optional(sequence),
     limit: paging.limit,

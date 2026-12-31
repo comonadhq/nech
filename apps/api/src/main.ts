@@ -1104,7 +1104,11 @@ export function createApiApp(deps: ApiAppDeps): Hono {
 
   for (const door of doors) {
     const route = door.meta.rest.path.replace(/\{(\w+)\}/g, ":$1");
-    app.on(door.meta.rest.method, route, async (c) => {
+    const routes =
+      route === "/v1/messages" && door.meta.rest.method === "GET"
+        ? [route, "/v1/conversations/:conversationId/messages"]
+        : [route];
+    app.on(door.meta.rest.method, routes, async (c) => {
       c.header("Cache-Control", "no-store");
       if ("secretResponse" in door.meta && door.meta.secretResponse === true) {
         c.header("Referrer-Policy", "no-referrer");
@@ -1206,7 +1210,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
       }
 
       try {
-        if (route !== door.meta.rest.path && isRecord(rawBody)) {
+        if (isRecord(rawBody)) {
           for (const [key, value] of Object.entries(c.req.param())) {
             if (key in rawBody && rawBody[key] !== value)
               return c.json(

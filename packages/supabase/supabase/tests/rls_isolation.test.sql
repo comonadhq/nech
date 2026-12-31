@@ -1,6 +1,6 @@
 begin;
 
-select plan(1308);
+select plan(1323);
 
 select is(
   (
@@ -12,8 +12,8 @@ select is(
       and c.relrowsecurity = true
       and c.relforcerowsecurity = true
   ),
-  75,
-  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] [control:b15-sql-roles] all 75 tables enable and force RLS'
+  76,
+  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] [control:b15-sql-roles] all 76 tables enable and force RLS'
 );
 
 select is(
@@ -753,6 +753,8 @@ set local role nech_tenant;
 select is((select count(*)::integer from public.workspaces), 1, 'human Alice sees only Workspace A');
 select is((select count(*)::integer from public.messages where workspace_id = '10000000-0000-4000-8000-000000000002'), 0, 'human Alice sees 0 messages in Workspace B');
 select is((select count(*)::integer from public.messages), 2, 'human Alice sees both messages in Workspace A');
+select is((select outcome from private.set_thread_label_in_tx('80000000-0000-4000-8000-000000000001','invoice','pending')), 'ok', 'The owner sets a label');
+select is((select outcome from private.set_thread_label_in_tx('80000000-0000-4000-8000-000000000001','invoice','paid','pending',true)), 'invalid_input', 'SQL refuses two label conditions');
 select throws_ok(
   $$insert into public.messages (workspace_id, conversation_id, sender_participant_id, sequence, idempotency_key, payload_hash, blocks)
     values ('10000000-0000-4000-8000-000000000002', '70000000-0000-4000-8000-000000000003', '20000000-0000-4000-8000-000000000004', 2, 'xws', 'h', '[]'::jsonb)$$,
@@ -821,6 +823,8 @@ select set_config('nech.contact_id', '', true);
 select set_config('nech.auth_mode', 'participant-token', true);
 set local role nech_tenant;
 select is((select count(*)::integer from public.messages), 1, 'machine Agent A sees only its member channel message');
+select is((select outcome from private.set_thread_label_in_tx('80000000-0000-4000-8000-000000000001','invoice','paid','pending')), 'ok', 'An AI updates a visible label');
+select is((select label_value from public.thread_labels), 'paid', 'An AI sees the new label');
 select is(
   private.is_active_member_of('10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000002', '20000000-0000-4000-8000-000000000001'),
   false,
@@ -7907,6 +7911,9 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     and p.proacl::text = (select array_agg(format('%s=X/%s',r,expected.owner_name))::text from unnest(expected.roles) r),
     'exact owner, execution rights and search path for ' || expected.signature::text)
   from (values
+    ('private.change_thread_label_in_tx(uuid,text,text,text,boolean,boolean)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer}'::text[]),
+    ('private.set_thread_label_in_tx(uuid,text,text,text,boolean)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.remove_thread_label_in_tx(uuid,text,text)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
     ('private.guard_latest_message()'::regprocedure, 'nech_message_writer', true, '{nech_message_writer}'::text[]),
     ('private.change_message_reaction_in_tx(uuid,text,boolean)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
     ('private.reaction_files_visible(uuid,uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
@@ -8276,7 +8283,7 @@ from unnest(array['public.billing_subscriptions','public.usage_limits','public.u
 select ok(not has_table_privilege('nech_tenant',name,'select,insert,update,delete,truncate'),name || ' hides the ledger')
 from unnest(array['private.billing_webhook_events','private.billing_retired_subscriptions']) name;
 
-select is((select count(*)::int from pg_trigger where tgfoid='private.billing_guard_write()'::regprocedure and tgenabled='O'),28,'all billing guards are active');
+select is((select count(*)::int from pg_trigger where tgfoid='private.billing_guard_write()'::regprocedure and tgenabled='O'),29,'all billing guards are active');
 select is((select count(*)::int from private.billing_plan_catalog()),4,'catalog contains beta and three paid plans');
 
 select is((select has_function_privilege(actor,p.oid,'execute') from pg_proc p
@@ -11135,6 +11142,10 @@ insert into private.message_artefact_refs (workspace_id, conversation_id, messag
 update public.conversation_members set revoked_at = now(), removal_reason = 'voluntary_leave'
  where conversation_id = '70000000-0000-4000-8000-0000000000f1' and participant_id = '20000000-0000-4000-8000-0000000000f2';
 
+insert into public.thread_labels(workspace_id, conversation_id, thread_root_message_id, updated_by_participant_id, label_key, label_value)
+select workspace_id, conversation_id, id, sender_participant_id, 'invoice', 'pending' from public.messages
+where conversation_id = '70000000-0000-4000-8000-0000000000f1';
+
 insert into public.message_reactions(workspace_id, conversation_id, message_id, participant_id, reaction)
 select workspace_id, conversation_id, id, sender_participant_id, '👍' from public.messages
 where conversation_id = '70000000-0000-4000-8000-0000000000f1';
@@ -11150,6 +11161,7 @@ select set_config('nech.auth_mode', 'supabase-jwt', true);
 set local role nech_tenant;
 select is((select count(*)::integer from public.message_reactions), 0,
   'Reactions respect the visibility of another Workspace');
+select is((select count(*)::integer from public.thread_labels), 0, 'Labels respect the visibility of another Workspace');
 select is(
   (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1', true, null))
     || ':' || (select count(*) from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1')),
@@ -11170,8 +11182,10 @@ reset role;
 select set_config('nech.participant_id', '20000000-0000-4000-8000-0000000000f2', true);
 select set_config('nech.user_id', '30000000-0000-4000-8000-0000000000f2', true);
 set local role nech_tenant;
+select is((select outcome from private.set_thread_label_in_tx('80000000-0000-4000-8000-0000000000f2','invoice','paid')), 'forbidden', 'A former member cannot label a thread');
 select is((select count(*)::integer from public.message_reactions), 0,
   'Reactions respect the visibility of a former member');
+select is((select count(*)::integer from public.thread_labels), 0, 'Labels respect the visibility of a former member');
 select is(
   (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f2', true, null))
     || ':' || (select count(*) from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f2')),
@@ -11189,6 +11203,9 @@ select set_config('nech.auth_mode', 'external-contact-token', true);
 set local role nech_tenant;
 select is((select count(*)::integer from public.message_reactions), 2,
   'Reactions respect the visibility of a guest');
+select is((select count(*)::integer from public.thread_labels), 2, 'Labels respect the visibility of a guest');
+select is((select outcome from private.set_thread_label_in_tx('80000000-0000-4000-8000-0000000000f1','invoice','paid')), 'forbidden', 'A guest cannot label a file outside the history window');
+select is((select outcome from private.remove_thread_label_in_tx('80000000-0000-4000-8000-0000000000f2','invoice','pending')), 'ok', 'A guest removes a visible label');
 select is((select outcome from private.change_message_reaction_in_tx('80000000-0000-4000-8000-0000000000f1','👀',true)),
   'forbidden', 'A guest cannot react before the history window');
 select is((select outcome from private.change_message_reaction_in_tx('80000000-0000-4000-8000-0000000000f2','👀',true)),
@@ -11208,6 +11225,7 @@ select is(
 reset role;
 select set_config('nech.credential_id', '60000000-0000-4000-8000-0000000000f2', true);
 set local role nech_tenant;
+select is((select outcome from private.set_thread_label_in_tx('80000000-0000-4000-8000-0000000000f3','invoice','paid')), 'forbidden', 'A guest with read access alone cannot label a thread');
 select is(
   (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f3', true, null))
     || ':' || (select count(*) from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f3')),
@@ -11237,6 +11255,7 @@ select set_config('nech.credential_id', '', true);
 select set_config('nech.contact_id', '', true);
 select set_config('nech.auth_mode', 'supabase-jwt', true);
 set local role nech_tenant;
+select is((select outcome from private.set_thread_label_in_tx('80000000-0000-4000-8000-0000000000f1','invoice','paid')), 'ok', 'A member changes a visible label');
 select is(
   (select p::text from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1') p),
   '(a0000000-0000-4000-8000-0000000000f1,f1.png,,)',

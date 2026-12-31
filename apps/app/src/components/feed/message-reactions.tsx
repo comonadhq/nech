@@ -29,6 +29,7 @@ export function MessageReactions({
   message,
   canSend,
   target,
+  children,
   onMutated,
 }: {
   readonly message: Extract<
@@ -37,13 +38,14 @@ export function MessageReactions({
   >;
   readonly canSend: boolean;
   readonly target: Target;
+  readonly children?: React.ReactNode;
   readonly onMutated: () => void | Promise<void>;
 }) {
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const trigger = React.useRef<HTMLButtonElement>(null);
   const reactions = message.reactions ?? [];
-  if (!canSend && reactions.length === 0) return null;
+  if (!children && !canSend && reactions.length === 0) return null;
   async function toggle(reaction: string) {
     if (busy || !canSend) return;
     const existing = reactions.find((item) => item.reaction === reaction);
@@ -140,6 +142,7 @@ export function MessageReactions({
             </PopoverContent>
           </Popover>
         ) : null}
+        {children}
       </div>
       {error ? (
         <Alert tone="danger">

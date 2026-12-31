@@ -30,6 +30,7 @@ import {
 } from "./message-card-actions";
 import { submitMessageEdit } from "./message-card-api";
 import { MessageCardGutter, MessageCardHeader } from "./message-card-header";
+import { ThreadLabels } from "./thread-labels";
 import { MessageReactions } from "./message-reactions";
 import { MessageEditForm } from "./message-edit-form";
 import { useMessageDeletion } from "./use-message-deletion";
@@ -49,6 +50,7 @@ export interface MessageCardProps {
   readonly unreadReplyCount?: number | undefined;
   readonly onOpenThread?: ((rootMessageId: string) => void) | undefined;
   readonly onOpenRevisions: (messageId: string) => void;
+  readonly onFilterLabel?: ((label: string) => void) | undefined;
   readonly onMutated: () => Promise<void>;
 }
 
@@ -64,6 +66,7 @@ export function MessageCard({
   unreadReplyCount = 0,
   onOpenThread,
   onOpenRevisions,
+  onFilterLabel,
   onMutated,
 }: MessageCardProps): React.JSX.Element {
   const isArchived =
@@ -322,7 +325,19 @@ export function MessageCard({
                 workspaceId: view.workspace.id,
               }}
               onMutated={onMutated}
-            />
+            >
+              {message.threadRootMessageId === null ? (
+                <ThreadLabels
+                  messageId={message.id}
+                  labels={message.labels ?? []}
+                  canSend={!isArchived && view.viewer.canSend}
+                  workspaceSlug={workspaceSlug}
+                  workspaceId={view.workspace.id}
+                  onFilter={onFilterLabel}
+                  onMutated={onMutated}
+                />
+              ) : null}
+            </MessageReactions>
           ) : null}
           <MessageCardLatestReply
             inThreadView={inThreadView}

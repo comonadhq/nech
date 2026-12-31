@@ -452,6 +452,117 @@ export const ThreadReplyPreviewSchema = Schema.Struct({
   postedAt: IsoUtcTimestampSchema,
 });
 
+const LabelKeySchema = Schema.String.check(
+  Schema.isPattern(/^(?!nech\.)[a-z0-9][a-z0-9._-]{0,31}$/u),
+);
+const LabelValueSchema = Schema.String.check(
+  Schema.isMinCodePoints(1),
+  Schema.isMaxCodePoints(64),
+  Schema.isPattern(/^(?!\s)(?!.*\s$)[^\p{Cc}\u2028\u2029]+$/u),
+);
+const ThreadLabelSchema = Schema.Struct({
+  key: LabelKeySchema,
+  value: LabelValueSchema,
+});
+export type ThreadLabel = Schema.Schema.Type<typeof ThreadLabelSchema>;
+
+export function parseLabelFilter(label: string | undefined) {
+  if (label === undefined) return undefined;
+  const separator = label.indexOf("=");
+  const pair = {
+    key: label.slice(0, separator),
+    value: label.slice(separator + 1),
+  };
+  if (separator > 0 && Schema.is(ThreadLabelSchema)(pair)) return pair;
+  const reason = "Use a label such as invoice=paid.";
+  return new InvalidInput({ reason, issues: [reason] });
+}
+
+const labelTarget = { messageId: UuidStringSchema, key: LabelKeySchema };
+export const RemoveThreadLabelInputSchema = Schema.Struct({
+  ...labelTarget,
+  expectedValue: Schema.optionalKey(LabelValueSchema),
+});
+export const SetThreadLabelInputSchema = Schema.Struct({
+  ...RemoveThreadLabelInputSchema.fields,
+  value: LabelValueSchema,
+  ifUnset: Schema.optionalKey(Schema.Boolean),
+});
+const labelReceipt = {
+  ...labelTarget,
+  labels: Schema.Array(ThreadLabelSchema),
+};
+export const SetThreadLabelResponseSchema = Schema.Struct({
+  ...labelReceipt,
+  value: LabelValueSchema,
+  changed: Schema.Boolean,
+});
+export const RemoveThreadLabelResponseSchema = Schema.Struct({
+  ...labelReceipt,
+  removed: Schema.Boolean,
+});
+export type SetThreadLabelInput = Schema.Schema.Type<
+  typeof SetThreadLabelInputSchema
+>;
+export type RemoveThreadLabelInput = Schema.Schema.Type<
+  typeof RemoveThreadLabelInputSchema
+>;
+export type SetThreadLabelResponse = Schema.Schema.Type<
+  typeof SetThreadLabelResponseSchema
+>;
+export type RemoveThreadLabelResponse = Schema.Schema.Type<
+  typeof RemoveThreadLabelResponseSchema
+>;
+export type ChangeThreadLabel = {
+  readonly messageId: MessageId;
+  readonly key: string;
+} & (
+  | { readonly action: "remove"; readonly expectedValue?: string }
+  | ({ readonly action: "set"; readonly value: string } & (
+      | { readonly ifUnset: true; readonly expectedValue?: never }
+      | { readonly ifUnset: false; readonly expectedValue?: string }
+    ))
+);
+export interface LabelChange {
+  readonly changed: boolean;
+  readonly labels: readonly ThreadLabel[];
+}
+export function parseThreadLabel(
+  input: SetThreadLabelInput | RemoveThreadLabelInput,
+): Effect.Effect<ChangeThreadLabel, InvalidInput> {
+  const id = parseMessageId(input.messageId);
+  if (!id.ok)
+    return Effect.fail(
+      new InvalidInput({ reason: id.error, issues: [id.error] }),
+    );
+  const target = { messageId: id.value, key: input.key };
+  const expected =
+    input.expectedValue === undefined
+      ? {}
+      : { expectedValue: input.expectedValue };
+  if (!("value" in input))
+    return Effect.succeed({ ...target, action: "remove", ...expected });
+  if (input.ifUnset) {
+    if (input.expectedValue !== undefined) {
+      const reason = "Choose either ifUnset or expectedValue.";
+      return Effect.fail(new InvalidInput({ reason, issues: [reason] }));
+    }
+    return Effect.succeed({
+      ...target,
+      action: "set",
+      value: input.value,
+      ifUnset: true,
+    });
+  }
+  return Effect.succeed({
+    ...target,
+    action: "set",
+    value: input.value,
+    ifUnset: false,
+    ...expected,
+  });
+}
+
 const ReactionSchema = Schema.String.check(
   Schema.isMinCodePoints(1),
   Schema.isMaxCodePoints(32),
@@ -511,6 +622,7 @@ export function parseMessageReaction(
 }
 
 const HYDRATED_MESSAGE_FIELDS = {
+  labels: Schema.Array(ThreadLabelSchema),
   reactions: Schema.optionalKey(Schema.Array(ReactionSummarySchema)),
   senderHandle: Schema.NullOr(HandleSchema),
   senderKind: Schema.optionalKey(MessageSenderKindSchema),
@@ -743,6 +855,7 @@ export const ListThreadMessagesResponseSchema = Schema.Struct({
 });
 
 export const ListMessagesInputSchema = Schema.Struct({
+  label: Schema.optionalKey(Schema.String),
   conversationId: UuidStringSchema,
   beforeSequence: Schema.optionalKey(SequenceStringSchema),
   limit: Schema.optionalKey(
@@ -1123,6 +1236,7 @@ export interface ThreadReplyPreviewSnapshot {
 }
 
 interface HydratedMessageSnapshotFields {
+  readonly labels?: readonly ThreadLabel[];
   readonly reactions?: readonly ReactionSummary[];
   readonly senderHandle: string | null;
   readonly senderKind?: MessageSenderKind | undefined;
@@ -1142,6 +1256,7 @@ export type ConversationMessageSnapshot =
   LiveConversationMessageSnapshot | DeletedConversationMessageSnapshot;
 
 export interface ListMessagesQuery {
+  readonly label?: ThreadLabel;
   readonly correlationId?: string | undefined;
   readonly _tag: "ListMessagesQuery";
   readonly conversationId: ConversationId;
@@ -1709,7 +1824,10 @@ export function parseListMessagesQuery(
       }),
     );
   }
+  const label = parseLabelFilter(input.label);
+  if (label instanceof InvalidInput) return Effect.fail(label);
   return Effect.succeed({
+    ...(label ? { label } : {}),
     _tag: "ListMessagesQuery",
     conversationId: parsedConv.value,
     limit,
@@ -1911,6 +2029,7 @@ export function toConversationMessageWireRecord(
 ): ConversationMessage {
   return {
     ...toDeliveryMessageWireRecord(message),
+    labels: message.labels ?? [],
     ...(message.reactions === undefined
       ? {}
       : { reactions: message.reactions }),

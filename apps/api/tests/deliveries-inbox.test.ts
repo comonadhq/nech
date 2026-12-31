@@ -1165,6 +1165,51 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
       { changed: true, items: [{ message: { id } }] },
     );
   });
+  test("[control:label-inbox] poll and wait filter roots and replies before pagination and keep a missed cursor", async () => {
+    const { nextCursor } = await readJsonObj(await wait("timeoutSeconds=0"));
+    const query = "afterCursor=" + String(nextCursor) + "&label=invoice%3Dpaid";
+    await send(convPublicAId);
+    const id = await send(convPublicAId);
+    const reply = await send(convPublicAId, id);
+    const path = "/v1/messages/" + id + "/labels";
+    const label = { key: "invoice", value: "paid" };
+    expect(
+      (
+        await app.request(path, {
+          method: "PUT",
+          headers: ownerAHeaders(),
+          body: JSON.stringify(label),
+        })
+      ).status,
+    ).toBe(200);
+    const items = [
+      { message: { id, labels: [label] } },
+      { message: { id: reply, labels: [] } },
+    ];
+    const poll = await readJsonObj(
+      await app.request("/v1/inbox?" + query, { headers: memberAHeaders() }),
+    );
+    expect(poll).toMatchObject({ items });
+    expect(
+      await readJsonObj(await wait(query + "&timeoutSeconds=0")),
+    ).toMatchObject({ items, nextCursor: poll.nextCursor });
+    expect(
+      await readJsonObj(await wait(query + "&timeoutSeconds=0&limit=1")),
+    ).toMatchObject({ hasMore: true, items: [items[0]] });
+    expect(
+      (
+        await app.request(path + "?key=invoice", {
+          method: "DELETE",
+          headers: ownerAHeaders(),
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      await readJsonObj(await wait(query + "&timeoutSeconds=0")),
+    ).toMatchObject({ items: [], nextCursor, changed: false });
+    for (const label of ["bad", "a=", "A=b", "nech.a=b", "a=%20b", "a=b%0A"])
+      expect((await wait("timeoutSeconds=0&label=" + label)).status).toBe(400);
+  });
   test("[control:reaction-inbox] polls and waits show the viewer's reactions without advancing the cursor", async () => {
     const snapshot = await readJsonObj(await wait("timeoutSeconds=0"));
     const id = await send(convPublicAId);

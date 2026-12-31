@@ -243,8 +243,11 @@ import {
   type PreviewMessageDeletionResponse,
   type DeliveryAdminDomainFailure,
   type DestinationPolicyOptions,
+  type SetThreadLabelResponse,
+  type RemoveThreadLabelResponse,
   type ReactToMessageResponse,
   type UnreactToMessageResponse,
+  parseThreadLabel,
   parseMessageReaction,
   type EditMessageResponse,
   type ExportHandoffResponse,
@@ -436,6 +439,8 @@ import {
   decodeDeleteMessageInput,
   decodePreviewMessageDeletionInput,
   decodeDisputeMemoryInput,
+  setThreadLabelContract,
+  removeThreadLabelContract,
   reactToMessageContract,
   unreactToMessageContract,
   decodeEditMessageInput,
@@ -1666,6 +1671,16 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunPostMessageOptions,
   ) => Promise<Result<SendMessageResponse, PostMessageFailure>>;
+  readonly runSetThreadLabel: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<SetThreadLabelResponse, MessageOperationFailure>>;
+  readonly runRemoveThreadLabel: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<RemoveThreadLabelResponse, MessageOperationFailure>>;
   readonly runReactToMessage: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -3567,6 +3582,43 @@ export function createProcessRuntime(
       );
     },
 
+    runSetThreadLabel: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const input = yield* setThreadLabelContract.decodeInput(rawInput);
+          const command = yield* parseThreadLabel(input);
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.changeLabel(command);
+          return yield* setThreadLabelContract.encodeOutput({
+            messageId: command.messageId,
+            key: input.key,
+            value: input.value,
+            changed: result.changed,
+            labels: result.labels,
+          });
+        }),
+        "set thread label interrupted or failed",
+        options,
+      ),
+    runRemoveThreadLabel: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const input = yield* removeThreadLabelContract.decodeInput(rawInput);
+          const command = yield* parseThreadLabel(input);
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.changeLabel(command);
+          return yield* removeThreadLabelContract.encodeOutput({
+            messageId: command.messageId,
+            key: input.key,
+            removed: result.changed,
+            labels: result.labels,
+          });
+        }),
+        "remove thread label interrupted or failed",
+        options,
+      ),
     runReactToMessage: (principal, rawInput, options) =>
       runTenant(
         principal,
