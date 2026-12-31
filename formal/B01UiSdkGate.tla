@@ -16,6 +16,8 @@ Kinds == {
   "clickable_static",
   "direct_import",
   "undefined_token",
+  "rounded_stripe",
+  "shaded_stripe",
   "bad_css",
   "token_drift",
   "unpinned_manifest"
@@ -74,7 +76,7 @@ ValidateTokens ==
   /\ phase = "scanning"
   /\ ~tokensChecked
   /\ tokensChecked' = TRUE
-  /\ violations' = IF kind = "undefined_token" \/ kind = "token_drift" THEN violations + 1 ELSE violations
+  /\ violations' = IF kind \in {"undefined_token", "token_drift", "rounded_stripe", "shaded_stripe"} THEN violations + 1 ELSE violations
   /\ UNCHANGED <<phase, kind, manifestChecked, sourceChecked, cssChecked>>
 
 ScanCss ==

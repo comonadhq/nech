@@ -1718,6 +1718,30 @@ function resolveMemberProperty(
   return undefined;
 }
 
+type ClassMode = "clsx" | "values";
+
+interface ClassFacts {
+  readonly surface: boolean;
+  readonly stripe: string | undefined;
+}
+
+const NO_CLASSES: ClassFacts = { surface: false, stripe: undefined };
+
+function mergeClassFacts(a: ClassFacts, b: ClassFacts): ClassFacts {
+  if (a === NO_CLASSES) return b;
+  if (b === NO_CLASSES) return a;
+  return { surface: a.surface || b.surface, stripe: a.stripe ?? b.stripe };
+}
+
+function isLeftStripe(cleaned: string, colors: TokenCatalog): boolean {
+  if (!cleaned.startsWith("border-l-")) return false;
+  const value = cleaned.slice("border-l-".length);
+  if (value.startsWith("[") || value.startsWith("(--")) return true;
+  if (NON_NEGATIVE_INT_RE.test(value)) return Number(value) > 1;
+  const color = value.replace(/\/.*$/, "");
+  return color !== "edge" && color !== "edge-strong" && colors.has(color);
+}
+
 function validateDesignTokenClassesFromProgram(
   filePath: string,
   program: unknown,
@@ -1727,9 +1751,7 @@ function validateDesignTokenClassesFromProgram(
   const violations: TokenViolation[] = [];
   const seen = new Set<string>();
 
-  const inspectToken = (rawToken: string): void => {
-    const stripped = stripVariantPrefixes(rawToken);
-    const cleaned = stripped.replace(/^!/, "").replace(/!$/, "");
+  const inspectColor = (rawToken: string, cleaned: string): void => {
     const parsedUtility = parseColorUtility(cleaned);
     if (parsedUtility === undefined) return;
     if (isAllowedColorUtility(parsedUtility, allowedColorTokens)) return;
@@ -1742,21 +1764,72 @@ function validateDesignTokenClassesFromProgram(
     });
   };
 
-  const inspectedValues = new WeakSet<object>();
-  const inspectedClsx = new WeakSet<object>();
-  const inspectedBindingsValues = new WeakSet<LexicalBinding>();
-  const inspectedBindingsClsx = new WeakSet<LexicalBinding>();
+  const reportStripe = (tokenClass: string): void => {
+    if (seen.has(tokenClass)) return;
+    seen.add(tokenClass);
+    violations.push({
+      filePath,
+      tokenClass,
+      message: `${filePath}: left stripe "${tokenClass}" on a rounded or shaded surface. Use a uniform border with border-edge or border-edge-strong.`,
+    });
+  };
 
-  const inspectExpr = (node: unknown, objectMode: "clsx" | "values"): void => {
-    if (Array.isArray(node)) {
-      for (const item of node) inspectExpr(item, objectMode);
+  const inspectedValues = new WeakMap<object, ClassFacts>();
+  const inspectedClsx = new WeakMap<object, ClassFacts>();
+
+  function readClasses(node: unknown, mode: ClassMode): ClassFacts {
+    const target = unwrapExpression(node);
+    if (!isRecord(target) && !Array.isArray(target)) return NO_CLASSES;
+    const cache = mode === "clsx" ? inspectedClsx : inspectedValues;
+    const known = cache.get(target);
+    if (known !== undefined) return known;
+    cache.set(target, NO_CLASSES);
+    let facts = NO_CLASSES;
+    visit(target, mode, (next) => {
+      if (next.surface && facts.stripe !== undefined)
+        reportStripe(facts.stripe);
+      if (facts.surface && next.stripe !== undefined) reportStripe(next.stripe);
+      facts = mergeClassFacts(facts, next);
+    });
+    cache.set(target, facts);
+    return facts;
+  }
+
+  function visit(
+    target: Readonly<Record<string, unknown>> | readonly unknown[],
+    objectMode: ClassMode,
+    include: (facts: ClassFacts) => void,
+  ): void {
+    function inspectToken(raw: string): void {
+      const cleaned = stripVariantPrefixes(raw)
+        .replace(/^!/, "")
+        .replace(/!$/, "");
+      inspectColor(raw, cleaned);
+      if (
+        (/^rounded(?:-|$)/.test(cleaned) && !cleaned.endsWith("-none")) ||
+        (cleaned.startsWith("bg-") &&
+          allowedColorTokens.has(cleaned.slice(3).replace(/\/.*$/, "")))
+      )
+        include({ surface: true, stripe: undefined });
+      else if (isLeftStripe(cleaned, allowedColorTokens))
+        include({ surface: false, stripe: raw });
+    }
+    function inspectExpr(child: unknown, childMode: ClassMode): void {
+      include(readClasses(child, childMode));
+    }
+    function inspectAlternatives(left: unknown, right: unknown): void {
+      include(
+        mergeClassFacts(
+          readClasses(left, objectMode),
+          readClasses(right, objectMode),
+        ),
+      );
+    }
+
+    if (!isRecord(target)) {
+      for (const item of target) inspectExpr(item, objectMode);
       return;
     }
-    const target = unwrapExpression(node);
-    if (!isRecord(target)) return;
-    const nodeMemo = objectMode === "clsx" ? inspectedClsx : inspectedValues;
-    if (nodeMemo.has(target)) return;
-    nodeMemo.add(target);
     if (target.type === "Literal" && typeof target.value === "string") {
       for (const token of splitClassTokens(target.value)) inspectToken(token);
       return;
@@ -1783,12 +1856,6 @@ function validateDesignTokenClassesFromProgram(
     if (target.type === "Identifier" && typeof target.name === "string") {
       const binding = scopeIndex.resolveNameAt(target, target.name);
       if (binding !== undefined) {
-        const bindingMemo =
-          objectMode === "clsx"
-            ? inspectedBindingsClsx
-            : inspectedBindingsValues;
-        if (bindingMemo.has(binding)) return;
-        bindingMemo.add(binding);
         for (const source of binding.sources) {
           if (source.kind === "expr") {
             inspectExpr(source.node, objectMode);
@@ -1823,16 +1890,14 @@ function validateDesignTokenClassesFromProgram(
       return;
     }
     if (target.type === "ConditionalExpression") {
-      inspectExpr(target.consequent, objectMode);
-      inspectExpr(target.alternate, objectMode);
+      inspectAlternatives(target.consequent, target.alternate);
       return;
     }
     if (target.type === "LogicalExpression") {
       if (target.operator === "&&") {
         inspectExpr(target.right, objectMode);
       } else {
-        inspectExpr(target.left, objectMode);
-        inspectExpr(target.right, objectMode);
+        inspectAlternatives(target.left, target.right);
       }
       return;
     }
@@ -1933,11 +1998,11 @@ function validateDesignTokenClassesFromProgram(
         }
       }
     }
-  };
+  }
 
   walkAst(program, (node) => {
     if (node.type === "JSXAttribute" && readJsxAttrName(node) === "className") {
-      inspectExpr(normalizeJsxAttrValue(node.value), "values");
+      readClasses(normalizeJsxAttrValue(node.value), "values");
       return;
     }
     if (node.type === "JSXSpreadAttribute") {
@@ -1946,12 +2011,12 @@ function validateDesignTokenClassesFromProgram(
         "className",
         scopeIndex,
       )) {
-        inspectExpr(valueNode, "values");
+        readClasses(valueNode, "values");
       }
       return;
     }
     if (node.type === "Property" && readObjectPropKey(node) === "className") {
-      inspectExpr(node.value, "values");
+      readClasses(node.value, "values");
       return;
     }
     if (
@@ -1961,7 +2026,7 @@ function validateDesignTokenClassesFromProgram(
       node.left.type === "MemberExpression" &&
       resolveMemberProperty(node.left) === "className"
     ) {
-      inspectExpr(node.right, "values");
+      readClasses(node.right, "values");
       return;
     }
     if (
@@ -1973,9 +2038,7 @@ function validateDesignTokenClassesFromProgram(
       Array.isArray(node.arguments)
     ) {
       const mode = node.callee.name === "cva" ? "values" : "clsx";
-      for (const arg of node.arguments) {
-        inspectExpr(arg, mode);
-      }
+      readClasses(node.arguments, mode);
     }
   });
 

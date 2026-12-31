@@ -53,6 +53,7 @@ One part that fails must not close the full page.
 
 ## Rules, with the reason
 
+- **Keep surfaces flat and calm.** Avoid AI-generated UI clichés. Never put a thick or coloured left stripe (`border-l-2`, `border-l-4`, `border-l-accent`, `border-l-danger`) on a rounded card, message or shaded container. It curves around the corners and can shift the text on selection. Use a uniform 1px border (`border border-edge` or `border border-edge-strong`). For selection, use a 1px inset outline or reserve the width with `border-transparent`.
 - **Live data never moves the selected row.** The selection follows the ID and not the position. While an item is open, hold the order and offer "Show new order" (ADR 0041 D6). A row that moves under the pointer makes a person press the wrong one.
 - **The URL holds only a choice of the person.** Never write the first selection into it. A late write cancels a click on a different page (ADR 0037 D3).
 - **Move the focus only after an action of the person.** When a pane closes, the focus goes back to the row that opened it. When a pane covers the list on a phone, it goes to the title of the pane. Without this, a keyboard user starts again at the top.
