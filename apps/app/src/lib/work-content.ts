@@ -85,9 +85,7 @@ function describeHandoffStep(step: HandoffStep, nameOf: NameOf): string {
     case "accept":
       return `${actor} accepted`;
     case "ask_clarification":
-      return step.note === EDIT_HOLD
-        ? `${actor} edited the message`
-        : `${actor} asked a question`;
+      return `${actor} asked a question`;
     case "provide_clarification":
       return `${actor} answered`;
     case "return_result":
