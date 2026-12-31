@@ -11,9 +11,12 @@ import {
   type ExternalContactPrincipal,
   type HumanPrincipal,
   type MachinePrincipal,
+  type ParticipantScope,
 } from "@nech/auth";
 import {
   claimMcpEventDelivery,
+  requestApprovalInTx,
+  decideApprovalInTx,
   type McpEventNameDb,
   listPendingAnswersInTx,
   completeMcpEventDelivery,
@@ -97,11 +100,15 @@ function createEvents(f: Fixture, workerDb: ReturnType<typeof createRlsDb>) {
     return principal;
   }
 
-  async function token(on: Connected, expiresAt: Date | null = null) {
+  async function token(
+    on: Connected,
+    expiresAt: Date | null = null,
+    scopes: readonly ParticipantScope[] = SCOPES,
+  ) {
     const issued = must(
       await issueCredential(f.db, f.human, {
         connectionId: on.connectionId,
-        scopes: [...SCOPES],
+        scopes: [...scopes],
         expiresAt,
       }),
     );
@@ -937,19 +944,12 @@ test("[control:event-questions] only the recipient and requester get the questio
       "WaitsForPerson",
     );
     expect([...(await outboxes())]).toEqual([origin]);
-    expect(
-      await decide(
-        f,
-        alice,
-        first(
-          must(
-            await withRlsTransaction(f.db, alice.principal, (tx) =>
-              listPendingAnswersInTx(tx, 50),
-            ),
-          ),
-        ),
+    const pending = must(
+      await withRlsTransaction(f.db, alice.principal, (tx) =>
+        listPendingAnswersInTx(tx, 50),
       ),
-    ).toBe("sent");
+    );
+    expect(await decide(f, alice, first(pending))).toBe("sent");
     const released = first(
       (await outboxes()).filter((row) => row.kind === "knowledge_response"),
     );
@@ -1069,4 +1069,68 @@ test("[control:event-legacy-subscribe] the previous prepare and commit signature
         await f.admin`select thread_root_message_id, roots_only from private.mcp_event_subscriptions where id=${id}`,
       ),
     ).toEqual({ thread_root_message_id: null, roots_only: false });
+  }));
+
+test("[control:event-decision-access] an old worker leaves a decision for the new worker, which rechecks guest access", () =>
+  withEvents(async (e) => {
+    const { f } = e;
+    const guest = await f.joinContact();
+    const principal = await e.token(await e.connection(), null, [
+      "messages:read",
+      "approvals:read",
+    ]);
+    for (const actor of [guest.principal, principal]) {
+      expect(
+        must(
+          await e.subscribe(actor, "decision", undefined, "approval.decided"),
+        ).kind,
+      ).toBe("ok");
+    }
+    const request = must(
+      await withRlsTransaction(f.db, guest.principal, (tx) =>
+        requestApprovalInTx(tx, {
+          conversationId: f.conv,
+          requiredApproverParticipantId: f.owner,
+          action: "publish",
+          parameters: {},
+          parametersSha256: createHash("sha256").update("{}").digest("hex"),
+          reason: "Review the offer",
+          consequences: "Send the offer",
+          idempotencyKey: randomUUID(),
+          expiresInSeconds: null,
+        }),
+      ),
+    );
+    const result = must(
+      await withRlsTransaction(f.db, f.human, (tx) =>
+        decideApprovalInTx(tx, {
+          approvalId: request.approvalId,
+          decision: "approve",
+          idempotencyKey: randomUUID(),
+        }),
+      ),
+    );
+    const outbox = result.outboxId;
+    if (!outbox) throw new Error("missing decision");
+    const queued = await e.expand(outbox);
+    expect(queued.count).toBe(1);
+    const row = first(
+      await f.admin<
+        { id: string }[]
+      >`select id from private.mcp_event_deliveries where outbox_event_id=${outbox}`,
+    );
+    expect(
+      first(
+        await f.worker(
+          outbox,
+          (tx) =>
+            tx`select outcome from private.claim_mcp_event_delivery_in_tx(${row.id})`,
+        ),
+      ),
+    ).toEqual({ outcome: "unavailable" });
+    await f.admin`update public.contacts set scopes=array_remove(scopes,'approvals:read') where id=${guest.id}`;
+    expect(await queued.claim(guest.principal, "decision")).toMatchObject({
+      kind: "dead_lettered",
+      reason: "unauthorized",
+    });
   }));

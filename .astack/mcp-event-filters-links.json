@@ -35,6 +35,7 @@
         "event-legacy",
         "event-legacy-subscribe",
         "event-scopes",
+        "event-decision-access",
         "event-preflight",
         "mcp-auth-api",
         "event-access-life",
