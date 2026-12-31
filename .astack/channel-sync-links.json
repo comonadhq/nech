@@ -20,6 +20,7 @@
         "sync-doors",
         "sync-linear",
         "sync-note",
+        "sync-audience",
         "sync-draft",
         "sync-visibility",
         "sync-secret",

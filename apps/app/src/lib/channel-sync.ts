@@ -19,6 +19,7 @@ import {
   parser,
   string,
 } from "./dto-guards";
+import type { WebConversationMessage } from "./workspace-shell-model";
 
 export type Destination = ChannelSyncListResponseDto["items"][number];
 export type Delivery = ChannelSyncListDeliveriesResponseDto["items"][number];
@@ -51,6 +52,22 @@ export const deliveryStates = {
   skipped: "Skipped",
   dead_letter: "Delivery failed",
 };
+
+export function isInternalOnlyMessage(
+  message: Pick<
+    WebConversationMessage,
+    | "status"
+    | "syncExternal"
+    | "senderKind"
+    | "senderHandle"
+    | "senderParticipantId"
+  >,
+) {
+  if (message.status !== "live" || message.syncExternal !== false) return false;
+  if (message.senderKind !== "service") return true;
+  const id = message.senderParticipantId.toLowerCase().replaceAll("-", "");
+  return message.senderHandle !== "sync-" + id.slice(0, 27);
+}
 
 export function hasOutbound(
   items: readonly Pick<Destination, "status" | "direction">[],

@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { expect } from "@playwright/test";
 import { parseDeliveryList } from "../src/lib/channel-sync";
 import { assertZeroAxeViolations, choose, test } from "./support/harness";
@@ -63,8 +64,10 @@ for (const theme of ["light", "dark"] as const) {
       await button("Save destination").click();
       await expect(dialog.getByText(target, { exact: true })).toBeVisible();
       await button("Credentials").click();
+      const signingSecret = crypto.randomUUID();
       for (const name of ["API token", "Webhook signing secret"]) {
-        const secret = crypto.randomUUID();
+        const secret =
+          name === "API token" ? crypto.randomUUID() : signingSecret;
         const input = page.getByLabel(name, { exact: true });
         await input.fill(secret);
         const saved = page.waitForResponse((res) =>
@@ -80,15 +83,14 @@ for (const theme of ["light", "dark"] as const) {
         expect(await response.text()).not.toContain(secret);
         expect(await page.content()).not.toContain(secret);
       }
-      await expect(
-        dialog.getByText(/\/v1\/channel-syncs\/.*\/webhook/),
-      ).toBeVisible();
+      const webhook = dialog.getByText(/\/v1\/channel-syncs\/.*\/webhook/);
+      await expect(webhook).toBeVisible();
+      const webhookUrl = await webhook.innerText();
       await check("Credentials");
       await button("Close").click();
       await note.click();
-      await composer
-        .locator("textarea")
-        .fill("Check our budget before we confirm the order.");
+      const privateText = "Check our budget before we confirm the order.";
+      await composer.locator("textarea").fill(privateText);
       await expect(button("Schedule")).toHaveCount(0);
       const sent = page.waitForRequest(
         (req) => req.method() === "POST" && req.url().endsWith("/messages"),
@@ -98,7 +100,36 @@ for (const theme of ["light", "dark"] as const) {
         syncExternal: false,
       });
       await expect(note).not.toBeChecked();
-      await expect(page.getByText("Nech only", { exact: true })).toBeVisible();
+      const messages = page.getByTestId("message-item");
+      const label = page.getByText("Nech only", { exact: true });
+      const privateLabel = messages
+        .filter({ hasText: privateText })
+        .locator(label);
+      await expect(privateLabel).toBeVisible();
+      const title = "Can we deliver the flowers on Friday?";
+      const checkImport = async () => {
+        const imported = messages.filter({ hasText: title });
+        await expect(imported).toBeVisible();
+        await expect(imported.locator(label)).toHaveCount(0);
+      };
+      if (provider === "Linear") {
+        const body = JSON.stringify({
+          type: "Issue",
+          action: "create",
+          data: { id: crypto.randomUUID(), identifier: target, title },
+        });
+        const response = await page.request.post(webhookUrl, {
+          data: body,
+          headers: {
+            "Content-Type": "application/json",
+            "Linear-Signature": createHmac("sha256", signingSecret)
+              .update(body)
+              .digest("hex"),
+          },
+        });
+        expect(response.status()).toBe(200);
+        await checkImport();
+      }
       const first = "The flowers can arrive at 10 on Friday morning.";
       await say(agent, board.general, first);
       await button("1 AI message waiting to share").click();
@@ -197,6 +228,17 @@ for (const theme of ["light", "dark"] as const) {
       await expect(button("Credentials")).toHaveCount(0);
       await button("Close").click();
       await expect(button("1 AI message waiting to share")).toHaveCount(0);
+      if (provider === "Linear") {
+        await board.alice.api("channel-syncs", {
+          conversationId: board.general,
+          provider: "slack",
+          targetRef: "C0123456789",
+          displayName: "Orders",
+        });
+        await page.reload();
+        await expect(privateLabel).toBeVisible();
+        await checkImport();
+      }
     });
   }
 }

@@ -9,6 +9,7 @@ import {
   deliveryHistory,
   nextDeliveryOffset,
   hasOutbound,
+  isInternalOnlyMessage,
   parseDeliveryList,
   parseSyncList,
   canManageSync,
@@ -30,6 +31,27 @@ test("[control:sync-note] a retry keeps an internal note inside the channel", ()
     syncExternal: false,
   });
   expect(toRetrySendInput(pending).syncExternal).toBe(false);
+});
+
+test("[control:sync-audience] imported messages do not get the Nech only label", () => {
+  const imported = {
+    status: "live",
+    syncExternal: false,
+    senderKind: "service",
+    senderParticipantId: "ABCD1234-5678-4ABC-9DEF-0123456789AB",
+    senderHandle: "sync-abcd123456784abc9def0123456",
+  } as const;
+  expect(isInternalOnlyMessage(imported)).toBe(false);
+  for (const senderKind of ["human", "agent"] as const)
+    expect(isInternalOnlyMessage({ ...imported, senderKind })).toBe(true);
+  const service = {
+    ...imported,
+    senderHandle: "sync-abcd123456784abc9def0123457",
+  };
+  expect(isInternalOnlyMessage(service)).toBe(true);
+  expect(isInternalOnlyMessage({ ...service, syncExternal: true })).toBe(false);
+  expect(isInternalOnlyMessage({ ...service, status: "redacted" })).toBe(false);
+  expect(isInternalOnlyMessage({ ...service, status: "deleted" })).toBe(false);
 });
 
 test("[control:sync-visibility] only active sending destinations offer an internal note", () => {

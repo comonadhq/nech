@@ -1,6 +1,7 @@
 "use client";
 
 import { NechOnly } from "../channel-sync/sync-context";
+import { isInternalOnlyMessage } from "../../lib/channel-sync";
 import { Alert, AlertDescription } from "@nech/ui";
 import * as React from "react";
 import {
@@ -271,9 +272,7 @@ export function MessageCard({
             />
           ) : null}
 
-          {message.syncExternal === false && message.status === "live" ? (
-            <NechOnly />
-          ) : null}
+          {isInternalOnlyMessage(message) ? <NechOnly /> : null}
           {message.status === "deleted" ? (
             <p
               data-testid="deleted-tombstone"
