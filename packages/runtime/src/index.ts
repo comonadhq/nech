@@ -310,6 +310,7 @@ export {
   getSelfProfileContract,
   getRequestStatusContract,
   humanWorkspacesContract,
+  inboxWaitContract,
   inboxPollContract,
   issueCredentialContract,
   issueStreamTicketContract,

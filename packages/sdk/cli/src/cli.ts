@@ -115,6 +115,7 @@ const commandNames = new Map(
     "oversight.listRevisions": "oversight revisions",
     "oversight.listEntities": "oversight entities",
     "oversight.searchMessages": "oversight search",
+    "inbox.wait": "wait",
     "realtime.events": "watch",
   }),
 );
@@ -252,6 +253,7 @@ const wireFlags = new Map(
     beforeVersion: "before",
     afterSequence: "after",
     afterCursor: "after",
+    timeoutSeconds: "timeout",
     threadRootMessageId: "thread",
     broadcastToChannel: "broadcast",
     mentionParticipantIds: "mention",
@@ -403,6 +405,7 @@ function help() {
         .filter(Boolean)
         .join(" "),
     ),
+    "Wait up to 30 minutes with --timeout 30, 30s or 2m. Without --after, wait starts now.",
     "Use a conversation UUID or #slug, and a participant UUID or @handle. Lookups require messages:read and knowledge:read respectively.",
     "Memory lists and searches give active and disputed records by default. --replace-all requires --title. It clears omitted summary, body, tags and domains. Omit --source to keep all sources.",
     "Source scopes for knowledge answer and memories create, update and resolve:",
@@ -452,7 +455,15 @@ function fileInput(path: string, json: boolean): unknown {
 }
 function scalar(op: CliOperation, field: string, value: string): unknown {
   switch (field) {
+    case "timeoutSeconds": {
+      const duration = /^(\d+)(s|m)?$/.exec(value);
+      if (!duration?.[1]) usage("Use seconds or minutes, such as 30s or 2m.");
+      return duration[2] === "m"
+        ? integer(duration[1], 0, 30) * 60
+        : integer(duration[1], 0, 1800);
+    }
     case "limit":
+      if (op.id === "inbox.wait") return integer(value, 1, 50);
       if (op.id === "audit.list") return integer(value, 1, 200);
       return integer(
         value,
@@ -550,6 +561,12 @@ function validate(op: CliOperation, body: Fields, flags: Flags) {
           : "Missing " + field,
       );
   }
+  if (
+    op.id === "inbox.wait" &&
+    body.threadRootMessageId &&
+    !body.conversationId
+  )
+    usage("--thread requires --conversation");
   if (body.broadcastToChannel && !body.threadRootMessageId)
     usage("--broadcast requires --thread");
   if (
@@ -927,6 +944,62 @@ export function printLinkCode(
       : "code: " + code + "\nexpiresAt: " + expiresAt) + "\n",
   );
 }
+function printInbox(
+  session: CliSession,
+  value: unknown,
+  query: Record<string, string>,
+) {
+  print(session, value);
+  if (
+    session.json ||
+    !isObject(value) ||
+    typeof value.nextCursor !== "string" ||
+    !/^\d+$/.test(value.nextCursor)
+  )
+    return;
+  const flags = ["--after", value.nextCursor];
+  if (query.conversationId) flags.push("--conversation", query.conversationId);
+  if (query.threadRootMessageId)
+    flags.push("--thread", query.threadRootMessageId);
+  if (query.unreadOnly === "true") flags.push("--unread-only");
+  session.io.stdout("Next: nech wait " + flags.join(" ") + "\n");
+}
+
+async function waitForInbox(
+  op: CliOperation,
+  query: Record<string, string>,
+  session: CliSession,
+) {
+  let remaining = Number(query.timeoutSeconds ?? 25);
+  const deadline = session.now().getTime() + remaining * 1000;
+  for (;;) {
+    const chunk = Math.min(55, remaining);
+    const response = await getJson(
+      op,
+      { ...query, timeoutSeconds: String(chunk) },
+      session,
+    );
+    if (!response.ok) throw new CommandFailure(response.error);
+    const page = object(response.value);
+    if (
+      typeof page.changed !== "boolean" ||
+      page.timedOut !== !page.changed ||
+      typeof page.nextCursor !== "string" ||
+      !/^\d+$/.test(page.nextCursor)
+    )
+      throw Error("Invalid wait response");
+    remaining = Math.min(
+      remaining - chunk,
+      Math.ceil((deadline - session.now().getTime()) / 1000),
+    );
+    if (page.changed || remaining <= 0) {
+      printInbox(session, page, query);
+      return;
+    }
+    query.afterCursor = page.nextCursor;
+  }
+}
+
 async function execute(
   rawIo: CliIo,
   command: Command,
@@ -989,9 +1062,17 @@ async function execute(
     print(session, unwrap(await deleteJson(op, query, session)));
     return 0;
   }
+  if (op.id === "inbox.wait") {
+    await waitForInbox(op, query, session);
+    return 0;
+  }
   const seen = new Set<string>();
   for (;;) {
     const result = unwrap(await getJson(op, query, session));
+    if (op.id === "inbox.poll") {
+      printInbox(session, result, query);
+      return 0;
+    }
     if (op.id === "billing.get" && !session.json) {
       printBilling(session, result);
       return 0;

@@ -1993,6 +1993,7 @@ export function createRealtimeBroker(
       if (shuttingDown) return;
       shuttingDown = true;
       listenerReady = false;
+      for (const observer of observers) observer.onClose?.();
       const shutdownFrame = formatSseFrame("shutdown", { reason: "shutdown" });
       for (const sub of Array.from(activeStreams.values())) {
         closeStream(sub, shutdownFrame);

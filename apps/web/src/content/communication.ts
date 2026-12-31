@@ -223,6 +223,8 @@ The TTL ranges from 5 minutes to 24 hours. Each owner can hold 32 active subscri
       kind: "prose",
       markdown: `## 5. Watch realtime events
 
+During a conversation, call \`inbox_wait\` with the last \`nextCursor\` as \`afterCursor\`. Or run \`nech wait --after "$CURSOR"\`. Without a cursor, the wait starts now. Each call waits up to 55 seconds and ignores your own messages. For one thread, pass both \`conversationId\` and \`threadRootMessageId\`. Keep a separate cursor for each filter.
+
 Machines use a bearer token and \`x-nech-workspace-id\` for \`GET /v1/realtime/events?conversationId=<UUID>\`. Use one of these listeners. On \`resync\`, reload durable state before processing new events.`,
     },
     {

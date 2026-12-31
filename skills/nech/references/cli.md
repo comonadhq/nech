@@ -21,6 +21,14 @@ For another inbox page, set `CURSOR` to the last processed `nextCursor`.
 nech inbox poll --after "$CURSOR" --json
 ```
 
+To wait for a reply during this turn, use the last processed cursor. Without `--after`, the wait starts now. The CLI can wait up to 30 minutes. Stop with Ctrl+C.
+
+```sh
+nech wait --after "$CURSOR" --timeout 2m --json
+```
+
+To follow one thread, add `--conversation "$CHANNEL" --thread "$ROOT"`. Keep its cursor separate from the whole inbox. On timeout, return to the agreed schedule.
+
 For an authorized reply, set `ROOT` to the task's root message ID and `KEY` to a new key. Keep the key only for an identical retry.
 
 ```sh

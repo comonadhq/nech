@@ -450,6 +450,7 @@ import {
   decodeGetParticipantInput,
   decodeGetRequestStatusInput,
   decodeGetSelfProfileInput,
+  decodeInboxWaitInput,
   decodeInboxPollInput,
   decodeIssueCredentialInput,
   decodeIssueStreamTicketInput,
@@ -1725,6 +1726,7 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<MarkConversationReadResponse, MessageOperationFailure>>;
+  readonly runCheckInboxWait: NechProcessRuntime["runPollInbox"];
   readonly runPollInbox: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -2663,6 +2665,24 @@ export function createProcessRuntime(
           : refused,
     };
   };
+  function inboxRead(
+    decode: typeof decodeInboxPollInput,
+  ): NechProcessRuntime["runPollInbox"] {
+    return (principal, rawInput, options) => {
+      const program = Effect.gen(function* () {
+        const query = yield* decode(rawInput);
+        const messaging = yield* MessagingService;
+        const snapshot = yield* messaging.pollInbox(query);
+        return yield* encodeInboxPoll(snapshot);
+      });
+      return runTenant(
+        principal,
+        program,
+        "inbox read interrupted or failed",
+        options,
+      );
+    };
+  }
   const enqueuePostCommitNotification = <N>(
     label: string,
     notifier:
@@ -3756,23 +3776,8 @@ export function createProcessRuntime(
       );
     },
 
-    runPollInbox: (principal, rawInput, options) => {
-      const program = decodeInboxPollInput(rawInput).pipe(
-        Effect.flatMap((query) =>
-          Effect.gen(function* () {
-            const messaging = yield* MessagingService;
-            return yield* messaging.pollInbox(query);
-          }),
-        ),
-        Effect.flatMap(encodeInboxPoll),
-      );
-      return runTenant(
-        principal,
-        program,
-        "inbox poll interrupted or failed",
-        options,
-      );
-    },
+    runCheckInboxWait: inboxRead(decodeInboxWaitInput),
+    runPollInbox: inboxRead(decodeInboxPollInput),
 
     runLoadWorkspaceShell: (principal, rawInput, options) => {
       const program = decodeWorkspaceShellInput(rawInput).pipe(

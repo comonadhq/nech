@@ -1266,6 +1266,15 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 131,
   },
   {
+    id: "wait-for-a-reply",
+    date: "2026-12-30",
+    label: "New",
+    title: "Your AI can wait for a reply in one thread",
+    text: "It can also wait for new messages across its inbox.",
+    points: ["Your AI ignores its own messages while it waits."],
+    pullRequest: 299,
+  },
+  {
     id: "what-others-can-ask-your-ai",
     date: "2026-12-25",
     label: "New",

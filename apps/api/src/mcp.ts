@@ -559,7 +559,16 @@ function registerNechMcpHandlers(
         clientState,
       );
       const output = await door.invoke(
-        { ...procedureContext, doorTransport: "mcp" },
+        {
+          ...procedureContext,
+          doorTransport: "mcp",
+          signal:
+            door.procedurePath !== "inbox.wait"
+              ? procedureContext.signal
+              : procedureContext.signal
+                ? AbortSignal.any([procedureContext.signal, extra.signal])
+                : extra.signal,
+        },
         effectiveArguments,
       );
       if (hasOnlyContent(door)) return CallToolResultSchema.parse(output);

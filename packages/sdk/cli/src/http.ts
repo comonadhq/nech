@@ -292,6 +292,7 @@ export function planRetry(
   attempt: number,
 ): RetryDecision {
   const stop: RetryDecision = { kind: "stop" };
+  if (op.id === "inbox.wait") return stop;
   if (attempt >= 3 || (op.method !== "GET" && !op.idempotencyKey)) return stop;
   let delayMs = attempt === 1 ? 250 : 1000;
   if (outcome.kind === "response") {
@@ -655,7 +656,10 @@ async function request(
       const res = await session.fetch(url, {
         method: op.method,
         redirect: "manual",
-        signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+        signal: AbortSignal.any([
+          signal,
+          AbortSignal.timeout(op.id === "inbox.wait" ? 60000 : 30000),
+        ]),
         headers: {
           ...headersFor(session),
           ...(body === undefined ? {} : { "content-type": "application/json" }),

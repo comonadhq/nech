@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/app-redesign/B20.md"],
+  "tests": [
+    "packages/domain/tests/inbox-wait.test.ts",
+    "apps/api/tests/deliveries-inbox.test.ts",
+    "packages/sdk/cli/tests/cli.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "WAIT-01",
+      "controls": ["wait-match", "wait-cursor", "wait-isolation"]
+    },
+    {
+      "criterion": "WAIT-02",
+      "controls": [
+        "wait-signal",
+        "wait-race",
+        "wait-live",
+        "wait-listen",
+        "wait-cap",
+        "wait-credential",
+        "wait-membership",
+        "wait-shutdown"
+      ]
+    },
+    {
+      "criterion": "WAIT-03",
+      "controls": ["wait-cli"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b09-inbox-door-parity",
+      "kind": "regression",
+      "reason": "Existing polling, delivery and CLI behavior stays covered in the shared suite."
+    },
+    {
+      "control": "b09-inbox-privacy-api",
+      "kind": "regression",
+      "reason": "Existing polling, delivery and CLI behavior stays covered in the shared suite."
+    },
+    {
+      "control": "b09-inbox-deletions-api",
+      "kind": "regression",
+      "reason": "Existing polling, delivery and CLI behavior stays covered in the shared suite."
+    },
+    {
+      "control": "b09-enqueue-api",
+      "kind": "regression",
+      "reason": "Existing polling, delivery and CLI behavior stays covered in the shared suite."
+    },
+    {
+      "control": "b09-delivery-list-cursor",
+      "kind": "regression",
+      "reason": "Existing polling, delivery and CLI behavior stays covered in the shared suite."
+    },
+    {
+      "control": "b09-delivery-doors",
+      "kind": "regression",
+      "reason": "Existing polling, delivery and CLI behavior stays covered in the shared suite."
+    },
+    {
+      "control": "b09-redrive-selection-api",
+      "kind": "regression",
+      "reason": "Existing polling, delivery and CLI behavior stays covered in the shared suite."
+    },
+    {
+      "control": "b09-redrive-audit-api",
+      "kind": "regression",
+      "reason": "Existing polling, delivery and CLI behavior stays covered in the shared suite."
+    },
+    {
+      "control": "b16-cli-exit-codes",
+      "kind": "regression",
+      "reason": "Existing polling, delivery and CLI behavior stays covered in the shared suite."
+    },
+    {
+      "control": "b16-cli-redaction",
+      "kind": "regression",
+      "reason": "Existing polling, delivery and CLI behavior stays covered in the shared suite."
+    },
+    {
+      "control": "b16-cli-lookups",
+      "kind": "regression",
+      "reason": "Existing polling, delivery and CLI behavior stays covered in the shared suite."
+    },
+    {
+      "control": "b16-cli-memory-update",
+      "kind": "regression",
+      "reason": "Existing polling, delivery and CLI behavior stays covered in the shared suite."
+    },
+    {
+      "control": "b16-cli-lease",
+      "kind": "regression",
+      "reason": "Existing polling, delivery and CLI behavior stays covered in the shared suite."
+    },
+    {
+      "control": "b16-cli-retry",
+      "kind": "regression",
+      "reason": "Existing polling, delivery and CLI behavior stays covered in the shared suite."
+    },
+    {
+      "control": "b02-cli",
+      "kind": "regression",
+      "reason": "Existing polling, delivery and CLI behavior stays covered in the shared suite."
+    },
+    {
+      "control": "sh-cli-flag",
+      "kind": "regression",
+      "reason": "Existing polling, delivery and CLI behavior stays covered in the shared suite."
+    },
+    {
+      "control": "message-files-cli",
+      "kind": "regression",
+      "reason": "Existing polling, delivery and CLI behavior stays covered in the shared suite."
+    }
+  ]
+}

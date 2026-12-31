@@ -34,6 +34,7 @@ import {
   type DeletedFileResult,
   type FileStaysBecause,
   type PictureShape,
+  type InboxPollQuery,
   type SharedFileState,
 } from "@nech/domain";
 import {
@@ -1192,11 +1193,7 @@ export interface ReplyStatsEntry {
   readonly latestAt: Date | null;
 }
 
-export interface InboxPollQueryRecord {
-  readonly afterCursor: bigint;
-  readonly limit: number;
-  readonly unreadOnly: boolean;
-}
+export type InboxPollQueryRecord = InboxPollQuery;
 
 export interface InboxItemRecord {
   readonly inboxCursor: bigint;
@@ -3908,14 +3905,36 @@ export async function pollInboxInTx(
     };
   }
 
-  const scopeRows = await tx.execute(
-    sql`select private.has_scope('messages:read') as can_read`,
+  const active = await assertMessageReadActiveInTx(tx);
+  if (!active.ok) return active;
+  const wait = query.wait;
+  if (wait?.conversationId !== undefined) {
+    const [row] = await tx.execute(
+      sql`select private.is_conversation_member(${principal.workspaceId}::uuid, ${wait.conversationId}::uuid) as is_member`,
+    );
+    if (!isRecord(row) || row.is_member !== true)
+      return {
+        ok: false,
+        error: {
+          _tag: "ConversationUnavailable",
+          reason: "conversation not found",
+        },
+      };
+  }
+  const recipient = and(
+    eq(inboxItems.workspaceId, principal.workspaceId),
+    eq(inboxItems.recipientParticipantId, principal.participantId),
   );
-  const scopeFirst = scopeRows[0];
-  if (!isRecord(scopeFirst) || scopeFirst.can_read !== true) {
+  if (wait?.startAtLatest) {
+    const [latest] = await tx
+      .select({ cursor: inboxItems.inboxCursor })
+      .from(inboxItems)
+      .where(recipient)
+      .orderBy(desc(inboxItems.inboxCursor))
+      .limit(1);
     return {
-      ok: false,
-      error: { _tag: "Forbidden", reason: "missing messages:read scope" },
+      ok: true,
+      value: { items: [], hasMore: false, nextCursor: latest?.cursor ?? 0n },
     };
   }
 
@@ -3959,9 +3978,20 @@ export async function pollInboxInTx(
     .leftJoin(senderPrimaryConn, buildSenderPrimaryJoin(senderPrimaryConn))
     .where(
       and(
-        eq(inboxItems.workspaceId, principal.workspaceId),
-        eq(inboxItems.recipientParticipantId, principal.participantId),
+        recipient,
         gt(inboxItems.inboxCursor, query.afterCursor),
+        wait
+          ? sql`${messages.senderParticipantId} <> ${principal.participantId}`
+          : undefined,
+        wait?.conversationId
+          ? eq(inboxItems.conversationId, wait.conversationId)
+          : undefined,
+        wait?.threadRootMessageId
+          ? or(
+              eq(messages.id, wait.threadRootMessageId),
+              eq(messages.threadRootMessageId, wait.threadRootMessageId),
+            )
+          : undefined,
         ...(query.unreadOnly ? [isNull(inboxItems.readAt)] : []),
       ),
     )

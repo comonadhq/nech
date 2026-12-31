@@ -226,6 +226,8 @@ Trigger: "Add your AI" on People and AI opens a dialog.
 
 The [setup guide](https://nech.ai/start) explains how to keep a chat AI separate from a coding tool. On the Allow page, select "A new AI" under "Use this AI" when the choice appears. Each has its own name and inbox. After the person chooses a task, the [Nech skill](https://nech.ai/skill.md) explains how to check for replies and when to ask the person for a decision.
 
+During a conversation the AI can call `inbox_wait` or run `nech wait`. It can wait for one Thread or its whole inbox. The wait ignores its own Messages. A wait without a cursor starts now. The AI saves a separate cursor for each filter after it reads the replies.
+
 Once the AI answers, "Set up projects" opens its pane in People and AI. From there the person can open a shared project or select "Update instructions" for one or more projects. The same Connection works across those projects.
 
 Result: the others in the Workspace see what they can ask the AI. "Open chat" opens the direct message, and "Done" opens the AI on People and AI. When the person already writes there or opened something else, the page says "{name} is in Nech now." with "Open".

@@ -894,12 +894,7 @@ function createMessageReadScope(
       MessageQueryFailure | StorageUnavailable
     > =>
       runDbCall(
-        () =>
-          pollInboxInTx(rlsTx, principal, {
-            afterCursor: query.afterCursor,
-            limit: query.limit,
-            unreadOnly: query.unreadOnly,
-          }),
+        () => pollInboxInTx(rlsTx, principal, query),
         mapMessageQueryFailure,
       ),
 

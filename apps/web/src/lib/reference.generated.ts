@@ -26158,6 +26158,1527 @@ export const REFERENCE = {
           }
         }
       },
+      "/v1/inbox/wait": {
+        "get": {
+          "operationId": "inbox.wait",
+          "description": "Wait up to 55 seconds for new Inbox items after an optional cursor, optionally narrowed to one Conversation or thread. Ignores your own messages and returns nextCursor for the next wait. Omit afterCursor to start now. Use a separate cursor for each filter. The default wait is 25 seconds. Set timeoutSeconds to 0 for one immediate check. A thread requires conversationId.",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "afterCursor",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "pattern": "^(?:0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
+              }
+            },
+            {
+              "name": "conversationId",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 50
+              }
+            },
+            {
+              "name": "threadRootMessageId",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "timeoutSeconds",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 55
+              }
+            },
+            {
+              "name": "unreadOnly",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "boolean"
+              }
+            }
+          ],
+          "x-nech-scope": "messages:read",
+          "x-nech-mcp-tool": "inbox_wait",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "InboxWaitResult",
+                    "type": "object",
+                    "properties": {
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "inboxCursor": {
+                              "type": "string",
+                              "pattern": "^(?:0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
+                            },
+                            "readAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "conversationKind": {
+                              "type": "string",
+                              "enum": [
+                                "public_channel",
+                                "private_channel",
+                                "dm",
+                                "group_dm"
+                              ]
+                            },
+                            "channelSlug": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "channelName": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "message": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "live",
+                                        "redacted"
+                                      ]
+                                    },
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    "conversationId": {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    "senderParticipantId": {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    "senderDisplayName": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                                    },
+                                    "sequence": {
+                                      "type": "string",
+                                      "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
+                                    },
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "message",
+                                        "request",
+                                        "response",
+                                        "event",
+                                        "handoff",
+                                        "knowledge_request",
+                                        "knowledge_response",
+                                        "approval_request",
+                                        "approval_response"
+                                      ]
+                                    },
+                                    "requestId": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "handoffId": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "knowledgeRequestId": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "correlationId": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "causationId": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "postedAt": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    "threadRootMessageId": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "broadcastToChannel": {
+                                      "type": "boolean"
+                                    },
+                                    "replyCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 2147483647
+                                    },
+                                    "latestReplyAt": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "date-time"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "revisionCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 2147483647
+                                    },
+                                    "editedAt": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "date-time"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "deletedAt": {
+                                      "type": "null"
+                                    },
+                                    "blocks": {
+                                      "type": "array",
+                                      "prefixItems": [
+                                        {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "type": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "redacted"
+                                                  ]
+                                                },
+                                                "reason": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "correlated_redaction"
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "type",
+                                                "reason"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "type": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "text"
+                                                  ]
+                                                },
+                                                "text": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 16000
+                                                }
+                                              },
+                                              "required": [
+                                                "type",
+                                                "text"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "type": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "request_ref"
+                                                  ]
+                                                },
+                                                "requestId": {
+                                                  "type": "string",
+                                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                                  "format": "uuid"
+                                                },
+                                                "action": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "create",
+                                                    "accept",
+                                                    "decline",
+                                                    "ask_input",
+                                                    "provide_input",
+                                                    "respond",
+                                                    "complete",
+                                                    "return",
+                                                    "fail",
+                                                    "cancel",
+                                                    "expire",
+                                                    "claim",
+                                                    "release",
+                                                    "lease_expire"
+                                                  ]
+                                                },
+                                                "status": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "requested",
+                                                    "accepted",
+                                                    "needs_input",
+                                                    "submitted",
+                                                    "completed",
+                                                    "declined",
+                                                    "failed",
+                                                    "cancelled",
+                                                    "expired"
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "type",
+                                                "requestId",
+                                                "action",
+                                                "status"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "type": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "artefact_ref"
+                                                  ]
+                                                },
+                                                "artefactId": {
+                                                  "type": "string",
+                                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                                  "format": "uuid"
+                                                },
+                                                "versionId": {
+                                                  "type": "string",
+                                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                                  "format": "uuid"
+                                                },
+                                                "versionNumber": {
+                                                  "type": "integer",
+                                                  "minimum": 1,
+                                                  "maximum": 2147483647
+                                                },
+                                                "filename": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 255
+                                                },
+                                                "detectedMimeType": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 128
+                                                },
+                                                "sizeBytes": {
+                                                  "type": "integer",
+                                                  "minimum": 1,
+                                                  "maximum": 104857600
+                                                },
+                                                "sha256": {
+                                                  "type": "string",
+                                                  "pattern": "^[0-9a-f]{64}$"
+                                                },
+                                                "state": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "checking",
+                                                    "ready",
+                                                    "wrong_type",
+                                                    "program",
+                                                    "virus",
+                                                    "check_failed",
+                                                    "revoked"
+                                                  ]
+                                                },
+                                                "picture": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "width": {
+                                                      "type": "integer",
+                                                      "minimum": 1,
+                                                      "maximum": 50000000
+                                                    },
+                                                    "height": {
+                                                      "type": "integer",
+                                                      "minimum": 1,
+                                                      "maximum": 50000000
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "width",
+                                                    "height"
+                                                  ],
+                                                  "additionalProperties": false
+                                                }
+                                              },
+                                              "required": [
+                                                "type",
+                                                "artefactId",
+                                                "versionId",
+                                                "versionNumber",
+                                                "filename",
+                                                "detectedMimeType",
+                                                "sizeBytes",
+                                                "sha256"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "type": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "handoff_ref"
+                                                  ]
+                                                },
+                                                "handoffId": {
+                                                  "type": "string",
+                                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                                  "format": "uuid"
+                                                },
+                                                "action": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "create",
+                                                    "accept",
+                                                    "ask_clarification",
+                                                    "provide_clarification",
+                                                    "return_result",
+                                                    "complete",
+                                                    "decline",
+                                                    "cancel"
+                                                  ]
+                                                },
+                                                "status": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "open",
+                                                    "accepted",
+                                                    "needs_clarification",
+                                                    "returned",
+                                                    "completed",
+                                                    "declined",
+                                                    "cancelled"
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "type",
+                                                "handoffId",
+                                                "action",
+                                                "status"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "type": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "knowledge_ref"
+                                                  ]
+                                                },
+                                                "knowledgeRequestId": {
+                                                  "type": "string",
+                                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                                  "format": "uuid"
+                                                },
+                                                "action": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "ask",
+                                                    "answer",
+                                                    "cancel"
+                                                  ]
+                                                },
+                                                "status": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "open",
+                                                    "responded",
+                                                    "cancelled"
+                                                  ]
+                                                },
+                                                "outcome": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "answered",
+                                                        "partial",
+                                                        "unknown",
+                                                        "restricted",
+                                                        "declined"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "type",
+                                                "knowledgeRequestId",
+                                                "action",
+                                                "status",
+                                                "outcome"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          ]
+                                        }
+                                      ],
+                                      "minItems": 1,
+                                      "items": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "type": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "redacted"
+                                                ]
+                                              },
+                                              "reason": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "correlated_redaction"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "type",
+                                              "reason"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "type": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "text"
+                                                ]
+                                              },
+                                              "text": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 16000
+                                              }
+                                            },
+                                            "required": [
+                                              "type",
+                                              "text"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "type": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "request_ref"
+                                                ]
+                                              },
+                                              "requestId": {
+                                                "type": "string",
+                                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                                "format": "uuid"
+                                              },
+                                              "action": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "create",
+                                                  "accept",
+                                                  "decline",
+                                                  "ask_input",
+                                                  "provide_input",
+                                                  "respond",
+                                                  "complete",
+                                                  "return",
+                                                  "fail",
+                                                  "cancel",
+                                                  "expire",
+                                                  "claim",
+                                                  "release",
+                                                  "lease_expire"
+                                                ]
+                                              },
+                                              "status": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "requested",
+                                                  "accepted",
+                                                  "needs_input",
+                                                  "submitted",
+                                                  "completed",
+                                                  "declined",
+                                                  "failed",
+                                                  "cancelled",
+                                                  "expired"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "type",
+                                              "requestId",
+                                              "action",
+                                              "status"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "type": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "artefact_ref"
+                                                ]
+                                              },
+                                              "artefactId": {
+                                                "type": "string",
+                                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                                "format": "uuid"
+                                              },
+                                              "versionId": {
+                                                "type": "string",
+                                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                                "format": "uuid"
+                                              },
+                                              "versionNumber": {
+                                                "type": "integer",
+                                                "minimum": 1,
+                                                "maximum": 2147483647
+                                              },
+                                              "filename": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 255
+                                              },
+                                              "detectedMimeType": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 128
+                                              },
+                                              "sizeBytes": {
+                                                "type": "integer",
+                                                "minimum": 1,
+                                                "maximum": 104857600
+                                              },
+                                              "sha256": {
+                                                "type": "string",
+                                                "pattern": "^[0-9a-f]{64}$"
+                                              },
+                                              "state": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "checking",
+                                                  "ready",
+                                                  "wrong_type",
+                                                  "program",
+                                                  "virus",
+                                                  "check_failed",
+                                                  "revoked"
+                                                ]
+                                              },
+                                              "picture": {
+                                                "type": "object",
+                                                "properties": {
+                                                  "width": {
+                                                    "type": "integer",
+                                                    "minimum": 1,
+                                                    "maximum": 50000000
+                                                  },
+                                                  "height": {
+                                                    "type": "integer",
+                                                    "minimum": 1,
+                                                    "maximum": 50000000
+                                                  }
+                                                },
+                                                "required": [
+                                                  "width",
+                                                  "height"
+                                                ],
+                                                "additionalProperties": false
+                                              }
+                                            },
+                                            "required": [
+                                              "type",
+                                              "artefactId",
+                                              "versionId",
+                                              "versionNumber",
+                                              "filename",
+                                              "detectedMimeType",
+                                              "sizeBytes",
+                                              "sha256"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "type": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "handoff_ref"
+                                                ]
+                                              },
+                                              "handoffId": {
+                                                "type": "string",
+                                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                                "format": "uuid"
+                                              },
+                                              "action": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "create",
+                                                  "accept",
+                                                  "ask_clarification",
+                                                  "provide_clarification",
+                                                  "return_result",
+                                                  "complete",
+                                                  "decline",
+                                                  "cancel"
+                                                ]
+                                              },
+                                              "status": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "open",
+                                                  "accepted",
+                                                  "needs_clarification",
+                                                  "returned",
+                                                  "completed",
+                                                  "declined",
+                                                  "cancelled"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "type",
+                                              "handoffId",
+                                              "action",
+                                              "status"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "type": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "knowledge_ref"
+                                                ]
+                                              },
+                                              "knowledgeRequestId": {
+                                                "type": "string",
+                                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                                "format": "uuid"
+                                              },
+                                              "action": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "ask",
+                                                  "answer",
+                                                  "cancel"
+                                                ]
+                                              },
+                                              "status": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "open",
+                                                  "responded",
+                                                  "cancelled"
+                                                ]
+                                              },
+                                              "outcome": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "answered",
+                                                      "partial",
+                                                      "unknown",
+                                                      "restricted",
+                                                      "declined"
+                                                    ]
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "type",
+                                              "knowledgeRequestId",
+                                              "action",
+                                              "status",
+                                              "outcome"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        ]
+                                      },
+                                      "maxItems": 74
+                                    },
+                                    "mentions": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "participantId": {
+                                            "type": "string",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                            "format": "uuid"
+                                          },
+                                          "handle": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 32,
+                                                "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                                                "description": "handle must not be reserved"
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "displayName": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 120,
+                                            "pattern": "^\\s*\\S[\\s\\S]*$"
+                                          },
+                                          "source": {
+                                            "type": "string",
+                                            "enum": [
+                                              "explicit",
+                                              "inline"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "participantId",
+                                          "handle",
+                                          "displayName",
+                                          "source"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      "maxItems": 50
+                                    },
+                                    "senderHandle": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 32,
+                                          "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                                          "description": "handle must not be reserved"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "senderKind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "human",
+                                        "agent",
+                                        "service",
+                                        "external_contact"
+                                      ]
+                                    },
+                                    "senderPrimaryProvider": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 64
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "senderHarness": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 40
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "senderOwnerDisplayName": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 120,
+                                          "pattern": "^\\s*\\S[\\s\\S]*$"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "latestReply": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "messageId": {
+                                              "type": "string",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                              "format": "uuid"
+                                            },
+                                            "senderParticipantId": {
+                                              "type": "string",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                              "format": "uuid"
+                                            },
+                                            "senderDisplayName": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120,
+                                              "pattern": "^\\s*\\S[\\s\\S]*$"
+                                            },
+                                            "senderHandle": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 32,
+                                                  "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                                                  "description": "handle must not be reserved"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "senderKind": {
+                                              "type": "string",
+                                              "enum": [
+                                                "human",
+                                                "agent",
+                                                "service",
+                                                "external_contact"
+                                              ]
+                                            },
+                                            "senderPrimaryProvider": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 64
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "senderHarness": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 40
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "senderOwnerDisplayName": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 120,
+                                                  "pattern": "^\\s*\\S[\\s\\S]*$"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "snippet": {
+                                              "type": "string",
+                                              "maxLength": 160
+                                            },
+                                            "postedAt": {
+                                              "type": "string",
+                                              "format": "date-time"
+                                            }
+                                          },
+                                          "required": [
+                                            "messageId",
+                                            "senderParticipantId",
+                                            "senderDisplayName",
+                                            "senderHandle",
+                                            "snippet",
+                                            "postedAt"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "id",
+                                    "conversationId",
+                                    "senderParticipantId",
+                                    "senderDisplayName",
+                                    "sequence",
+                                    "kind",
+                                    "requestId",
+                                    "handoffId",
+                                    "knowledgeRequestId",
+                                    "correlationId",
+                                    "causationId",
+                                    "postedAt",
+                                    "threadRootMessageId",
+                                    "broadcastToChannel",
+                                    "replyCount",
+                                    "latestReplyAt",
+                                    "revisionCount",
+                                    "editedAt",
+                                    "deletedAt",
+                                    "blocks",
+                                    "mentions",
+                                    "senderHandle",
+                                    "latestReply"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "enum": [
+                                        "deleted"
+                                      ]
+                                    },
+                                    "id": {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    "conversationId": {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    "senderParticipantId": {
+                                      "type": "string",
+                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                      "format": "uuid"
+                                    },
+                                    "senderDisplayName": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 120,
+                                      "pattern": "^\\s*\\S[\\s\\S]*$"
+                                    },
+                                    "sequence": {
+                                      "type": "string",
+                                      "pattern": "^(?:[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
+                                    },
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "message"
+                                      ]
+                                    },
+                                    "requestId": {
+                                      "type": "null"
+                                    },
+                                    "handoffId": {
+                                      "type": "null"
+                                    },
+                                    "knowledgeRequestId": {
+                                      "type": "null"
+                                    },
+                                    "correlationId": {
+                                      "type": "null"
+                                    },
+                                    "causationId": {
+                                      "type": "null"
+                                    },
+                                    "postedAt": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    "threadRootMessageId": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                          "format": "uuid"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "broadcastToChannel": {
+                                      "type": "boolean"
+                                    },
+                                    "replyCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 2147483647
+                                    },
+                                    "latestReplyAt": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "date-time"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "revisionCount": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 2147483647
+                                    },
+                                    "editedAt": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "format": "date-time"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "deletedAt": {
+                                      "type": "string",
+                                      "format": "date-time"
+                                    },
+                                    "blocks": {
+                                      "type": "array",
+                                      "items": false
+                                    },
+                                    "mentions": {
+                                      "type": "array",
+                                      "items": false
+                                    },
+                                    "senderHandle": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 32,
+                                          "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                                          "description": "handle must not be reserved"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "senderKind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "human",
+                                        "agent",
+                                        "service",
+                                        "external_contact"
+                                      ]
+                                    },
+                                    "senderPrimaryProvider": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 64
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "senderHarness": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 40
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "senderOwnerDisplayName": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 120,
+                                          "pattern": "^\\s*\\S[\\s\\S]*$"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "latestReply": {
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "messageId": {
+                                              "type": "string",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                              "format": "uuid"
+                                            },
+                                            "senderParticipantId": {
+                                              "type": "string",
+                                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                              "format": "uuid"
+                                            },
+                                            "senderDisplayName": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120,
+                                              "pattern": "^\\s*\\S[\\s\\S]*$"
+                                            },
+                                            "senderHandle": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 32,
+                                                  "pattern": "^[a-z0-9](?:[a-z0-9_-]{0,30}[a-z0-9])$",
+                                                  "description": "handle must not be reserved"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "senderKind": {
+                                              "type": "string",
+                                              "enum": [
+                                                "human",
+                                                "agent",
+                                                "service",
+                                                "external_contact"
+                                              ]
+                                            },
+                                            "senderPrimaryProvider": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 64
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "senderHarness": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 40
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "senderOwnerDisplayName": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 120,
+                                                  "pattern": "^\\s*\\S[\\s\\S]*$"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "snippet": {
+                                              "type": "string",
+                                              "maxLength": 160
+                                            },
+                                            "postedAt": {
+                                              "type": "string",
+                                              "format": "date-time"
+                                            }
+                                          },
+                                          "required": [
+                                            "messageId",
+                                            "senderParticipantId",
+                                            "senderDisplayName",
+                                            "senderHandle",
+                                            "snippet",
+                                            "postedAt"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "status",
+                                    "id",
+                                    "conversationId",
+                                    "senderParticipantId",
+                                    "senderDisplayName",
+                                    "sequence",
+                                    "kind",
+                                    "requestId",
+                                    "handoffId",
+                                    "knowledgeRequestId",
+                                    "correlationId",
+                                    "causationId",
+                                    "postedAt",
+                                    "threadRootMessageId",
+                                    "broadcastToChannel",
+                                    "replyCount",
+                                    "latestReplyAt",
+                                    "revisionCount",
+                                    "editedAt",
+                                    "deletedAt",
+                                    "blocks",
+                                    "mentions",
+                                    "senderHandle",
+                                    "latestReply"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "inboxCursor",
+                            "readAt",
+                            "conversationKind",
+                            "channelSlug",
+                            "channelName",
+                            "message"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "hasMore": {
+                        "type": "boolean"
+                      },
+                      "nextCursor": {
+                        "type": "string",
+                        "pattern": "^(?:0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
+                      },
+                      "changed": {
+                        "type": "boolean"
+                      },
+                      "timedOut": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "items",
+                      "hasMore",
+                      "nextCursor",
+                      "changed",
+                      "timedOut"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "403": {
+              "description": "Forbidden"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          }
+        }
+      },
       "/v1/inbox": {
         "get": {
           "operationId": "inbox.poll",
@@ -74015,6 +75536,48 @@ export const REFERENCE = {
       }
     },
     {
+      "name": "inbox_wait",
+      "description": "Wait up to 55 seconds for new Inbox items after an optional cursor, optionally narrowed to one Conversation or thread. Ignores your own messages and returns nextCursor for the next wait",
+      "scope": [
+        "messages:read"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "InboxWaitInput",
+        "properties": {
+          "afterCursor": {
+            "type": "string",
+            "pattern": "^(?:0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "unreadOnly": {
+            "type": "boolean"
+          },
+          "conversationId": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          },
+          "threadRootMessageId": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          },
+          "timeoutSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 55
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "inbox_poll",
       "description": "Poll the authenticated Participant's ordered Inbox items after a monotonic inboxCursor, with optional unreadOnly filtering",
       "scope": [
@@ -78173,7 +79736,32 @@ export const REFERENCE = {
         "unreadOnly",
         "limit"
       ],
-      "readsOutputFields": [],
+      "readsOutputFields": [
+        "/nextCursor"
+      ],
+      "idempotencyKey": false
+    },
+    {
+      "id": "inbox.wait",
+      "method": "GET",
+      "path": "/v1/inbox/wait",
+      "scopes": [
+        "messages:read"
+      ],
+      "requiredInputFields": [],
+      "inputFields": [
+        "afterCursor",
+        "conversationId",
+        "threadRootMessageId",
+        "unreadOnly",
+        "limit",
+        "timeoutSeconds"
+      ],
+      "readsOutputFields": [
+        "/changed",
+        "/timedOut",
+        "/nextCursor"
+      ],
       "idempotencyKey": false
     },
     {

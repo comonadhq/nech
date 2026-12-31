@@ -461,6 +461,11 @@ export const InboxPollInputSchema = Schema.Struct({
 export type InboxPollInput = Schema.Schema.Type<typeof InboxPollInputSchema>;
 
 export interface InboxPollQuery {
+  readonly wait?: {
+    readonly startAtLatest: boolean;
+    readonly conversationId?: ConversationId | undefined;
+    readonly threadRootMessageId?: MessageId | undefined;
+  };
   readonly afterCursor: bigint;
   readonly limit: number;
   readonly unreadOnly: boolean;

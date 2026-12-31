@@ -1394,3 +1394,114 @@ describe("[control:message-files-cli] a message with only a file", () => {
       }
   });
 });
+
+describe("[control:wait-cli] nech wait", () => {
+  const timeout = (nextCursor: string) =>
+    Response.json({
+      changed: false,
+      timedOut: true,
+      items: [],
+      hasMore: false,
+      nextCursor,
+    });
+  test("resolves a channel once, chains bounded waits and emits only the last JSON page", async () => {
+    const { run, calls } = setup();
+    const result = await run(
+      [
+        "wait",
+        "--conversation",
+        "#general",
+        "--thread",
+        other,
+        "--after",
+        "7",
+        "--unread-only",
+        "--limit",
+        "2",
+        "--timeout",
+        "2m",
+      ],
+      (url) => {
+        if (url.pathname === "/v1/workspace-shell")
+          return Response.json({
+            activeConversation: {
+              kind: "channel",
+              channel: { slug: "general", conversationId: id },
+            },
+          });
+        return timeout(String(6 + calls.length));
+      },
+    );
+    expect(result.exit).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({
+      changed: false,
+      timedOut: true,
+      items: [],
+      hasMore: false,
+      nextCursor: "10",
+    });
+    expect(
+      calls.slice(1).map(({ url }) => Object.fromEntries(url.searchParams)),
+    ).toEqual(
+      ["55", "55", "10"].map((timeoutSeconds, i) => ({
+        afterCursor: String(i + 7),
+        conversationId: id,
+        threadRootMessageId: other,
+        unreadOnly: "true",
+        limit: "2",
+        timeoutSeconds,
+      })),
+    );
+  });
+  test("stops on changed and prints the continuation for wait and poll", async () => {
+    for (const args of [
+      ["wait", "--timeout", "30m"],
+      ["wait", "--timeout", "30s"],
+      ["inbox", "poll"],
+    ]) {
+      const { run, calls } = setup();
+      const result = await run(
+        args,
+        () =>
+          Response.json({
+            changed: true,
+            timedOut: false,
+            items: [{ inboxCursor: "9" }],
+            hasMore: false,
+            nextCursor: "9",
+          }),
+        { human: true },
+      );
+      expect(result.stdout).toContain("Next: nech wait --after 9");
+      expect(calls).toHaveLength(1);
+      if (args[0] === "wait")
+        expect(calls[0]?.url.searchParams.get("timeoutSeconds")).toBe(
+          args[2] === "30s" ? "30" : "55",
+        );
+    }
+  });
+  test("a signal ends a long wait without starting another request", async () => {
+    const { run, calls } = setup();
+    const controller = new AbortController();
+    const result = await run(
+      ["wait", "--timeout", "120"],
+      () => {
+        controller.abort();
+        return timeout("1");
+      },
+      { deps: { signal: controller.signal } },
+    );
+    expect(result.exit).toBe(130);
+    expect(calls).toHaveLength(1);
+  });
+  test.each([
+    ["--timeout", "31m"],
+    ["--timeout", "1.5"],
+    ["--limit", "51"],
+    ["--thread", other],
+  ])("rejects %s %s before making a request", async (flag, value) => {
+    const { run, calls } = setup();
+    expect((await run(["wait", flag, value])).exit).toBe(2);
+    expect(calls).toHaveLength(0);
+  });
+});

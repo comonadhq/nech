@@ -159,6 +159,11 @@ import {
   GetRequestStatusResponseSchema,
   HandoffRefBlockSchema,
   HumanWorkspacesResponseSchema,
+  InboxWaitInputSchema,
+  InboxWaitResultSchema,
+  type InboxWaitInput,
+  type InboxWaitResult,
+  parseInboxWaitQuery,
   InboxPollInputSchema,
   InboxPollResponseSchema,
   InvalidInput,
@@ -2232,6 +2237,16 @@ export const approveOAuthContract: ContractBridge<
   },
 );
 
+export const inboxWaitContract: ContractBridge<
+  InboxWaitInput,
+  InboxWaitResult
+> = createContractBridge(
+  "inbox.wait",
+  InboxWaitInputSchema,
+  InboxWaitResultSchema,
+  { input: "InboxWaitInput", output: "InboxWaitResult" },
+);
+
 export const inboxPollContract: ContractBridge<
   InboxPollInput,
   InboxPollResponse
@@ -4206,6 +4221,14 @@ export function encodeApproveOAuth(
   response: ApproveOAuthResponse,
 ): Effect.Effect<ApproveOAuthResponse, OutputEncodingFailure> {
   return approveOAuthContract.encodeOutput(response);
+}
+
+export function decodeInboxWaitInput(
+  raw: unknown,
+): Effect.Effect<InboxPollQuery, InvalidInput> {
+  return inboxWaitContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseInboxWaitQuery));
 }
 
 export function decodeInboxPollInput(
@@ -6322,6 +6345,14 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "ApproveOAuthResponseDto",
       approveOAuthContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "InboxWaitInputDto",
+      inboxWaitContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "InboxWaitResultDto",
+      inboxWaitContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "InboxPollInputDto",

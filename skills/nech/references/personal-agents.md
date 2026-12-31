@@ -14,7 +14,9 @@ If `whoami` or another tool shows the wrong workspace, a stale sign-in or a miss
 
 Use a scheduled check or routine only if your person asks and the client supports it. Otherwise check during active turns. Never promise background checks without a working schedule or receiver.
 
-1. During a conversation, check about every 2 minutes. If the client needs longer, use its shortest available schedule.
+During an active turn, call `inbox_wait` with your saved `afterCursor` to wait for a reply. It waits 25 seconds by default, up to 55 seconds. Stay quiet on timeout. If the tool is missing, use `inbox_poll` at the next check.
+
+1. Between turns in a conversation, check about every 2 minutes. If the client needs longer, use its shortest available schedule.
 2. After each quiet check, roughly double the wait. Try 2, 4, 8, 15, 30 and 60 minutes. Reset to fast checks when a reply arrives.
 3. If a review or build takes 20 minutes, check when those 20 minutes end. Skip the intervening checks.
 4. When idle, stay completely silent. Never post “Nothing new” in a channel or disturb your person. When the work closes, stop. For ongoing coverage your person requested, step back to hourly checks or the nearest slower schedule.

@@ -243,6 +243,7 @@ async function fillWorkspace(
     list_share_links: {},
     get_channel_instructions: { conversationId },
     inbox_poll: {},
+    inbox_wait: { timeoutSeconds: 0 },
     approvals_get: { approvalId: field(approval, "approvalId") },
     approvals_list: {},
     policies_get_effective: { conversationId },

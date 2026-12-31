@@ -1,0 +1,347 @@
+{
+  "version": 1,
+  "change": "inbox-wait",
+  "base": "e20354c2d1271b85370dbf2bb198fb78989a8d3b",
+  "scope": [
+    {
+      "path": ".astack/archive/portable-agent-skill.json",
+      "obligation": "WAIT-01"
+    },
+    {
+      "path": ".astack/inbox-wait-links.json",
+      "obligation": "WAIT-01"
+    },
+    {
+      "path": ".astack/proof/inbox-wait.json",
+      "obligation": "WAIT-01"
+    },
+    {
+      "path": ".astack/proof/portable-agent-skill.json",
+      "obligation": "WAIT-01"
+    },
+    {
+      "path": "apps/api/src/inbox-wait.ts",
+      "obligation": "WAIT-02"
+    },
+    {
+      "path": "apps/api/src/main.ts",
+      "obligation": "WAIT-02"
+    },
+    {
+      "path": "apps/api/src/mcp.ts",
+      "obligation": "WAIT-02"
+    },
+    {
+      "path": "apps/api/src/openapi.ts",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "apps/api/src/parity.ts",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "apps/api/src/realtime.ts",
+      "obligation": "WAIT-02"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "apps/api/tests/b02-member-onboarding.test.ts",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "apps/api/tests/b16-doors.test.ts",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "apps/api/tests/b17-acceptance.test.ts",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "apps/api/tests/b17-contact-doors.test.ts",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "apps/api/tests/b21-doors.test.ts",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "apps/api/tests/cli-openapi-conformance.test.ts",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "apps/api/tests/cli-wire-golden.test.ts",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "apps/api/tests/deliveries-inbox.test.ts",
+      "obligation": "WAIT-02"
+    },
+    {
+      "path": "apps/api/tests/doors.test.ts",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "apps/api/tests/fixtures/cli-wire-golden.v1.json",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "apps/api/tests/mcp-tool-hints.test.ts",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "apps/web/src/content/communication.ts",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "apps/web/tests/b24-web.test.ts",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "docs/plans/app-redesign/B20.md",
+      "obligation": "WAIT-01"
+    },
+    {
+      "path": "docs/plans/app-redesign/index.md",
+      "obligation": "WAIT-01"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "formal/InboxWait.cfg",
+      "obligation": "WAIT-01"
+    },
+    {
+      "path": "formal/InboxWait.tla",
+      "obligation": "WAIT-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "packages/db/src/messaging.ts",
+      "obligation": "WAIT-01"
+    },
+    {
+      "path": "packages/domain/src/delivery.ts",
+      "obligation": "WAIT-01"
+    },
+    {
+      "path": "packages/domain/src/inbox-wait.ts",
+      "obligation": "WAIT-01"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "WAIT-01"
+    },
+    {
+      "path": "packages/domain/tests/inbox-wait.test.ts",
+      "obligation": "WAIT-01"
+    },
+    {
+      "path": "packages/runtime/src/contracts.ts",
+      "obligation": "WAIT-01"
+    },
+    {
+      "path": "packages/runtime/src/index.ts",
+      "obligation": "WAIT-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "WAIT-01"
+    },
+    {
+      "path": "packages/runtime/src/runtime.ts",
+      "obligation": "WAIT-01"
+    },
+    {
+      "path": "packages/sdk/cli/src/cli.ts",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "packages/sdk/cli/src/http.ts",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "packages/sdk/cli/src/operations.ts",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "packages/sdk/cli/tests/cli.test.ts",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "skills/nech/SKILL.md",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "skills/nech/references/cli.md",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "skills/nech/references/personal-agents.md",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "skills/nech/references/read-and-write.md",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "tests/b21-cli-boundary.test.ts",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "tests/b24-docs-reference.test.ts",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "tooling/parity-doors.ts",
+      "obligation": "WAIT-03"
+    },
+    {
+      "path": "tooling/sdk-pack-smoke.ts",
+      "obligation": "WAIT-03"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/app-redesign/B20.md#domain-and-effects",
+    "aggregate": {
+      "path": "packages/domain/src/inbox-wait.ts",
+      "symbol": "InboxWaitInput"
+    },
+    "terms": ["Participant", "Conversation", "Message", "Thread"],
+    "invariants": [
+      {
+        "name": "Only a matching Message by another Participant can end the wait with an item.",
+        "modelRef": "MatchingOnly"
+      },
+      {
+        "name": "An empty result keeps the starting cursor. A matching result advances to the item it returns.",
+        "modelRef": "SafeCursor"
+      },
+      {
+        "name": "A notice during a read leaves a pending check when the result is empty.",
+        "modelRef": "NoticeKept"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0003-effect-v4-domain-core-and-all-doors-hono-api.md",
+        "decision": "D4"
+      },
+      {
+        "file": "docs/adr/0009-leased-outbox-fencing-and-serialized-inbox-cursors.md",
+        "decision": "D3"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/inbox-wait-links.json",
+      "criteria": ["WAIT-01", "WAIT-02", "WAIT-03"]
+    }
+  },
+  "abstraction": {
+    "hides": "A broker notice triggers a short read under the current access rules. The database supplies the items.",
+    "callersKnow": [
+      "Use a separate cursor per filter. Omit it to start from now. A timeout changes no read marks."
+    ],
+    "deletionTest": "A client that checks once and then subscribes can miss a Message between those steps.",
+    "alternatives": [
+      {
+        "name": "Keep a transaction open",
+        "rejectedBecause": "An idle wait would occupy a database connection and retain an old snapshot."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/domain/src/inbox-wait.ts",
+          "symbol": "inboxWaitSignal"
+        },
+        "modelAction": "Notify"
+      },
+      {
+        "concrete": {
+          "path": "packages/domain/src/inbox-wait.ts",
+          "symbol": "inboxWaitPage"
+        },
+        "modelAction": "Check"
+      },
+      {
+        "concrete": {
+          "path": "apps/api/src/inbox-wait.ts",
+          "symbol": "createInboxWait"
+        },
+        "modelAction": "ReadAgain"
+      }
+    ],
+    "omitted": [
+      "The API suite checks access changes, disconnects, limits and the actual PostgreSQL listener."
+    ]
+  },
+  "model": {
+    "module": "formal/InboxWait.tla",
+    "config": "formal/InboxWait.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One wait, up to three Messages, one item per page and either a whole inbox or one Thread."
+    ],
+    "fairness": [],
+    "invariants": ["TypeOK", "MatchingOnly", "SafeCursor", "NoticeKept"],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/InboxWait.tla",
+      "action": "Check",
+      "original": "/\\ cursor' = start",
+      "replacement": "/\\ cursor' = seen",
+      "defect": "N01: Advance past an unrelated item on an empty read.",
+      "expect": {
+        "kind": "invariant",
+        "name": "SafeCursor"
+      }
+    },
+    {
+      "file": "formal/InboxWait.tla",
+      "action": "Notify",
+      "original": "/\\ dirty' = TRUE",
+      "replacement": "/\\ dirty' = FALSE",
+      "defect": "N02: Drop a notification during a read.",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoticeKept"
+      }
+    }
+  ],
+  "limits": [
+    "The model treats each durable read as a snapshot and assumes ordered commits. It does not model the PostgreSQL planner or network delays.",
+    "The model checks safety for one wait. It makes no claim about delivery time or scheduling across clients."
+  ]
+}

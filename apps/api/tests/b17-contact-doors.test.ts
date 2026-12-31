@@ -305,8 +305,8 @@ test("[control:b17-knowledge-doors] contacts ask, answer, cancel and see only gr
 test("[control:b17-doors-parity] every contact tool requires a contact and DELETE uses only query parameters", () =>
   withConnect(async (f) => {
     const doors = listProjectedDoors(createAppRouter());
-    expect(doors).toHaveLength(176);
-    expect(doors.filter((d) => isMcpProjectedMeta(d.meta))).toHaveLength(94);
+    expect(doors).toHaveLength(177);
+    expect(doors.filter((d) => isMcpProjectedMeta(d.meta))).toHaveLength(95);
     expect(API_ERROR_CODES).toHaveLength(43);
     const { token } = await f.join();
     const tools = [
