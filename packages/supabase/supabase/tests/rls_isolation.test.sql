@@ -1,6 +1,6 @@
 begin;
 
-select plan(1383);
+select plan(1385);
 
 savepoint sandbox;
 grant usage on schema extensions to nech_tenant;
@@ -8205,6 +8205,8 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.end_messages_below_removed_data()'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
     ('private.find_inline_mentions(uuid, jsonb)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
     ('private.pending_message_blocker(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
+    ('private.list_pending_messages_with_blocks_in_tx(integer)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
+    ('private.clear_structured_message_copies()'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer}'::text[]),
     ('private.list_pending_messages_in_tx(integer)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
     ('private.decide_pending_message_in_tx(uuid, text, text, text, text, text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
     ('private.list_held_texts_in_tx(integer)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),

@@ -1,5 +1,6 @@
 "use client";
 
+import { StructuredDataCard } from "../structured-data-card";
 import { Alert, Label, Textarea } from "@nech/ui";
 import { useQueryState } from "nuqs";
 import * as React from "react";
@@ -253,6 +254,11 @@ export function PendingAnswerCard({
           <p className="text-sm">{limits}</p>
         )}
       </div>
+      {pending.kind === "message"
+        ? pending.item.dataBlocks?.map((block, index) => (
+            <StructuredDataCard key={index} block={block} />
+          ))
+        : null}
       {pending.kind === "message" ? heldFiles : null}
       <AlsoWrote
         what={pending.kind === "answer" ? "question" : "message"}

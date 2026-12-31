@@ -261,6 +261,7 @@ describe("packages/domain messaging contracts and aggregate", () => {
         "answer_waits_for_person",
         "create",
         "create_ws",
+        "data",
         "extract",
         "files",
         "h",

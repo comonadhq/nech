@@ -464,6 +464,12 @@ export interface ListPendingAnswersResponseDto {
       readonly conversationId: string;
       readonly kind: "public_channel" | "private_channel" | "dm" | "group_dm";
     };
+    readonly dataBlocks?: readonly ({
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
+    })[];
     readonly expiresAt: string;
     readonly filenames: readonly (string)[];
     readonly goesOut?: {
@@ -1362,10 +1368,19 @@ export interface PointerWakeWebhookDto {
 
 export type ParticipantScopeDto = "messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write" | "invitations:write";
 
-export interface TextBlockDto {
+export type ClientMessageBlockDto = {
   readonly text: string;
   readonly type: "text";
-}
+} | {
+  readonly data: import("./structured-data").DataPayload;
+  readonly schema?: string;
+  readonly title?: string;
+  readonly type: "data";
+};
+
+export type TextBlockDto = Extract<ClientMessageBlockDto, {readonly type:"text"}>;
+
+export type DataBlockDto = Extract<ClientMessageBlockDto, {readonly type:"data"}>;
 
 export interface RequestRefBlockDto {
   readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
@@ -1411,6 +1426,11 @@ export type StoredBlockDto = {
 } | {
   readonly text: string;
   readonly type: "text";
+} | {
+  readonly data: import("./structured-data").DataPayload;
+  readonly schema?: string;
+  readonly title?: string;
+  readonly type: "data";
 } | {
   readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
   readonly requestId: string;
@@ -1473,6 +1493,11 @@ export type ConversationMessageDto = {
     readonly text: string;
     readonly type: "text";
   } | {
+    readonly data: import("./structured-data").DataPayload;
+    readonly schema?: string;
+    readonly title?: string;
+    readonly type: "data";
+  } | {
     readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
@@ -1508,6 +1533,11 @@ export type ConversationMessageDto = {
   } | {
     readonly text: string;
     readonly type: "text";
+  } | {
+    readonly data: import("./structured-data").DataPayload;
+    readonly schema?: string;
+    readonly title?: string;
+    readonly type: "data";
   } | {
     readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
@@ -1647,6 +1677,11 @@ export interface SendMessageInputDto {
   readonly blocks: readonly ({
     readonly text: string;
     readonly type: "text";
+  } | {
+    readonly data: import("./structured-data").DataPayload;
+    readonly schema?: string;
+    readonly title?: string;
+    readonly type: "data";
   })[];
   readonly broadcastToChannel?: boolean;
   readonly causationId?: string;
@@ -1677,9 +1712,19 @@ export interface ScheduleMessageInputDto {
   readonly blocks: readonly [{
     readonly text: string;
     readonly type: "text";
+  } | {
+    readonly data: import("./structured-data").DataPayload;
+    readonly schema?: string;
+    readonly title?: string;
+    readonly type: "data";
   }, ...({
     readonly text: string;
     readonly type: "text";
+  } | {
+    readonly data: import("./structured-data").DataPayload;
+    readonly schema?: string;
+    readonly title?: string;
+    readonly type: "data";
   })[]];
   readonly broadcastToChannel?: boolean;
   readonly conversationId: string;
@@ -1707,9 +1752,19 @@ export interface ListScheduledMessagesResponseDto {
     readonly blocks: readonly [{
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
     }, ...({
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
     })[]];
     readonly broadcastToChannel: boolean;
     readonly conversationId: string;
@@ -1725,9 +1780,19 @@ export interface ListScheduledMessagesResponseDto {
     readonly blocks: readonly [{
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
     }, ...({
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
     })[]];
     readonly broadcastToChannel: boolean;
     readonly conversationId: string;
@@ -1745,9 +1810,19 @@ export interface ListScheduledMessagesResponseDto {
     readonly blocks: readonly [{
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
     }, ...({
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
     })[]];
     readonly broadcastToChannel: boolean;
     readonly conversationId: string;
@@ -1765,9 +1840,19 @@ export interface ListScheduledMessagesResponseDto {
     readonly blocks: readonly [{
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
     }, ...({
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
     })[]];
     readonly broadcastToChannel: boolean;
     readonly cancelledAt: string;
@@ -1785,9 +1870,19 @@ export interface ListScheduledMessagesResponseDto {
     readonly blocks: readonly [{
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
     }, ...({
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
     })[]];
     readonly broadcastToChannel: boolean;
     readonly conversationId: string;
@@ -1894,9 +1989,19 @@ export interface EditMessageInputDto {
   readonly blocks: readonly [{
     readonly text: string;
     readonly type: "text";
+  } | {
+    readonly data: import("./structured-data").DataPayload;
+    readonly schema?: string;
+    readonly title?: string;
+    readonly type: "data";
   }, ...({
     readonly text: string;
     readonly type: "text";
+  } | {
+    readonly data: import("./structured-data").DataPayload;
+    readonly schema?: string;
+    readonly title?: string;
+    readonly type: "data";
   })[]];
   readonly conversationId: string;
   readonly expectedRevision?: number;
@@ -1911,6 +2016,11 @@ export interface EditMessageResponseDto {
   } | {
     readonly text: string;
     readonly type: "text";
+  } | {
+    readonly data: import("./structured-data").DataPayload;
+    readonly schema?: string;
+    readonly title?: string;
+    readonly type: "data";
   } | {
     readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
@@ -1947,6 +2057,11 @@ export interface EditMessageResponseDto {
   } | {
     readonly text: string;
     readonly type: "text";
+  } | {
+    readonly data: import("./structured-data").DataPayload;
+    readonly schema?: string;
+    readonly title?: string;
+    readonly type: "data";
   } | {
     readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
@@ -2043,6 +2158,11 @@ export interface ListThreadMessagesResponseDto {
       readonly text: string;
       readonly type: "text";
     } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
+    } | {
       readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
@@ -2078,6 +2198,11 @@ export interface ListThreadMessagesResponseDto {
     } | {
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
     } | {
       readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
@@ -2219,6 +2344,11 @@ export interface ListThreadMessagesResponseDto {
       readonly text: string;
       readonly type: "text";
     } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
+    } | {
       readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
@@ -2254,6 +2384,11 @@ export interface ListThreadMessagesResponseDto {
     } | {
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
     } | {
       readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
@@ -2847,6 +2982,11 @@ export interface ListMessagesResponseDto {
       readonly text: string;
       readonly type: "text";
     } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
+    } | {
       readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
@@ -2882,6 +3022,11 @@ export interface ListMessagesResponseDto {
     } | {
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
     } | {
       readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
@@ -3030,6 +3175,11 @@ export interface MessageRevisionDto {
     readonly text: string;
     readonly type: "text";
   } | {
+    readonly data: import("./structured-data").DataPayload;
+    readonly schema?: string;
+    readonly title?: string;
+    readonly type: "data";
+  } | {
     readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
@@ -3065,6 +3215,11 @@ export interface MessageRevisionDto {
   } | {
     readonly text: string;
     readonly type: "text";
+  } | {
+    readonly data: import("./structured-data").DataPayload;
+    readonly schema?: string;
+    readonly title?: string;
+    readonly type: "data";
   } | {
     readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
@@ -3113,6 +3268,11 @@ export interface ListMessageRevisionsResponseDto {
     readonly text: string;
     readonly type: "text";
   } | {
+    readonly data: import("./structured-data").DataPayload;
+    readonly schema?: string;
+    readonly title?: string;
+    readonly type: "data";
+  } | {
     readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
@@ -3148,6 +3308,11 @@ export interface ListMessageRevisionsResponseDto {
   } | {
     readonly text: string;
     readonly type: "text";
+  } | {
+    readonly data: import("./structured-data").DataPayload;
+    readonly schema?: string;
+    readonly title?: string;
+    readonly type: "data";
   } | {
     readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
@@ -3194,6 +3359,11 @@ export interface ListMessageRevisionsResponseDto {
       readonly text: string;
       readonly type: "text";
     } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
+    } | {
       readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
@@ -3229,6 +3399,11 @@ export interface ListMessageRevisionsResponseDto {
     } | {
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
     } | {
       readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
@@ -3272,6 +3447,11 @@ export interface SearchMessageHitDto {
     readonly text: string;
     readonly type: "text";
   } | {
+    readonly data: import("./structured-data").DataPayload;
+    readonly schema?: string;
+    readonly title?: string;
+    readonly type: "data";
+  } | {
     readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
@@ -3307,6 +3487,11 @@ export interface SearchMessageHitDto {
   } | {
     readonly text: string;
     readonly type: "text";
+  } | {
+    readonly data: import("./structured-data").DataPayload;
+    readonly schema?: string;
+    readonly title?: string;
+    readonly type: "data";
   } | {
     readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
@@ -3383,6 +3568,11 @@ export interface SearchMessagesResponseDto {
       readonly text: string;
       readonly type: "text";
     } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
+    } | {
       readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
@@ -3418,6 +3608,11 @@ export interface SearchMessagesResponseDto {
     } | {
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
     } | {
       readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
@@ -3934,6 +4129,11 @@ export type WorkspaceShellMessageDto = {
     readonly text: string;
     readonly type: "text";
   } | {
+    readonly data: import("./structured-data").DataPayload;
+    readonly schema?: string;
+    readonly title?: string;
+    readonly type: "data";
+  } | {
     readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
@@ -3969,6 +4169,11 @@ export type WorkspaceShellMessageDto = {
   } | {
     readonly text: string;
     readonly type: "text";
+  } | {
+    readonly data: import("./structured-data").DataPayload;
+    readonly schema?: string;
+    readonly title?: string;
+    readonly type: "data";
   } | {
     readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
@@ -4234,6 +4439,11 @@ export interface WorkspaceShellResponseDto {
       readonly text: string;
       readonly type: "text";
     } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
+    } | {
       readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
@@ -4269,6 +4479,11 @@ export interface WorkspaceShellResponseDto {
     } | {
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
     } | {
       readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
@@ -4843,6 +5058,11 @@ export interface InboxWaitResultDto {
         readonly text: string;
         readonly type: "text";
       } | {
+        readonly data: import("./structured-data").DataPayload;
+        readonly schema?: string;
+        readonly title?: string;
+        readonly type: "data";
+      } | {
         readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
         readonly requestId: string;
         readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
@@ -4878,6 +5098,11 @@ export interface InboxWaitResultDto {
       } | {
         readonly text: string;
         readonly type: "text";
+      } | {
+        readonly data: import("./structured-data").DataPayload;
+        readonly schema?: string;
+        readonly title?: string;
+        readonly type: "data";
       } | {
         readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
         readonly requestId: string;
@@ -5038,6 +5263,11 @@ export interface InboxItemDto {
       readonly text: string;
       readonly type: "text";
     } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
+    } | {
       readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
@@ -5073,6 +5303,11 @@ export interface InboxItemDto {
     } | {
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
     } | {
       readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
@@ -5224,6 +5459,11 @@ export interface InboxPollResponseDto {
         readonly text: string;
         readonly type: "text";
       } | {
+        readonly data: import("./structured-data").DataPayload;
+        readonly schema?: string;
+        readonly title?: string;
+        readonly type: "data";
+      } | {
         readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
         readonly requestId: string;
         readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
@@ -5259,6 +5499,11 @@ export interface InboxPollResponseDto {
       } | {
         readonly text: string;
         readonly type: "text";
+      } | {
+        readonly data: import("./structured-data").DataPayload;
+        readonly schema?: string;
+        readonly title?: string;
+        readonly type: "data";
       } | {
         readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
         readonly requestId: string;
@@ -6260,6 +6505,11 @@ export type HandoffManifestItemDto = {
     readonly text: string;
     readonly type: "text";
   } | {
+    readonly data: import("./structured-data").DataPayload;
+    readonly schema?: string;
+    readonly title?: string;
+    readonly type: "data";
+  } | {
     readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
@@ -6295,6 +6545,11 @@ export type HandoffManifestItemDto = {
   } | {
     readonly text: string;
     readonly type: "text";
+  } | {
+    readonly data: import("./structured-data").DataPayload;
+    readonly schema?: string;
+    readonly title?: string;
+    readonly type: "data";
   } | {
     readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
@@ -6436,6 +6691,11 @@ export interface HandoffManifestDto {
       readonly text: string;
       readonly type: "text";
     } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
+    } | {
       readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
@@ -6471,6 +6731,11 @@ export interface HandoffManifestDto {
     } | {
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
     } | {
       readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
@@ -6758,6 +7023,11 @@ export interface GetHandoffResponseDto {
       readonly text: string;
       readonly type: "text";
     } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
+    } | {
       readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
@@ -6793,6 +7063,11 @@ export interface GetHandoffResponseDto {
     } | {
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
     } | {
       readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
@@ -6900,6 +7175,11 @@ export interface GetHandoffResponseDto {
         readonly text: string;
         readonly type: "text";
       } | {
+        readonly data: import("./structured-data").DataPayload;
+        readonly schema?: string;
+        readonly title?: string;
+        readonly type: "data";
+      } | {
         readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
         readonly requestId: string;
         readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
@@ -6935,6 +7215,11 @@ export interface GetHandoffResponseDto {
       } | {
         readonly text: string;
         readonly type: "text";
+      } | {
+        readonly data: import("./structured-data").DataPayload;
+        readonly schema?: string;
+        readonly title?: string;
+        readonly type: "data";
       } | {
         readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
         readonly requestId: string;
@@ -8770,6 +9055,11 @@ export interface OversightListMessagesResponseDto {
       readonly text: string;
       readonly type: "text";
     } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
+    } | {
       readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
@@ -8805,6 +9095,11 @@ export interface OversightListMessagesResponseDto {
     } | {
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
     } | {
       readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
@@ -8961,6 +9256,11 @@ export interface OversightListThreadResponseDto {
       readonly text: string;
       readonly type: "text";
     } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
+    } | {
       readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
@@ -8996,6 +9296,11 @@ export interface OversightListThreadResponseDto {
     } | {
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
     } | {
       readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
@@ -9137,6 +9442,11 @@ export interface OversightListThreadResponseDto {
       readonly text: string;
       readonly type: "text";
     } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
+    } | {
       readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
@@ -9172,6 +9482,11 @@ export interface OversightListThreadResponseDto {
     } | {
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
     } | {
       readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
@@ -9322,6 +9637,11 @@ export interface OversightListRevisionsResponseDto {
     readonly text: string;
     readonly type: "text";
   } | {
+    readonly data: import("./structured-data").DataPayload;
+    readonly schema?: string;
+    readonly title?: string;
+    readonly type: "data";
+  } | {
     readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
     readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
@@ -9357,6 +9677,11 @@ export interface OversightListRevisionsResponseDto {
   } | {
     readonly text: string;
     readonly type: "text";
+  } | {
+    readonly data: import("./structured-data").DataPayload;
+    readonly schema?: string;
+    readonly title?: string;
+    readonly type: "data";
   } | {
     readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
     readonly requestId: string;
@@ -9403,6 +9728,11 @@ export interface OversightListRevisionsResponseDto {
       readonly text: string;
       readonly type: "text";
     } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
+    } | {
       readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
@@ -9438,6 +9768,11 @@ export interface OversightListRevisionsResponseDto {
     } | {
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
     } | {
       readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
@@ -9696,6 +10031,11 @@ export interface OversightSearchMessagesResponseDto {
       readonly text: string;
       readonly type: "text";
     } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
+    } | {
       readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
       readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
@@ -9731,6 +10071,11 @@ export interface OversightSearchMessagesResponseDto {
     } | {
       readonly text: string;
       readonly type: "text";
+    } | {
+      readonly data: import("./structured-data").DataPayload;
+      readonly schema?: string;
+      readonly title?: string;
+      readonly type: "data";
     } | {
       readonly action: "create" | "accept" | "decline" | "ask_input" | "provide_input" | "respond" | "complete" | "return" | "fail" | "cancel" | "expire" | "claim" | "release" | "lease_expire";
       readonly requestId: string;
@@ -9869,7 +10214,12 @@ export type DoorName = "trpc" | "rest" | "mcp";
 export const SEND_MESSAGE_INPUT_JSON_SCHEMA = {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Write a text or add a file",
+  "allOf": [
+    {
+      "description": "Write a text or add a file"
+    }
+  ],
+  "description": "A message can have up to 64 blocks including files",
   "properties": {
     "artefactVersionIds": {
       "description": "at most 10 deduplicated artefact version attachments",
@@ -9882,26 +10232,76 @@ export const SEND_MESSAGE_INPUT_JSON_SCHEMA = {
       "type": "array"
     },
     "blocks": {
+      "description": "At most eight data blocks",
       "items": {
-        "additionalProperties": false,
-        "properties": {
-          "text": {
-            "maxLength": 16000,
-            "minLength": 1,
-            "type": "string"
-          },
-          "type": {
-            "enum": [
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "text": {
+                "maxLength": 16000,
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "text"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
               "text"
             ],
-            "type": "string"
+            "type": "object"
+          },
+          {
+            "allOf": [
+              {
+                "additionalProperties": {},
+                "type": "object"
+              }
+            ],
+            "properties": {
+              "data": {
+                "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries",
+                "maxProperties": 200,
+                "minProperties": 1,
+                "title": "DataPayload",
+                "type": "object"
+              },
+              "schema": {
+                "pattern": "^[a-z][a-z0-9._-]{0,63}$",
+                "type": "string"
+              },
+              "title": {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "data"
+                ],
+                "type": "string"
+              }
+            },
+            "propertyNames": {
+              "enum": [
+                "type",
+                "data",
+                "title",
+                "schema"
+              ]
+            },
+            "required": [
+              "type",
+              "data"
+            ],
+            "type": "object"
           }
-        },
-        "required": [
-          "type",
-          "text"
-        ],
-        "type": "object"
+        ]
       },
       "maxItems": 64,
       "type": "array"
@@ -10925,6 +11325,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
             "additionalProperties": false,
             "properties": {
               "blocks": {
+                "description": "At most eight data blocks",
                 "items": {
                   "anyOf": [
                     {
@@ -10967,6 +11368,51 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                       "required": [
                         "type",
                         "text"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "additionalProperties": {},
+                          "type": "object"
+                        }
+                      ],
+                      "properties": {
+                        "data": {
+                          "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries",
+                          "maxProperties": 200,
+                          "minProperties": 1,
+                          "title": "DataPayload",
+                          "type": "object"
+                        },
+                        "schema": {
+                          "pattern": "^[a-z][a-z0-9._-]{0,63}$",
+                          "type": "string"
+                        },
+                        "title": {
+                          "maxLength": 120,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "type": {
+                          "enum": [
+                            "data"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "propertyNames": {
+                        "enum": [
+                          "type",
+                          "data",
+                          "title",
+                          "schema"
+                        ]
+                      },
+                      "required": [
+                        "type",
+                        "data"
                       ],
                       "type": "object"
                     },
@@ -11266,6 +11712,51 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                         "required": [
                           "type",
                           "text"
+                        ],
+                        "type": "object"
+                      },
+                      {
+                        "allOf": [
+                          {
+                            "additionalProperties": {},
+                            "type": "object"
+                          }
+                        ],
+                        "properties": {
+                          "data": {
+                            "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries",
+                            "maxProperties": 200,
+                            "minProperties": 1,
+                            "title": "DataPayload",
+                            "type": "object"
+                          },
+                          "schema": {
+                            "pattern": "^[a-z][a-z0-9._-]{0,63}$",
+                            "type": "string"
+                          },
+                          "title": {
+                            "maxLength": 120,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "type": {
+                            "enum": [
+                              "data"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "propertyNames": {
+                          "enum": [
+                            "type",
+                            "data",
+                            "title",
+                            "schema"
+                          ]
+                        },
+                        "required": [
+                          "type",
+                          "data"
                         ],
                         "type": "object"
                       },

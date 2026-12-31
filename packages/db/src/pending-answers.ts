@@ -12,6 +12,7 @@ import {
   type ParticipantId,
   type Result,
 } from "@nech/auth";
+import { isDataBlock, type DataBlockDto } from "@nech/contracts";
 import { sql, type SQL } from "drizzle-orm";
 import { mapQuotaError, type DbFailure } from "./billing";
 import { mapPolicyBudgetError, type PolicyBudgetDbFailure } from "./governance";
@@ -381,6 +382,7 @@ function isHoldReason(value: unknown): value is HoldReasonRecord {
 }
 
 export interface PendingMessageRecord {
+  readonly dataBlocks: readonly DataBlockDto[];
   readonly id: string;
   readonly chat: AnswerChatRecord;
   readonly agentParticipantId: ParticipantId;
@@ -430,6 +432,9 @@ function readPendingMessage(row: unknown): PendingMessageRecord | undefined {
     !isHoldReason(row.reply_reason) ||
     !isTextOrNull(row.asker_text) ||
     typeof row.answer !== "string" ||
+    !Array.isArray(row.data_blocks) ||
+    !row.data_blocks.every(isDataBlock) ||
+    row.data_blocks.length > 8 ||
     !isTextList(row.filenames) ||
     expiresAt === undefined ||
     readerParticipantIds === undefined ||
@@ -449,6 +454,7 @@ function readPendingMessage(row: unknown): PendingMessageRecord | undefined {
     askerText: row.asker_text,
     askerTextAt: readDate(row.asker_text_at) ?? null,
     answer: row.answer,
+    dataBlocks: row.data_blocks,
     filenames: row.filenames,
     expiresAt,
     newerTextAt: readDate(row.newer_text_at) ?? null,
@@ -576,7 +582,7 @@ export async function listPendingMessagesInTx(
   try {
     await setTimeouts(tx);
     rows = await tx.execute(
-      sql`select * from private.list_pending_messages_in_tx(${limit}::integer)`,
+      sql`select * from private.list_pending_messages_with_blocks_in_tx(${limit}::integer)`,
     );
   } catch (error) {
     return toFailure(error);

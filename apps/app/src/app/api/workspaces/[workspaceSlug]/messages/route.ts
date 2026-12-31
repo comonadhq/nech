@@ -1,9 +1,10 @@
+import { isDataBlock, withinDataBlockLimits } from "@nech/contracts";
 import * as model from "../../../../../lib/m5-client-model";
 import { readWorkspaceData } from "../../../../../lib/api-client";
 import type {
   EditMessageInputDto,
   SendMessageInputDto,
-  TextBlockDto,
+  ClientMessageBlockDto,
 } from "@nech/contracts";
 import type { NextRequest, NextResponse } from "next/server";
 import {
@@ -28,12 +29,16 @@ interface RouteParams {
 
 function parseNonEmptyBlocks(
   raw: unknown,
-): readonly [TextBlockDto, ...TextBlockDto[]] | undefined {
+): readonly [ClientMessageBlockDto, ...ClientMessageBlockDto[]] | undefined {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > 64) {
     return undefined;
   }
-  const blocks: TextBlockDto[] = [];
+  const blocks: ClientMessageBlockDto[] = [];
   for (const item of raw) {
+    if (isDataBlock(item)) {
+      blocks.push(item);
+      continue;
+    }
     if (
       !isRecord(item) ||
       Object.keys(item).some((key) => key !== "type" && key !== "text") ||
@@ -45,9 +50,12 @@ function parseNonEmptyBlocks(
     }
     blocks.push({ type: "text", text: item.text });
   }
-  if (!blocks.some((block) => block.text.trim() !== "")) {
+  if (
+    !blocks.some((block) => block.type === "data" || block.text.trim() !== "")
+  ) {
     return undefined;
   }
+  if (!withinDataBlockLimits(blocks)) return undefined;
   const [first, ...rest] = blocks;
   return first === undefined ? undefined : [first, ...rest];
 }

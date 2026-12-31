@@ -5722,6 +5722,8 @@ function renderJsonSchemaType(
       return renderJsonSchemaType(defs[defName], indent, defs);
     }
   }
+  if (schema.type === "object" && schema.title === "DataPayload")
+    return 'import("./structured-data").DataPayload';
   if ("const" in schema) {
     return JSON.stringify(schema.const);
   }
@@ -6019,9 +6021,11 @@ export function renderContractsGeneratedSource(): string {
       extractArrayItemSchema(issueCredentialContract.inputJsonSchema, "scopes"),
     ),
     renderNamedInterface(
-      "TextBlockDto",
+      "ClientMessageBlockDto",
       extractArrayItemSchema(sendMessageContract.inputJsonSchema, "blocks"),
     ),
+    'export type TextBlockDto = Extract<ClientMessageBlockDto, {readonly type:"text"}>;',
+    'export type DataBlockDto = Extract<ClientMessageBlockDto, {readonly type:"data"}>;',
     renderNamedInterface("RequestRefBlockDto", requestRefBlockSchema),
     renderNamedInterface("ArtefactRefBlockDto", artefactRefBlockSchema),
     renderNamedInterface("HandoffRefBlockDto", handoffRefBlockSchema),

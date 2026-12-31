@@ -1,0 +1,492 @@
+{
+  "version": 1,
+  "change": "structured-data-blocks",
+  "base": "8b4ab51152e1061f4e79bf7e451940e69e518451",
+  "scope": [
+    {
+      "path": ".astack/archive/sandbox-tokens.json",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": ".astack/proof/sandbox-tokens.json",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": ".astack/proof/structured-data-blocks.json",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": ".astack/structured-data-blocks-links.json",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "apps/api/tests/cli-openapi-conformance.test.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "apps/api/tests/cli-wire-golden.test.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "apps/api/tests/fixtures/cli-wire-golden.v1.json",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "apps/api/tests/sandbox-tokens.test.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "apps/api/tests/structured-data.test.ts",
+      "obligation": "DATA-03"
+    },
+    {
+      "path": "apps/app/e2e/structured-data.spec.ts",
+      "obligation": "DATA-02"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/messages/route.ts",
+      "obligation": "DATA-02"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-block-renderer.tsx",
+      "obligation": "DATA-02"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-card-api.ts",
+      "obligation": "DATA-02"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-card.tsx",
+      "obligation": "DATA-02"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-feed.tsx",
+      "obligation": "DATA-02"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answer-card.tsx",
+      "obligation": "DATA-02"
+    },
+    {
+      "path": "apps/app/src/components/message-revisions-dialog.tsx",
+      "obligation": "DATA-02"
+    },
+    {
+      "path": "apps/app/src/components/oversight/oversight-message-blocks.tsx",
+      "obligation": "DATA-02"
+    },
+    {
+      "path": "apps/app/src/components/structured-data-card.tsx",
+      "obligation": "DATA-02"
+    },
+    {
+      "path": "apps/app/src/lib/m5-client-model.ts",
+      "obligation": "DATA-02"
+    },
+    {
+      "path": "apps/app/src/lib/scheduled-messages.ts",
+      "obligation": "DATA-02"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell-model.ts",
+      "obligation": "DATA-02"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "apps/web/src/content/communication.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "apps/web/tests/b24-web.test.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "docs/adr/0086-structured-data-blocks.md",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "docs/plans/structured-data-blocks.md",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "formal/StructuredDataBlocks.cfg",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "formal/StructuredDataBlocks.tla",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "packages/contracts/src/mcp-instructions.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "packages/contracts/src/rich-text-preview.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "packages/contracts/src/structured-data.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "packages/db/src/messaging.ts",
+      "obligation": "DATA-03"
+    },
+    {
+      "path": "packages/db/src/pending-answers.ts",
+      "obligation": "DATA-02"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "packages/db/tests/structured-data.test.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "packages/domain/src/messaging.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "packages/domain/src/pending-answers.ts",
+      "obligation": "DATA-02"
+    },
+    {
+      "path": "packages/domain/tests/messaging.test.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "packages/domain/tests/structured-data-blocks.test.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "packages/runtime/src/contracts.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "packages/sdk/cli/src/cli.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "packages/sdk/cli/src/operations.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "packages/sdk/cli/tests/cli.test.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270208000100_structured_data_blocks.sql",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270208000200_structured_data_blocks_validate.sql",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zzh_structured_data_blocks.sql",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zzh_structured_data_blocks_validate.sql",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "skills/nech/SKILL.md",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "skills/nech/references/channels-and-threads.md",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "skills/nech/references/cli.md",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "tests/b21-cli-boundary.test.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "tests/b24-docs-reference.test.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "tooling/sdk-pack-smoke.ts",
+      "obligation": "DATA-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/structured-data-blocks.md#domain-and-effects",
+    "aggregate": {
+      "path": "packages/domain/src/messaging.ts",
+      "symbol": "ClientMessageBlock"
+    },
+    "terms": ["Message", "Conversation", "Pending Answer", "Message Revision"],
+    "invariants": [
+      {
+        "name": "Each Message stays within the limits.",
+        "modelRef": "Bounded"
+      },
+      {
+        "name": "The person sees the data before release.",
+        "modelRef": "Transparent"
+      },
+      {
+        "name": "Removal clears each copy.",
+        "modelRef": "Removed"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0086-structured-data-blocks.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0086-structured-data-blocks.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0086-structured-data-blocks.md",
+        "decision": "D3"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/structured-data-blocks-links.json",
+      "criteria": ["DATA-01", "DATA-02", "DATA-03"]
+    }
+  },
+  "abstraction": {
+    "hides": "The database checks the object and keeps a draft for the person.",
+    "callersKnow": ["Include the object in the Message."],
+    "deletionTest": "Without the check a person could release data that they did not see.",
+    "alternatives": [
+      {
+        "name": "Put JSON in text",
+        "rejectedBecause": "A person cannot check each field at a glance."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "appendOrHoldMessageInTx"
+        },
+        "modelAction": "Submit"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/pending-answers.ts",
+          "symbol": "decidePendingAnswerInTx"
+        },
+        "modelAction": "Approve"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "editMessageInTx"
+        },
+        "modelAction": "Edit"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/compliance.ts",
+          "symbol": "redactCorrelatedMessageInTx"
+        },
+        "modelAction": "Redact"
+      }
+    ],
+    "omitted": [
+      "The database tests cover the rules for a guest and the search index."
+    ]
+  },
+  "model": {
+    "module": "formal/StructuredDataBlocks.tla",
+    "config": "formal/StructuredDataBlocks.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One Message at each limit and one step beyond it, with or without review."
+    ],
+    "fairness": [],
+    "invariants": ["Bounded", "Transparent", "Removed"],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/StructuredDataBlocks.tla",
+      "action": "Submit",
+      "original": "size <= 16384",
+      "replacement": "size <= 16385",
+      "defect": "N01: Allow one extra byte.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Bounded"
+      }
+    },
+    {
+      "file": "formal/StructuredDataBlocks.tla",
+      "action": "Submit",
+      "original": "depth <= 6",
+      "replacement": "depth <= 7",
+      "defect": "N02: Allow one extra level.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Bounded"
+      }
+    },
+    {
+      "file": "formal/StructuredDataBlocks.tla",
+      "action": "Submit",
+      "original": "entries <= 200",
+      "replacement": "entries <= 201",
+      "defect": "N03: Allow one extra field.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Bounded"
+      }
+    },
+    {
+      "file": "formal/StructuredDataBlocks.tla",
+      "action": "Submit",
+      "original": "count <= 8",
+      "replacement": "count <= 9",
+      "defect": "N04: Allow one extra data Block.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Bounded"
+      }
+    },
+    {
+      "file": "formal/StructuredDataBlocks.tla",
+      "action": "Submit",
+      "original": "total <= 64",
+      "replacement": "total <= 65",
+      "defect": "N05: Allow one extra Block.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Bounded"
+      }
+    },
+    {
+      "file": "formal/StructuredDataBlocks.tla",
+      "action": "Submit",
+      "original": "entries > 0",
+      "replacement": "entries >= 0",
+      "defect": "N06: Allow an empty object.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Bounded"
+      }
+    },
+    {
+      "file": "formal/StructuredDataBlocks.tla",
+      "action": "Submit",
+      "original": "shown' = IF review THEN count ELSE 0",
+      "replacement": "shown' = 0",
+      "defect": "N07: Hide the data during review.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Transparent"
+      }
+    },
+    {
+      "file": "formal/StructuredDataBlocks.tla",
+      "action": "Redact",
+      "original": "history' = 0",
+      "replacement": "history' = history",
+      "defect": "N08: Keep a copy in the history.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Removed"
+      }
+    },
+    {
+      "file": "formal/StructuredDataBlocks.tla",
+      "action": "Redact",
+      "original": "scheduled' = FALSE",
+      "replacement": "scheduled' = scheduled",
+      "defect": "N09: Keep the scheduled copy.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Removed"
+      }
+    }
+  ],
+  "limits": [
+    "One step stands for a transaction. The model omits row locks and network delays."
+  ]
+}

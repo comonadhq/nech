@@ -360,7 +360,8 @@ function positional(op: CliOperation) {
   if (op.id === "connections.revokeSandboxToken") return "credentialId";
   if (op.id === "messages.cancelScheduled") return "scheduledMessageId";
   if (op.id === "audit.get") return "auditEventId";
-  if (op.id === "messages.redactCorrelated") return "messageId";
+  if (op.id === "messages.edit" || op.id === "messages.redactCorrelated")
+    return "messageId";
   if (op.id === "exports.get") return "exportId";
   if (op.id === "contact.setDomain") return "domain";
   if (op.id === "messages.listThread") return "threadRootMessageId";
@@ -410,6 +411,8 @@ function allowed(op: CliOperation) {
         ? "connection"
         : flag(field);
     names.push(name);
+    if (field === "blocks")
+      names.push("data", "data-file", "data-title", "data-schema");
     if (field === "sendAt") names.push("in");
     if (field === "items") names.push("items-file", "items-stdin");
     if (["body", "text", "answer"].includes(name)) names.push(name + "-stdin");
@@ -798,6 +801,8 @@ async function inputs(
   flags.allow(allowed(op));
   const position = fixed ? undefined : positional(op);
   if (args.length > (position ? 1 : 0)) usage("Unexpected argument");
+  if (flags.has("text-stdin") && flags.one("data-file") === "-")
+    usage("Use stdin for either the text or the data.");
   const fields: Fields = { ...fixed };
   if (op.id === "policies.set") fields.target = policyTarget(flags);
   if (op.id === "adapters.set") fields.adapterId = null;
@@ -908,8 +913,81 @@ async function inputs(
       if (saved) fields.leaseToken = saved.leaseToken;
     }
   }
+  if (op.inputFields.includes("blocks")) {
+    const inline = flags.one("data");
+    const file = flags.one("data-file");
+    const title = flags.one("data-title");
+    const schema = flags.one("data-schema");
+    if (inline !== undefined && file !== undefined)
+      usage("Choose --data or --data-file.");
+    if (inline !== undefined || file !== undefined) {
+      const source =
+        file === undefined
+          ? inline
+          : file === "-"
+            ? await session.io.stdin()
+            : fileInput(file, false);
+      if (typeof source !== "string") usage("Pass a JSON object.");
+      let data: unknown;
+      try {
+        data = JSON.parse(source);
+      } catch {
+        usage("Pass a JSON object.");
+      }
+      if (
+        !isObject(data) ||
+        !Object.keys(data).length ||
+        !validData(data) ||
+        Buffer.byteLength(JSON.stringify(data)) > 16384
+      )
+        usage(
+          "Pass a nonempty JSON object with up to 16 KiB, six levels and 200 entries.",
+        );
+      if (
+        title !== undefined &&
+        (!title ||
+          !validDataString(title) ||
+          title.trim() !== title ||
+          [...title].length > 120 ||
+          /[\p{Cc}\p{Cf}]/u.test(title))
+      )
+        usage("Use a title of 1 to 120 visible characters.");
+      if (schema !== undefined && !/^[a-z][a-z0-9._-]{0,63}$/.test(schema))
+        usage("Use a tag such as invoice.summary.");
+      fields.blocks = [
+        ...(Array.isArray(fields.blocks) ? fields.blocks : []),
+        { type: "data", data, title, schema },
+      ];
+    } else if (title !== undefined || schema !== undefined)
+      usage("Add --data or --data-file.");
+  }
   validate(op, fields, flags);
   return fields;
+}
+
+function validDataString(value: string): boolean {
+  return !value.includes("\0") && !/[\uD800-\uDFFF]/u.test(value);
+}
+
+function validData(data: object): boolean {
+  let entries = 0;
+  function visit(value: unknown, depth: number): boolean {
+    if (typeof value === "number") return Number.isFinite(value);
+    if (typeof value === "string") return validDataString(value);
+    if (value === null || typeof value === "boolean") return true;
+    if (typeof value !== "object" || depth > 6) return false;
+    for (const [key, item] of Object.entries(value)) {
+      if (
+        ++entries > 200 ||
+        !validDataString(key) ||
+        ["__proto__", "prototype", "constructor"].includes(key) ||
+        !visit(item, depth + 1)
+      )
+        return false;
+    }
+    return true;
+  }
+  return visit(data, 1);
 }
 
 function object(value: unknown) {

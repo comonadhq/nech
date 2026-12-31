@@ -7,6 +7,8 @@ import { createHash } from "node:crypto";
 import {
   MAX_SENDER_HARNESS_CODE_POINTS,
   normalizeSenderHarness,
+  isDataBlock,
+  withinDataBlockLimits,
   toPlainMessagePreview,
 } from "@nech/contracts";
 import {
@@ -30,6 +32,8 @@ import {
 } from "@nech/auth";
 import {
   FILE_STAYS_BECAUSE_VALUES,
+  type ClientMessageBlock,
+  canonicalJson,
   sharedFileState,
   type DeletedFileResult,
   type FileStaysBecause,
@@ -218,7 +222,7 @@ export interface KnowledgeRefBlock {
 
 export type StoredBlock =
   | { readonly type: "redacted"; readonly reason: "correlated_redaction" }
-  | TextBlock
+  | ClientMessageBlock
   | RequestRefBlock
   | ArtefactRefBlock
   | HandoffRefBlock
@@ -353,7 +357,7 @@ export interface MessageToAppend {
   readonly expectedLatestMessageId?: MessageId;
   readonly conversationId: ConversationId;
   readonly idempotencyKey: IdempotencyKey;
-  readonly blocks: readonly TextBlock[];
+  readonly blocks: readonly ClientMessageBlock[];
   readonly causationId?: MessageId | undefined;
   readonly correlationId?: MessageId | undefined;
   readonly threadRootMessageId?: MessageId | undefined;
@@ -409,7 +413,7 @@ export type AppendFailure =
 export interface EditMessageInput {
   readonly conversationId: ConversationId;
   readonly messageId: MessageId;
-  readonly blocks: readonly TextBlock[];
+  readonly blocks: readonly ClientMessageBlock[];
   readonly mentionParticipantIds?: readonly ParticipantId[] | undefined;
   readonly expectedRevision?: number | undefined;
 }
@@ -600,13 +604,19 @@ function normalizeArtefactVersionIds(
 }
 
 export function hashMessagePayload(
-  blocks: readonly TextBlock[],
+  blocks: readonly ClientMessageBlock[],
   options?: MessagePayloadHashOptions,
 ): string {
-  const canonicalBlocks = blocks.map((block) => ({
-    type: block.type,
-    text: block.text,
-  }));
+  const canonicalBlocks = blocks.map((block) =>
+    block.type === "data"
+      ? {
+          type: block.type,
+          data: canonicalJson(block.data),
+          title: block.title,
+          schema: block.schema,
+        }
+      : { type: block.type, text: block.text },
+  );
   const rootId = options?.threadRootMessageId ?? null;
   const broadcast = options?.broadcastToChannel === true;
   const mentions = normalizeMentionIds(options?.mentionParticipantIds);
@@ -784,12 +794,16 @@ function isStoredRequestStatus(value: unknown): value is StoredRequestStatus {
 
 export function parseStoredLiveBlocks(
   value: unknown,
-): Result<readonly [TextBlock, ...TextBlock[]], string> {
+): Result<readonly [ClientMessageBlock, ...ClientMessageBlock[]], string> {
   if (!Array.isArray(value)) {
     return { ok: false, error: "stored message blocks must be an array" };
   }
-  const parsed: TextBlock[] = [];
+  const parsed: ClientMessageBlock[] = [];
   for (const item of value) {
+    if (isDataBlock(item)) {
+      parsed.push(item);
+      continue;
+    }
     if (
       !isRecord(item) ||
       item.type !== "text" ||
@@ -800,6 +814,8 @@ export function parseStoredLiveBlocks(
     }
     parsed.push({ type: "text", text: item.text });
   }
+  if (!withinDataBlockLimits(parsed))
+    return { ok: false, error: "invalid stored data blocks" };
   const [first, ...rest] = parsed;
   if (first === undefined) {
     return { ok: false, error: "stored message blocks must not be empty" };
@@ -817,6 +833,10 @@ export function parseStoredBlocks(
   for (const item of value) {
     if (!isRecord(item)) {
       return { ok: false, error: "corrupt stored message block" };
+    }
+    if (isDataBlock(item)) {
+      parsed.push(item);
+      continue;
     }
     if (item.type === "text") {
       if (
@@ -930,6 +950,8 @@ export function parseStoredBlocks(
     }
     return { ok: false, error: "corrupt stored message block" };
   }
+  if (!withinDataBlockLimits(parsed))
+    return { ok: false, error: "invalid stored data blocks" };
   const [first, ...rest] = parsed;
   if (first === undefined) {
     return { ok: false, error: "stored message blocks must not be empty" };
@@ -1349,7 +1371,7 @@ export function assembleConversationMessages(
       (row.redactedByParticipantId != null &&
         !parseParticipantId(row.redactedByParticipantId).ok) ||
       (isRedacted &&
-        (row.kind === "message" ||
+        ((row.kind === "message" && ref !== undefined) ||
           parsedBlocks.value.length > 2 ||
           (ref !== undefined &&
             !["request_ref", "handoff_ref", "knowledge_ref"].includes(
@@ -2428,9 +2450,7 @@ async function runAppendInTx(
     senderHarness: normalizedSenderHarness,
   });
 
-  const blocksJson = JSON.stringify(
-    input.blocks.map((block) => ({ type: block.type, text: block.text })),
-  );
+  const blocksJson = JSON.stringify(input.blocks);
   const mentionLiteral = toPgUuidArrayLiteral(normalizedMentions);
   const artefactVersionLiteral =
     normalizedArtefactVersions.length > 0
@@ -2815,9 +2835,7 @@ export async function editMessageInTx(
     };
   }
 
-  const blocksJson = JSON.stringify(
-    parsedBlocks.value.map((block) => ({ type: block.type, text: block.text })),
-  );
+  const blocksJson = JSON.stringify(parsedBlocks.value);
   const mentionLiteral = toPgUuidArrayLiteral(normalizedMentions);
 
   let rows;

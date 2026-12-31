@@ -60,7 +60,7 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       tables: 79,
       roles: 25,
       owners: 21,
-      migrations: 83,
+      migrations: 85,
     });
     for (const table of [
       credentials,
@@ -101,12 +101,31 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       readdirSync(join(root, "migrations")).filter((name) =>
         name.endsWith(".sql"),
       ),
-    ).toHaveLength(83);
+    ).toHaveLength(85);
     expect(
       readFileSync(join(root, "schemas/99zzb_message_reactions.sql")),
     ).toEqual(
       readFileSync(
         join(root, "migrations/20270202000100_message_reactions.sql"),
+      ),
+    );
+    expect(
+      readFileSync(join(root, "schemas/99zzh_structured_data_blocks.sql")),
+    ).toEqual(
+      readFileSync(
+        join(root, "migrations/20270208000100_structured_data_blocks.sql"),
+      ),
+    );
+    expect(
+      readFileSync(
+        join(root, "schemas/99zzh_structured_data_blocks_validate.sql"),
+      ),
+    ).toEqual(
+      readFileSync(
+        join(
+          root,
+          "migrations/20270208000200_structured_data_blocks_validate.sql",
+        ),
       ),
     );
     expect(readFileSync(join(root, "schemas/99zzd_request_dags.sql"))).toEqual(

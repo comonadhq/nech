@@ -1,6 +1,6 @@
 "use client";
 
-import type { TextBlockDto } from "@nech/contracts";
+import type { ClientMessageBlockDto } from "@nech/contracts";
 import { EXPECTED_WORKSPACE_ID_HEADER } from "../../lib/active-workspace";
 import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
 import { parseRedaction } from "../../lib/compliance-model";
@@ -69,7 +69,7 @@ export async function submitMessageEdit(params: {
   readonly expectedWorkspaceId?: string | undefined;
   readonly conversationId: string;
   readonly messageId: string;
-  readonly blocks: readonly [TextBlockDto, ...TextBlockDto[]];
+  readonly blocks: readonly [ClientMessageBlockDto, ...ClientMessageBlockDto[]];
   readonly expectedRevision: number;
   readonly explicitMentionIds: readonly string[];
 }): Promise<MessageMutationResult> {

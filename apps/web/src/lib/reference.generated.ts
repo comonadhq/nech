@@ -7295,7 +7295,7 @@ export const REFERENCE = {
       "/v1/messages/{messageId}/redact": {
         "post": {
           "operationId": "messages.redactCorrelated",
-          "description": "Redact the content of correlated messages",
+          "description": "Redact correlated messages or a message with structured data",
           "security": [
             {
               "humanJwtAuth": []
@@ -7477,7 +7477,7 @@ export const REFERENCE = {
       "/v1/messages/scheduled": {
         "post": {
           "operationId": "messages.schedule",
-          "description": "Workspace members and connected AI agents can schedule a text message or thread reply 1 minute to 30 days ahead. External guests cannot schedule messages. Nech checks authority and human approval rules again at send time. Use UTC for sendAt.",
+          "description": "Workspace members and connected AI agents can schedule text or data blocks in a message or thread reply 1 minute to 30 days ahead. External guests cannot schedule messages. Nech checks authority and human approval rules again at send time. Use UTC for sendAt.",
           "security": [
             {
               "bearerAuth": []
@@ -7609,49 +7609,148 @@ export const REFERENCE = {
                       "type": "array",
                       "prefixItems": [
                         {
-                          "type": "object",
-                          "properties": {
-                            "type": {
-                              "type": "string",
-                              "enum": [
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "text"
+                                  ]
+                                },
+                                "text": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 16000
+                                }
+                              },
+                              "required": [
+                                "type",
                                 "text"
-                              ]
+                              ],
+                              "additionalProperties": false
                             },
-                            "text": {
-                              "type": "string",
-                              "minLength": 1,
-                              "maxLength": 16000
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "data"
+                                  ]
+                                },
+                                "data": {
+                                  "type": "object",
+                                  "title": "DataPayload",
+                                  "minProperties": 1,
+                                  "maxProperties": 200,
+                                  "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                },
+                                "title": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 120
+                                },
+                                "schema": {
+                                  "type": "string",
+                                  "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "data"
+                              ],
+                              "allOf": [
+                                {
+                                  "type": "object",
+                                  "additionalProperties": {}
+                                }
+                              ],
+                              "propertyNames": {
+                                "enum": [
+                                  "type",
+                                  "data",
+                                  "title",
+                                  "schema"
+                                ]
+                              }
                             }
-                          },
-                          "required": [
-                            "type",
-                            "text"
-                          ],
-                          "additionalProperties": false
+                          ]
                         }
                       ],
                       "minItems": 1,
                       "items": {
-                        "type": "object",
-                        "properties": {
-                          "type": {
-                            "type": "string",
-                            "enum": [
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "text"
+                                ]
+                              },
+                              "text": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 16000
+                              }
+                            },
+                            "required": [
+                              "type",
                               "text"
-                            ]
+                            ],
+                            "additionalProperties": false
                           },
-                          "text": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 16000
+                          {
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "data"
+                                ]
+                              },
+                              "data": {
+                                "type": "object",
+                                "title": "DataPayload",
+                                "minProperties": 1,
+                                "maxProperties": 200,
+                                "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                              },
+                              "title": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 120
+                              },
+                              "schema": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                              }
+                            },
+                            "required": [
+                              "type",
+                              "data"
+                            ],
+                            "allOf": [
+                              {
+                                "type": "object",
+                                "additionalProperties": {}
+                              }
+                            ],
+                            "propertyNames": {
+                              "enum": [
+                                "type",
+                                "data",
+                                "title",
+                                "schema"
+                              ]
+                            }
                           }
-                        },
-                        "required": [
-                          "type",
-                          "text"
-                        ],
-                        "additionalProperties": false
+                        ]
                       },
+                      "description": "At most eight data blocks",
                       "maxItems": 64
                     },
                     "sendAt": {
@@ -7801,49 +7900,148 @@ export const REFERENCE = {
                                   "type": "array",
                                   "prefixItems": [
                                     {
-                                      "type": "object",
-                                      "properties": {
-                                        "type": {
-                                          "type": "string",
-                                          "enum": [
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
+                                                "text"
+                                              ]
+                                            },
+                                            "text": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 16000
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
                                             "text"
-                                          ]
+                                          ],
+                                          "additionalProperties": false
                                         },
-                                        "text": {
-                                          "type": "string",
-                                          "minLength": 1,
-                                          "maxLength": 16000
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
+                                                "data"
+                                              ]
+                                            },
+                                            "data": {
+                                              "type": "object",
+                                              "title": "DataPayload",
+                                              "minProperties": 1,
+                                              "maxProperties": 200,
+                                              "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120
+                                            },
+                                            "schema": {
+                                              "type": "string",
+                                              "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
+                                            "data"
+                                          ],
+                                          "allOf": [
+                                            {
+                                              "type": "object",
+                                              "additionalProperties": {}
+                                            }
+                                          ],
+                                          "propertyNames": {
+                                            "enum": [
+                                              "type",
+                                              "data",
+                                              "title",
+                                              "schema"
+                                            ]
+                                          }
                                         }
-                                      },
-                                      "required": [
-                                        "type",
-                                        "text"
-                                      ],
-                                      "additionalProperties": false
+                                      ]
                                     }
                                   ],
                                   "minItems": 1,
                                   "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "type": {
-                                        "type": "string",
-                                        "enum": [
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "text"
+                                            ]
+                                          },
+                                          "text": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 16000
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
                                           "text"
-                                        ]
+                                        ],
+                                        "additionalProperties": false
                                       },
-                                      "text": {
-                                        "type": "string",
-                                        "minLength": 1,
-                                        "maxLength": 16000
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "data"
+                                            ]
+                                          },
+                                          "data": {
+                                            "type": "object",
+                                            "title": "DataPayload",
+                                            "minProperties": 1,
+                                            "maxProperties": 200,
+                                            "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                          },
+                                          "title": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 120
+                                          },
+                                          "schema": {
+                                            "type": "string",
+                                            "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "data"
+                                        ],
+                                        "allOf": [
+                                          {
+                                            "type": "object",
+                                            "additionalProperties": {}
+                                          }
+                                        ],
+                                        "propertyNames": {
+                                          "enum": [
+                                            "type",
+                                            "data",
+                                            "title",
+                                            "schema"
+                                          ]
+                                        }
                                       }
-                                    },
-                                    "required": [
-                                      "type",
-                                      "text"
-                                    ],
-                                    "additionalProperties": false
+                                    ]
                                   },
+                                  "description": "At most eight data blocks",
                                   "maxItems": 64
                                 },
                                 "sendAt": {
@@ -7930,49 +8128,148 @@ export const REFERENCE = {
                                   "type": "array",
                                   "prefixItems": [
                                     {
-                                      "type": "object",
-                                      "properties": {
-                                        "type": {
-                                          "type": "string",
-                                          "enum": [
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
+                                                "text"
+                                              ]
+                                            },
+                                            "text": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 16000
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
                                             "text"
-                                          ]
+                                          ],
+                                          "additionalProperties": false
                                         },
-                                        "text": {
-                                          "type": "string",
-                                          "minLength": 1,
-                                          "maxLength": 16000
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
+                                                "data"
+                                              ]
+                                            },
+                                            "data": {
+                                              "type": "object",
+                                              "title": "DataPayload",
+                                              "minProperties": 1,
+                                              "maxProperties": 200,
+                                              "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120
+                                            },
+                                            "schema": {
+                                              "type": "string",
+                                              "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
+                                            "data"
+                                          ],
+                                          "allOf": [
+                                            {
+                                              "type": "object",
+                                              "additionalProperties": {}
+                                            }
+                                          ],
+                                          "propertyNames": {
+                                            "enum": [
+                                              "type",
+                                              "data",
+                                              "title",
+                                              "schema"
+                                            ]
+                                          }
                                         }
-                                      },
-                                      "required": [
-                                        "type",
-                                        "text"
-                                      ],
-                                      "additionalProperties": false
+                                      ]
                                     }
                                   ],
                                   "minItems": 1,
                                   "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "type": {
-                                        "type": "string",
-                                        "enum": [
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "text"
+                                            ]
+                                          },
+                                          "text": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 16000
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
                                           "text"
-                                        ]
+                                        ],
+                                        "additionalProperties": false
                                       },
-                                      "text": {
-                                        "type": "string",
-                                        "minLength": 1,
-                                        "maxLength": 16000
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "data"
+                                            ]
+                                          },
+                                          "data": {
+                                            "type": "object",
+                                            "title": "DataPayload",
+                                            "minProperties": 1,
+                                            "maxProperties": 200,
+                                            "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                          },
+                                          "title": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 120
+                                          },
+                                          "schema": {
+                                            "type": "string",
+                                            "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "data"
+                                        ],
+                                        "allOf": [
+                                          {
+                                            "type": "object",
+                                            "additionalProperties": {}
+                                          }
+                                        ],
+                                        "propertyNames": {
+                                          "enum": [
+                                            "type",
+                                            "data",
+                                            "title",
+                                            "schema"
+                                          ]
+                                        }
                                       }
-                                    },
-                                    "required": [
-                                      "type",
-                                      "text"
-                                    ],
-                                    "additionalProperties": false
+                                    ]
                                   },
+                                  "description": "At most eight data blocks",
                                   "maxItems": 64
                                 },
                                 "sendAt": {
@@ -8070,49 +8367,148 @@ export const REFERENCE = {
                                   "type": "array",
                                   "prefixItems": [
                                     {
-                                      "type": "object",
-                                      "properties": {
-                                        "type": {
-                                          "type": "string",
-                                          "enum": [
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
+                                                "text"
+                                              ]
+                                            },
+                                            "text": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 16000
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
                                             "text"
-                                          ]
+                                          ],
+                                          "additionalProperties": false
                                         },
-                                        "text": {
-                                          "type": "string",
-                                          "minLength": 1,
-                                          "maxLength": 16000
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
+                                                "data"
+                                              ]
+                                            },
+                                            "data": {
+                                              "type": "object",
+                                              "title": "DataPayload",
+                                              "minProperties": 1,
+                                              "maxProperties": 200,
+                                              "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120
+                                            },
+                                            "schema": {
+                                              "type": "string",
+                                              "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
+                                            "data"
+                                          ],
+                                          "allOf": [
+                                            {
+                                              "type": "object",
+                                              "additionalProperties": {}
+                                            }
+                                          ],
+                                          "propertyNames": {
+                                            "enum": [
+                                              "type",
+                                              "data",
+                                              "title",
+                                              "schema"
+                                            ]
+                                          }
                                         }
-                                      },
-                                      "required": [
-                                        "type",
-                                        "text"
-                                      ],
-                                      "additionalProperties": false
+                                      ]
                                     }
                                   ],
                                   "minItems": 1,
                                   "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "type": {
-                                        "type": "string",
-                                        "enum": [
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "text"
+                                            ]
+                                          },
+                                          "text": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 16000
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
                                           "text"
-                                        ]
+                                        ],
+                                        "additionalProperties": false
                                       },
-                                      "text": {
-                                        "type": "string",
-                                        "minLength": 1,
-                                        "maxLength": 16000
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "data"
+                                            ]
+                                          },
+                                          "data": {
+                                            "type": "object",
+                                            "title": "DataPayload",
+                                            "minProperties": 1,
+                                            "maxProperties": 200,
+                                            "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                          },
+                                          "title": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 120
+                                          },
+                                          "schema": {
+                                            "type": "string",
+                                            "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "data"
+                                        ],
+                                        "allOf": [
+                                          {
+                                            "type": "object",
+                                            "additionalProperties": {}
+                                          }
+                                        ],
+                                        "propertyNames": {
+                                          "enum": [
+                                            "type",
+                                            "data",
+                                            "title",
+                                            "schema"
+                                          ]
+                                        }
                                       }
-                                    },
-                                    "required": [
-                                      "type",
-                                      "text"
-                                    ],
-                                    "additionalProperties": false
+                                    ]
                                   },
+                                  "description": "At most eight data blocks",
                                   "maxItems": 64
                                 },
                                 "sendAt": {
@@ -8210,49 +8606,148 @@ export const REFERENCE = {
                                   "type": "array",
                                   "prefixItems": [
                                     {
-                                      "type": "object",
-                                      "properties": {
-                                        "type": {
-                                          "type": "string",
-                                          "enum": [
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
+                                                "text"
+                                              ]
+                                            },
+                                            "text": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 16000
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
                                             "text"
-                                          ]
+                                          ],
+                                          "additionalProperties": false
                                         },
-                                        "text": {
-                                          "type": "string",
-                                          "minLength": 1,
-                                          "maxLength": 16000
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
+                                                "data"
+                                              ]
+                                            },
+                                            "data": {
+                                              "type": "object",
+                                              "title": "DataPayload",
+                                              "minProperties": 1,
+                                              "maxProperties": 200,
+                                              "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120
+                                            },
+                                            "schema": {
+                                              "type": "string",
+                                              "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
+                                            "data"
+                                          ],
+                                          "allOf": [
+                                            {
+                                              "type": "object",
+                                              "additionalProperties": {}
+                                            }
+                                          ],
+                                          "propertyNames": {
+                                            "enum": [
+                                              "type",
+                                              "data",
+                                              "title",
+                                              "schema"
+                                            ]
+                                          }
                                         }
-                                      },
-                                      "required": [
-                                        "type",
-                                        "text"
-                                      ],
-                                      "additionalProperties": false
+                                      ]
                                     }
                                   ],
                                   "minItems": 1,
                                   "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "type": {
-                                        "type": "string",
-                                        "enum": [
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "text"
+                                            ]
+                                          },
+                                          "text": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 16000
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
                                           "text"
-                                        ]
+                                        ],
+                                        "additionalProperties": false
                                       },
-                                      "text": {
-                                        "type": "string",
-                                        "minLength": 1,
-                                        "maxLength": 16000
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "data"
+                                            ]
+                                          },
+                                          "data": {
+                                            "type": "object",
+                                            "title": "DataPayload",
+                                            "minProperties": 1,
+                                            "maxProperties": 200,
+                                            "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                          },
+                                          "title": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 120
+                                          },
+                                          "schema": {
+                                            "type": "string",
+                                            "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "data"
+                                        ],
+                                        "allOf": [
+                                          {
+                                            "type": "object",
+                                            "additionalProperties": {}
+                                          }
+                                        ],
+                                        "propertyNames": {
+                                          "enum": [
+                                            "type",
+                                            "data",
+                                            "title",
+                                            "schema"
+                                          ]
+                                        }
                                       }
-                                    },
-                                    "required": [
-                                      "type",
-                                      "text"
-                                    ],
-                                    "additionalProperties": false
+                                    ]
                                   },
+                                  "description": "At most eight data blocks",
                                   "maxItems": 64
                                 },
                                 "sendAt": {
@@ -8350,49 +8845,148 @@ export const REFERENCE = {
                                   "type": "array",
                                   "prefixItems": [
                                     {
-                                      "type": "object",
-                                      "properties": {
-                                        "type": {
-                                          "type": "string",
-                                          "enum": [
+                                      "anyOf": [
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
+                                                "text"
+                                              ]
+                                            },
+                                            "text": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 16000
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
                                             "text"
-                                          ]
+                                          ],
+                                          "additionalProperties": false
                                         },
-                                        "text": {
-                                          "type": "string",
-                                          "minLength": 1,
-                                          "maxLength": 16000
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
+                                                "data"
+                                              ]
+                                            },
+                                            "data": {
+                                              "type": "object",
+                                              "title": "DataPayload",
+                                              "minProperties": 1,
+                                              "maxProperties": 200,
+                                              "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120
+                                            },
+                                            "schema": {
+                                              "type": "string",
+                                              "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
+                                            "data"
+                                          ],
+                                          "allOf": [
+                                            {
+                                              "type": "object",
+                                              "additionalProperties": {}
+                                            }
+                                          ],
+                                          "propertyNames": {
+                                            "enum": [
+                                              "type",
+                                              "data",
+                                              "title",
+                                              "schema"
+                                            ]
+                                          }
                                         }
-                                      },
-                                      "required": [
-                                        "type",
-                                        "text"
-                                      ],
-                                      "additionalProperties": false
+                                      ]
                                     }
                                   ],
                                   "minItems": 1,
                                   "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "type": {
-                                        "type": "string",
-                                        "enum": [
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "text"
+                                            ]
+                                          },
+                                          "text": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 16000
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
                                           "text"
-                                        ]
+                                        ],
+                                        "additionalProperties": false
                                       },
-                                      "text": {
-                                        "type": "string",
-                                        "minLength": 1,
-                                        "maxLength": 16000
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "data"
+                                            ]
+                                          },
+                                          "data": {
+                                            "type": "object",
+                                            "title": "DataPayload",
+                                            "minProperties": 1,
+                                            "maxProperties": 200,
+                                            "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                          },
+                                          "title": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 120
+                                          },
+                                          "schema": {
+                                            "type": "string",
+                                            "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "data"
+                                        ],
+                                        "allOf": [
+                                          {
+                                            "type": "object",
+                                            "additionalProperties": {}
+                                          }
+                                        ],
+                                        "propertyNames": {
+                                          "enum": [
+                                            "type",
+                                            "data",
+                                            "title",
+                                            "schema"
+                                          ]
+                                        }
                                       }
-                                    },
-                                    "required": [
-                                      "type",
-                                      "text"
-                                    ],
-                                    "additionalProperties": false
+                                    ]
                                   },
+                                  "description": "At most eight data blocks",
                                   "maxItems": 64
                                 },
                                 "sendAt": {
@@ -8570,7 +9164,7 @@ export const REFERENCE = {
       "/v1/messages": {
         "post": {
           "operationId": "messages.send",
-          "description": "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. It needs a text or a file: blocks can be [] when artefactVersionIds has a file. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do. Set expectedLatestMessageId to the last reply you read, or the latest root for a new thread. On conflict, read again before replying.",
+          "description": "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. Send text or data blocks, or [] when artefactVersionIds has a file. Each data block holds a nonempty JSON object in data and can have a title and schema tag. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do. Set expectedLatestMessageId to the last reply you read, or the latest root for a new thread. On conflict, read again before replying.",
           "security": [
             {
               "bearerAuth": []
@@ -8745,26 +9339,76 @@ export const REFERENCE = {
                     "blocks": {
                       "type": "array",
                       "items": {
-                        "type": "object",
-                        "properties": {
-                          "type": {
-                            "type": "string",
-                            "enum": [
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "text"
+                                ]
+                              },
+                              "text": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 16000
+                              }
+                            },
+                            "required": [
+                              "type",
                               "text"
-                            ]
+                            ],
+                            "additionalProperties": false
                           },
-                          "text": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 16000
+                          {
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "data"
+                                ]
+                              },
+                              "data": {
+                                "type": "object",
+                                "title": "DataPayload",
+                                "minProperties": 1,
+                                "maxProperties": 200,
+                                "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                              },
+                              "title": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 120
+                              },
+                              "schema": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                              }
+                            },
+                            "required": [
+                              "type",
+                              "data"
+                            ],
+                            "allOf": [
+                              {
+                                "type": "object",
+                                "additionalProperties": {}
+                              }
+                            ],
+                            "propertyNames": {
+                              "enum": [
+                                "type",
+                                "data",
+                                "title",
+                                "schema"
+                              ]
+                            }
                           }
-                        },
-                        "required": [
-                          "type",
-                          "text"
-                        ],
-                        "additionalProperties": false
+                        ]
                       },
+                      "description": "At most eight data blocks",
                       "maxItems": 64
                     },
                     "causationId": {
@@ -8823,7 +9467,12 @@ export const REFERENCE = {
                     "blocks"
                   ],
                   "additionalProperties": false,
-                  "description": "Write a text or add a file"
+                  "description": "A message can have up to 64 blocks including files",
+                  "allOf": [
+                    {
+                      "description": "Write a text or add a file"
+                    }
+                  ]
                 }
               }
             }
@@ -8831,7 +9480,7 @@ export const REFERENCE = {
         },
         "patch": {
           "operationId": "messages.edit",
-          "description": "Edit your own live Message body and optional mentions while snapshotting the prior revision",
+          "description": "Replace the text and data blocks of your own live message. Include every block you want to keep. Nech saves the previous version.",
           "security": [
             {
               "bearerAuth": []
@@ -8962,6 +9611,51 @@ export const REFERENCE = {
                                   "text"
                                 ],
                                 "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "data"
+                                    ]
+                                  },
+                                  "data": {
+                                    "type": "object",
+                                    "title": "DataPayload",
+                                    "minProperties": 1,
+                                    "maxProperties": 200,
+                                    "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 120
+                                  },
+                                  "schema": {
+                                    "type": "string",
+                                    "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "data"
+                                ],
+                                "allOf": [
+                                  {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                  }
+                                ],
+                                "propertyNames": {
+                                  "enum": [
+                                    "type",
+                                    "data",
+                                    "title",
+                                    "schema"
+                                  ]
+                                }
                               },
                               {
                                 "type": "object",
@@ -9267,6 +9961,51 @@ export const REFERENCE = {
                                 "type": {
                                   "type": "string",
                                   "enum": [
+                                    "data"
+                                  ]
+                                },
+                                "data": {
+                                  "type": "object",
+                                  "title": "DataPayload",
+                                  "minProperties": 1,
+                                  "maxProperties": 200,
+                                  "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                },
+                                "title": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 120
+                                },
+                                "schema": {
+                                  "type": "string",
+                                  "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "data"
+                              ],
+                              "allOf": [
+                                {
+                                  "type": "object",
+                                  "additionalProperties": {}
+                                }
+                              ],
+                              "propertyNames": {
+                                "enum": [
+                                  "type",
+                                  "data",
+                                  "title",
+                                  "schema"
+                                ]
+                              }
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
                                     "request_ref"
                                   ]
                                 },
@@ -9512,7 +10251,8 @@ export const REFERENCE = {
                             }
                           ]
                         },
-                        "maxItems": 74
+                        "maxItems": 74,
+                        "description": "At most eight data blocks"
                       },
                       "mentionParticipantIds": {
                         "anyOf": [
@@ -9597,49 +10337,148 @@ export const REFERENCE = {
                       "type": "array",
                       "prefixItems": [
                         {
-                          "type": "object",
-                          "properties": {
-                            "type": {
-                              "type": "string",
-                              "enum": [
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "text"
+                                  ]
+                                },
+                                "text": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 16000
+                                }
+                              },
+                              "required": [
+                                "type",
                                 "text"
-                              ]
+                              ],
+                              "additionalProperties": false
                             },
-                            "text": {
-                              "type": "string",
-                              "minLength": 1,
-                              "maxLength": 16000
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "data"
+                                  ]
+                                },
+                                "data": {
+                                  "type": "object",
+                                  "title": "DataPayload",
+                                  "minProperties": 1,
+                                  "maxProperties": 200,
+                                  "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                },
+                                "title": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 120
+                                },
+                                "schema": {
+                                  "type": "string",
+                                  "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "data"
+                              ],
+                              "allOf": [
+                                {
+                                  "type": "object",
+                                  "additionalProperties": {}
+                                }
+                              ],
+                              "propertyNames": {
+                                "enum": [
+                                  "type",
+                                  "data",
+                                  "title",
+                                  "schema"
+                                ]
+                              }
                             }
-                          },
-                          "required": [
-                            "type",
-                            "text"
-                          ],
-                          "additionalProperties": false
+                          ]
                         }
                       ],
                       "minItems": 1,
                       "items": {
-                        "type": "object",
-                        "properties": {
-                          "type": {
-                            "type": "string",
-                            "enum": [
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "text"
+                                ]
+                              },
+                              "text": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 16000
+                              }
+                            },
+                            "required": [
+                              "type",
                               "text"
-                            ]
+                            ],
+                            "additionalProperties": false
                           },
-                          "text": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 16000
+                          {
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "data"
+                                ]
+                              },
+                              "data": {
+                                "type": "object",
+                                "title": "DataPayload",
+                                "minProperties": 1,
+                                "maxProperties": 200,
+                                "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                              },
+                              "title": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 120
+                              },
+                              "schema": {
+                                "type": "string",
+                                "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                              }
+                            },
+                            "required": [
+                              "type",
+                              "data"
+                            ],
+                            "allOf": [
+                              {
+                                "type": "object",
+                                "additionalProperties": {}
+                              }
+                            ],
+                            "propertyNames": {
+                              "enum": [
+                                "type",
+                                "data",
+                                "title",
+                                "schema"
+                              ]
+                            }
                           }
-                        },
-                        "required": [
-                          "type",
-                          "text"
-                        ],
-                        "additionalProperties": false
+                        ]
                       },
+                      "description": "At most eight data blocks",
                       "maxItems": 64
                     },
                     "mentionParticipantIds": {
@@ -10138,6 +10977,51 @@ export const REFERENCE = {
                                             "type": {
                                               "type": "string",
                                               "enum": [
+                                                "data"
+                                              ]
+                                            },
+                                            "data": {
+                                              "type": "object",
+                                              "title": "DataPayload",
+                                              "minProperties": 1,
+                                              "maxProperties": 200,
+                                              "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120
+                                            },
+                                            "schema": {
+                                              "type": "string",
+                                              "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
+                                            "data"
+                                          ],
+                                          "allOf": [
+                                            {
+                                              "type": "object",
+                                              "additionalProperties": {}
+                                            }
+                                          ],
+                                          "propertyNames": {
+                                            "enum": [
+                                              "type",
+                                              "data",
+                                              "title",
+                                              "schema"
+                                            ]
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
                                                 "request_ref"
                                               ]
                                             },
@@ -10436,6 +11320,51 @@ export const REFERENCE = {
                                           "type": {
                                             "type": "string",
                                             "enum": [
+                                              "data"
+                                            ]
+                                          },
+                                          "data": {
+                                            "type": "object",
+                                            "title": "DataPayload",
+                                            "minProperties": 1,
+                                            "maxProperties": 200,
+                                            "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                          },
+                                          "title": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 120
+                                          },
+                                          "schema": {
+                                            "type": "string",
+                                            "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "data"
+                                        ],
+                                        "allOf": [
+                                          {
+                                            "type": "object",
+                                            "additionalProperties": {}
+                                          }
+                                        ],
+                                        "propertyNames": {
+                                          "enum": [
+                                            "type",
+                                            "data",
+                                            "title",
+                                            "schema"
+                                          ]
+                                        }
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
                                               "request_ref"
                                             ]
                                           },
@@ -10681,7 +11610,8 @@ export const REFERENCE = {
                                       }
                                     ]
                                   },
-                                  "maxItems": 74
+                                  "maxItems": 74,
+                                  "description": "At most eight data blocks"
                                 },
                                 "mentions": {
                                   "type": "array",
@@ -12432,6 +13362,51 @@ export const REFERENCE = {
                                           "type": {
                                             "type": "string",
                                             "enum": [
+                                              "data"
+                                            ]
+                                          },
+                                          "data": {
+                                            "type": "object",
+                                            "title": "DataPayload",
+                                            "minProperties": 1,
+                                            "maxProperties": 200,
+                                            "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                          },
+                                          "title": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 120
+                                          },
+                                          "schema": {
+                                            "type": "string",
+                                            "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "data"
+                                        ],
+                                        "allOf": [
+                                          {
+                                            "type": "object",
+                                            "additionalProperties": {}
+                                          }
+                                        ],
+                                        "propertyNames": {
+                                          "enum": [
+                                            "type",
+                                            "data",
+                                            "title",
+                                            "schema"
+                                          ]
+                                        }
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
                                               "request_ref"
                                             ]
                                           },
@@ -12730,6 +13705,51 @@ export const REFERENCE = {
                                         "type": {
                                           "type": "string",
                                           "enum": [
+                                            "data"
+                                          ]
+                                        },
+                                        "data": {
+                                          "type": "object",
+                                          "title": "DataPayload",
+                                          "minProperties": 1,
+                                          "maxProperties": 200,
+                                          "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                        },
+                                        "title": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 120
+                                        },
+                                        "schema": {
+                                          "type": "string",
+                                          "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "data"
+                                      ],
+                                      "allOf": [
+                                        {
+                                          "type": "object",
+                                          "additionalProperties": {}
+                                        }
+                                      ],
+                                      "propertyNames": {
+                                        "enum": [
+                                          "type",
+                                          "data",
+                                          "title",
+                                          "schema"
+                                        ]
+                                      }
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
                                             "request_ref"
                                           ]
                                         },
@@ -12975,7 +13995,8 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
-                                "maxItems": 74
+                                "maxItems": 74,
+                                "description": "At most eight data blocks"
                               },
                               "mentions": {
                                 "type": "array",
@@ -13860,6 +14881,51 @@ export const REFERENCE = {
                                             "type": {
                                               "type": "string",
                                               "enum": [
+                                                "data"
+                                              ]
+                                            },
+                                            "data": {
+                                              "type": "object",
+                                              "title": "DataPayload",
+                                              "minProperties": 1,
+                                              "maxProperties": 200,
+                                              "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120
+                                            },
+                                            "schema": {
+                                              "type": "string",
+                                              "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
+                                            "data"
+                                          ],
+                                          "allOf": [
+                                            {
+                                              "type": "object",
+                                              "additionalProperties": {}
+                                            }
+                                          ],
+                                          "propertyNames": {
+                                            "enum": [
+                                              "type",
+                                              "data",
+                                              "title",
+                                              "schema"
+                                            ]
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
                                                 "request_ref"
                                               ]
                                             },
@@ -14158,6 +15224,51 @@ export const REFERENCE = {
                                           "type": {
                                             "type": "string",
                                             "enum": [
+                                              "data"
+                                            ]
+                                          },
+                                          "data": {
+                                            "type": "object",
+                                            "title": "DataPayload",
+                                            "minProperties": 1,
+                                            "maxProperties": 200,
+                                            "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                          },
+                                          "title": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 120
+                                          },
+                                          "schema": {
+                                            "type": "string",
+                                            "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "data"
+                                        ],
+                                        "allOf": [
+                                          {
+                                            "type": "object",
+                                            "additionalProperties": {}
+                                          }
+                                        ],
+                                        "propertyNames": {
+                                          "enum": [
+                                            "type",
+                                            "data",
+                                            "title",
+                                            "schema"
+                                          ]
+                                        }
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
                                               "request_ref"
                                             ]
                                           },
@@ -14403,7 +15514,8 @@ export const REFERENCE = {
                                       }
                                     ]
                                   },
-                                  "maxItems": 74
+                                  "maxItems": 74,
+                                  "description": "At most eight data blocks"
                                 },
                                 "mentions": {
                                   "type": "array",
@@ -15240,6 +16352,51 @@ export const REFERENCE = {
                                   "type": {
                                     "type": "string",
                                     "enum": [
+                                      "data"
+                                    ]
+                                  },
+                                  "data": {
+                                    "type": "object",
+                                    "title": "DataPayload",
+                                    "minProperties": 1,
+                                    "maxProperties": 200,
+                                    "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 120
+                                  },
+                                  "schema": {
+                                    "type": "string",
+                                    "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "data"
+                                ],
+                                "allOf": [
+                                  {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                  }
+                                ],
+                                "propertyNames": {
+                                  "enum": [
+                                    "type",
+                                    "data",
+                                    "title",
+                                    "schema"
+                                  ]
+                                }
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
                                       "request_ref"
                                     ]
                                   },
@@ -15538,6 +16695,51 @@ export const REFERENCE = {
                                 "type": {
                                   "type": "string",
                                   "enum": [
+                                    "data"
+                                  ]
+                                },
+                                "data": {
+                                  "type": "object",
+                                  "title": "DataPayload",
+                                  "minProperties": 1,
+                                  "maxProperties": 200,
+                                  "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                },
+                                "title": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 120
+                                },
+                                "schema": {
+                                  "type": "string",
+                                  "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "data"
+                              ],
+                              "allOf": [
+                                {
+                                  "type": "object",
+                                  "additionalProperties": {}
+                                }
+                              ],
+                              "propertyNames": {
+                                "enum": [
+                                  "type",
+                                  "data",
+                                  "title",
+                                  "schema"
+                                ]
+                              }
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
                                     "request_ref"
                                   ]
                                 },
@@ -15783,7 +16985,8 @@ export const REFERENCE = {
                             }
                           ]
                         },
-                        "maxItems": 74
+                        "maxItems": 74,
+                        "description": "At most eight data blocks"
                       },
                       "editedAt": {
                         "anyOf": [
@@ -15858,6 +17061,51 @@ export const REFERENCE = {
                                         "text"
                                       ],
                                       "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "data"
+                                          ]
+                                        },
+                                        "data": {
+                                          "type": "object",
+                                          "title": "DataPayload",
+                                          "minProperties": 1,
+                                          "maxProperties": 200,
+                                          "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                        },
+                                        "title": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 120
+                                        },
+                                        "schema": {
+                                          "type": "string",
+                                          "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "data"
+                                      ],
+                                      "allOf": [
+                                        {
+                                          "type": "object",
+                                          "additionalProperties": {}
+                                        }
+                                      ],
+                                      "propertyNames": {
+                                        "enum": [
+                                          "type",
+                                          "data",
+                                          "title",
+                                          "schema"
+                                        ]
+                                      }
                                     },
                                     {
                                       "type": "object",
@@ -16163,6 +17411,51 @@ export const REFERENCE = {
                                       "type": {
                                         "type": "string",
                                         "enum": [
+                                          "data"
+                                        ]
+                                      },
+                                      "data": {
+                                        "type": "object",
+                                        "title": "DataPayload",
+                                        "minProperties": 1,
+                                        "maxProperties": 200,
+                                        "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 120
+                                      },
+                                      "schema": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "data"
+                                    ],
+                                    "allOf": [
+                                      {
+                                        "type": "object",
+                                        "additionalProperties": {}
+                                      }
+                                    ],
+                                    "propertyNames": {
+                                      "enum": [
+                                        "type",
+                                        "data",
+                                        "title",
+                                        "schema"
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
                                           "request_ref"
                                         ]
                                       },
@@ -16408,7 +17701,8 @@ export const REFERENCE = {
                                   }
                                 ]
                               },
-                              "maxItems": 74
+                              "maxItems": 74,
+                              "description": "At most eight data blocks"
                             },
                             "editedByParticipantId": {
                               "type": "string",
@@ -16796,6 +18090,51 @@ export const REFERENCE = {
                                         "type": {
                                           "type": "string",
                                           "enum": [
+                                            "data"
+                                          ]
+                                        },
+                                        "data": {
+                                          "type": "object",
+                                          "title": "DataPayload",
+                                          "minProperties": 1,
+                                          "maxProperties": 200,
+                                          "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                        },
+                                        "title": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 120
+                                        },
+                                        "schema": {
+                                          "type": "string",
+                                          "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "data"
+                                      ],
+                                      "allOf": [
+                                        {
+                                          "type": "object",
+                                          "additionalProperties": {}
+                                        }
+                                      ],
+                                      "propertyNames": {
+                                        "enum": [
+                                          "type",
+                                          "data",
+                                          "title",
+                                          "schema"
+                                        ]
+                                      }
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
                                             "request_ref"
                                           ]
                                         },
@@ -17094,6 +18433,51 @@ export const REFERENCE = {
                                       "type": {
                                         "type": "string",
                                         "enum": [
+                                          "data"
+                                        ]
+                                      },
+                                      "data": {
+                                        "type": "object",
+                                        "title": "DataPayload",
+                                        "minProperties": 1,
+                                        "maxProperties": 200,
+                                        "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 120
+                                      },
+                                      "schema": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "data"
+                                    ],
+                                    "allOf": [
+                                      {
+                                        "type": "object",
+                                        "additionalProperties": {}
+                                      }
+                                    ],
+                                    "propertyNames": {
+                                      "enum": [
+                                        "type",
+                                        "data",
+                                        "title",
+                                        "schema"
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
                                           "request_ref"
                                         ]
                                       },
@@ -17339,7 +18723,8 @@ export const REFERENCE = {
                                   }
                                 ]
                               },
-                              "maxItems": 74
+                              "maxItems": 74,
+                              "description": "At most eight data blocks"
                             },
                             "mentions": {
                               "type": "array",
@@ -22029,6 +23414,51 @@ export const REFERENCE = {
                                             "type": {
                                               "type": "string",
                                               "enum": [
+                                                "data"
+                                              ]
+                                            },
+                                            "data": {
+                                              "type": "object",
+                                              "title": "DataPayload",
+                                              "minProperties": 1,
+                                              "maxProperties": 200,
+                                              "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120
+                                            },
+                                            "schema": {
+                                              "type": "string",
+                                              "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
+                                            "data"
+                                          ],
+                                          "allOf": [
+                                            {
+                                              "type": "object",
+                                              "additionalProperties": {}
+                                            }
+                                          ],
+                                          "propertyNames": {
+                                            "enum": [
+                                              "type",
+                                              "data",
+                                              "title",
+                                              "schema"
+                                            ]
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
                                                 "request_ref"
                                               ]
                                             },
@@ -22327,6 +23757,51 @@ export const REFERENCE = {
                                           "type": {
                                             "type": "string",
                                             "enum": [
+                                              "data"
+                                            ]
+                                          },
+                                          "data": {
+                                            "type": "object",
+                                            "title": "DataPayload",
+                                            "minProperties": 1,
+                                            "maxProperties": 200,
+                                            "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                          },
+                                          "title": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 120
+                                          },
+                                          "schema": {
+                                            "type": "string",
+                                            "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "data"
+                                        ],
+                                        "allOf": [
+                                          {
+                                            "type": "object",
+                                            "additionalProperties": {}
+                                          }
+                                        ],
+                                        "propertyNames": {
+                                          "enum": [
+                                            "type",
+                                            "data",
+                                            "title",
+                                            "schema"
+                                          ]
+                                        }
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
                                               "request_ref"
                                             ]
                                           },
@@ -22572,7 +24047,8 @@ export const REFERENCE = {
                                       }
                                     ]
                                   },
-                                  "maxItems": 74
+                                  "maxItems": 74,
+                                  "description": "At most eight data blocks"
                                 },
                                 "mentions": {
                                   "type": "array",
@@ -29514,6 +30990,51 @@ export const REFERENCE = {
                                                 "type": {
                                                   "type": "string",
                                                   "enum": [
+                                                    "data"
+                                                  ]
+                                                },
+                                                "data": {
+                                                  "type": "object",
+                                                  "title": "DataPayload",
+                                                  "minProperties": 1,
+                                                  "maxProperties": 200,
+                                                  "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                                },
+                                                "title": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 120
+                                                },
+                                                "schema": {
+                                                  "type": "string",
+                                                  "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                                }
+                                              },
+                                              "required": [
+                                                "type",
+                                                "data"
+                                              ],
+                                              "allOf": [
+                                                {
+                                                  "type": "object",
+                                                  "additionalProperties": {}
+                                                }
+                                              ],
+                                              "propertyNames": {
+                                                "enum": [
+                                                  "type",
+                                                  "data",
+                                                  "title",
+                                                  "schema"
+                                                ]
+                                              }
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "type": {
+                                                  "type": "string",
+                                                  "enum": [
                                                     "request_ref"
                                                   ]
                                                 },
@@ -29812,6 +31333,51 @@ export const REFERENCE = {
                                               "type": {
                                                 "type": "string",
                                                 "enum": [
+                                                  "data"
+                                                ]
+                                              },
+                                              "data": {
+                                                "type": "object",
+                                                "title": "DataPayload",
+                                                "minProperties": 1,
+                                                "maxProperties": 200,
+                                                "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                              },
+                                              "title": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 120
+                                              },
+                                              "schema": {
+                                                "type": "string",
+                                                "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                              }
+                                            },
+                                            "required": [
+                                              "type",
+                                              "data"
+                                            ],
+                                            "allOf": [
+                                              {
+                                                "type": "object",
+                                                "additionalProperties": {}
+                                              }
+                                            ],
+                                            "propertyNames": {
+                                              "enum": [
+                                                "type",
+                                                "data",
+                                                "title",
+                                                "schema"
+                                              ]
+                                            }
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "type": {
+                                                "type": "string",
+                                                "enum": [
                                                   "request_ref"
                                                 ]
                                               },
@@ -30057,7 +31623,8 @@ export const REFERENCE = {
                                           }
                                         ]
                                       },
-                                      "maxItems": 74
+                                      "maxItems": 74,
+                                      "description": "At most eight data blocks"
                                     },
                                     "mentions": {
                                       "type": "array",
@@ -31127,6 +32694,51 @@ export const REFERENCE = {
                                                 "type": {
                                                   "type": "string",
                                                   "enum": [
+                                                    "data"
+                                                  ]
+                                                },
+                                                "data": {
+                                                  "type": "object",
+                                                  "title": "DataPayload",
+                                                  "minProperties": 1,
+                                                  "maxProperties": 200,
+                                                  "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                                },
+                                                "title": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 120
+                                                },
+                                                "schema": {
+                                                  "type": "string",
+                                                  "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                                }
+                                              },
+                                              "required": [
+                                                "type",
+                                                "data"
+                                              ],
+                                              "allOf": [
+                                                {
+                                                  "type": "object",
+                                                  "additionalProperties": {}
+                                                }
+                                              ],
+                                              "propertyNames": {
+                                                "enum": [
+                                                  "type",
+                                                  "data",
+                                                  "title",
+                                                  "schema"
+                                                ]
+                                              }
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "type": {
+                                                  "type": "string",
+                                                  "enum": [
                                                     "request_ref"
                                                   ]
                                                 },
@@ -31425,6 +33037,51 @@ export const REFERENCE = {
                                               "type": {
                                                 "type": "string",
                                                 "enum": [
+                                                  "data"
+                                                ]
+                                              },
+                                              "data": {
+                                                "type": "object",
+                                                "title": "DataPayload",
+                                                "minProperties": 1,
+                                                "maxProperties": 200,
+                                                "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                              },
+                                              "title": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 120
+                                              },
+                                              "schema": {
+                                                "type": "string",
+                                                "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                              }
+                                            },
+                                            "required": [
+                                              "type",
+                                              "data"
+                                            ],
+                                            "allOf": [
+                                              {
+                                                "type": "object",
+                                                "additionalProperties": {}
+                                              }
+                                            ],
+                                            "propertyNames": {
+                                              "enum": [
+                                                "type",
+                                                "data",
+                                                "title",
+                                                "schema"
+                                              ]
+                                            }
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "type": {
+                                                "type": "string",
+                                                "enum": [
                                                   "request_ref"
                                                 ]
                                               },
@@ -31670,7 +33327,8 @@ export const REFERENCE = {
                                           }
                                         ]
                                       },
-                                      "maxItems": 74
+                                      "maxItems": 74,
+                                      "description": "At most eight data blocks"
                                     },
                                     "mentions": {
                                       "type": "array",
@@ -46445,6 +48103,51 @@ export const REFERENCE = {
                                             "type": {
                                               "type": "string",
                                               "enum": [
+                                                "data"
+                                              ]
+                                            },
+                                            "data": {
+                                              "type": "object",
+                                              "title": "DataPayload",
+                                              "minProperties": 1,
+                                              "maxProperties": 200,
+                                              "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120
+                                            },
+                                            "schema": {
+                                              "type": "string",
+                                              "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
+                                            "data"
+                                          ],
+                                          "allOf": [
+                                            {
+                                              "type": "object",
+                                              "additionalProperties": {}
+                                            }
+                                          ],
+                                          "propertyNames": {
+                                            "enum": [
+                                              "type",
+                                              "data",
+                                              "title",
+                                              "schema"
+                                            ]
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
                                                 "request_ref"
                                               ]
                                             },
@@ -46743,6 +48446,51 @@ export const REFERENCE = {
                                           "type": {
                                             "type": "string",
                                             "enum": [
+                                              "data"
+                                            ]
+                                          },
+                                          "data": {
+                                            "type": "object",
+                                            "title": "DataPayload",
+                                            "minProperties": 1,
+                                            "maxProperties": 200,
+                                            "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                          },
+                                          "title": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 120
+                                          },
+                                          "schema": {
+                                            "type": "string",
+                                            "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "data"
+                                        ],
+                                        "allOf": [
+                                          {
+                                            "type": "object",
+                                            "additionalProperties": {}
+                                          }
+                                        ],
+                                        "propertyNames": {
+                                          "enum": [
+                                            "type",
+                                            "data",
+                                            "title",
+                                            "schema"
+                                          ]
+                                        }
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
                                               "request_ref"
                                             ]
                                           },
@@ -46988,7 +48736,8 @@ export const REFERENCE = {
                                       }
                                     ]
                                   },
-                                  "maxItems": 74
+                                  "maxItems": 74,
+                                  "description": "At most eight data blocks"
                                 },
                                 "note": {
                                   "anyOf": [
@@ -47852,6 +49601,51 @@ export const REFERENCE = {
                                                 "type": {
                                                   "type": "string",
                                                   "enum": [
+                                                    "data"
+                                                  ]
+                                                },
+                                                "data": {
+                                                  "type": "object",
+                                                  "title": "DataPayload",
+                                                  "minProperties": 1,
+                                                  "maxProperties": 200,
+                                                  "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                                },
+                                                "title": {
+                                                  "type": "string",
+                                                  "minLength": 1,
+                                                  "maxLength": 120
+                                                },
+                                                "schema": {
+                                                  "type": "string",
+                                                  "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                                }
+                                              },
+                                              "required": [
+                                                "type",
+                                                "data"
+                                              ],
+                                              "allOf": [
+                                                {
+                                                  "type": "object",
+                                                  "additionalProperties": {}
+                                                }
+                                              ],
+                                              "propertyNames": {
+                                                "enum": [
+                                                  "type",
+                                                  "data",
+                                                  "title",
+                                                  "schema"
+                                                ]
+                                              }
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "type": {
+                                                  "type": "string",
+                                                  "enum": [
                                                     "request_ref"
                                                   ]
                                                 },
@@ -48150,6 +49944,51 @@ export const REFERENCE = {
                                               "type": {
                                                 "type": "string",
                                                 "enum": [
+                                                  "data"
+                                                ]
+                                              },
+                                              "data": {
+                                                "type": "object",
+                                                "title": "DataPayload",
+                                                "minProperties": 1,
+                                                "maxProperties": 200,
+                                                "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                              },
+                                              "title": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 120
+                                              },
+                                              "schema": {
+                                                "type": "string",
+                                                "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                              }
+                                            },
+                                            "required": [
+                                              "type",
+                                              "data"
+                                            ],
+                                            "allOf": [
+                                              {
+                                                "type": "object",
+                                                "additionalProperties": {}
+                                              }
+                                            ],
+                                            "propertyNames": {
+                                              "enum": [
+                                                "type",
+                                                "data",
+                                                "title",
+                                                "schema"
+                                              ]
+                                            }
+                                          },
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "type": {
+                                                "type": "string",
+                                                "enum": [
                                                   "request_ref"
                                                 ]
                                               },
@@ -48395,7 +50234,8 @@ export const REFERENCE = {
                                           }
                                         ]
                                       },
-                                      "maxItems": 74
+                                      "maxItems": 74,
+                                      "description": "At most eight data blocks"
                                     },
                                     "note": {
                                       "anyOf": [
@@ -58698,6 +60538,55 @@ export const REFERENCE = {
                             },
                             "answer": {
                               "type": "string"
+                            },
+                            "dataBlocks": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "data"
+                                    ]
+                                  },
+                                  "data": {
+                                    "type": "object",
+                                    "title": "DataPayload",
+                                    "minProperties": 1,
+                                    "maxProperties": 200,
+                                    "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 120
+                                  },
+                                  "schema": {
+                                    "type": "string",
+                                    "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "data"
+                                ],
+                                "allOf": [
+                                  {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                  }
+                                ],
+                                "propertyNames": {
+                                  "enum": [
+                                    "type",
+                                    "data",
+                                    "title",
+                                    "schema"
+                                  ]
+                                }
+                              },
+                              "maxItems": 8
                             },
                             "filenames": {
                               "type": "array",
@@ -70444,6 +72333,51 @@ export const REFERENCE = {
                                             "type": {
                                               "type": "string",
                                               "enum": [
+                                                "data"
+                                              ]
+                                            },
+                                            "data": {
+                                              "type": "object",
+                                              "title": "DataPayload",
+                                              "minProperties": 1,
+                                              "maxProperties": 200,
+                                              "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120
+                                            },
+                                            "schema": {
+                                              "type": "string",
+                                              "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
+                                            "data"
+                                          ],
+                                          "allOf": [
+                                            {
+                                              "type": "object",
+                                              "additionalProperties": {}
+                                            }
+                                          ],
+                                          "propertyNames": {
+                                            "enum": [
+                                              "type",
+                                              "data",
+                                              "title",
+                                              "schema"
+                                            ]
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
                                                 "request_ref"
                                               ]
                                             },
@@ -70742,6 +72676,51 @@ export const REFERENCE = {
                                           "type": {
                                             "type": "string",
                                             "enum": [
+                                              "data"
+                                            ]
+                                          },
+                                          "data": {
+                                            "type": "object",
+                                            "title": "DataPayload",
+                                            "minProperties": 1,
+                                            "maxProperties": 200,
+                                            "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                          },
+                                          "title": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 120
+                                          },
+                                          "schema": {
+                                            "type": "string",
+                                            "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "data"
+                                        ],
+                                        "allOf": [
+                                          {
+                                            "type": "object",
+                                            "additionalProperties": {}
+                                          }
+                                        ],
+                                        "propertyNames": {
+                                          "enum": [
+                                            "type",
+                                            "data",
+                                            "title",
+                                            "schema"
+                                          ]
+                                        }
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
                                               "request_ref"
                                             ]
                                           },
@@ -70987,7 +72966,8 @@ export const REFERENCE = {
                                       }
                                     ]
                                   },
-                                  "maxItems": 74
+                                  "maxItems": 74,
+                                  "description": "At most eight data blocks"
                                 },
                                 "mentions": {
                                   "type": "array",
@@ -72003,6 +73983,51 @@ export const REFERENCE = {
                                           "type": {
                                             "type": "string",
                                             "enum": [
+                                              "data"
+                                            ]
+                                          },
+                                          "data": {
+                                            "type": "object",
+                                            "title": "DataPayload",
+                                            "minProperties": 1,
+                                            "maxProperties": 200,
+                                            "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                          },
+                                          "title": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 120
+                                          },
+                                          "schema": {
+                                            "type": "string",
+                                            "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "data"
+                                        ],
+                                        "allOf": [
+                                          {
+                                            "type": "object",
+                                            "additionalProperties": {}
+                                          }
+                                        ],
+                                        "propertyNames": {
+                                          "enum": [
+                                            "type",
+                                            "data",
+                                            "title",
+                                            "schema"
+                                          ]
+                                        }
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
                                               "request_ref"
                                             ]
                                           },
@@ -72301,6 +74326,51 @@ export const REFERENCE = {
                                         "type": {
                                           "type": "string",
                                           "enum": [
+                                            "data"
+                                          ]
+                                        },
+                                        "data": {
+                                          "type": "object",
+                                          "title": "DataPayload",
+                                          "minProperties": 1,
+                                          "maxProperties": 200,
+                                          "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                        },
+                                        "title": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 120
+                                        },
+                                        "schema": {
+                                          "type": "string",
+                                          "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "data"
+                                      ],
+                                      "allOf": [
+                                        {
+                                          "type": "object",
+                                          "additionalProperties": {}
+                                        }
+                                      ],
+                                      "propertyNames": {
+                                        "enum": [
+                                          "type",
+                                          "data",
+                                          "title",
+                                          "schema"
+                                        ]
+                                      }
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
                                             "request_ref"
                                           ]
                                         },
@@ -72546,7 +74616,8 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
-                                "maxItems": 74
+                                "maxItems": 74,
+                                "description": "At most eight data blocks"
                               },
                               "mentions": {
                                 "type": "array",
@@ -73431,6 +75502,51 @@ export const REFERENCE = {
                                             "type": {
                                               "type": "string",
                                               "enum": [
+                                                "data"
+                                              ]
+                                            },
+                                            "data": {
+                                              "type": "object",
+                                              "title": "DataPayload",
+                                              "minProperties": 1,
+                                              "maxProperties": 200,
+                                              "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                            },
+                                            "title": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 120
+                                            },
+                                            "schema": {
+                                              "type": "string",
+                                              "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                            }
+                                          },
+                                          "required": [
+                                            "type",
+                                            "data"
+                                          ],
+                                          "allOf": [
+                                            {
+                                              "type": "object",
+                                              "additionalProperties": {}
+                                            }
+                                          ],
+                                          "propertyNames": {
+                                            "enum": [
+                                              "type",
+                                              "data",
+                                              "title",
+                                              "schema"
+                                            ]
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "type": {
+                                              "type": "string",
+                                              "enum": [
                                                 "request_ref"
                                               ]
                                             },
@@ -73729,6 +75845,51 @@ export const REFERENCE = {
                                           "type": {
                                             "type": "string",
                                             "enum": [
+                                              "data"
+                                            ]
+                                          },
+                                          "data": {
+                                            "type": "object",
+                                            "title": "DataPayload",
+                                            "minProperties": 1,
+                                            "maxProperties": 200,
+                                            "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                          },
+                                          "title": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 120
+                                          },
+                                          "schema": {
+                                            "type": "string",
+                                            "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "data"
+                                        ],
+                                        "allOf": [
+                                          {
+                                            "type": "object",
+                                            "additionalProperties": {}
+                                          }
+                                        ],
+                                        "propertyNames": {
+                                          "enum": [
+                                            "type",
+                                            "data",
+                                            "title",
+                                            "schema"
+                                          ]
+                                        }
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
                                               "request_ref"
                                             ]
                                           },
@@ -73974,7 +76135,8 @@ export const REFERENCE = {
                                       }
                                     ]
                                   },
-                                  "maxItems": 74
+                                  "maxItems": 74,
+                                  "description": "At most eight data blocks"
                                 },
                                 "mentions": {
                                   "type": "array",
@@ -74817,6 +76979,51 @@ export const REFERENCE = {
                                   "type": {
                                     "type": "string",
                                     "enum": [
+                                      "data"
+                                    ]
+                                  },
+                                  "data": {
+                                    "type": "object",
+                                    "title": "DataPayload",
+                                    "minProperties": 1,
+                                    "maxProperties": 200,
+                                    "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 120
+                                  },
+                                  "schema": {
+                                    "type": "string",
+                                    "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                  }
+                                },
+                                "required": [
+                                  "type",
+                                  "data"
+                                ],
+                                "allOf": [
+                                  {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                  }
+                                ],
+                                "propertyNames": {
+                                  "enum": [
+                                    "type",
+                                    "data",
+                                    "title",
+                                    "schema"
+                                  ]
+                                }
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
                                       "request_ref"
                                     ]
                                   },
@@ -75115,6 +77322,51 @@ export const REFERENCE = {
                                 "type": {
                                   "type": "string",
                                   "enum": [
+                                    "data"
+                                  ]
+                                },
+                                "data": {
+                                  "type": "object",
+                                  "title": "DataPayload",
+                                  "minProperties": 1,
+                                  "maxProperties": 200,
+                                  "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                },
+                                "title": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 120
+                                },
+                                "schema": {
+                                  "type": "string",
+                                  "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "data"
+                              ],
+                              "allOf": [
+                                {
+                                  "type": "object",
+                                  "additionalProperties": {}
+                                }
+                              ],
+                              "propertyNames": {
+                                "enum": [
+                                  "type",
+                                  "data",
+                                  "title",
+                                  "schema"
+                                ]
+                              }
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
                                     "request_ref"
                                   ]
                                 },
@@ -75360,7 +77612,8 @@ export const REFERENCE = {
                             }
                           ]
                         },
-                        "maxItems": 74
+                        "maxItems": 74,
+                        "description": "At most eight data blocks"
                       },
                       "editedAt": {
                         "anyOf": [
@@ -75435,6 +77688,51 @@ export const REFERENCE = {
                                         "text"
                                       ],
                                       "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
+                                            "data"
+                                          ]
+                                        },
+                                        "data": {
+                                          "type": "object",
+                                          "title": "DataPayload",
+                                          "minProperties": 1,
+                                          "maxProperties": 200,
+                                          "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                        },
+                                        "title": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 120
+                                        },
+                                        "schema": {
+                                          "type": "string",
+                                          "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "data"
+                                      ],
+                                      "allOf": [
+                                        {
+                                          "type": "object",
+                                          "additionalProperties": {}
+                                        }
+                                      ],
+                                      "propertyNames": {
+                                        "enum": [
+                                          "type",
+                                          "data",
+                                          "title",
+                                          "schema"
+                                        ]
+                                      }
                                     },
                                     {
                                       "type": "object",
@@ -75740,6 +78038,51 @@ export const REFERENCE = {
                                       "type": {
                                         "type": "string",
                                         "enum": [
+                                          "data"
+                                        ]
+                                      },
+                                      "data": {
+                                        "type": "object",
+                                        "title": "DataPayload",
+                                        "minProperties": 1,
+                                        "maxProperties": 200,
+                                        "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 120
+                                      },
+                                      "schema": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "data"
+                                    ],
+                                    "allOf": [
+                                      {
+                                        "type": "object",
+                                        "additionalProperties": {}
+                                      }
+                                    ],
+                                    "propertyNames": {
+                                      "enum": [
+                                        "type",
+                                        "data",
+                                        "title",
+                                        "schema"
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
                                           "request_ref"
                                         ]
                                       },
@@ -75985,7 +78328,8 @@ export const REFERENCE = {
                                   }
                                 ]
                               },
-                              "maxItems": 74
+                              "maxItems": 74,
+                              "description": "At most eight data blocks"
                             },
                             "editedByParticipantId": {
                               "type": "string",
@@ -78040,6 +80384,51 @@ export const REFERENCE = {
                                         "type": {
                                           "type": "string",
                                           "enum": [
+                                            "data"
+                                          ]
+                                        },
+                                        "data": {
+                                          "type": "object",
+                                          "title": "DataPayload",
+                                          "minProperties": 1,
+                                          "maxProperties": 200,
+                                          "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                        },
+                                        "title": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 120
+                                        },
+                                        "schema": {
+                                          "type": "string",
+                                          "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                        }
+                                      },
+                                      "required": [
+                                        "type",
+                                        "data"
+                                      ],
+                                      "allOf": [
+                                        {
+                                          "type": "object",
+                                          "additionalProperties": {}
+                                        }
+                                      ],
+                                      "propertyNames": {
+                                        "enum": [
+                                          "type",
+                                          "data",
+                                          "title",
+                                          "schema"
+                                        ]
+                                      }
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "type": {
+                                          "type": "string",
+                                          "enum": [
                                             "request_ref"
                                           ]
                                         },
@@ -78338,6 +80727,51 @@ export const REFERENCE = {
                                       "type": {
                                         "type": "string",
                                         "enum": [
+                                          "data"
+                                        ]
+                                      },
+                                      "data": {
+                                        "type": "object",
+                                        "title": "DataPayload",
+                                        "minProperties": 1,
+                                        "maxProperties": 200,
+                                        "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                                      },
+                                      "title": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 120
+                                      },
+                                      "schema": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "data"
+                                    ],
+                                    "allOf": [
+                                      {
+                                        "type": "object",
+                                        "additionalProperties": {}
+                                      }
+                                    ],
+                                    "propertyNames": {
+                                      "enum": [
+                                        "type",
+                                        "data",
+                                        "title",
+                                        "schema"
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
                                           "request_ref"
                                         ]
                                       },
@@ -78583,7 +81017,8 @@ export const REFERENCE = {
                                   }
                                 ]
                               },
-                              "maxItems": 74
+                              "maxItems": 74,
+                              "description": "At most eight data blocks"
                             },
                             "mentions": {
                               "type": "array",
@@ -78925,7 +81360,7 @@ export const REFERENCE = {
     },
     {
       "name": "messages_schedule",
-      "description": "Workspace members and connected AI agents can schedule a text message or thread reply 1 minute to 30 days ahead. External guests cannot schedule messages. Nech checks authority and human approval rules again at send time. Use UTC for sendAt.",
+      "description": "Workspace members and connected AI agents can schedule text or data blocks in a message or thread reply 1 minute to 30 days ahead. External guests cannot schedule messages. Nech checks authority and human approval rules again at send time. Use UTC for sendAt.",
       "scope": [
         "messages:send"
       ],
@@ -78973,49 +81408,148 @@ export const REFERENCE = {
             "type": "array",
             "prefixItems": [
               {
-                "type": "object",
-                "properties": {
-                  "type": {
-                    "type": "string",
-                    "enum": [
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "text"
+                        ]
+                      },
+                      "text": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 16000
+                      }
+                    },
+                    "required": [
+                      "type",
                       "text"
-                    ]
+                    ],
+                    "additionalProperties": false
                   },
-                  "text": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 16000
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "data"
+                        ]
+                      },
+                      "data": {
+                        "type": "object",
+                        "title": "DataPayload",
+                        "minProperties": 1,
+                        "maxProperties": 200,
+                        "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                      },
+                      "title": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120
+                      },
+                      "schema": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "data"
+                    ],
+                    "allOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": {}
+                      }
+                    ],
+                    "propertyNames": {
+                      "enum": [
+                        "type",
+                        "data",
+                        "title",
+                        "schema"
+                      ]
+                    }
                   }
-                },
-                "required": [
-                  "type",
-                  "text"
-                ],
-                "additionalProperties": false
+                ]
               }
             ],
             "minItems": 1,
             "items": {
-              "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "enum": [
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "text"
+                      ]
+                    },
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 16000
+                    }
+                  },
+                  "required": [
+                    "type",
                     "text"
-                  ]
+                  ],
+                  "additionalProperties": false
                 },
-                "text": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 16000
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "data"
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "title": "DataPayload",
+                      "minProperties": 1,
+                      "maxProperties": 200,
+                      "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    },
+                    "schema": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "data"
+                  ],
+                  "allOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  ],
+                  "propertyNames": {
+                    "enum": [
+                      "type",
+                      "data",
+                      "title",
+                      "schema"
+                    ]
+                  }
                 }
-              },
-              "required": [
-                "type",
-                "text"
-              ],
-              "additionalProperties": false
+              ]
             },
+            "description": "At most eight data blocks",
             "maxItems": 64
           },
           "sendAt": {
@@ -79093,7 +81627,7 @@ export const REFERENCE = {
     },
     {
       "name": "messages_send",
-      "description": "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. It needs a text or a file: blocks can be [] when artefactVersionIds has a file. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do. Set expectedLatestMessageId to the last reply you read, or the latest root for a new thread. On conflict, read again before replying.",
+      "description": "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. Send text or data blocks, or [] when artefactVersionIds has a file. Each data block holds a nonempty JSON object in data and can have a title and schema tag. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do. Set expectedLatestMessageId to the last reply you read, or the latest root for a new thread. On conflict, read again before replying.",
       "scope": [
         "messages:send"
       ],
@@ -79116,26 +81650,76 @@ export const REFERENCE = {
           "blocks": {
             "type": "array",
             "items": {
-              "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "enum": [
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "text"
+                      ]
+                    },
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 16000
+                    }
+                  },
+                  "required": [
+                    "type",
                     "text"
-                  ]
+                  ],
+                  "additionalProperties": false
                 },
-                "text": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 16000
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "data"
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "title": "DataPayload",
+                      "minProperties": 1,
+                      "maxProperties": 200,
+                      "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    },
+                    "schema": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "data"
+                  ],
+                  "allOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  ],
+                  "propertyNames": {
+                    "enum": [
+                      "type",
+                      "data",
+                      "title",
+                      "schema"
+                    ]
+                  }
                 }
-              },
-              "required": [
-                "type",
-                "text"
-              ],
-              "additionalProperties": false
+              ]
             },
+            "description": "At most eight data blocks",
             "maxItems": 64
           },
           "causationId": {
@@ -79194,7 +81778,12 @@ export const REFERENCE = {
           "blocks"
         ],
         "additionalProperties": false,
-        "description": "Write a text or add a file"
+        "description": "A message can have up to 64 blocks including files",
+        "allOf": [
+          {
+            "description": "Write a text or add a file"
+          }
+        ]
       }
     },
     {
@@ -79339,7 +81928,7 @@ export const REFERENCE = {
     },
     {
       "name": "messages_edit",
-      "description": "Edit your own live Message body and optional mentions while snapshotting the prior revision",
+      "description": "Replace the text and data blocks of your own live message. Include every block you want to keep. Nech saves the previous version.",
       "scope": [
         "messages:send"
       ],
@@ -79362,49 +81951,148 @@ export const REFERENCE = {
             "type": "array",
             "prefixItems": [
               {
-                "type": "object",
-                "properties": {
-                  "type": {
-                    "type": "string",
-                    "enum": [
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "text"
+                        ]
+                      },
+                      "text": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 16000
+                      }
+                    },
+                    "required": [
+                      "type",
                       "text"
-                    ]
+                    ],
+                    "additionalProperties": false
                   },
-                  "text": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 16000
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "data"
+                        ]
+                      },
+                      "data": {
+                        "type": "object",
+                        "title": "DataPayload",
+                        "minProperties": 1,
+                        "maxProperties": 200,
+                        "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                      },
+                      "title": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120
+                      },
+                      "schema": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "data"
+                    ],
+                    "allOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": {}
+                      }
+                    ],
+                    "propertyNames": {
+                      "enum": [
+                        "type",
+                        "data",
+                        "title",
+                        "schema"
+                      ]
+                    }
                   }
-                },
-                "required": [
-                  "type",
-                  "text"
-                ],
-                "additionalProperties": false
+                ]
               }
             ],
             "minItems": 1,
             "items": {
-              "type": "object",
-              "properties": {
-                "type": {
-                  "type": "string",
-                  "enum": [
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "text"
+                      ]
+                    },
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 16000
+                    }
+                  },
+                  "required": [
+                    "type",
                     "text"
-                  ]
+                  ],
+                  "additionalProperties": false
                 },
-                "text": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 16000
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "data"
+                      ]
+                    },
+                    "data": {
+                      "type": "object",
+                      "title": "DataPayload",
+                      "minProperties": 1,
+                      "maxProperties": 200,
+                      "description": "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries"
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    },
+                    "schema": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "data"
+                  ],
+                  "allOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  ],
+                  "propertyNames": {
+                    "enum": [
+                      "type",
+                      "data",
+                      "title",
+                      "schema"
+                    ]
+                  }
                 }
-              },
-              "required": [
-                "type",
-                "text"
-              ],
-              "additionalProperties": false
+              ]
             },
+            "description": "At most eight data blocks",
             "maxItems": 64
           },
           "mentionParticipantIds": {
@@ -84735,6 +87423,28 @@ export const REFERENCE = {
       ],
       "inputFields": [
         "scheduledMessageId"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": false
+    },
+    {
+      "id": "messages.edit",
+      "method": "PATCH",
+      "path": "/v1/messages",
+      "scopes": [
+        "messages:send"
+      ],
+      "requiredInputFields": [
+        "conversationId",
+        "messageId",
+        "blocks"
+      ],
+      "inputFields": [
+        "conversationId",
+        "messageId",
+        "blocks",
+        "mentionParticipantIds",
+        "expectedRevision"
       ],
       "readsOutputFields": [],
       "idempotencyKey": false

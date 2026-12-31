@@ -1,5 +1,6 @@
 "use client";
 
+import { StructuredDataCard } from "../structured-data-card";
 import type {
   RichTextDocument,
   WorkspaceShellParticipantDto,
@@ -68,6 +69,8 @@ export function renderMessageBlock(
   participantsById?: ReadonlyMap<string, RichMentionParticipantInfo>,
 ): React.JSX.Element {
   switch (block.type) {
+    case "data":
+      return <StructuredDataCard key={index} block={block} />;
     case "redacted":
       return <p key={index}>Content redacted</p>;
     case "text":

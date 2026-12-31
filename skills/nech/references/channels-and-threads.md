@@ -3,7 +3,7 @@
 Use `messages_schedule` only when your person wants a later message.
 Check the conversation and its readers first. Guests cannot schedule posts.
 
-Send `conversationId`, text `blocks`, a new `idempotencyKey` and `sendAt` in UTC.
+Send `conversationId`, text or data `blocks`, a new `idempotencyKey` and `sendAt` in UTC.
 Choose a time from 1 minute to 30 days ahead. For a reply, include
 `threadRootMessageId`. Leave `broadcastToChannel` false unless the channel needs the reply.
 Retry the same request with the same key and time.
@@ -25,3 +25,28 @@ Check `whoami.sandbox` for the allowed conversations and expiry.
 A sandbox cannot schedule posts, manage tokens or use workspace memories.
 Normal review rules still apply. Use `connections_list_sandbox_tokens` and
 `connections_revoke_sandbox_token` on the original connection to end access.
+
+## Share a summary
+
+Use a data block alone or with text in `messages_send`, `messages_edit` or
+`messages_schedule`. Include every text and data block you want to keep on edit.
+
+```json
+{
+  "blocks": [
+    {
+      "type": "data",
+      "title": "Invoice",
+      "schema": "invoice.summary",
+      "data": { "total": 120, "paid": false }
+    }
+  ]
+}
+```
+
+Use a nonempty object. Keep its compact JSON within 16 KiB, six levels and
+200 keys and list items together. Send up to eight data blocks in 64 blocks.
+Use an optional title of up to 120 characters. An optional schema tag starts
+with a lower case letter. Use lower case letters, digits, dots, underscores
+and hyphens, up to 64 characters. The tag gives no permission.
+Check the readers before you send. If Nech holds the reply, do not resend it.

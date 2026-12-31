@@ -1,5 +1,6 @@
 "use client";
 
+import { StructuredDataCard } from "../structured-data-card";
 import type {
   RichTextDocument,
   WorkspaceShellParticipantDto,
@@ -72,6 +73,8 @@ function renderReadOnlyBlock(
   questionState: QuestionState | undefined,
 ): React.JSX.Element {
   switch (block.type) {
+    case "data":
+      return <StructuredDataCard key={index} block={block} />;
     case "text":
       return (
         <RichTextView

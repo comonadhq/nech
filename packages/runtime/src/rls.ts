@@ -3621,6 +3621,7 @@ function toPendingMessage(
     askerText: item.askerText,
     askerTextAt: item.askerTextAt?.toISOString() ?? null,
     answer: item.answer,
+    ...(item.dataBlocks.length ? { dataBlocks: item.dataBlocks } : {}),
     filenames: item.filenames,
     expiresAt: item.expiresAt.toISOString(),
     newerTextAt: item.newerTextAt?.toISOString() ?? null,

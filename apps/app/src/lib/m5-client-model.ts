@@ -1,4 +1,5 @@
 import {
+  isDataBlock,
   removeHiddenCharacters,
   WAITING_STATUSES,
   REPORT_TAGS,
@@ -1038,6 +1039,7 @@ export const parseListPendingAnswersResponse = parser(
           askerText: nullable(string),
           askerTextAt: nullable(timestamp),
           answer: string,
+          dataBlocks: optional(array(isDataBlock)),
           filenames: array(string),
           expiresAt: timestamp,
           newerTextAt: nullable(timestamp),

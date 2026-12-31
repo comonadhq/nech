@@ -7,6 +7,7 @@ import {
   CreateSandboxTokenInputSchema,
   ScheduleMessageInputSchema,
   SendMessageInputSchema,
+  EditMessageInputSchema,
   ThreadTargetSchema,
   SnoozeThreadInputSchema,
   SetThreadLabelInputSchema,
@@ -214,6 +215,13 @@ function write(args: string) {
   return args + " --idempotency-key cli-test-key";
 }
 const cases = [
+  write(
+    `messages send ${conversation} --data {"total":120} --data-schema invoice.summary`,
+  ),
+  `messages edit ${id} ${conversation} --text Paid --data-file FILE --expected-revision 0`,
+  write(
+    `messages schedule ${conversation} --data-file FILE --data-title Invoice --in 5m`,
+  ),
   write(
     `approvals request ${conversation} --required-approver-participant-id ${second} --action publish --parameters-json FILE --reason review --consequences public`,
   ),
@@ -560,7 +568,10 @@ test("[control:b16-cli-wire-golden] exact serialized commands and decoded door i
           op.method === "PUT" ||
           op.method === "PATCH"
         ) {
-          const decoder = decoders.get(op.path);
+          const decoder =
+            op.id === "messages.edit"
+              ? strict(EditMessageInputSchema)
+              : decoders.get(op.path);
           if (typeof raw.body !== "string" || !decoder)
             throw new Error("No decoder for " + op.path);
           const body: unknown = JSON.parse(raw.body);

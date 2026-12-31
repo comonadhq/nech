@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/structured-data-blocks.md"],
+  "tests": [
+    "packages/db/tests/structured-data.test.ts",
+    "apps/app/e2e/structured-data.spec.ts",
+    "apps/api/tests/structured-data.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "DATA-01",
+      "controls": ["structured-data-sql"]
+    },
+    {
+      "criterion": "DATA-02",
+      "controls": [
+        "structured-data-held",
+        "structured-data-chat",
+        "structured-data-review",
+        "structured-data-guest"
+      ]
+    },
+    {
+      "criterion": "DATA-03",
+      "controls": ["structured-data-api"]
+    }
+  ],
+  "exemptions": []
+}

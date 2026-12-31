@@ -168,7 +168,11 @@ export function MessageCard({
         expectedWorkspaceId: view.workspace.id,
         conversationId: message.conversationId,
         messageId: message.id,
-        blocks: builtBlocks.blocks,
+        blocks: [
+          builtBlocks.blocks[0],
+          ...builtBlocks.blocks.slice(1),
+          ...message.blocks.filter((b) => b.type === "data"),
+        ],
         expectedRevision: edit.revision,
         explicitMentionIds: edit.mentions,
       });

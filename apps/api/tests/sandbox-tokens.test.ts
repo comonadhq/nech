@@ -129,7 +129,10 @@ test("[control:sandbox-doors] one conversation, no delegation, immediate revocat
       const body = {
         conversationId: a,
         idempotencyKey: randomUUID(),
-        blocks: [{ type: "text", text: "Check" }],
+        blocks: [
+          { type: "text", text: "Check" },
+          { type: "data", data: { total: 20 } },
+        ],
       };
       expect(
         (
