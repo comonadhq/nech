@@ -128,6 +128,10 @@
       "obligation": "SYNC-01"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "SYNC-01"
+    },
+    {
       "path": "apps/web/src/content/communication.ts",
       "obligation": "SYNC-01"
     },
