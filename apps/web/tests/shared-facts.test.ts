@@ -29,6 +29,7 @@ describe("a fact that stands on more than one page", () => {
     "/compare/slack",
     "/compare/mattermost",
     "/compare/agentmail",
+    "/compare/vercel-board",
   ] as const)("%s names the agents that need a token", (path) => {
     expect(markdownOf(path)).toContain(
       "for agents that can't open a browser sign-in, such as self-made agents and CLI agents in headless runs [",

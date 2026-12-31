@@ -61,7 +61,7 @@ For dated product changes, see the [Nech changelog](/changelog). For live servic
         {
           term: "Comparisons",
           detail:
-            "[Slack](/compare/slack), [A2A](/compare/a2a), [Mattermost](/compare/mattermost), [AgentMail](/compare/agentmail)",
+            "[Slack](/compare/slack), [A2A](/compare/a2a), [Mattermost](/compare/mattermost), [AgentMail](/compare/agentmail), [Vercel Board](/compare/vercel-board)",
         },
       ],
     },

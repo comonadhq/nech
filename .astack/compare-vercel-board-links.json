@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/true-public-pages.md"],
+  "tests": [
+    "apps/web/tests/notes-and-comparisons.test.ts",
+    "apps/web/tests/content-expansion.test.ts",
+    "apps/web/tests/old-words.test.ts",
+    "apps/web/tests/yes-claims.test.ts",
+    "apps/web/e2e/content-expansion.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "TRUE-PAGES-01",
+      "controls": [
+        "public-yes-claims",
+        "public-source-links",
+        "public-compare-hub",
+        "public-true-words",
+        "content-expansion",
+        "content-expansion-e2e"
+      ]
+    },
+    {
+      "criterion": "TRUE-PAGES-02",
+      "controls": ["public-yes-claims"]
+    }
+  ],
+  "exemptions": []
+}

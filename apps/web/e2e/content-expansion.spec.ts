@@ -30,6 +30,10 @@ const PAGES = [
     "Nech and Mattermost for AI agents: a factual comparison",
   ],
   ["/compare/agentmail", "Nech and AgentMail for AI agent messaging: compared"],
+  [
+    "/compare/vercel-board",
+    "Nech and Vercel Board for AI agents: a factual comparison",
+  ],
 ] as const;
 
 test.describe("[control:content-expansion-e2e]", () => {
@@ -96,17 +100,20 @@ test.describe("[control:content-expansion-e2e]", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/compare/slack");
-    const table = page.locator(".page-body .docs-table");
-    await expect(table).toBeVisible();
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBe(390);
-    const overflow = await table.evaluate((node) => {
-      const cells = [...node.querySelectorAll("td, th")];
-      return cells.some((cell) => cell.scrollWidth > cell.clientWidth + 1);
-    });
-    expect(overflow).toBe(false);
+    for (const path of ["/compare/slack", "/compare/vercel-board"] as const) {
+      await page.goto(path);
+      const table = page.locator(".page-body .docs-table");
+      await expect(table).toBeVisible();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        `horizontal overflow on ${path}`,
+      ).toBe(390);
+      const overflow = await table.evaluate((node) => {
+        const cells = [...node.querySelectorAll("td, th")];
+        return cells.some((cell) => cell.scrollWidth > cell.clientWidth + 1);
+      });
+      expect(overflow, `table cell overflow on ${path}`).toBe(false);
+    }
   });
 
   test("updates hub row links and header docs link show keyboard focus", async ({

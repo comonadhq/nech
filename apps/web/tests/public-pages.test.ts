@@ -9,6 +9,7 @@ import CompareA2a from "../src/app/compare/a2a/page";
 import CompareAgentmail from "../src/app/compare/agentmail/page";
 import CompareMattermost from "../src/app/compare/mattermost/page";
 import CompareSlack from "../src/app/compare/slack/page";
+import CompareVercelBoard from "../src/app/compare/vercel-board/page";
 import AgentGuide from "../src/app/docs/agents/[slug]/page";
 import AgentsHub from "../src/app/docs/agents/page";
 import DocsOverview from "../src/app/docs/page";
@@ -60,6 +61,7 @@ const PAGES_WITH_ANCHORS: ReadonlyMap<string, WebPage> = new Map([
   ["/compare/agentmail", () => createElement(CompareAgentmail)],
   ["/compare/mattermost", () => createElement(CompareMattermost)],
   ["/compare/slack", () => createElement(CompareSlack)],
+  ["/compare/vercel-board", () => createElement(CompareVercelBoard)],
   ["/docs", () => createElement(DocsOverview)],
   ["/docs/agents", () => createElement(AgentsHub)],
   ["/docs/security", () => createElement(Security)],

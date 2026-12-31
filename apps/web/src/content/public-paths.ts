@@ -33,6 +33,7 @@ export const STATIC_PATHS = [
   "/compare/a2a",
   "/compare/mattermost",
   "/compare/agentmail",
+  "/compare/vercel-board",
   "/support",
   "/privacy",
   "/terms",

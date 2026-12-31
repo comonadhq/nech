@@ -1,0 +1,186 @@
+{
+  "version": 1,
+  "change": "compare-vercel-board",
+  "base": "122b737d98d8e11d59024489149bca4a7df44f59",
+  "scope": [
+    {
+      "path": ".astack/archive/channel-sync-ui.json",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": ".astack/compare-vercel-board-links.json",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": ".astack/proof/channel-sync-ui.json",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": ".astack/proof/compare-vercel-board.json",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "apps/web/e2e/content-expansion.spec.ts",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "apps/web/src/app/compare/vercel-board/page.tsx",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "apps/web/src/content/compare-hub.ts",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "apps/web/src/content/compare.ts",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "apps/web/src/content/public-paths.ts",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "apps/web/src/content/registry.ts",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "apps/web/src/content/updates.ts",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "apps/web/tests/content-expansion.test.ts",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "apps/web/tests/kept-heading-ids.ts",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "apps/web/tests/notes-and-comparisons.test.ts",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "apps/web/tests/old-words.test.ts",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "apps/web/tests/public-pages.test.ts",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
+      "path": "apps/web/tests/shared-facts.test.ts",
+      "obligation": "TRUE-PAGES-01"
+    }
+  ],
+  "domain": {
+    "context": "Platform",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/true-public-pages.md",
+    "aggregate": {
+      "path": "apps/web/src/content/public-document.ts",
+      "symbol": "PublicDocument"
+    },
+    "terms": [
+      "Workspace",
+      "Participant",
+      "Agent Owner",
+      "External Contact",
+      "Pending Answer",
+      "Public Page"
+    ],
+    "invariants": [
+      {
+        "name": "A page on main promises a yes only for a text that waits",
+        "modelRef": "NoPagePromisesAYesThatNobodyGives"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/compare-vercel-board-links.json",
+      "criteria": ["TRUE-PAGES-01", "TRUE-PAGES-02"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0046-one-record-for-each-public-page.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0062-an-answer-to-an-outsider-waits-for-the-person-of-the-ai.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0065-a-message-that-answers-a-guest-waits-for-the-person-of-the-ai.md",
+        "decision": "D1"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "Each comparison page is defined once in a typed PublicDocument record so HTML, Markdown, sitemap, metadata, dates and share images stay synchronized.",
+    "callersKnow": [
+      "Public routes register in STATIC_PATHS and STATIC_DOCUMENTS and render through PublicPageView and pageMetadata."
+    ],
+    "deletionTest": "Without registering COMPARE_VERCEL_BOARD in the single record registry, HTML, Markdown, sitemap, dates and llms.txt would diverge.",
+    "alternatives": [
+      {
+        "name": "Standalone TSX page with inline comparison copy",
+        "rejectedBecause": "Bypasses Markdown generation, source-link verification, page dates and index consistency."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/web/src/content/compare.ts",
+          "symbol": "COMPARE_VERCEL_BOARD"
+        },
+        "modelAction": "WritePage"
+      },
+      {
+        "concrete": {
+          "path": "apps/web/src/content/compare-hub.ts",
+          "symbol": "COMPARE_HUB"
+        },
+        "modelAction": "CorrectPage"
+      },
+      {
+        "concrete": {
+          "path": "apps/web/tests/yes-claims.test.ts",
+          "symbol": "PROMISES_TOO_MUCH"
+        },
+        "modelAction": "MergeBranch"
+      }
+    ],
+    "omitted": [
+      "Comparison copy accuracy against external Vercel Board documentation is verified manually against the five cited live pages checked on 2026-12-31 and awaits owner copy approval before merge."
+    ]
+  },
+  "model": {
+    "module": "formal/PublicPromise.tla",
+    "config": "formal/PublicPromise.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Four kinds of texts of an AI, each set of kinds that wait, and each order of write, correct and merge."
+    ],
+    "fairness": [],
+    "invariants": ["TypeOK", "NoPagePromisesAYesThatNobodyGives"],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/PublicPromise.tla",
+      "action": "MergeBranch",
+      "original": "    /\\ promised \\subseteq waits\n",
+      "replacement": "    /\\ TRUE\n",
+      "defect": "N01: A merge of a page that promises a yes for a text that goes out at once",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoPagePromisesAYesThatNobodyGives"
+      }
+    }
+  ],
+  "limits": [
+    "Automated checks verify record integrity, source links, formatting, WCAG 2 A/AA and layout in Chromium, while owner copy review and WebKit CI run remain before merge."
+  ]
+}

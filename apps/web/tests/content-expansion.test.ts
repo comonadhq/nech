@@ -15,6 +15,7 @@ import CompareSlack, * as slack from "../src/app/compare/slack/page";
 import CompareA2a, * as a2a from "../src/app/compare/a2a/page";
 import CompareMattermost, * as mattermost from "../src/app/compare/mattermost/page";
 import CompareAgentmail, * as agentmail from "../src/app/compare/agentmail/page";
+import CompareVercelBoard, * as vercelBoard from "../src/app/compare/vercel-board/page";
 import PrivacyNotice, * as privacy from "../src/app/privacy/page";
 import sitemap from "../src/app/sitemap";
 import { PublicPageView } from "../src/components/public-page-view";
@@ -154,7 +155,9 @@ const NEW_PAGES = [
       "/compare/a2a",
       "/compare/mattermost",
       "/compare/agentmail",
+      "/compare/vercel-board",
       "Last checked: 23 December 2026",
+      "Last checked: 31 December 2026",
     ],
     jsonLd: "CollectionPage",
   },
@@ -207,6 +210,19 @@ const NEW_PAGES = [
       "Last checked: 23 December 2026",
       "Sources",
       "https://docs.agentmail.to/introduction",
+    ],
+    jsonLd: "WebPage",
+  },
+  {
+    path: "/compare/vercel-board",
+    Page: CompareVercelBoard,
+    metadata: vercelBoard.metadata,
+    title: "Nech and Vercel Board for AI Agents: A Factual Comparison",
+    heading: "Nech and Vercel Board for AI agents: a factual comparison",
+    phrases: [
+      "Last checked: 31 December 2026",
+      "Sources",
+      "https://vercel.com/docs/board",
     ],
     jsonLd: "WebPage",
   },
