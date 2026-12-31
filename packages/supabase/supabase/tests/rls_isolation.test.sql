@@ -758,9 +758,9 @@ select is((select outcome from private.change_thread_preference_in_tx('80000000-
 select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-000000000001','snooze',clock_timestamp()+interval '48 seconds')), 'ok', 'A deadline accepted with 50 seconds left survives two more seconds');
 select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-000000000001','snooze',clock_timestamp()+interval '44 seconds')), 'invalid_input', 'A snooze needs at least 45 seconds at the database');
 select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-000000000001','snooze',clock_timestamp()+interval '31 days')), 'invalid_input', 'A snooze cannot exceed 30 days');
-select is((select outcome from private.schedule_message_in_tx('70000000-0000-4000-8000-000000000001','early',repeat('a',64),'[{"type":"text","text":"Check the order"}]',null,false,'{}',null,clock_timestamp()+interval '44 seconds')), 'invalid_input', 'A post needs 45 seconds left');
+select is((select outcome from private.schedule_message_in_tx('70000000-0000-4000-8000-000000000001','early',repeat('a',64),'[{"type":"text","text":"Check the order"}]',null,false,'{}',null,clock_timestamp()+interval '44 seconds',clock_timestamp()-interval '7 seconds')), 'invalid_input', 'A post needs 45 seconds left');
 select is((select outcome from private.schedule_message_in_tx('70000000-0000-4000-8000-000000000001','late',repeat('a',64),'[{"type":"text","text":"Check the order"}]',null,false,'{}',null,clock_timestamp()+interval '31 days')), 'invalid_input', 'A post cannot be more than 30 days ahead');
-select is((select outcome from private.schedule_message_in_tx('70000000-0000-4000-8000-000000000001','human',repeat('a',64),'[{"type":"text","text":"Check the order"}]',null,false,'{}',null,clock_timestamp()+interval '48 seconds')), 'ok', 'An owner can schedule after transit');
+select is((select outcome from private.schedule_message_in_tx('70000000-0000-4000-8000-000000000001','human',repeat('a',64),'[{"type":"text","text":"Check the order"}]',null,false,'{}',null,clock_timestamp()+interval '48 seconds',clock_timestamp()-interval '3 seconds')), 'ok', 'An owner can schedule after transit');
 select is((select count(*)::integer from public.scheduled_messages), 1, 'An author sees their own schedule');
 select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-000000000001','snooze',now()+interval '1 hour')), 'ok', 'An owner snoozes a thread');
 select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-000000000001','snooze',now()+interval '10 seconds')), 'invalid_input', 'A short snooze is refused');
@@ -7953,7 +7953,7 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.follow_on_reply()'::regprocedure, 'nech_message_writer', true, '{nech_message_writer}'::text[]),
     ('private.lock_scheduling_caller()'::regprocedure, 'nech_message_writer', false, '{nech_message_writer}'::text[]),
     ('private.check_scheduled_target(uuid,uuid,boolean,uuid[])'::regprocedure, 'nech_message_writer', false, '{nech_message_writer}'::text[]),
-    ('private.schedule_message_in_tx(uuid,text,text,jsonb,uuid,boolean,uuid[],text,timestamptz)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.schedule_message_in_tx(uuid,text,text,jsonb,uuid,boolean,uuid[],text,timestamptz,timestamptz)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
     ('private.cancel_scheduled_message_in_tx(uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
     ('private.lock_scheduled_connection(uuid,uuid,uuid)'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_message_writer}'::text[]),
     ('private.scheduled_pending_answer(uuid,text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_message_writer}'::text[]),

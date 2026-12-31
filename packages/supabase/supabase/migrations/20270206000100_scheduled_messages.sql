@@ -145,7 +145,7 @@ end $$;
 
 create or replace function private.schedule_message_in_tx(
   c uuid, request_key text, content_hash text, body jsonb, root uuid, broadcast boolean,
-  mentions uuid[], harness text, deadline timestamptz
+  mentions uuid[], harness text, deadline timestamptz, received_at timestamptz default statement_timestamp()
 )
 returns table(outcome text,scheduled_message_id uuid,status text,replayed boolean)
 language plpgsql security definer set search_path = '' as $$
@@ -178,7 +178,8 @@ begin
     return query select 'ok',prior.id,prior.status,true; return;
   end if;
   checked_at := clock_timestamp();
-  if deadline < checked_at + interval '45 seconds' or deadline > checked_at + interval '720 hours' then
+  if received_at is null or deadline < received_at + interval '50 seconds' or deadline > received_at + interval '720 hours'
+     or deadline < checked_at + interval '45 seconds' or deadline > checked_at + interval '720 hours' then
     outcome := 'invalid_input'; return next; return;
   end if;
   if (select count(*) >= 250 or count(*) filter (where s.sender_participant_id=p) >= 50
@@ -344,10 +345,10 @@ revoke create on schema private from nech_message_writer;
 revoke all on function private.check_scheduled_target(uuid,uuid,boolean,uuid[]) from public, anon, authenticated, service_role;
 
 grant create on schema private to nech_message_writer;
-alter function private.schedule_message_in_tx(uuid,text,text,jsonb,uuid,boolean,uuid[],text,timestamptz) owner to nech_message_writer;
+alter function private.schedule_message_in_tx(uuid,text,text,jsonb,uuid,boolean,uuid[],text,timestamptz,timestamptz) owner to nech_message_writer;
 revoke create on schema private from nech_message_writer;
-revoke all on function private.schedule_message_in_tx(uuid,text,text,jsonb,uuid,boolean,uuid[],text,timestamptz) from public, anon, authenticated, service_role;
-grant execute on function private.schedule_message_in_tx(uuid,text,text,jsonb,uuid,boolean,uuid[],text,timestamptz) to nech_tenant;
+revoke all on function private.schedule_message_in_tx(uuid,text,text,jsonb,uuid,boolean,uuid[],text,timestamptz,timestamptz) from public, anon, authenticated, service_role;
+grant execute on function private.schedule_message_in_tx(uuid,text,text,jsonb,uuid,boolean,uuid[],text,timestamptz,timestamptz) to nech_tenant;
 
 grant create on schema private to nech_message_writer;
 alter function private.cancel_scheduled_message_in_tx(uuid) owner to nech_message_writer;

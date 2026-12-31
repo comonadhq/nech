@@ -1,3 +1,4 @@
+import type { ScheduleMessage } from "@nech/domain";
 import { expect, test } from "bun:test";
 import {
   deleteMessageInTx,
@@ -31,6 +32,7 @@ const schedule = (
     conversationId,
     idempotencyKey: key(),
     blocks: [{ type: "text" as const, text: "Check the order." }],
+    receivedAt: new Date().toISOString(),
     sendAt: new Date(Date.now() + 3600000).toISOString(),
     ...(thread
       ? { threadRootMessageId: thread, broadcastToChannel: true }
@@ -59,6 +61,53 @@ const processDue = (f: Fixture, id: string) =>
     "",
     (tx) => tx`select * from private.process_scheduled_message_in_tx(${id})`,
   );
+test("[control:schedule-deadline] only new keys need time left before delivery", () =>
+  fixture(async (f) => {
+    const { alice, chat } = await office(f);
+    const room = await chat(alice);
+    const now = Date.now();
+    const input = {
+      _tag: "SendMessage" as const,
+      conversationId: room,
+      blocks: [{ type: "text" as const, text: "Confirm the order." }],
+      idempotencyKey: key(),
+      sendAt: new Date(now + 60000).toISOString(),
+    };
+    const post = (elapsed: number, changes: Partial<ScheduleMessage> = {}) =>
+      withRlsTransaction(f.db, alice.principal, (tx) =>
+        scheduleMessageInTx(tx, {
+          ...input,
+          receivedAt: new Date(now + elapsed).toISOString(),
+          ...changes,
+        }),
+      );
+    const receipt = must(await post(0));
+    expect(must(await post(12000))).toEqual({ ...receipt, replayed: true });
+    expect(
+      await post(12000, { conversationId: await chat(alice) }),
+    ).toMatchObject({ ok: false, error: { _tag: "Conflict" } });
+    must(await cancel(f, alice, receipt.scheduledMessageId));
+    expect(must(await post(61000))).toEqual({
+      ...receipt,
+      replayed: true,
+      status: "cancelled",
+    });
+    for (const delay of [49999, 2592000001]) {
+      const sendAt = new Date(now + delay).toISOString();
+      expect(await post(0, { idempotencyKey: key(), sendAt })).toMatchObject({
+        ok: false,
+        error: { _tag: "InvalidInput" },
+      });
+    }
+    expect(await list(f, alice)).toHaveLength(1);
+    for (const delay of [50000, 2592000000]) {
+      const sendAt = new Date(now + delay).toISOString();
+      expect(
+        must(await post(0, { idempotencyKey: key(), sendAt })).replayed,
+      ).toBe(false);
+    }
+  }));
+
 test("[control:schedule-private] the sender and present Agent Owner can cancel, guests and colleagues cannot", () =>
   fixture(async (f) => {
     const { alice, ai, person, guest, chat } = await office(f);

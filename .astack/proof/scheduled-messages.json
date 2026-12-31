@@ -260,6 +260,10 @@
       "obligation": "SCHEDULE-02"
     },
     {
+      "path": "packages/runtime/tests/scheduled-messages.test.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
       "path": "packages/sdk/cli/src/cli.ts",
       "obligation": "SCHEDULE-02"
     },

@@ -4514,7 +4514,7 @@ export async function scheduleMessageInTx(
     await tx.execute(sql`select outcome,scheduled_message_id,status,replayed from private.schedule_message_in_tx(
  ${input.conversationId}::uuid,${input.idempotencyKey}::text,${hashMessagePayload(input.blocks, input)}::text,
  ${JSON.stringify(input.blocks)}::jsonb,${input.threadRootMessageId ?? null}::uuid,${input.broadcastToChannel ?? false}::boolean,
- ${toPgUuidArrayLiteral(mentions)}::uuid[],${input.senderHarness ?? null}::text,${input.sendAt}::timestamptz)`);
+ ${toPgUuidArrayLiteral(mentions)}::uuid[],${input.senderHarness ?? null}::text,${input.sendAt}::timestamptz,${input.receivedAt}::timestamptz)`);
   if (!isRecord(row) || row.outcome !== "ok")
     return scheduleFailure(row?.outcome);
   const receipt = {

@@ -4,6 +4,7 @@
   "tests": [
     "packages/db/tests/scheduled-messages.test.ts",
     "packages/domain/tests/scheduled-messages.test.ts",
+    "packages/runtime/tests/scheduled-messages.test.ts",
     "apps/worker/tests/scheduled-messages.test.ts",
     "apps/app/e2e/scheduled-messages.spec.ts"
   ],
@@ -24,6 +25,8 @@
         "schedule-race",
         "schedule-send",
         "schedule-window",
+        "schedule-replay",
+        "schedule-deadline",
         "schedule-worker",
         "schedule-batch"
       ]

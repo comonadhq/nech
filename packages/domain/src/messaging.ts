@@ -517,6 +517,15 @@ export function parseThreadPreference(
     })),
   );
 }
+function isUtcTimestamp(value: string): boolean {
+  const time = Date.parse(value);
+  return (
+    Schema.is(IsoUtcTimestampSchema)(value) &&
+    Number.isFinite(time) &&
+    new Date(time).toISOString().slice(0, 19) === value.slice(0, 19)
+  );
+}
+
 function validateFutureTime(
   until: string,
   now: number,
@@ -524,9 +533,7 @@ function validateFutureTime(
   const time = Date.parse(until);
   const transitAllowanceMs = 10_000;
   if (
-    !Schema.is(IsoUtcTimestampSchema)(until) ||
-    !Number.isFinite(time) ||
-    new Date(time).toISOString().slice(0, 19) !== until.slice(0, 19) ||
+    !isUtcTimestamp(until) ||
     time - now < 60_000 - transitAllowanceMs ||
     time - now > 30 * 86400000
   ) {
@@ -892,12 +899,22 @@ export const isScheduledMessageList = Schema.is(
 export const isScheduleReceipt = Schema.is(ScheduleMessageResponseSchema);
 export function parseScheduleMessage(input: ScheduleMessageInput, now: number) {
   return Effect.gen(function* () {
-    yield* validateFutureTime(input.sendAt, now);
+    if (!isUtcTimestamp(input.sendAt)) {
+      const reason = "Choose a valid UTC time.";
+      return yield* Effect.fail(new InvalidInput({ reason, issues: [reason] }));
+    }
     const command = yield* parseSendMessageCommand(input);
-    return { ...command, sendAt: input.sendAt };
+    return {
+      ...command,
+      sendAt: input.sendAt,
+      receivedAt: new Date(now).toISOString(),
+    };
   });
 }
-export type ScheduleMessage = SendMessage & { readonly sendAt: string };
+export type ScheduleMessage = SendMessage & {
+  readonly sendAt: string;
+  readonly receivedAt: string;
+};
 export type ScheduleMessageInput = Schema.Schema.Type<
   typeof ScheduleMessageInputSchema
 >;

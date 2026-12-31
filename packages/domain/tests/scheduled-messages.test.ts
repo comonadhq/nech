@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { Effect } from "effect";
 import { parseScheduleMessage } from "../src";
 
-test("[control:schedule-window] allow ten seconds of transit and enforce the original send rules", () => {
+test("[control:schedule-window] validate UTC dates and send rules before looking up a replay", () => {
   const now = Date.UTC(2027, 1, 1);
-  const accepts = (delay: number, key = "order", broadcastToChannel = false) =>
+  const accepts = (sendAt: string, key = "order", broadcastToChannel = false) =>
     Effect.runSync(
       Effect.isSuccess(
         parseScheduleMessage(
@@ -13,18 +13,19 @@ test("[control:schedule-window] allow ten seconds of transit and enforce the ori
             blocks: [{ type: "text", text: "Check the invoice." }],
             idempotencyKey: key,
             broadcastToChannel,
-            sendAt: new Date(now + delay).toISOString(),
+            sendAt,
           },
           now,
         ),
       ),
     );
-  expect(accepts(49999)).toBe(false);
-  expect(accepts(50000)).toBe(true);
-  expect(accepts(2592000000)).toBe(true);
-  expect(accepts(2592000001)).toBe(false);
-  expect(accepts(60000, "invoice", true)).toBe(false);
-  expect(accepts(60000, "scheduled:80000000-0000-4000-8000-000000000001")).toBe(
+  const past = "2027-01-31T23:59:59.000Z";
+  expect(accepts(past)).toBe(true);
+  expect(accepts("2027-02-29T01:00:00Z")).toBe(false);
+  expect(accepts("2027-02-01T01:00:00")).toBe(false);
+  expect(accepts("noon")).toBe(false);
+  expect(accepts(past, "invoice", true)).toBe(false);
+  expect(accepts(past, "scheduled:80000000-0000-4000-8000-000000000001")).toBe(
     false,
   );
 });
