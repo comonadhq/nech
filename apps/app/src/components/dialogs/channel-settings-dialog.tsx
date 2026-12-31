@@ -1,4 +1,6 @@
 "use client";
+import { ChannelGroupField } from "./channel-group-field";
+import { invalidGroup } from "../../lib/channel-groups";
 
 import type { WorkspaceShellChannelDto } from "@nech/contracts";
 import {
@@ -44,6 +46,7 @@ export function ChannelSettingsDialog({
   const expectedWorkspaceId = useOptionalWorkspaceId();
   const [name, setName] = React.useState(channel.name);
   const [slug, setSlug] = React.useState(channel.slug);
+  const [group, setGroup] = React.useState(channel.groupPath ?? "");
   const [purpose, setPurpose] = React.useState(channel.purpose);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
 
@@ -53,6 +56,7 @@ export function ChannelSettingsDialog({
     setName(channel.name);
     setSlug(channel.slug);
     setPurpose(channel.purpose);
+    setGroup(channel.groupPath ?? "");
     setErrorMessage(null);
   }
 
@@ -75,6 +79,9 @@ export function ChannelSettingsDialog({
               conversationId: channel.conversationId,
               name: name.trim(),
               purpose: purpose.trim(),
+              ...(group.trim() !== (channel.groupPath ?? "")
+                ? { groupPath: group.trim() || null }
+                : {}),
               ...(channel.slug !== "general"
                 ? { slug: slug.trim().toLowerCase() }
                 : {}),
@@ -147,7 +154,7 @@ export function ChannelSettingsDialog({
 
   function handleSave(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    if (saving || archiving) return;
+    if (saving || archiving || invalidGroup(group)) return;
     saveMutation.mutate();
   }
 
@@ -159,7 +166,10 @@ export function ChannelSettingsDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogBackdrop />
-      <DialogContent className="max-w-md" finalFocus={findFocus}>
+      <DialogContent
+        className="max-h-[85vh] max-w-md overflow-y-auto"
+        finalFocus={findFocus}
+      >
         <DialogTitle>Channel settings for #{channel.slug}</DialogTitle>
         <DialogDescription>
           Update channel metadata or archive the channel to freeze writes while
@@ -201,6 +211,11 @@ export function ChannelSettingsDialog({
             </Field>
           ) : null}
 
+          <ChannelGroupField
+            value={group}
+            onChange={setGroup}
+            disabled={saving || channel.archivedAt !== null}
+          />
           <Field name="edit-channel-purpose">
             <FieldLabel htmlFor="edit-channel-purpose">Purpose</FieldLabel>
             <Input
@@ -230,7 +245,11 @@ export function ChannelSettingsDialog({
             <div className="flex items-center gap-2">
               <DialogClose>Close</DialogClose>
               {channel.archivedAt === null ? (
-                <Button type="submit" variant="primary" disabled={saving}>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  disabled={saving || invalidGroup(group)}
+                >
                   {saving ? "Saving..." : "Save changes"}
                 </Button>
               ) : null}

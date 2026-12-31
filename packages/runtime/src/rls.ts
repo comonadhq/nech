@@ -797,6 +797,7 @@ function createMessageReadScope(
       runDbCall(
         () =>
           loadWorkspaceShellInTx(rlsTx, principal, {
+            groupPrefix: query.groupPrefix,
             ...(query.channelSlug !== undefined
               ? { channelSlug: query.channelSlug }
               : {}),
@@ -918,6 +919,7 @@ function createMessageReadScope(
       runDbCall(
         () =>
           searchMessagesInTx(rlsTx, principal, {
+            groupPrefix: query.groupPrefix,
             query: query.query,
             ...(query.conversationId !== undefined
               ? { conversationId: query.conversationId }
@@ -1102,6 +1104,7 @@ function createMessageTransactionScope(
       runDbCall(
         () =>
           createChannelInTx(rlsTx, principal, {
+            groupPath: command.groupPath,
             slug: command.slug,
             name: command.name,
             purpose: command.purpose,
@@ -1125,6 +1128,7 @@ function createMessageTransactionScope(
       runDbCall(
         () =>
           updateChannelInTx(rlsTx, principal, {
+            groupPath: command.groupPath,
             conversationId: command.conversationId,
             ...(command.slug !== undefined ? { slug: command.slug } : {}),
             ...(command.name !== undefined ? { name: command.name } : {}),

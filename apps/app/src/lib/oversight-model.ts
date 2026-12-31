@@ -259,6 +259,7 @@ export function parseOversightConversationSummary(
   const slug = parseOptionalString(raw.slug);
   const name = parseOptionalString(raw.name);
   const purpose = parseOptionalString(raw.purpose);
+  const groupPath = parseOptionalString(raw.groupPath);
   const archivedAt = parseOptionalString(raw.archivedAt);
   const lastMessageAt = parseOptionalString(raw.lastMessageAt);
   const latestMessagePreview = parseLatestMessagePreview(
@@ -268,6 +269,7 @@ export function parseOversightConversationSummary(
     slug === undefined ||
     name === undefined ||
     purpose === undefined ||
+    (raw.groupPath !== undefined && groupPath === undefined) ||
     archivedAt === undefined ||
     lastMessageAt === undefined ||
     latestMessagePreview === undefined
@@ -293,6 +295,7 @@ export function parseOversightConversationSummary(
     slug,
     name,
     purpose,
+    ...(groupPath === undefined ? {} : { groupPath }),
     archivedAt,
     lastSequence: raw.lastSequence,
     lastMessageAt,

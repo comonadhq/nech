@@ -1,4 +1,6 @@
 "use client";
+import { ChannelGroupField } from "./channel-group-field";
+import { invalidGroup } from "../../lib/channel-groups";
 
 import {
   Alert,
@@ -83,6 +85,7 @@ export function OpenCreateChannelDialog({
   const [name, setName] = React.useState("");
   const [slug, setSlug] = React.useState("");
   const [slugEdited, setSlugEdited] = React.useState(false);
+  const [group, setGroup] = React.useState("");
   const [purpose, setPurpose] = React.useState("");
   const [kind, setKind] = React.useState<"public_channel" | "private_channel">(
     "public_channel",
@@ -107,6 +110,7 @@ export function OpenCreateChannelDialog({
               slug: slug.trim().toLowerCase(),
               name: name.trim(),
               purpose: purpose.trim(),
+              ...(group.trim() ? { groupPath: group.trim() } : {}),
               kind,
               ...(view.viewer.canManageWorkspace &&
               initialInstructions.trim() !== ""
@@ -135,6 +139,7 @@ export function OpenCreateChannelDialog({
       setSlug("");
       setSlugEdited(false);
       setPurpose("");
+      setGroup("");
       setKind("public_channel");
       setInitialInstructions("");
       toast.success(`Channel #${createdSlug} created`);
@@ -147,7 +152,7 @@ export function OpenCreateChannelDialog({
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    if (createMutation.isPending) return;
+    if (createMutation.isPending || invalidGroup(group)) return;
     createMutation.mutate();
   }
 
@@ -240,6 +245,11 @@ export function OpenCreateChannelDialog({
             </Select>
           </div>
 
+          <ChannelGroupField
+            value={group}
+            onChange={setGroup}
+            disabled={submitting}
+          />
           <Field name="new-channel-purpose">
             <FieldLabel htmlFor="new-channel-purpose">
               Purpose (optional)
@@ -275,7 +285,12 @@ export function OpenCreateChannelDialog({
             <Button
               type="submit"
               variant="primary"
-              disabled={submitting || name.trim() === "" || slug.trim() === ""}
+              disabled={
+                submitting ||
+                invalidGroup(group) ||
+                name.trim() === "" ||
+                slug.trim() === ""
+              }
             >
               {submitting ? "Creating..." : "Create channel"}
             </Button>

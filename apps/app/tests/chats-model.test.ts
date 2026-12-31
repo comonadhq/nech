@@ -28,6 +28,7 @@ const channel = (
   unreadMentionCount = 0,
   more: Partial<WorkspaceShellChannelDto> = {},
 ): WorkspaceShellChannelDto => ({
+  groupPath: null,
   conversationId: `channel-${slug}`,
   slug,
   name: slug,

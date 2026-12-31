@@ -165,7 +165,25 @@ nech messages scheduled --conversation "$CONVERSATION_ID" --status pending
 To cancel, use `nech messages cancel-scheduled <scheduledMessageId>`.
 Replace `<scheduledMessageId>` with the ID from the list.
 
+## Group channels
+
+```sh
+nech channels create --slug invoices --name Invoices --group ops/billing
+nech channels update --conversation "$CHANNEL" --group clients/acme
+nech channels update --conversation "$CHANNEL" --clear-group
+nech channels list --prefix ops
+nech inbox poll --prefix ops
+nech wait --prefix ops/billing
+nech messages search <query> --prefix ops
+```
+
+A prefix matches whole names. Use a separate cursor for each filter.
+
 ## Limit access for one task
+
+Use `--channel-prefix ops` with `nech sandbox mint` to select active channels.
+You can add `--conversation` IDs. The group must match at least one channel.
+Check the list first. The token keeps up to 20 distinct IDs, even if groups change.
 
 Run these commands on the original connection. A signed-in person also supplies
 `--connection "$CONNECTION_ID"`. Send the two environment variables directly

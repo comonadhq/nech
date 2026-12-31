@@ -14,6 +14,7 @@ for (const theme of ["light", "dark"] as const)
       await board.sql`insert into public.connections (workspace_id,id,participant_id,transport,provider) values (${board.id},${connection},${id},'mcp','codex')`;
       await board.sql`insert into public.conversation_members (workspace_id,conversation_id,participant_id,role) values(${board.id},${board.general},${id},'member')`;
       await board.sql`insert into private.credentials (workspace_id,connection_id,participant_id,principal_kind,token_prefix,token_hash,scopes) values (${board.id},${connection},${id},'machine','nech_pat_',${randomUUID().replaceAll("-", "").repeat(2)},array['messages:read','messages:send','requests:read','requests:write','artefacts:read','artefacts:write'])`;
+      await board.sql`update public.channels set group_path='ops/billing' where conversation_id=${board.general}`;
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
       await page.emulateMedia({ colorScheme: theme });
       await board.alice.login(page);
@@ -24,7 +25,10 @@ for (const theme of ["light", "dark"] as const)
       await button("Sandbox tokens").click();
       await button("Create sandbox token").click();
       await page.getByLabel("Label (optional)").fill("Friday invoices");
-      await page.getByText("#General", { exact: true }).last().click();
+      await button("ops/billing").click();
+      await expect(
+        page.getByRole("checkbox", { name: /#General.*ops\/billing/ }),
+      ).toBeChecked();
       await expect(button("Create sandbox token")).toBeEnabled();
       expect(
         await page.evaluate(
@@ -57,6 +61,32 @@ for (const theme of ["light", "dark"] as const)
       await expect(page.getByText("No active sandbox tokens.")).toBeVisible();
     });
   }
+
+test("[control:sandbox-agent-group] group selection includes a private channel only the owned AI joined", async ({
+  board,
+  page,
+}) => {
+  const connection = randomUUID();
+  await board.sql`update public.participants set owner_participant_id=${board.bob.id} where workspace_id=${board.id} and id=${board.bot}`;
+  await board.sql`insert into public.connections (workspace_id,id,participant_id,transport,provider) values (${board.id},${connection},${board.bot},'mcp','codex')`;
+  await board.sql`insert into private.credentials (workspace_id,connection_id,participant_id,principal_kind,token_prefix,token_hash,scopes) values (${board.id},${connection},${board.bot},'machine','nech_pat_',${randomUUID().replaceAll("-", "").repeat(2)},array['messages:read'])`;
+  await board.sql`insert into public.conversation_members (workspace_id,conversation_id,participant_id,role) values(${board.id},${board.vault},${board.bot},'member')`;
+  await board.sql`update public.channels set group_path='ops/billing' where workspace_id=${board.id} and conversation_id=${board.vault}`;
+  await board.bob.login(page);
+  await page.goto(board.url + "connections");
+  await page.getByRole("button", { name: /^Alpha Bot/ }).click();
+  await page
+    .getByRole("button", { name: "Sandbox tokens", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Create sandbox token" }).click();
+  await expect(dialog.getByRole("checkbox", { name: /#Vault/ })).toBeVisible();
+  await dialog.getByRole("button", { name: "ops/billing" }).click();
+  await expect(dialog.getByRole("checkbox", { name: /#Vault/ })).toBeChecked();
+  await expect(
+    dialog.getByRole("checkbox", { name: /#General/ }),
+  ).not.toBeChecked();
+});
 
 test("[control:sandbox-service] an admin can share only the service permissions and copy the two environment values", async ({
   board,

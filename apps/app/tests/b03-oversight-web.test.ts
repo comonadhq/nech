@@ -1,3 +1,4 @@
+import { eligible } from "../src/components/connections/sandbox-channels";
 import { listPeopleShortcuts } from "../src/lib/navigation-model";
 import { describe, expect, spyOn, test } from "bun:test";
 import { STILL_READING } from "./still-reading";
@@ -259,6 +260,40 @@ async function withMockSession(
     workspacesSpy.mockRestore();
   }
 }
+
+test("sandbox groups come from oversight even when the owner has no channel membership", async () => {
+  const room = makeConversation(1, {
+    kind: "private_channel",
+    name: "Billing",
+    slug: "billing",
+  });
+  await withMockSession(
+    "member",
+    () =>
+      Response.json({
+        conversations: [{ ...room, groupPath: "ops/billing" }],
+        hasMore: false,
+        nextCursor: null,
+      }),
+    async () => {
+      const rooms = await eligible(
+        {
+          workspaceSlug: "team",
+          connection: { participantId: AGENT_ID, participantKind: "agent" },
+          channels: [],
+        },
+        new AbortController().signal,
+      );
+      expect(rooms).toEqual([
+        {
+          conversationId: room.conversationId,
+          name: "Billing",
+          groupPath: "ops/billing",
+        },
+      ]);
+    },
+  );
+});
 
 describe("B03 oversight model and return-url rules", () => {
   test("[control:b03-oversight-model] selects top 15 non-member Agent DMs, enforces redirect kind parity, and checks restricted downloads", () => {
@@ -1849,6 +1884,7 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
   test("[control:b03-shell-refactor] refactored shell, dialogs, search, revisions, and thread drawer SSR cleanly", () => {
     const queryClient = new QueryClient();
     const channelDto = {
+      groupPath: null,
       conversationId: CONV_ID,
       slug: "general",
       name: "General",
@@ -2444,6 +2480,7 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
               },
               channels: [
                 {
+                  groupPath: null,
                   conversationId: CONV_ID,
                   slug: "general",
                   name: "General",

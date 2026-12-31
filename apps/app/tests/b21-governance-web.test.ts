@@ -24,6 +24,7 @@ test("[control:policy-page-editors] the page offers a Policy to the same persons
     kind: "public_channel" | "private_channel",
     viewerRole: "owner" | "member",
   ) => ({
+    groupPath: null,
     conversationId,
     kind,
     viewerRole,

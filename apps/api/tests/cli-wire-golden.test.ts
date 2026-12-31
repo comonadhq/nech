@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { Effect, Schema } from "effect";
 import {
   CreateSandboxTokenInputSchema,
+  CreateChannelInputSchema,
+  UpdateChannelInputSchema,
   ScheduleMessageInputSchema,
   SendMessageInputSchema,
   EditMessageInputSchema,
@@ -266,6 +268,14 @@ const cases = [
   "auth logout --profile local",
   "whoami",
   "channels list",
+  "channels list --prefix ops",
+  "channels create --slug invoices --name Invoices --group ops/billing",
+  `channels update ${conversation} --clear-group`,
+  `channels update ${conversation} --group ops`,
+  "inbox poll --prefix ops",
+  "messages search invoice --prefix ops",
+  "wait --timeout 1 --prefix ops",
+  "sandbox mint --channel-prefix ops --scope messages:read",
   `messages list ${conversation} --before 12 --limit 4 --all`,
   `messages list ${conversation}`,
   `messages thread ${id} ${conversation} --after 1 --limit 3`,
@@ -487,7 +497,15 @@ test("[control:b16-cli-wire-golden] exact serialized commands and decoded door i
               return new Response("event: ready\ndata: {}\n\n");
             if (path === "/v1/workspace-shell")
               return Response.json({
-                channels: [id],
+                channels: url.searchParams.has("groupPrefix")
+                  ? [
+                      {
+                        conversationId: id,
+                        groupPath: "ops/billing",
+                        archivedAt: null,
+                      },
+                    ]
+                  : [id],
                 discoverableChannels: [],
                 activeConversation: {
                   kind: "channel",
@@ -569,9 +587,13 @@ test("[control:b16-cli-wire-golden] exact serialized commands and decoded door i
           op.method === "PATCH"
         ) {
           const decoder =
-            op.id === "messages.edit"
-              ? strict(EditMessageInputSchema)
-              : decoders.get(op.path);
+            op.id === "channels.create"
+              ? strict(CreateChannelInputSchema)
+              : op.id === "channels.update"
+                ? strict(UpdateChannelInputSchema)
+                : op.id === "messages.edit"
+                  ? strict(EditMessageInputSchema)
+                  : decoders.get(op.path);
           if (typeof raw.body !== "string" || !decoder)
             throw new Error("No decoder for " + op.path);
           const body: unknown = JSON.parse(raw.body);

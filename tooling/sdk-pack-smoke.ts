@@ -67,7 +67,7 @@ try {
   );
   if (!isRecord(manifest)) throw new Error("Invalid package manifest");
   equal(manifest.license, "MIT");
-  equal(CLI_OPERATIONS.length, 106);
+  equal(CLI_OPERATIONS.length, 108);
   for (const key of [
     "dependencies",
     "optionalDependencies",
@@ -113,6 +113,10 @@ try {
     process.env.HOME=process.cwd();
     globalThis.fetch=async(url,init)=>{
       const expected="/v1/connection-credentials/sandbox";
+      if((url.pathname==="/v1/inbox"||url.pathname==="/v1/inbox/wait")&&url.searchParams.get("groupPrefix")==="ops")
+        return Response.json({changed:false,timedOut:true,items:[],hasMore:false,nextCursor:"9"});
+  if(url.pathname==="/v1/workspace-shell"&&url.searchParams.get("groupPrefix")==="ops")return Response.json({channels:[{conversationId:"${sandboxId}",groupPath:"ops/billing",archivedAt:null}]});
+ if(url.pathname==="/v1/channels"&&JSON.parse(init.body).groupPath==="ops/billing")return Response.json({groupPath:"ops/billing"},{status:201});
       if(url.pathname===expected&&init.method==="POST")return Response.json({token:"${sample}"},{status:201});
       if(url.pathname===expected&&init.method==="GET")return Response.json({items:[]});
       if(url.pathname===expected+"/${sandboxId}"&&init.method==="DELETE")return Response.json({credentialId:"${sandboxId}"});
@@ -121,14 +125,56 @@ try {
   `,
   );
   for (const runtime of [node, "bun"]) {
-    const sandbox = (...args: string[]): string =>
+    const cli = (...args: string[]): string =>
       run(project, runtime, [
         runtime === node ? "--import" : "--preload",
         sandboxProbe,
         main,
-        "sandbox",
         ...args,
       ]);
+    for (const args of [
+      ["wait", "--timeout", "0"],
+      ["inbox", "poll"],
+    ]) {
+      match(
+        cli(...args, "--prefix", "ops"),
+        /Next: nech wait --after 9 --prefix ops$/,
+      );
+    }
+    const sandbox = (...args: string[]) => cli("sandbox", ...args);
+    deepStrictEqual(
+      JSON.parse(
+        cli(
+          "channels",
+          "create",
+          "--slug",
+          "invoices",
+          "--name",
+          "Invoices",
+          "--group",
+          "ops/billing",
+          "--json",
+        ),
+      ),
+      { groupPath: "ops/billing" },
+    );
+    equal(
+      JSON.parse(cli("channels", "list", "--prefix", "ops", "--json"))
+        .channels[0].conversationId,
+      sandboxId,
+    );
+    equal(
+      sandbox(
+        "mint",
+        "--channel-prefix",
+        "ops",
+        "--scope",
+        "messages:read",
+        "--format",
+        "env",
+      ),
+      "NECH_URL=https://api.example.test\nNECH_TOKEN=" + sample,
+    );
     equal(
       sandbox(
         "mint",

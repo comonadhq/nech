@@ -1491,6 +1491,36 @@ describe("[control:wait-cli] nech wait", () => {
       })),
     );
   });
+  for (const args of [
+    ["wait", "--timeout", "0"],
+    ["inbox", "poll"],
+  ]) {
+    test(`${args.join(" ")} keeps the group prefix in the printed continuation`, async () => {
+      const { run, calls } = setup();
+      const result = await run(
+        [...args, "--prefix", "ops"],
+        () =>
+          args[0] === "wait"
+            ? timeout("9")
+            : Response.json({ items: [], hasMore: false, nextCursor: "9" }),
+        { human: true },
+      );
+      expect(result.exit).toBe(0);
+      expect(calls[0]?.url.searchParams.get("groupPrefix")).toBe("ops");
+      expect(result.stdout).toContain(
+        "Next: nech wait --after 9 --prefix ops\n",
+      );
+    });
+  }
+  test("quotes shell metacharacters in a printed group prefix", async () => {
+    const { run } = setup();
+    const result = await run(
+      ["wait", "--timeout", "0", "--prefix", "ops' $HOME"],
+      () => timeout("9"),
+      { human: true },
+    );
+    expect(result.stdout).toContain("--prefix 'ops'\\'' $HOME'\n");
+  });
   test("stops on changed and prints the continuation for wait and poll", async () => {
     for (const args of [
       ["wait", "--timeout", "30m"],
@@ -1510,7 +1540,8 @@ describe("[control:wait-cli] nech wait", () => {
           }),
         { human: true },
       );
-      expect(result.stdout).toContain("Next: nech wait --after 9");
+      expect(result.stdout).toContain("Next: nech wait --after 9\n");
+      expect(result.stdout).not.toContain("--prefix");
       expect(calls).toHaveLength(1);
       if (args[0] === "wait")
         expect(calls[0]?.url.searchParams.get("timeoutSeconds")).toBe(

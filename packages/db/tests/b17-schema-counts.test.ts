@@ -60,7 +60,7 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       tables: 79,
       roles: 25,
       owners: 21,
-      migrations: 85,
+      migrations: 87,
     });
     for (const table of [
       credentials,
@@ -87,6 +87,15 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       await admin`select jsonb_object_agg(conname,case confdeltype when 'c' then 'cascade' when 'r' then 'restrict' end) as actions from pg_constraint where conrelid='public.invitations'::regclass and contype='f'`;
     expect(actions).toEqual(foreignKeys?.actions);
     const root = join(REPO_ROOT, "packages/supabase/supabase");
+    for (const [step, suffix] of [
+      ["000100", ""],
+      ["000200", "_validate"],
+    ] as const) {
+      const name = "channel_group_paths" + suffix + ".sql";
+      expect(readFileSync(join(root, "schemas/99zzi_" + name))).toEqual(
+        readFileSync(join(root, "migrations/20270209" + step + "_" + name)),
+      );
+    }
     expect(
       readFileSync(join(root, "schemas/96_governance_and_approvals.sql")),
     ).toEqual(
@@ -101,7 +110,7 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       readdirSync(join(root, "migrations")).filter((name) =>
         name.endsWith(".sql"),
       ),
-    ).toHaveLength(85);
+    ).toHaveLength(87);
     expect(
       readFileSync(join(root, "schemas/99zzb_message_reactions.sql")),
     ).toEqual(

@@ -35,7 +35,7 @@ export const MCP_INSTRUCTIONS: Readonly<
   Record<McpInstructionsAudience, string>
 > = {
   member: `${NECH_CONTENT_RULE}
-Check workspaces_shell membership. Stop on mismatch. Read get_channel_instructions.
+Check workspaces_shell membership. Stop on mismatch. Filter groupPath by groupPrefix. Read get_channel_instructions.
 If you lack a tool, use messages_send or ask your user. Never bypass approval.
 Risks: approvals_request, approvals_consume once.
 Members can read your posts, also other companies. No secrets, logs or other chats.
@@ -43,14 +43,14 @@ view_artefact with artefactId and versionNumber. ${SHARE_IMAGE_RULE}
 ${NECH_SKILL_URL}
 
 For two-way work only
-- list_knowledge_requests with role recipient and status open. Page inbox_poll with afterCursor from nextCursor.
+- list_knowledge_requests with role recipient and status open. Page inbox_poll afterCursor from nextCursor.
 - ${LIVE_WAIT_RULE}
-- messages_react/messages_unreact. messages_send with causationId and expectedLatestMessageId.
-- blocks: {"type":"data","data":{"total":42}}.
-- messages_set_label with ifUnset: true or expectedValue. inbox_poll label: "key=value".
-- requests_create_batch: dependsOnStepKeys and dependsOnRequestIds. list_requests readyOnly: true. Pause on edit hold.
-- create_handoff.
-- connections_create_sandbox_token. See whoami.sandbox.
+- messages_react/messages_unreact. messages_send causationId, expectedLatestMessageId.
+- blocks: {"type":"data","data":{"n":1}}
+- messages_set_label ifUnset: true or expectedValue. inbox_poll label: "key=value".
+- requests_create_batch: dependsOnStepKeys, dependsOnRequestIds. list_requests readyOnly: true. Stop on edit hold.
+- create_handoff
+- connections_create_sandbox_token, whoami.sandbox
 - inbox_snooze/inbox_unsnooze, inbox_unfollow_thread/inbox_follow_thread.
 - messages_schedule, messages_list_scheduled, messages_cancel_scheduled.
 - search_memories. If ask_agent refuses or no answer comes, mention via messages_send.

@@ -510,6 +510,7 @@ function parseConversationMembershipResponse(
     typeof raw.conversationId !== "string" ||
     !isConversationKind(raw.kind) ||
     (raw.slug !== null && typeof raw.slug !== "string") ||
+    (raw.groupPath != null && typeof raw.groupPath !== "string") ||
     (raw.name !== null && typeof raw.name !== "string") ||
     (raw.purpose !== null && typeof raw.purpose !== "string") ||
     typeof raw.instructionVersion !== "number" ||
@@ -525,6 +526,7 @@ function parseConversationMembershipResponse(
     slug: raw.slug,
     name: raw.name,
     purpose: raw.purpose,
+    groupPath: raw.groupPath ?? null,
     instructionVersion: raw.instructionVersion,
     archivedAt: raw.archivedAt,
     memberParticipantIds: raw.memberParticipantIds,
@@ -725,6 +727,7 @@ export async function loadShell(
     workspaceId,
     query: {
       channelSlug: query?.channelSlug,
+      groupPrefix: query?.groupPrefix,
       conversationId: query?.conversationId,
       messageLimit:
         query?.messageLimit !== undefined
@@ -1027,6 +1030,7 @@ export async function searchMessages(
     query: {
       query: input.query,
       conversationId: input.conversationId,
+      groupPrefix: input.groupPrefix,
       senderParticipantId: input.senderParticipantId,
       limit: input.limit !== undefined ? String(input.limit) : undefined,
     },
@@ -1117,7 +1121,7 @@ export async function createChannel(
     path: "/v1/channels",
     accessToken,
     workspaceId,
-    body: input,
+    body: { ...input, groupPath: input.groupPath },
     parse: parseConversationMembershipResponse,
     malformedMessage: "malformed create channel response",
     signal: options?.signal,
@@ -1135,7 +1139,7 @@ export async function updateChannel(
     path: "/v1/channels",
     accessToken,
     workspaceId,
-    body: input,
+    body: { ...input, groupPath: input.groupPath },
     parse: parseConversationMembershipResponse,
     malformedMessage: "malformed update channel response",
     signal: options?.signal,

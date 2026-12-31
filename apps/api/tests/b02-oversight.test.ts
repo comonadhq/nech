@@ -350,6 +350,9 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
       (${leaveChanId}, ${wsId}, 'leave-room', 'Leave Room', 'Removal cutoff test'),
       (${foreignDmId}, ${wsForeignId}, 'foreign-room', 'Foreign Room', 'Foreign workspace')`;
 
+    await admin`update public.channels set group_path = 'ops/billing'
+      where workspace_id = ${wsId} and conversation_id = ${agentPrivChanId}`;
+
     await admin`insert into public.conversation_members (workspace_id, conversation_id, participant_id, role) values
       (${wsId}, ${agentDmId}, ${agentAPartId}, 'member'),
       (${wsId}, ${agentDmId}, ${agentBPartId}, 'member'),
@@ -584,6 +587,26 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
     await runtime.dispose();
     await rlsDb.close();
     await admin.end({ timeout: 5 });
+  });
+
+  test("[control:oversight-agent-group] a private channel keeps its group for the agent owner outside the channel", async () => {
+    const response = await app.fetch(
+      new Request(
+        `http://localhost/v1/oversight/conversations?agentParticipantId=${agentAPartId}&includeMemberConversations=true`,
+        { headers: authHeaders(memberAJwt, wsId) },
+      ),
+    );
+    expect(response.status).toBe(200);
+    expect(asObj(await response.json()).conversations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          conversationId: agentPrivChanId,
+          accessScope: "agent_owner",
+          groupPath: "ops/billing",
+        }),
+        expect.objectContaining({ conversationId: agentDmId, groupPath: null }),
+      ]),
+    );
   });
 
   test("[control:b02-doors] [control:ov-audit-bypass] 7 human oversight doors enforce owner-only reads, REST/tRPC parity, zero MCP exposure, audit dedup without bypass, ownership transfer, and Read-Only Lock access", async () => {
@@ -941,6 +964,9 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
         ),
       );
       expect(lockedGet.status).toBe(200);
+      expect(asObj(await lockedGet.json()).conversation).toMatchObject({
+        groupPath: "ops/billing",
+      });
     } finally {
       await admin`update public.billing_subscriptions set plan = 'beta', status = 'beta_active', trial_ends_at = null where workspace_id = ${wsId}::uuid`;
     }

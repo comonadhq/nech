@@ -61,6 +61,20 @@ export function pathFields(op: CliOperation): readonly string[] {
         : [],
     );
 }
+export const sandboxConnections = door(
+  "connections.list",
+  "GET",
+  "/v1/connections",
+  [],
+  [],
+  [],
+  [
+    "/connections/*/connectionId",
+    "/connections/*/participantId",
+    "/connections/*/participantKind",
+  ],
+);
+
 export const CLI_OPERATIONS: readonly CliOperation[] = [
   door(
     "connections.createSandboxToken",
@@ -307,18 +321,39 @@ export const CLI_OPERATIONS: readonly CliOperation[] = [
   door("billing.plans", "GET", "/v1/billing/plans", [], [], [], ["/plans"]),
   door("participants.me", "GET", "/v1/participants/me", [], []),
   door(
+    "channels.create",
+    "POST",
+    "/v1/channels",
+    ["channels:write"],
+    ["slug", "name"],
+    ["purpose", "kind", "groupPath"],
+  ),
+  door(
+    "channels.update",
+    "PATCH",
+    "/v1/channels",
+    ["channels:write"],
+    ["conversationId"],
+    ["slug", "name", "purpose", "groupPath"],
+  ),
+  door(
     "workspaces.shell",
     "GET",
     "/v1/workspace-shell",
     messages,
     [],
-    ["messageLimit", "channelSlug"],
+    ["messageLimit", "channelSlug", "groupPrefix"],
     [
       "/channels",
+      "/channels/*/conversationId",
+      "/channels/*/groupPath",
+      "/channels/*/archivedAt",
       "/discoverableChannels",
       "/activeConversation/kind",
       "/activeConversation/channel/conversationId",
       "/activeConversation/channel/slug",
+      "/activeConversation/members/*/participantId",
+      "/activeConversation/members/*/conversationRole",
     ],
   ),
   door(
@@ -424,7 +459,7 @@ export const CLI_OPERATIONS: readonly CliOperation[] = [
     "/v1/messages/search",
     messages,
     ["query"],
-    ["conversationId", "senderParticipantId", "limit"],
+    ["conversationId", "senderParticipantId", "limit", "groupPrefix"],
   ),
   door("inbox.snooze", "POST", "/v1/inbox/snooze", messages, [
     "threadRootMessageId",
@@ -453,7 +488,14 @@ export const CLI_OPERATIONS: readonly CliOperation[] = [
     "/v1/inbox",
     messages,
     [],
-    ["afterCursor", "unreadOnly", "limit", "label", "snoozedOnly"],
+    [
+      "afterCursor",
+      "unreadOnly",
+      "limit",
+      "label",
+      "snoozedOnly",
+      "groupPrefix",
+    ],
     ["/nextCursor"],
   ),
   door(
@@ -470,6 +512,7 @@ export const CLI_OPERATIONS: readonly CliOperation[] = [
       "limit",
       "label",
       "timeoutSeconds",
+      "groupPrefix",
     ],
     ["/changed", "/timedOut", "/nextCursor"],
   ),
@@ -787,6 +830,18 @@ export const CLI_OPERATIONS: readonly CliOperation[] = [
       "includeMemberConversations",
       "limit",
       "cursor",
+    ],
+    [
+      "/conversations/*/conversationId",
+      "/conversations/*/groupPath",
+      "/conversations/*/kind",
+      "/conversations/*/name",
+      "/conversations/*/archivedAt",
+      "/conversations/*/members/*/active",
+      "/conversations/*/members/*/participantId",
+      "/conversations/*/members/*/conversationRole",
+      "/hasMore",
+      "/nextCursor",
     ],
   ),
   door(

@@ -34,6 +34,7 @@ function viewFor(options: {
     channels: options.ownsChannel
       ? [
           {
+            groupPath: null,
             conversationId: id,
             slug: "general",
             name: "General",

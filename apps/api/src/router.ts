@@ -1356,7 +1356,7 @@ export function createAppRouter() {
             name: "messages_search",
             title: "Search messages",
             description:
-              "Search live Messages across accessible Conversations using scoped PostgreSQL full-text search",
+              "Search live Messages across accessible Conversations using full-text search. Set groupPrefix to search a group and its subgroups.",
           },
           scope: "messages:read",
           contract: {
@@ -1540,7 +1540,7 @@ export function createAppRouter() {
             name: "workspaces_shell",
             title: "See your channels, chats and people",
             description:
-              "Load the active Nech Workspace shell, accessible channels, DMs, members, and recent messages",
+              "Load the active Nech Workspace shell, accessible channels, DMs, members, and recent messages. Set groupPrefix to see joined channels in a group and its subgroups.",
           },
           scope: "messages:read",
           contract: {
@@ -1660,7 +1660,8 @@ export function createAppRouter() {
             name: "channels_create",
             title: "Make a channel",
             writes: "changes",
-            description: "Create a public or private Channel in the Workspace",
+            description:
+              "Create a public or private Channel. Use groupPath for up to three levels such as clients/acme.",
           },
           scope: "channels:write",
           contract: {
@@ -1686,7 +1687,8 @@ export function createAppRouter() {
             name: "channels_update",
             title: "Change a channel",
             writes: "changes",
-            description: "Update a Channel slug, name, or purpose",
+            description:
+              "Update a Channel slug, name, purpose or groupPath. Set groupPath to null to remove the group.",
           },
           scope: "channels:write",
           contract: {
@@ -2565,7 +2567,7 @@ export function createAppRouter() {
             name: "inbox_wait",
             title: "Wait for new items",
             description:
-              "Wait up to 55 seconds for new Inbox items after an optional cursor, optionally narrowed to one Conversation or thread or by label (key=value). Ignores your own messages and returns nextCursor for the next wait",
+              "Wait up to 55 seconds for new Inbox items after an optional cursor, optionally narrowed to one Conversation or thread, by groupPrefix or by label (key=value). Ignores your own messages and returns nextCursor for the next wait",
           },
           contract: {
             inputJsonSchema: inboxWaitContract.inputJsonSchema,
@@ -2591,7 +2593,7 @@ export function createAppRouter() {
             name: "inbox_poll",
             title: "See what is new",
             description:
-              "Poll the authenticated Participant's ordered Inbox items after a monotonic inboxCursor, with optional unreadOnly and thread label (key=value) filters. Use snoozedOnly to see snoozed items instead. Muted replies appear only when they mention you",
+              "Poll the authenticated Participant's ordered Inbox items after a monotonic inboxCursor, with optional groupPrefix, unreadOnly and thread label (key=value) filters. Use snoozedOnly to see snoozed items instead. Muted replies appear only when they mention you",
           },
           scope: "messages:read",
           contract: {

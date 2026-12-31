@@ -83,6 +83,7 @@ function makeChannel(
   },
 ): WorkspaceShellChannelDto {
   return {
+    groupPath: null,
     conversationId: overrides.conversationId,
     slug: overrides.slug,
     name: overrides.name ?? overrides.slug,

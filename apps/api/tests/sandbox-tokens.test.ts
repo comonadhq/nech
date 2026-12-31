@@ -1,10 +1,13 @@
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { generateParticipantToken } from "@nech/auth";
 import { redactSecrets } from "@nech/runtime";
 import { fixture } from "../../../packages/db/tests/b17-schema-counts.test";
 import { office } from "../../../packages/db/tests/pending-messages-fixture";
 import { signHumanTestJwt } from "../../../packages/db/tests/test-env";
+import { runCli } from "../../../packages/sdk/cli/src/cli";
 import { adapterApp } from "./b20-adapter-doors.test";
 
 test("[control:sandbox-doors] one conversation, no delegation, immediate revocation", () =>
@@ -18,6 +21,7 @@ test("[control:sandbox-doors] one conversation, no delegation, immediate revocat
       const a = await o.chat(o.alice, bot),
         b = await o.chat(o.alice, bot);
       await f.admin`update public.conversations set kind='public_channel' where id=${b}`;
+      await f.admin`update public.channels set group_path='ops/billing' where conversation_id in (${a},${b})`;
       const visible = await f.post(null, a),
         hidden = await f.post(null, b);
       const owner = signHumanTestJwt(f.user),
@@ -116,6 +120,10 @@ test("[control:sandbox-doors] one conversation, no delegation, immediate revocat
       expect((await read(token, b)).ok).toBe(false);
       for (const url of [
         "/v1/workspace-shell",
+        "/v1/workspace-shell?groupPrefix=ops",
+        "/v1/messages/search?query=history&groupPrefix=ops",
+        "/v1/inbox?groupPrefix=ops",
+        "/v1/inbox/wait?timeoutSeconds=0&afterCursor=0&groupPrefix=ops",
         "/v1/messages/search?query=history",
         "/v1/inbox",
         "/v1/inbox/wait?timeoutSeconds=0&afterCursor=0",
@@ -124,6 +132,7 @@ test("[control:sandbox-doors] one conversation, no delegation, immediate revocat
         expect(response.status, url).toBe(200);
         const text = await response.text();
         expect(text).not.toContain(b);
+        if (url.includes("workspace-shell?")) expect(text).toContain(a);
         expect(text).not.toContain(hidden.id);
       }
       const body = {
@@ -163,6 +172,50 @@ test("[control:sandbox-doors] one conversation, no delegation, immediate revocat
       await f.admin`update public.participants set revoked_at=null where id=${bot.id}`;
       await f.admin`update public.connections set status='revoked',revoked_at=now() where id=${connectionId}`;
       expect((await request(last.token, me)).ok).toBe(false);
+    } finally {
+      await runtime.dispose();
+    }
+  }));
+
+test("[control:sandbox-group-mint] group mint uses the owned agent's private channels", () =>
+  fixture(async (f) => {
+    const { app, runtime } = adapterApp(f);
+    try {
+      const o = await office(f);
+      const bot = await o.ai(o.alice);
+      if (bot.principal.kind !== "machine") throw new Error("expected agent");
+      const aiOnly = await o.chat(bot);
+      const humanOnly = await o.chat(o.alice);
+      await f.admin`update public.channels set group_path='ops/billing', slug=case when conversation_id=${aiOnly} then 'ai-only' else 'human-only' end where conversation_id in (${aiOnly},${humanOnly})`;
+      let submitted: unknown;
+      const exit = await runCli(
+        [
+          "sandbox",
+          "mint",
+          "--connection",
+          bot.principal.connectionId,
+          "--channel-prefix",
+          "ops",
+          "--scope",
+          "messages:read",
+        ],
+        {
+          HOME: join(tmpdir(), randomUUID()),
+          NECH_TOKEN: signHumanTestJwt(f.user),
+          NECH_WORKSPACE_ID: f.ws,
+          NECH_API_URL: "https://api.example.test",
+        },
+        { stdin: async () => "", stdout: () => {}, stderr: () => {} },
+        {
+          fetch: async (url, init) => {
+            if (init.method === "POST")
+              submitted = JSON.parse(String(init.body));
+            return app.fetch(new Request(url, init));
+          },
+        },
+      );
+      expect(submitted).toMatchObject({ allowedConversationIds: [aiOnly] });
+      expect(exit).toBe(0);
     } finally {
       await runtime.dispose();
     }

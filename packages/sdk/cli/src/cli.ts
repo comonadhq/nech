@@ -32,6 +32,7 @@ import { pendingNotice, runConnect, invitationHint } from "./connect";
 import {
   pathFields,
   CLI_OPERATIONS,
+  sandboxConnections,
   operation,
   type CliOperation,
 } from "./operations";
@@ -159,6 +160,7 @@ function matchCommand(words: string[]) {
   usage("Unknown command. Use nech --help.");
 }
 const switches = new Set([
+  "clear-group",
   "if-unset",
   "secret-stdin",
   "json",
@@ -268,6 +270,8 @@ export class Flags {
 const wireFlags = new Map(
   Object.entries({
     sendAt: "at",
+    groupPath: "group",
+    groupPrefix: "prefix",
     conversationId: "conversation",
     beforeSequence: "before",
     allowedConversationIds: "conversation",
@@ -320,6 +324,7 @@ const wireFlags = new Map(
 const clearFlags = new Map(
   Object.entries({
     summary: "clear-summary",
+    groupPath: "clear-group",
     body: "clear-body",
     tags: "clear-tags",
     knowledgeDomains: "clear-domains",
@@ -393,7 +398,8 @@ function mergeCommand(op: CliOperation) {
 }
 function allowed(op: CliOperation) {
   const names: string[] = [];
-  if (op.id === "connections.createSandboxToken") names.push("format");
+  if (op.id === "connections.createSandboxToken")
+    names.push("format", "channel-prefix");
   if (op.id === "policies.set")
     names.push("scope", "conversation-id", "participant-id", "request-id");
   if (op.id === "adapters.setCredential") names.push("secret-stdin");
@@ -421,7 +427,12 @@ function allowed(op: CliOperation) {
       names.push("body-file");
     }
     const clear = clearFlags.get(field);
-    if (clear && (mergeCommand(op) || op.id === "participants.updateProfile"))
+    if (
+      clear &&
+      (op.id === "channels.update" ||
+        mergeCommand(op) ||
+        op.id === "participants.updateProfile")
+    )
       names.push(clear);
   }
   if (mergeCommand(op)) names.push("replace-all");
@@ -851,7 +862,14 @@ async function inputs(
       continue;
     }
     if (arrays.has(field)) {
-      fields[field] = list(op, field, flags.values.get(choice) ?? []);
+      const values = flags.values.get(choice) ?? [];
+      fields[field] = list(
+        op,
+        field,
+        field === "allowedConversationIds" && flags.has("channel-prefix")
+          ? [...new Set(values.map((id) => id.toLowerCase()))]
+          : values,
+      );
       continue;
     }
     const value = choice.endsWith("-stdin")
@@ -961,6 +979,16 @@ async function inputs(
     } else if (title !== undefined || schema !== undefined)
       usage("Add --data or --data-file.");
   }
+  const prefix = flags.one("channel-prefix");
+  if (prefix !== undefined) {
+    const ids = flags.values.get("conversation") ?? [];
+    fields.allowedConversationIds = await resolveChannelGroup(
+      prefix,
+      ids,
+      flags.one("connection"),
+      session,
+    );
+  }
   validate(op, fields, flags);
   return fields;
 }
@@ -993,6 +1021,160 @@ function validData(data: object): boolean {
 function object(value: unknown) {
   if (!isObject(value)) throw new Error("Invalid API response");
   return value;
+}
+function channelGroupMatchesPrefix(path: unknown, prefix: string) {
+  return (
+    typeof path === "string" &&
+    (path === prefix || path.startsWith(prefix + "/"))
+  );
+}
+
+function channelId(value: unknown) {
+  if (typeof value !== "string" || !isUuid(value))
+    usage("Nech could not verify this group. Choose channels by ID.");
+  return value.toLowerCase();
+}
+
+function hasMember(
+  members: unknown,
+  participantId: string,
+  source: "shell" | "oversight",
+) {
+  if (!Array.isArray(members)) throw Error("Invalid member list");
+  return members.some((row: unknown) => {
+    const member = object(row);
+    return (
+      member.participantId === participantId &&
+      (member.conversationRole === "owner" ||
+        member.conversationRole === "member") &&
+      (source === "shell" || member.active === true)
+    );
+  });
+}
+
+async function agentChannels(
+  participantId: string,
+  prefix: string,
+  session: CliSession,
+) {
+  const query: Record<string, string> = {
+    agentParticipantId: participantId,
+    includeMemberConversations: "true",
+    limit: "50",
+  };
+  const ids = new Set<string>();
+  const seen = new Set<string>();
+  for (;;) {
+    const page = object(
+      unwrap(
+        await getJson(operation("oversight.listConversations"), query, session),
+      ),
+    );
+    if (!Array.isArray(page.conversations)) throw Error("Invalid channel list");
+    for (const row of page.conversations) {
+      const channel = object(row);
+      if (
+        channel.archivedAt === null &&
+        channel.name &&
+        (channel.kind === "public_channel" ||
+          channel.kind === "private_channel") &&
+        channelGroupMatchesPrefix(channel.groupPath, prefix) &&
+        hasMember(channel.members, participantId, "oversight")
+      )
+        ids.add(channelId(channel.conversationId));
+    }
+    if (page.hasMore === false) return ids;
+    if (
+      page.hasMore !== true ||
+      typeof page.nextCursor !== "string" ||
+      !page.nextCursor ||
+      seen.has(page.nextCursor)
+    )
+      throw Error("Invalid channel cursor");
+    query.cursor = page.nextCursor;
+    seen.add(page.nextCursor);
+  }
+}
+
+async function shellChannels(
+  groupPrefix: string,
+  prefix: string,
+  session: CliSession,
+  serviceId?: string,
+) {
+  const op = operation("workspaces.shell");
+  const query = { groupPrefix, messageLimit: "1" };
+  const shell = object(unwrap(await getJson(op, query, session)));
+  if (!Array.isArray(shell.channels)) throw Error("Invalid channel list");
+  const ids = new Set<string>();
+  for (const row of shell.channels) {
+    const channel = object(row);
+    if (channel.archivedAt !== null) continue;
+    if (!channelGroupMatchesPrefix(channel.groupPath, prefix))
+      usage("Nech could not verify this group. Choose channels by ID.");
+    const conversationId = channelId(channel.conversationId);
+    if (serviceId) {
+      const view = object(
+        unwrap(await getJson(op, { ...query, conversationId }, session)),
+      );
+      const active = object(view.activeConversation);
+      if (
+        active.kind !== "channel" ||
+        object(active.channel).conversationId !== conversationId
+      )
+        throw Error("Invalid channel");
+      if (!hasMember(active.members, serviceId, "shell")) continue;
+    }
+    ids.add(conversationId);
+  }
+  return ids;
+}
+
+async function resolveChannelGroup(
+  groupPrefix: string,
+  explicit: readonly string[],
+  connectionId: string | undefined,
+  session: CliSession,
+) {
+  const prefix = groupPrefix.trim().replace(/\/$/, "");
+  if (
+    prefix.length > 64 ||
+    !/^[a-z0-9][a-z0-9-]{0,31}(\/[a-z0-9][a-z0-9-]{0,31}){0,2}$/.test(prefix)
+  )
+    usage("Choose a group such as ops/billing.");
+  let ids: Set<string>;
+  if (connectionId !== undefined && tokenKind(session.auth.token) === "jwt") {
+    const { connections } = object(
+      unwrap(await getJson(sandboxConnections, {}, session)),
+    );
+    if (!Array.isArray(connections)) throw Error("Invalid connection list");
+    const target = connections
+      .map(object)
+      .find((c) => c.connectionId === connectionId.toLowerCase());
+    if (!target)
+      missing("Nech could not find this connection. Check the connection ID.");
+    const { participantId, participantKind } = target;
+    if (
+      typeof participantId !== "string" ||
+      !isUuid(participantId) ||
+      (participantKind !== "agent" && participantKind !== "service")
+    )
+      usage("Choose a connection for an AI or a service.");
+    ids =
+      participantKind === "agent"
+        ? await agentChannels(participantId, prefix, session)
+        : await shellChannels(groupPrefix, prefix, session, participantId);
+  } else {
+    ids = await shellChannels(groupPrefix, prefix, session);
+  }
+  if (!ids.size)
+    usage(
+      "No active channels match this group. Check the group name and the channels the AI or service has joined.",
+    );
+  for (const id of explicit) ids.add(id.toLowerCase());
+  if (ids.size > 20)
+    usage("Choose a smaller group or up to 20 channels in total.");
+  return [...ids];
 }
 async function conversation(value: string, session: CliSession) {
   if (isUuid(value)) return value;
@@ -1183,6 +1365,12 @@ export function printLinkCode(
       : "code: " + code + "\nexpiresAt: " + expiresAt) + "\n",
   );
 }
+function shellArgument(value: string): string {
+  return /^[a-zA-Z0-9_./-]+$/.test(value)
+    ? value
+    : "'" + value.replaceAll("'", "'\\''") + "'";
+}
+
 function printInbox(
   session: CliSession,
   value: unknown,
@@ -1197,11 +1385,13 @@ function printInbox(
   )
     return;
   const flags = ["--after", value.nextCursor];
-  if (query.conversationId) flags.push("--conversation", query.conversationId);
+  if (query.conversationId)
+    flags.push("--conversation", shellArgument(query.conversationId));
   if (query.threadRootMessageId)
-    flags.push("--thread", query.threadRootMessageId);
-  if (query.label)
-    flags.push("--label", "'" + query.label.replaceAll("'", "'\\''") + "'");
+    flags.push("--thread", shellArgument(query.threadRootMessageId));
+  if (query.label) flags.push("--label", shellArgument(query.label));
+  if (query.groupPrefix)
+    flags.push("--prefix", shellArgument(query.groupPrefix));
   if (query.unreadOnly === "true") flags.push("--unread-only");
   session.io.stdout("Next: nech wait " + flags.join(" ") + "\n");
 }

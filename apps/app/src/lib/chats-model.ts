@@ -11,6 +11,8 @@ export type ChatSign =
   "channel" | "private_channel" | "direct" | "group" | "talk";
 
 export interface ChatRow {
+  readonly unreadCount?: number;
+  readonly groupPath?: string;
   readonly itemId: string;
   readonly sign: ChatSign;
   readonly name: string;
@@ -75,6 +77,9 @@ export function listChannelRows({
     itemId: channel.conversationId,
     sign: channel.kind === "private_channel" ? "private_channel" : "channel",
     name: channel.slug,
+    ...(channel.groupPath
+      ? { groupPath: channel.groupPath, unreadCount: channel.unreadCount }
+      : {}),
     href: `/w/${workspace.slug}/channels/${encodeURIComponent(channel.slug)}`,
     isArchived: channel.archivedAt !== null,
     forYou: channel.unreadMentionCount,

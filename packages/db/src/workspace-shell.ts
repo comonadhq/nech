@@ -61,6 +61,7 @@ export type ShellChannelKind = "public_channel" | "private_channel";
 export type ShellDirectMessageKind = "dm" | "group_dm";
 
 export interface WorkspaceShellQuery {
+  readonly groupPrefix?: string | undefined;
   readonly channelSlug?: string | undefined;
   readonly conversationId?: ConversationId | undefined;
   readonly messageLimit: number;
@@ -69,6 +70,7 @@ export interface WorkspaceShellQuery {
 }
 
 export interface WorkspaceShellChannelRecord {
+  readonly groupPath: string | null;
   readonly conversationId: ConversationId;
   readonly slug: string;
   readonly name: string;
@@ -609,6 +611,7 @@ export async function loadWorkspaceShellInTx(
     .select({
       conversationId: channels.conversationId,
       slug: channels.slug,
+      groupPath: channels.groupPath,
       name: channels.name,
       purpose: channels.purpose,
       instructionVersion: channels.instructionVersion,
@@ -634,7 +637,14 @@ export async function loadWorkspaceShellInTx(
         isNull(conversationMembers.revokedAt),
       ),
     )
-    .where(eq(channels.workspaceId, principal.workspaceId))
+    .where(
+      and(
+        eq(channels.workspaceId, principal.workspaceId),
+        query.groupPrefix === undefined
+          ? undefined
+          : sql`util.channel_group_matches_prefix(${channels.groupPath},${query.groupPrefix})`,
+      ),
+    )
     .orderBy(asc(channels.slug), asc(channels.conversationId));
 
   const parsedChannels: WorkspaceShellChannelRecord[] = [];
@@ -660,6 +670,7 @@ export async function loadWorkspaceShellInTx(
     parsedChannels.push({
       conversationId: parsedConv.value,
       slug: row.slug,
+      groupPath: row.groupPath,
       name: row.name,
       purpose: row.purpose,
       kind: row.kind,
@@ -677,6 +688,7 @@ export async function loadWorkspaceShellInTx(
   const discoverableResult = await listDiscoverablePublicChannelsInTx(
     tx,
     principal,
+    query.groupPrefix,
   );
   if (!discoverableResult.ok) {
     if (
@@ -694,30 +706,33 @@ export async function loadWorkspaceShellInTx(
     };
   }
 
-  const dmConvRows = await tx
-    .select({
-      conversationId: conversations.id,
-      kind: conversations.kind,
-      lastSequence: conversations.lastSequence,
-    })
-    .from(conversations)
-    .innerJoin(
-      conversationMembers,
-      and(
-        eq(conversationMembers.workspaceId, conversations.workspaceId),
-        eq(conversationMembers.conversationId, conversations.id),
-        eq(conversationMembers.participantId, principal.participantId),
-        isNull(conversationMembers.revokedAt),
-      ),
-    )
-    .where(
-      and(
-        eq(conversations.workspaceId, principal.workspaceId),
-        inArray(conversations.kind, ["dm", "group_dm"]),
-        isNull(conversations.archivedAt),
-      ),
-    )
-    .orderBy(desc(conversations.updatedAt), asc(conversations.id));
+  const dmConvRows =
+    query.groupPrefix !== undefined
+      ? []
+      : await tx
+          .select({
+            conversationId: conversations.id,
+            kind: conversations.kind,
+            lastSequence: conversations.lastSequence,
+          })
+          .from(conversations)
+          .innerJoin(
+            conversationMembers,
+            and(
+              eq(conversationMembers.workspaceId, conversations.workspaceId),
+              eq(conversationMembers.conversationId, conversations.id),
+              eq(conversationMembers.participantId, principal.participantId),
+              isNull(conversationMembers.revokedAt),
+            ),
+          )
+          .where(
+            and(
+              eq(conversations.workspaceId, principal.workspaceId),
+              inArray(conversations.kind, ["dm", "group_dm"]),
+              isNull(conversations.archivedAt),
+            ),
+          )
+          .orderBy(desc(conversations.updatedAt), asc(conversations.id));
 
   const dmConvIds = dmConvRows.map((row) => row.conversationId);
   const dmMembersByConv = new Map<

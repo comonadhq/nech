@@ -222,6 +222,7 @@ const channel = (
   slug: string,
   viewerRole: "owner" | "member",
 ): WorkspaceShellView["channels"][number] => ({
+  groupPath: null,
   conversationId,
   slug,
   name: slug,

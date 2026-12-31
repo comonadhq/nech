@@ -20,6 +20,14 @@ The API returns four flags for the viewer: `canSend`, `canManageWorkspace`, `can
 
 ## Workflows
 
+### Group channels
+
+In Create channel or Channel settings, enter a group such as `clients/acme`.
+Clear the field to return to the top level. Links and membership stay the same.
+In Chats and the sidebar, close a group to see its unread count. In Quick switch,
+type its path to find the channels. When you create a sandbox token, select a
+group to add its current eligible channels.
+
 ### Read a summary
 
 A message can contain a card with an invoice or a quote. Open **Details** to

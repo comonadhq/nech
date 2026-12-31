@@ -10,7 +10,7 @@ test("[control:b24-web-reference] the published reference matches every projecte
   expect(await published.text()).toBe(renderDocsReference());
   expect(REFERENCE.openapi.openapi).toBe("3.1.0");
   expect(REFERENCE.mcpTools).toHaveLength(110);
-  expect(REFERENCE.cliOperations).toHaveLength(106);
+  expect(REFERENCE.cliOperations).toHaveLength(108);
   expect(
     REFERENCE.openapi.paths["/v1/exports/{exportId}"].get.parameters,
   ).toContainEqual({

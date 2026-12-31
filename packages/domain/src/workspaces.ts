@@ -1,3 +1,4 @@
+import { parseChannelGroupPath } from "./channel-group";
 import type { QuotaExceeded } from "./billing";
 import {
   parseConversationId,
@@ -294,6 +295,7 @@ export const RevokeWorkspaceInviteResponseSchema = Schema.Struct({
 });
 
 export const ConversationMembershipResponseSchema = Schema.Struct({
+  groupPath: Schema.NullOr(Schema.String),
   conversationId: UuidStringSchema,
   kind: ConversationKindSchema,
   slug: Schema.NullOr(ChannelSlugSchema),
@@ -305,6 +307,7 @@ export const ConversationMembershipResponseSchema = Schema.Struct({
 });
 
 export const CreateChannelInputSchema = Schema.Struct({
+  groupPath: Schema.optionalKey(Schema.String),
   slug: ChannelSlugInputSchema,
   name: NonBlankNameSchema,
   purpose: Schema.optionalKey(ChannelPurposeSchema),
@@ -316,6 +319,7 @@ export const CreateChannelInputSchema = Schema.Struct({
 });
 
 export const UpdateChannelInputSchema = Schema.Struct({
+  groupPath: Schema.optionalKey(Schema.NullOr(Schema.String)),
   conversationId: UuidStringSchema,
   slug: Schema.optionalKey(ChannelSlugInputSchema),
   name: Schema.optionalKey(NonBlankNameSchema),
@@ -651,6 +655,7 @@ export interface RevokeWorkspaceInviteCommand {
 }
 
 export interface ConversationMembershipSnapshot {
+  readonly groupPath: string | null;
   readonly conversationId: ConversationId;
   readonly kind: ConversationKind;
   readonly slug: string | null;
@@ -662,6 +667,7 @@ export interface ConversationMembershipSnapshot {
 }
 
 export interface CreateChannelCommand {
+  readonly groupPath?: string | undefined;
   readonly _tag: "CreateChannelCommand";
   readonly slug: string;
   readonly name: string;
@@ -672,6 +678,7 @@ export interface CreateChannelCommand {
 }
 
 export interface UpdateChannelCommand {
+  readonly groupPath?: string | null | undefined;
   readonly _tag: "UpdateChannelCommand";
   readonly conversationId: ConversationId;
   readonly slug?: string | undefined;
@@ -890,6 +897,12 @@ export function parseRevokeWorkspaceInviteCommand(
 export function parseCreateChannelCommand(
   input: CreateChannelInput,
 ): Effect.Effect<CreateChannelCommand, InvalidInput> {
+  const groupPath =
+    typeof input.groupPath === "string"
+      ? parseChannelGroupPath(input.groupPath)
+      : input.groupPath;
+  if (typeof input.groupPath === "string" && groupPath === null)
+    return failInvalid("Use up to three group names such as ops/billing.");
   const normalizedSlug = input.slug.trim().toLowerCase();
   if (
     countCodePoints(input.slug) > 63 ||
@@ -934,6 +947,7 @@ export function parseCreateChannelCommand(
   }
   return Effect.succeed({
     _tag: "CreateChannelCommand",
+    ...(groupPath != null ? { groupPath } : {}),
     slug: normalizedSlug,
     name: trimmedName,
     purpose,
@@ -948,11 +962,18 @@ export function parseCreateChannelCommand(
 export function parseUpdateChannelCommand(
   input: UpdateChannelInput,
 ): Effect.Effect<UpdateChannelCommand, InvalidInput> {
+  const groupPath =
+    typeof input.groupPath === "string"
+      ? parseChannelGroupPath(input.groupPath)
+      : input.groupPath;
+  if (typeof input.groupPath === "string" && groupPath === null)
+    return failInvalid("Use up to three group names such as ops/billing.");
   const parsedConv = parseConversationId(input.conversationId);
   if (!parsedConv.ok) {
     return failInvalid("invalid conversation identifier");
   }
   if (
+    input.groupPath === undefined &&
     input.slug === undefined &&
     input.name === undefined &&
     input.purpose === undefined
@@ -994,6 +1015,7 @@ export function parseUpdateChannelCommand(
   }
   return Effect.succeed({
     _tag: "UpdateChannelCommand",
+    ...(groupPath !== undefined ? { groupPath } : {}),
     conversationId: parsedConv.value,
     ...(normalizedSlug !== undefined ? { slug: normalizedSlug } : {}),
     ...(trimmedName !== undefined ? { name: trimmedName } : {}),
@@ -1189,6 +1211,7 @@ export function toConversationMembershipWireRecord(
     conversationId: state.conversationId,
     kind: state.kind,
     slug: state.slug,
+    groupPath: state.groupPath,
     name: state.name,
     purpose: state.purpose,
     instructionVersion: state.instructionVersion,

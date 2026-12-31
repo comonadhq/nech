@@ -22,6 +22,7 @@ import {
   DeliveryMessageSchema,
   Forbidden,
   InvalidInput,
+  parseGroupFilter,
   IsoUtcTimestampSchema,
   MAX_BIGINT_SEQUENCE,
   MAX_INT4,
@@ -450,6 +451,7 @@ export function encodePointerBody(
 }
 
 export const InboxFilterSchema = Schema.Struct({
+  groupPrefix: Schema.optionalKey(Schema.String),
   label: Schema.optionalKey(Schema.String),
   afterCursor: Schema.optionalKey(NonNegativeSequenceStringSchema),
   limit: Schema.optionalKey(
@@ -469,6 +471,7 @@ export const InboxPollInputSchema = Schema.Struct({
 export type InboxPollInput = Schema.Schema.Type<typeof InboxPollInputSchema>;
 
 export interface InboxPollQuery {
+  readonly groupPrefix?: string | undefined;
   readonly snoozedOnly?: boolean;
   readonly label?: ThreadLabel;
   readonly wait?: {
@@ -521,6 +524,8 @@ export interface InboxPollSnapshot {
 export function parseInboxPollQuery(
   input: InboxPollInput,
 ): Effect.Effect<InboxPollQuery, InvalidInput> {
+  const groupPrefix = parseGroupFilter(input.groupPrefix);
+  if (groupPrefix instanceof InvalidInput) return Effect.fail(groupPrefix);
   let afterCursor = 0n;
   if (input.afterCursor !== undefined) {
     if (!/^(?:0|[1-9]\d*)$/.test(input.afterCursor)) {
@@ -559,6 +564,7 @@ export function parseInboxPollQuery(
   if (label instanceof InvalidInput) return Effect.fail(label);
   return Effect.succeed({
     ...(label ? { label } : {}),
+    ...(groupPrefix !== undefined ? { groupPrefix } : {}),
     afterCursor,
     limit,
     ...(input.snoozedOnly ? { snoozedOnly: true } : {}),

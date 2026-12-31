@@ -106,6 +106,7 @@ const team = {
   role: "member",
 } as const;
 const channel = {
+  groupPath: null,
   conversationId,
   slug: "research",
   name: "Research",

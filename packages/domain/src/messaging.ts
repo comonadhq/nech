@@ -1,3 +1,4 @@
+import { parseChannelGroupPrefix } from "./channel-group";
 import type { QuotaExceeded } from "./billing";
 import type { PolicyBudgetExceeded } from "./governance";
 import {
@@ -613,6 +614,14 @@ const ThreadLabelSchema = Schema.Struct({
 });
 export type ThreadLabel = Schema.Schema.Type<typeof ThreadLabelSchema>;
 
+export function parseGroupFilter(input: string | undefined) {
+  if (input === undefined) return undefined;
+  const prefix = parseChannelGroupPrefix(input);
+  if (prefix !== null) return prefix;
+  const reason = "Use a channel group such as ops/billing.";
+  return new InvalidInput({ reason, issues: [reason] });
+}
+
 export function parseLabelFilter(label: string | undefined) {
   if (label === undefined) return undefined;
   const separator = label.indexOf("=");
@@ -1203,6 +1212,7 @@ export const SearchConversationKindSchema = Schema.Literals([
 ]);
 
 export const SearchMessagesInputSchema = Schema.Struct({
+  groupPrefix: Schema.optionalKey(Schema.String),
   query: Schema.String.check(
     Schema.isMinCodePoints(1),
     Schema.isMaxCodePoints(MAX_SEARCH_QUERY_CODE_POINTS),
@@ -1730,6 +1740,7 @@ export interface MessageRevisionsListSnapshot {
 }
 
 export interface SearchMessagesQueryCommand {
+  readonly groupPrefix?: string | undefined;
   readonly _tag: "SearchMessagesQueryCommand";
   readonly query: string;
   readonly conversationId?: ConversationId | undefined;
@@ -2160,6 +2171,8 @@ export function parseListMessageRevisionsQuery(
 export function parseSearchMessagesQuery(
   input: SearchMessagesInput,
 ): Effect.Effect<SearchMessagesQueryCommand, InvalidInput> {
+  const groupPrefix = parseGroupFilter(input.groupPrefix);
+  if (groupPrefix instanceof InvalidInput) return Effect.fail(groupPrefix);
   const trimmed = input.query.trim();
   const codePointLen = Array.from(trimmed).length;
   if (codePointLen < 1 || codePointLen > MAX_SEARCH_QUERY_CODE_POINTS) {
@@ -2209,6 +2222,7 @@ export function parseSearchMessagesQuery(
   }
   return Effect.succeed({
     _tag: "SearchMessagesQueryCommand",
+    ...(groupPrefix !== undefined ? { groupPrefix } : {}),
     query: trimmed,
     ...(parsedConv !== undefined ? { conversationId: parsedConv } : {}),
     ...(parsedSender !== undefined

@@ -74,10 +74,13 @@ export async function POST(
       ? body.initialInstructions
       : undefined;
 
+  if (body.groupPath !== undefined && typeof body.groupPath !== "string")
+    return jsonError(400, "INVALID_INPUT", "Check the channel group.");
   const result = await createChannel(
     resolved.accessToken,
     resolved.workspaceId,
     {
+      ...(body.groupPath !== undefined ? { groupPath: body.groupPath } : {}),
       slug: body.slug,
       name: body.name,
       ...(purpose !== undefined ? { purpose } : {}),
@@ -121,10 +124,17 @@ export async function PATCH(
     return jsonError(400, "INVALID_INPUT", "purpose must be a string");
   }
 
+  if (
+    body.groupPath !== undefined &&
+    body.groupPath !== null &&
+    typeof body.groupPath !== "string"
+  )
+    return jsonError(400, "INVALID_INPUT", "Check the channel group.");
   const result = await updateChannel(
     resolved.accessToken,
     resolved.workspaceId,
     {
+      ...(body.groupPath !== undefined ? { groupPath: body.groupPath } : {}),
       conversationId: body.conversationId,
       ...(body.slug !== undefined ? { slug: body.slug } : {}),
       ...(body.name !== undefined ? { name: body.name } : {}),

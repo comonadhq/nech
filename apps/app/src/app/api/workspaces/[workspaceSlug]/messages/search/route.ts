@@ -23,6 +23,7 @@ export async function GET(
   const senderParticipantId = request.nextUrl.searchParams.get(
     "senderParticipantId",
   );
+  const groupPrefix = request.nextUrl.searchParams.get("groupPrefix");
   const limitParam = request.nextUrl.searchParams.get("limit");
 
   if (query === null || query.trim() === "") {
@@ -66,6 +67,7 @@ export async function GET(
       ctx.workspaceId,
       {
         query: query.trim(),
+        ...(groupPrefix !== null ? { groupPrefix } : {}),
         ...(conversationId !== null
           ? { conversationId: conversationId.trim() }
           : {}),

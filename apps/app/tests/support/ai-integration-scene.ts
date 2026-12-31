@@ -39,6 +39,7 @@ export const connection: ConnectionSummaryDto = {
   revokeReason: null,
 };
 export const orders: WorkspaceShellChannelDto = {
+  groupPath: null,
   conversationId: "orders",
   slug: "orders",
   name: "Orders",

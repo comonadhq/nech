@@ -13,6 +13,7 @@ import { startSmallDom } from "./support/small-dom";
 
 const open = startSmallDom();
 const channel: WorkspaceShellChannelDto = {
+  groupPath: null,
   conversationId: "general",
   slug: "general",
   name: "General",

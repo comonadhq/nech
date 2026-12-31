@@ -81,6 +81,7 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
   let app: ReturnType<typeof createApiApp>;
   let broker: ReturnType<typeof createRealtimeBroker>;
   const observers = new Set<RealtimeObserver>();
+  let afterGroupCheck: ((count: number) => void) | undefined;
   let afterCheck: (() => Promise<void>) | undefined;
   let ownerAJwt: string;
   let memberAJwt: string;
@@ -200,6 +201,11 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
     app = createApiApp({
       realtimeBroker: {
         ...broker,
+        async verifyAccess(...args) {
+          const result = await broker.verifyAccess(...args);
+          if (args[3]?.groupPrefix) afterGroupCheck?.(args[1].length);
+          return result;
+        },
         observe(observer) {
           observers.add(observer);
           const unsubscribe = broker.observe(observer);
@@ -1424,6 +1430,187 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
       items: [{ message: { id, labels: [] } }],
     });
   });
+  test("[control:group-api] set, keep, move and clear a group without changing the channel address", async () => {
+    const write = (body: object, method = "PATCH") =>
+      app.request("/v1/channels", {
+        headers: ownerAHeaders(),
+        method,
+        body: JSON.stringify(body),
+      });
+    const slug = "receipts";
+    const created = await write(
+      { slug, name: "Receipts", groupPath: " ops/billing " },
+      "POST",
+    );
+    expect(created.status).toBe(201);
+    const { conversationId } = await readJsonObj(created);
+    for (const [body, groupPath] of [
+      [{ name: "Invoices" }, "ops/billing"],
+      [{ groupPath: "clients/acme" }, "clients/acme"],
+      [{ groupPath: null }, null],
+    ] as const) {
+      expect(
+        await readJsonObj(await write({ conversationId, ...body })),
+      ).toMatchObject({ slug, groupPath });
+    }
+    for (const groupPath of [
+      "",
+      "ops//billing",
+      "a/b/c/d",
+      "A",
+      "a".repeat(65),
+    ]) {
+      expect((await write({ conversationId, groupPath })).status).toBe(400);
+    }
+    for (const url of [
+      "/v1/workspace-shell",
+      "/v1/inbox",
+      "/v1/inbox/wait",
+      "/v1/messages/search?query=reply",
+    ]) {
+      expect(
+        (
+          await app.request(
+            url + (url.includes("?") ? "&" : "?") + "groupPrefix=ops//",
+            { headers: ownerAHeaders() },
+          )
+        ).status,
+      ).toBe(400);
+    }
+  });
+  test("[control:group-wait] only events inside the group wake a filtered reader", async () => {
+    await admin`update public.channels set group_path=case when conversation_id=${convPrivateAId} then 'ops/billing' else 'ops-legacy' end where workspace_id=${wsAId} and conversation_id in (${convPrivateAId},${convPublicAId})`;
+    const get = async (url: string) =>
+      readJsonObj(await app.request(url, { headers: agentAHeaders() }));
+    const prefix = "groupPrefix=ops%2F";
+    const snapshot = await get("/v1/workspaces/shell?" + prefix);
+    expect(snapshot).toMatchObject({
+      channels: [{ conversationId: convPrivateAId, groupPath: "ops/billing" }],
+      activeChannel: { conversationId: convPrivateAId },
+      directMessages: [],
+      discoverableChannels: [],
+    });
+    const { nextCursor } = await get(
+      "/v1/inbox/wait?timeoutSeconds=0&" + prefix,
+    );
+    const filter = prefix + "&afterCursor=" + String(nextCursor);
+    const ready = Promise.withResolvers<void>();
+    let checks = 0;
+    afterCheck = async () => {
+      checks++;
+      ready.resolve();
+    };
+    try {
+      const pending = wait("timeoutSeconds=3&" + filter, agentAHeaders());
+      await ready.promise;
+      const inject = (c: string, m: string) =>
+        broker.injectNotification(
+          JSON.stringify({ t: "message.created", w: wsAId, c, m, s: "1" }),
+        );
+      const wrong = await send(convPublicAId);
+      const dm = await send(convDmAId);
+      const id = await send(convPrivateAId);
+      const checked = Promise.withResolvers<void>();
+      let candidates = 0;
+      afterGroupCheck = (count) => {
+        candidates += count;
+        if (candidates === 2) checked.resolve();
+      };
+      inject(convPublicAId, wrong);
+      inject(convDmAId, dm);
+      await checked.promise;
+      expect(checks).toBe(1);
+      for (const revoked of [true, false]) {
+        await admin`update public.conversation_members set revoked_at=case when ${revoked} then now() else null end where conversation_id=${convPublicAId} and participant_id=${partAgentAId}`;
+        const membership = Promise.withResolvers<void>();
+        afterGroupCheck = () => membership.resolve();
+        broker.injectNotification(
+          JSON.stringify({
+            t: "membership.changed",
+            w: wsAId,
+            c: convPublicAId,
+            p: partAgentAId,
+          }),
+        );
+        await Promise.race([membership.promise, pending]);
+        expect(checks).toBe(1);
+        expect(observers.size).toBe(1);
+      }
+      inject(convPrivateAId, id);
+      expect(await readJsonObj(await pending)).toMatchObject({
+        changed: true,
+        items: [{ message: { id } }],
+      });
+      expect(checks).toBe(2);
+      expect(await get("/v1/inbox?" + filter)).toMatchObject({
+        items: [{ message: { id } }],
+      });
+      const search = JSON.stringify(
+        await get("/v1/messages/search?query=reply&" + prefix),
+      );
+      expect(search).toContain(id);
+      expect(search).not.toContain(wrong);
+      expect(search).not.toContain(dm);
+    } finally {
+      afterGroupCheck = undefined;
+      afterCheck = undefined;
+    }
+  });
+  test.each(["ops/billing", "ops-legacy"])(
+    "[control:group-wait-membership] revocation ends the wait for a channel that started in %s",
+    async (initialGroup) => {
+      await admin`update public.channels set group_path=${initialGroup} where conversation_id=${convPrivateAId}`;
+      const ready = Promise.withResolvers<void>();
+      let reads = 0;
+      afterCheck = async () => {
+        reads++;
+        ready.resolve();
+      };
+      try {
+        const pending = wait(
+          "groupPrefix=ops&timeoutSeconds=2",
+          agentAHeaders(),
+        );
+        await ready.promise;
+        if (initialGroup === "ops-legacy") {
+          const checked = Promise.withResolvers<void>();
+          afterGroupCheck = () => checked.resolve();
+          await admin`update public.channels set group_path='ops/billing' where conversation_id=${convPrivateAId}`;
+          broker.injectNotification(
+            JSON.stringify({
+              t: "channel.updated",
+              w: wsAId,
+              c: convPrivateAId,
+            }),
+          );
+          await Promise.race([checked.promise, pending]);
+        }
+        await admin`update public.conversation_members set revoked_at=now() where conversation_id=${convPrivateAId} and participant_id=${partAgentAId}`;
+        broker.injectNotification(
+          JSON.stringify({
+            t: "membership.changed",
+            w: wsAId,
+            c: convPrivateAId,
+            p: partAgentAId,
+          }),
+        );
+        const response = await pending;
+        expect(response.status).toBe(403);
+        expect(await readJsonObj(response)).toMatchObject({
+          error: {
+            code: "FORBIDDEN",
+            message: "Access changed. Check your access before waiting again.",
+          },
+        });
+        expect(reads).toBe(1);
+        expect(observers.size).toBe(0);
+      } finally {
+        afterCheck = undefined;
+        afterGroupCheck = undefined;
+        await admin`update public.conversation_members set revoked_at=null where conversation_id=${convPrivateAId} and participant_id=${partAgentAId}`;
+      }
+    },
+  );
   test("[control:wait-live] wait wakes on committed replies, ignores self and catches up after reconnect", async () => {
     const { nextCursor } = await readJsonObj(await wait("timeoutSeconds=0"));
     const query = "timeoutSeconds=3&afterCursor=" + String(nextCursor);

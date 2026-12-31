@@ -237,6 +237,8 @@ export const EMPTY_REALTIME_OBJECT_IDS: RealtimeObjectIds = {
 };
 
 export interface VerifyRealtimeAccessOptions {
+  readonly groupPrefix?: string;
+  readonly listGroupMemberships?: true;
   readonly includeOversight?: boolean | undefined;
 }
 
@@ -1236,7 +1238,11 @@ export async function verifyRealtimeAccess(
         }
       }
 
-      if (uniqueIds.length === 0) {
+      const listGroup =
+        options?.listGroupMemberships === true &&
+        options.groupPrefix !== undefined &&
+        uniqueIds.length === 0;
+      if (!listGroup && uniqueIds.length === 0) {
         return {
           ok: true,
           value: {
@@ -1256,13 +1262,25 @@ export async function verifyRealtimeAccess(
       }
 
       const idArrayLiteral = `{${uniqueIds.join(",")}}`;
+      const groupFilter =
+        options?.groupPrefix === undefined
+          ? sql``
+          : sql`and exists (
+            select 1 from public.channels ch
+            join public.conversations c on c.workspace_id = ch.workspace_id and c.id = ch.conversation_id
+            where c.archived_at is null
+              and ch.workspace_id = cm.workspace_id
+              and ch.conversation_id = cm.conversation_id
+              and util.channel_group_matches_prefix(ch.group_path, ${options.groupPrefix})
+          )`;
       const memberRows = await tx.execute(
         sql`select cm.conversation_id::text as conversation_id
         from public.conversation_members cm
         where cm.workspace_id = ${principal.workspaceId}::uuid
           and cm.participant_id = ${principal.participantId}::uuid
           and cm.revoked_at is null
-          and cm.conversation_id = any(${idArrayLiteral}::uuid[])
+          ${listGroup ? sql`` : sql`and cm.conversation_id = any(${idArrayLiteral}::uuid[])`}
+          ${groupFilter}
           and private.is_conversation_member(${principal.workspaceId}::uuid, cm.conversation_id)`,
       );
       const allowed = new Set<ConversationId>();

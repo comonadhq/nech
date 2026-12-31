@@ -584,3 +584,4 @@ export {
   isDataTitle,
   DATA_SCHEMA_PATTERN,
 } from "./structured-data";
+export { parseChannelGroupPath } from "./channel-group";

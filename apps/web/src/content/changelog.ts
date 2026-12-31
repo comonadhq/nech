@@ -432,6 +432,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 276,
   },
   {
+    id: "channel-groups",
+    date: "2026-12-31",
+    label: "New",
+    title: "Keep each client’s channels together",
+    text: "Group channels by client or team. Close a group and you can still see how many messages are unread.",
+    pullRequest: 310,
+  },
+  {
     id: "channel-integration-builder",
     date: "2026-12-28",
     label: "New",

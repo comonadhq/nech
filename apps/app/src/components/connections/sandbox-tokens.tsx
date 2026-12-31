@@ -1,4 +1,5 @@
 "use client";
+import { groupChannels } from "../../lib/channel-groups";
 import type {
   ConnectionSummaryDto,
   CredentialSummaryDto,
@@ -234,8 +235,36 @@ function SandboxPanel(props: Props & { close: () => void }) {
           </div>
           <fieldset>
             <legend className="mb-2 text-sm font-medium">Channels</legend>
+            {groupChannels(rooms.data).groups.map(({ path, items }) => {
+              const next = [
+                ...new Set([...ids, ...items.map((c) => c.conversationId)]),
+              ];
+              const selected = next.length === ids.length;
+              return (
+                <Button
+                  key={path}
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="min-h-11 max-w-full"
+                  aria-pressed={selected}
+                  disabled={next.length > 20}
+                  onClick={() =>
+                    setIds(
+                      selected
+                        ? ids.filter(
+                            (id) => !items.some((c) => c.conversationId === id),
+                          )
+                        : next,
+                    )
+                  }
+                >
+                  <span className="truncate">{path}</span>
+                </Button>
+              );
+            })}
             <div className="grid max-h-36 gap-2 overflow-y-auto sm:grid-cols-2">
-              {rooms.data.map(({ conversationId: id, name }) => (
+              {rooms.data.map(({ conversationId: id, name, groupPath }) => (
                 <div key={id} className="flex min-w-0 items-center gap-2">
                   <Checkbox
                     id={id}
@@ -243,7 +272,17 @@ function SandboxPanel(props: Props & { close: () => void }) {
                     disabled={ids.length >= 20 && !ids.includes(id)}
                     onCheckedChange={() => setIds(toggle(ids, id))}
                   />
-                  <Label htmlFor={id}>#{name}</Label>
+                  <Label
+                    htmlFor={id}
+                    className="flex min-h-11 min-w-0 flex-wrap items-center gap-1"
+                  >
+                    #{name}
+                    {groupPath ? (
+                      <span className="text-xs text-ink-muted">
+                        {groupPath}
+                      </span>
+                    ) : null}
+                  </Label>
                 </div>
               ))}
             </div>

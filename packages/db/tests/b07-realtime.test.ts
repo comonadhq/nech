@@ -730,6 +730,17 @@ describe("B07 realtime tickets, LISTEN/NOTIFY triggers, reconnect, access verifi
         (e) => e.t === "channel.updated" && e.c === rtConvId,
       );
 
+      for (const groupPath of ["ops", "ops/billing", null]) {
+        parsedEvents.length = 0;
+        await admin`update public.channels set group_path = ${groupPath}
+          where workspace_id = ${wsAId}::uuid and conversation_id = ${rtConvId}::uuid`;
+        await waitForNotification(
+          parsedEvents,
+          (e) => e.t === "channel.updated" && e.c === rtConvId,
+          1500,
+        );
+      }
+
       parsedEvents.length = 0;
       const removed = await withRlsTransaction(rlsDb, alice, (tx) =>
         removeConversationMemberInTx(tx, alice, {

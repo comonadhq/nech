@@ -1,4 +1,5 @@
 "use client";
+import { groupedRows } from "../channel-groups";
 
 import { Badge, CompactButton, ListGroup, ListLine, ListRow } from "@nech/ui";
 import {
@@ -72,7 +73,7 @@ export function ChatGroup({
 }): React.JSX.Element {
   return (
     <ListGroup title={title} fact={fact ?? undefined} after={after}>
-      {rows.map((row) => {
+      {groupedRows(rows, false, (row) => {
         const Sign = SIGNS[row.sign];
         const news = describeNews(row);
         const state = [row.isArchived ? "archived" : "", news]

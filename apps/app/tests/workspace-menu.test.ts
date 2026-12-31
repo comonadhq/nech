@@ -80,6 +80,7 @@ function makeView(role: "owner" | "admin" | "member"): WorkspaceShellView {
     ],
     channels: [
       {
+        groupPath: null,
         conversationId: CONV_ID,
         slug: "general",
         name: "General",
