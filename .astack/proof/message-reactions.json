@@ -132,6 +132,10 @@
       "obligation": "REACT-02"
     },
     {
+      "path": "apps/app/tests/tab-person.test.ts",
+      "obligation": "REACT-02"
+    },
+    {
       "path": "apps/web/src/content/changelog.ts",
       "obligation": "REACT-02"
     },
@@ -221,6 +225,10 @@
     },
     {
       "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "REACT-03"
+    },
+    {
+      "path": "packages/db/tests/b23-deletion.test.ts",
       "obligation": "REACT-03"
     },
     {
