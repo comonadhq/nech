@@ -91,6 +91,7 @@ import {
   type RenameWorkspaceResponseDto,
   type DeclineHandoffInputDto,
   type DeclineRequestInputDto,
+  type ThreadPreferenceResponseDto,
   type SetThreadLabelInputDto,
   type RemoveThreadLabelInputDto,
   type SetThreadLabelResponseDto,
@@ -229,6 +230,7 @@ import {
   parseHumanWorkspacesResponse,
   parseInviteSummary,
   parseListMessageRevisionsResponse,
+  parseThreadPreference,
   parseListThreadMessagesResponse,
   parseMarkConversationReadResponse,
   parseSearchMessagesResponse,
@@ -743,6 +745,56 @@ export async function sendMessage(
     parse: parseSendMessageResponse,
     malformedMessage: "malformed send message response",
     signal: options?.signal,
+  });
+}
+
+export function changeThreadPreference(
+  accessToken: string,
+  workspaceId: string,
+  threadRootMessageId: string,
+  change:
+    | { action: "snooze"; until: string }
+    | { action: "unsnooze" | "follow" | "unfollow" },
+  signal: AbortSignal,
+) {
+  const snooze = "/v1/inbox/snooze";
+  const follow = `/v1/inbox/threads/${encodeURIComponent(threadRootMessageId)}/follow`;
+  function route() {
+    switch (change.action) {
+      case "snooze":
+        return {
+          method: "POST",
+          path: snooze,
+          body: { threadRootMessageId, until: change.until },
+        } as const;
+      case "unsnooze":
+        return {
+          method: "DELETE",
+          path: snooze,
+          query: { threadRootMessageId },
+        } as const;
+      case "follow":
+        return { method: "PUT", path: follow, body: {} } as const;
+      case "unfollow":
+        return { method: "DELETE", path: follow } as const;
+      default:
+        return change satisfies never;
+    }
+  }
+  return callApi<ThreadPreferenceResponseDto>({
+    accessToken,
+    workspaceId,
+    signal,
+    ...route(),
+    parse(raw) {
+      const preference = parseThreadPreference(raw);
+      return isRecord(raw) &&
+        raw.threadRootMessageId === threadRootMessageId &&
+        preference
+        ? { threadRootMessageId, ...preference }
+        : undefined;
+    },
+    malformedMessage: "Unable to read your thread settings.",
   });
 }
 

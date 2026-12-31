@@ -366,13 +366,34 @@ export const CLI_OPERATIONS: readonly CliOperation[] = [
     ["query"],
     ["conversationId", "senderParticipantId", "limit"],
   ),
+  door("inbox.snooze", "POST", "/v1/inbox/snooze", messages, [
+    "threadRootMessageId",
+    "until",
+  ]),
+  door("inbox.unsnooze", "DELETE", "/v1/inbox/snooze", messages, [
+    "threadRootMessageId",
+  ]),
+  door(
+    "inbox.followThread",
+    "PUT",
+    "/v1/inbox/threads/{threadRootMessageId}/follow",
+    messages,
+    ["threadRootMessageId"],
+  ),
+  door(
+    "inbox.unfollowThread",
+    "DELETE",
+    "/v1/inbox/threads/{threadRootMessageId}/follow",
+    messages,
+    ["threadRootMessageId"],
+  ),
   door(
     "inbox.poll",
     "GET",
     "/v1/inbox",
     messages,
     [],
-    ["afterCursor", "unreadOnly", "limit", "label"],
+    ["afterCursor", "unreadOnly", "limit", "label", "snoozedOnly"],
     ["/nextCursor"],
   ),
   door(

@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { Effect, Schema } from "effect";
 import {
   SendMessageInputSchema,
+  ThreadTargetSchema,
+  SnoozeThreadInputSchema,
   SetThreadLabelInputSchema,
   MessageReactionInputSchema,
   CreateRequestInputSchema,
@@ -146,6 +148,11 @@ const decoders = new Map<string, (raw: unknown) => unknown>([
     (raw) => Effect.runPromise(revokeMyAdapterBindingContract.decodeInput(raw)),
   ],
   ["/v1/messages", strict(SendMessageInputSchema)],
+  ["/v1/inbox/snooze", strict(SnoozeThreadInputSchema)],
+  [
+    "/v1/inbox/threads/{threadRootMessageId}/follow",
+    strict(ThreadTargetSchema),
+  ],
   ["/v1/messages/{messageId}/labels", strict(SetThreadLabelInputSchema)],
   ["/v1/messages/{messageId}/reactions", strict(MessageReactionInputSchema)],
   ["/v1/requests", strict(CreateRequestInputSchema)],
@@ -257,6 +264,11 @@ const cases = [
   `messages label --message ${id} --key invoice --value paid --expected-value pending`,
   `messages unlabel --message ${id} --key invoice --expected-value paid`,
   `messages list ${conversation} --label invoice=paid`,
+  "inbox poll --snoozed-only",
+  `inbox snooze --thread ${id} --until 2026-10-02T12:00:00Z`,
+  `inbox unsnooze --thread ${id}`,
+  `inbox follow --thread ${id}`,
+  `inbox unfollow --thread ${id}`,
   "inbox poll --label invoice=paid",
   "wait --label invoice=paid --timeout 0",
   `messages react --message ${id} --reaction 👍`,

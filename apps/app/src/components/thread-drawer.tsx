@@ -34,6 +34,7 @@ import type {
   WebListThreadMessagesResponse,
   WorkspaceShellView,
 } from "../lib/workspace-shell-model";
+import { ThreadInboxControls } from "./thread-inbox-controls";
 import { ShareDialog } from "./contacts/share-dialog";
 import { shareThreadFactsOf, shareThreadRootsOf } from "./contacts/share-model";
 import { ThreadMemoryActions } from "./memory-client";
@@ -434,6 +435,7 @@ export function ThreadDrawer({
 
       return {
         thread: {
+          ...firstPage,
           root: latestRoot,
           replies: merged,
           hasMore,
@@ -604,6 +606,7 @@ export function ThreadDrawer({
             }
           }
           const nextThread: WebListThreadMessagesResponse = {
+            ...parsed,
             root: preferNewerThreadRoot(baseThread.root, parsed.root),
             replies: nextReplies,
             hasMore: parsed.hasMore,
@@ -743,6 +746,7 @@ export function ThreadDrawer({
           nextAfterSequence = parsed.nextAfterSequence;
           queryClient.setQueryData<ThreadSnapshot>(threadQueryKey, (prev) => {
             const nextThread: WebListThreadMessagesResponse = {
+              ...parsed,
               root:
                 prev === undefined
                   ? latestRoot
@@ -993,6 +997,18 @@ export function ThreadDrawer({
             </Button>
           )}
         </div>
+        {thread?.root.status === "live" &&
+        thread.threadPreference &&
+        !isArchived &&
+        !threadQuery.isError ? (
+          <ThreadInboxControls
+            key={threadIdentityKey}
+            workspaceSlug={workspaceSlug}
+            conversationId={conversationId}
+            rootId={thread.root.id}
+            preference={thread.threadPreference}
+          />
+        ) : null}
       </div>
 
       <ChatFileDrop

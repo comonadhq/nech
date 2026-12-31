@@ -43,6 +43,8 @@ import type {
   DeletedMessageSnapshot,
   DeleteMessageCommand,
   EditedMessageSnapshot,
+  ChangeThreadPreference,
+  ThreadPreference,
   ChangeThreadLabel,
   LabelChange,
   ChangeMessageReaction,
@@ -203,6 +205,12 @@ export interface MessageTransactionScope extends MessageReadScope {
   ) => Effect.Effect<
     PostedMessage | HeldMessage,
     AppendFailure | StorageUnavailable
+  >;
+  readonly changeThreadPreference: (
+    command: ChangeThreadPreference,
+  ) => Effect.Effect<
+    ThreadPreference,
+    MessageMutationFailure | StorageUnavailable
   >;
   readonly changeLabel: (
     command: ChangeThreadLabel,
@@ -571,6 +579,13 @@ export interface MessagingServiceShape {
     SendFailure,
     ParticipantInvocation
   >;
+  readonly changeThreadPreference: (
+    command: ChangeThreadPreference,
+  ) => Effect.Effect<
+    ThreadPreference,
+    Unauthenticated | MessageMutationFailure | StorageUnavailable,
+    ParticipantInvocation
+  >;
   readonly changeLabel: (
     command: ChangeThreadLabel,
   ) => Effect.Effect<
@@ -683,6 +698,14 @@ export const MessagingServiceLive: Layer.Layer<
         sendMessage(command).pipe(
           Effect.provideService(UnitOfWork, unitOfWork),
         ),
+      changeThreadPreference: (command) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          return yield* unitOfWork.transaction(principal, (tx) =>
+            tx.changeThreadPreference(command),
+          );
+        }),
       changeLabel: (command) =>
         Effect.gen(function* () {
           const invocation = yield* ParticipantInvocation;

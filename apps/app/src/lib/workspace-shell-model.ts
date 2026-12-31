@@ -8,6 +8,7 @@ import type {
   HumanWorkspaceMembershipDto,
   HumanWorkspacesResponseDto,
   KnowledgeRefBlockDto,
+  ThreadPreferenceResponseDto,
   ListMessageRevisionsResponseDto,
   MarkConversationReadResponseDto,
   MessageKindDto,
@@ -134,7 +135,26 @@ export interface WorkspaceShellView extends WebWorkspaceShellResponse {
   readonly memberships: readonly HumanWorkspaceMembershipDto[];
 }
 
+export type ThreadPreference = Omit<
+  ThreadPreferenceResponseDto,
+  "threadRootMessageId"
+>;
+export function parseThreadPreference(
+  value: unknown,
+): ThreadPreference | undefined {
+  if (
+    !isRecord(value) ||
+    typeof value.following !== "boolean" ||
+    (value.snoozedUntil !== null &&
+      (typeof value.snoozedUntil !== "string" ||
+        !Number.isFinite(Date.parse(value.snoozedUntil))))
+  )
+    return undefined;
+  return { following: value.following, snoozedUntil: value.snoozedUntil };
+}
+
 export interface WebListThreadMessagesResponse {
+  readonly threadPreference?: ThreadPreference;
   readonly root: WebConversationMessage;
   readonly replies: readonly WebConversationMessage[];
   readonly hasMore: boolean;
@@ -1328,7 +1348,10 @@ export function parseListThreadMessagesResponse(
     if (parsed === undefined) return undefined;
     replies.push(parsed);
   }
+  const threadPreference = parseThreadPreference(raw.threadPreference);
+  if (raw.threadPreference !== undefined && !threadPreference) return undefined;
   return {
+    ...(threadPreference ? { threadPreference } : {}),
     root,
     replies,
     hasMore: raw.hasMore,

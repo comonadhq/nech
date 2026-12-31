@@ -130,6 +130,9 @@ import {
   PreviewMessageDeletionInputSchema,
   PreviewMessageDeletionResponseSchema,
   DisputeMemoryInputSchema,
+  ThreadTargetSchema,
+  SnoozeThreadInputSchema,
+  ThreadPreferenceResponseSchema,
   type SetThreadLabelInput,
   SetThreadLabelInputSchema,
   type SetThreadLabelResponse,
@@ -1715,6 +1718,30 @@ export const sendMessageContract: ContractBridge<
   { input: "SendMessageInput", output: "SendMessageResponse" },
 );
 
+export const snoozeContract = createContractBridge(
+  "inbox.snooze",
+  SnoozeThreadInputSchema,
+  ThreadPreferenceResponseSchema,
+  { input: "SnoozeThreadInput", output: "ThreadPreferenceResponse" },
+);
+export const unsnoozeContract = createContractBridge(
+  "inbox.unsnooze",
+  ThreadTargetSchema,
+  ThreadPreferenceResponseSchema,
+  { input: "ThreadTarget", output: "ThreadPreferenceResponse" },
+);
+export const followThreadContract = createContractBridge(
+  "inbox.followThread",
+  ThreadTargetSchema,
+  ThreadPreferenceResponseSchema,
+  { input: "ThreadTarget", output: "ThreadPreferenceResponse" },
+);
+export const unfollowThreadContract = createContractBridge(
+  "inbox.unfollowThread",
+  ThreadTargetSchema,
+  ThreadPreferenceResponseSchema,
+  { input: "ThreadTarget", output: "ThreadPreferenceResponse" },
+);
 export const setThreadLabelContract: ContractBridge<
   SetThreadLabelInput,
   SetThreadLabelResponse
@@ -5970,6 +5997,18 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "SendMessageResponseDto",
       sendMessageContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "SnoozeThreadInputDto",
+      snoozeContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ThreadTargetDto",
+      followThreadContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ThreadPreferenceResponseDto",
+      snoozeContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "SetThreadLabelInputDto",

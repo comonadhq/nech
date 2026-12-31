@@ -117,6 +117,8 @@ const commandNames = new Map(
     "oversight.listRevisions": "oversight revisions",
     "oversight.listEntities": "oversight entities",
     "oversight.searchMessages": "oversight search",
+    "inbox.followThread": "inbox follow",
+    "inbox.unfollowThread": "inbox unfollow",
     "inbox.wait": "wait",
     "realtime.events": "watch",
   }),
@@ -168,6 +170,7 @@ const switches = new Set([
   "ready",
   "all",
   "broadcast",
+  "snoozed-only",
   "unread-only",
   "match-capabilities",
   "claimable",
@@ -468,8 +471,34 @@ function fileInput(path: string, json: boolean): unknown {
     usage("Cannot read input file");
   }
 }
-function scalar(op: CliOperation, field: string, value: string): unknown {
+function scalar(
+  op: CliOperation,
+  field: string,
+  value: string,
+  now: CliSession["now"],
+): unknown {
   switch (field) {
+    case "until": {
+      const maxMinutes = 30 * 24 * 60;
+      const minuteMs = 60_000;
+      const duration = /^(\d+)(m|h|d)$/.exec(value);
+      if (duration?.[1]) {
+        const minutes =
+          integer(duration[1], 1, maxMinutes) *
+          (duration[2] === "d" ? 1440 : duration[2] === "h" ? 60 : 1);
+        if (minutes > maxMinutes) usage("Choose at most 30 days.");
+        return new Date(now().getTime() + minutes * minuteMs).toISOString();
+      }
+      const remaining = Date.parse(value) - now().getTime();
+      if (
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$/.test(value) ||
+        !Number.isFinite(remaining)
+      )
+        usage("Use a UTC time or a duration such as 30m, 3h or 1d.");
+      if (remaining < minuteMs || remaining > maxMinutes * minuteMs)
+        usage("Choose a UTC time between one minute and 30 days from now.");
+      return value;
+    }
     case "timeoutSeconds": {
       const duration = /^(\d+)(s|m)?$/.exec(value);
       if (!duration?.[1]) usage("Use seconds or minutes, such as 30s or 2m.");
@@ -777,7 +806,7 @@ async function inputs(
       fields[field] =
         choice === "body-file"
           ? fileInput(value, false)
-          : scalar(op, field, value);
+          : scalar(op, field, value, session.now);
   }
   if (
     typeof fields.requestId === "string" &&

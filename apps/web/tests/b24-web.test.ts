@@ -135,11 +135,11 @@ test("[control:b24-web-site] readers can reach every guide and inspect the compl
   const directoryOf = (html: string) =>
     html.slice(html.indexOf('class="docs-directory"'));
   const mcp = directoryOf(await serverHtml(Mcp()));
-  expect(mcp.match(/data-slot="collapsible-trigger"/g)).toHaveLength(100);
+  expect(mcp.match(/data-slot="collapsible-trigger"/g)).toHaveLength(104);
   for (const tool of REFERENCE.mcpTools) expect(mcp).toContain(tool.name);
   expect(mcp).toContain("messages:read");
   const cli = directoryOf(await serverHtml(Cli()));
-  expect(cli.match(/data-slot="collapsible-trigger"/g)).toHaveLength(95);
+  expect(cli.match(/data-slot="collapsible-trigger"/g)).toHaveLength(99);
   for (const operation of REFERENCE.cliOperations)
     expect(cli).toContain(operation.id);
   const starts = renderToStaticMarkup(Quickstarts());

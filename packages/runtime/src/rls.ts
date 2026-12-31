@@ -250,6 +250,7 @@ import {
   createWorkspaceWithGeneral,
   deleteMessageInTx,
   previewMessageDeletionInTx,
+  changeThreadPreferenceInTx,
   changeThreadLabelInTx,
   changeMessageReactionInTx,
   editMessageInTx,
@@ -938,6 +939,11 @@ function createMessageTransactionScope(
         mapDbFailure,
       ),
 
+    changeThreadPreference: (command) =>
+      runDbCall(
+        () => changeThreadPreferenceInTx(rlsTx, command),
+        mapMessageMutationFailure,
+      ),
     changeLabel: (command) =>
       runDbCall(
         () => changeThreadLabelInTx(rlsTx, principal, command),

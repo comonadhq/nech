@@ -910,6 +910,59 @@ export const messageReactions = pgTable(
     }).onDelete("cascade"),
   ],
 );
+export const threadInboxPreferences = pgTable(
+  "thread_inbox_preferences",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    threadRootMessageId: uuid("thread_root_message_id").notNull(),
+    participantId: uuid("participant_id").notNull(),
+    following: boolean("following").default(true).notNull(),
+    snoozedUntil: timestamp("snoozed_until", { withTimezone: true }),
+    snoozedAtSequence: bigint("snoozed_at_sequence", { mode: "bigint" }),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("thread_inbox_expiry_idx")
+      .on(table.workspaceId, table.participantId, table.snoozedUntil)
+      .where(sql`${table.snoozedUntil} is not null`),
+    primaryKey({
+      columns: [
+        table.workspaceId,
+        table.threadRootMessageId,
+        table.participantId,
+      ],
+    }),
+    foreignKey({
+      name: "thread_inbox_preferences_workspace_fkey",
+      columns: [table.workspaceId],
+      foreignColumns: [workspaces.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "thread_inbox_preferences_message_fkey",
+      columns: [
+        table.workspaceId,
+        table.conversationId,
+        table.threadRootMessageId,
+      ],
+      foreignColumns: [
+        messages.workspaceId,
+        messages.conversationId,
+        messages.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "thread_inbox_preferences_participant_fkey",
+      columns: [table.workspaceId, table.participantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("cascade"),
+  ],
+);
 export const threadLabels = pgTable(
   "thread_labels",
   {
@@ -3062,6 +3115,7 @@ export const publicSchema = {
   conversationMembers,
   messages,
   messageReactions,
+  threadInboxPreferences,
   threadLabels,
   messageMentions,
   messageRevisions,

@@ -1673,6 +1673,21 @@ export interface SendMessageResponseDto {
   readonly waitsForPerson?: true;
 }
 
+export interface SnoozeThreadInputDto {
+  readonly threadRootMessageId: string;
+  readonly until: string;
+}
+
+export interface ThreadTargetDto {
+  readonly threadRootMessageId: string;
+}
+
+export interface ThreadPreferenceResponseDto {
+  readonly following: boolean;
+  readonly snoozedUntil: string | null;
+  readonly threadRootMessageId: string;
+}
+
 export interface SetThreadLabelInputDto {
   readonly expectedValue?: string;
   readonly ifUnset?: boolean;
@@ -2231,6 +2246,10 @@ export interface ListThreadMessagesResponseDto {
     readonly sequence: string;
     readonly status: "deleted";
     readonly threadRootMessageId: string | null;
+  };
+  readonly threadPreference?: {
+    readonly following: boolean;
+    readonly snoozedUntil: string | null;
   };
 }
 
@@ -4813,6 +4832,7 @@ export interface InboxPollInputDto {
   readonly afterCursor?: string;
   readonly label?: string;
   readonly limit?: number;
+  readonly snoozedOnly?: boolean;
   readonly unreadOnly?: boolean;
 }
 

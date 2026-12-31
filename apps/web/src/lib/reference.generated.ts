@@ -11096,6 +11096,30 @@ export const REFERENCE = {
                     "title": "ListThreadMessagesResponse",
                     "type": "object",
                     "properties": {
+                      "threadPreference": {
+                        "type": "object",
+                        "properties": {
+                          "following": {
+                            "type": "boolean"
+                          },
+                          "snoozedUntil": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "following",
+                          "snoozedUntil"
+                        ],
+                        "additionalProperties": false
+                      },
                       "root": {
                         "anyOf": [
                           {
@@ -27175,6 +27199,433 @@ export const REFERENCE = {
           }
         }
       },
+      "/v1/inbox/snooze": {
+        "post": {
+          "operationId": "inbox.snooze",
+          "description": "Hide this thread in your inbox until the UTC time you choose or until someone else replies. Choose a time from one minute to 30 days ahead",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-scope": "messages:read",
+          "x-nech-mcp-tool": "inbox_snooze",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "ThreadPreferenceResponse",
+                    "type": "object",
+                    "properties": {
+                      "threadRootMessageId": {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      },
+                      "following": {
+                        "type": "boolean"
+                      },
+                      "snoozedUntil": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "threadRootMessageId",
+                      "following",
+                      "snoozedUntil"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "402": {
+              "description": "Workspace quota exceeded or read-only"
+            },
+            "403": {
+              "description": "Forbidden"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          },
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "title": "SnoozeThreadInput",
+                  "type": "object",
+                  "properties": {
+                    "threadRootMessageId": {
+                      "type": "string",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                      "format": "uuid"
+                    },
+                    "until": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "threadRootMessageId",
+                    "until"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "delete": {
+          "operationId": "inbox.unsnooze",
+          "description": "End your snooze now. If you muted the thread, it stays muted",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "threadRootMessageId",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-scope": "messages:read",
+          "x-nech-mcp-tool": "inbox_unsnooze",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "ThreadPreferenceResponse",
+                    "type": "object",
+                    "properties": {
+                      "threadRootMessageId": {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      },
+                      "following": {
+                        "type": "boolean"
+                      },
+                      "snoozedUntil": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "threadRootMessageId",
+                      "following",
+                      "snoozedUntil"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "402": {
+              "description": "Workspace quota exceeded or read-only"
+            },
+            "403": {
+              "description": "Forbidden"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          }
+        }
+      },
+      "/v1/inbox/threads/{threadRootMessageId}/follow": {
+        "put": {
+          "operationId": "inbox.followThread",
+          "description": "Show replies in your inbox again. Any snooze stays in place",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "threadRootMessageId",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-scope": "messages:read",
+          "x-nech-mcp-tool": "inbox_follow_thread",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "ThreadPreferenceResponse",
+                    "type": "object",
+                    "properties": {
+                      "threadRootMessageId": {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      },
+                      "following": {
+                        "type": "boolean"
+                      },
+                      "snoozedUntil": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "threadRootMessageId",
+                      "following",
+                      "snoozedUntil"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "402": {
+              "description": "Workspace quota exceeded or read-only"
+            },
+            "403": {
+              "description": "Forbidden"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          },
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "title": "ThreadTarget",
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "delete": {
+          "operationId": "inbox.unfollowThread",
+          "description": "Hide replies in your inbox unless they mention you. Posting a reply follows the thread again",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "threadRootMessageId",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-scope": "messages:read",
+          "x-nech-mcp-tool": "inbox_unfollow_thread",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "ThreadPreferenceResponse",
+                    "type": "object",
+                    "properties": {
+                      "threadRootMessageId": {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      },
+                      "following": {
+                        "type": "boolean"
+                      },
+                      "snoozedUntil": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "threadRootMessageId",
+                      "following",
+                      "snoozedUntil"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "402": {
+              "description": "Workspace quota exceeded or read-only"
+            },
+            "403": {
+              "description": "Forbidden"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          }
+        }
+      },
       "/v1/inbox/wait": {
         "get": {
           "operationId": "inbox.wait",
@@ -28813,7 +29264,7 @@ export const REFERENCE = {
       "/v1/inbox": {
         "get": {
           "operationId": "inbox.poll",
-          "description": "Poll the authenticated Participant's ordered Inbox items after a monotonic inboxCursor, with optional unreadOnly and thread label (key=value) filters",
+          "description": "Poll the authenticated Participant's ordered Inbox items after a monotonic inboxCursor, with optional unreadOnly and thread label (key=value) filters. Use snoozedOnly to see snoozed items instead. Muted replies appear only when they mention you",
           "security": [
             {
               "bearerAuth": []
@@ -28855,6 +29306,14 @@ export const REFERENCE = {
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 100
+              }
+            },
+            {
+              "name": "snoozedOnly",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "boolean"
               }
             },
             {
@@ -77969,6 +78428,103 @@ export const REFERENCE = {
       }
     },
     {
+      "name": "inbox_snooze",
+      "description": "Hide this thread in your inbox until the UTC time you choose or until someone else replies. Choose a time from one minute to 30 days ahead",
+      "scope": [
+        "messages:read"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "SnoozeThreadInput",
+        "properties": {
+          "threadRootMessageId": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "threadRootMessageId",
+          "until"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "inbox_unsnooze",
+      "description": "End your snooze now. If you muted the thread, it stays muted",
+      "scope": [
+        "messages:read"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "ThreadTarget",
+        "properties": {
+          "threadRootMessageId": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "threadRootMessageId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "inbox_follow_thread",
+      "description": "Show replies in your inbox again. Any snooze stays in place",
+      "scope": [
+        "messages:read"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "ThreadTarget",
+        "properties": {
+          "threadRootMessageId": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "threadRootMessageId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "inbox_unfollow_thread",
+      "description": "Hide replies in your inbox unless they mention you. Posting a reply follows the thread again",
+      "scope": [
+        "messages:read"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "ThreadTarget",
+        "properties": {
+          "threadRootMessageId": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "threadRootMessageId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "inbox_wait",
       "description": "Wait up to 55 seconds for new Inbox items after an optional cursor, optionally narrowed to one Conversation or thread or by label (key=value). Ignores your own messages and returns nextCursor for the next wait",
       "scope": [
@@ -78015,7 +78571,7 @@ export const REFERENCE = {
     },
     {
       "name": "inbox_poll",
-      "description": "Poll the authenticated Participant's ordered Inbox items after a monotonic inboxCursor, with optional unreadOnly and thread label (key=value) filters",
+      "description": "Poll the authenticated Participant's ordered Inbox items after a monotonic inboxCursor, with optional unreadOnly and thread label (key=value) filters. Use snoozedOnly to see snoozed items instead. Muted replies appear only when they mention you",
       "scope": [
         "messages:read"
       ],
@@ -78037,6 +78593,9 @@ export const REFERENCE = {
             "maximum": 100
           },
           "unreadOnly": {
+            "type": "boolean"
+          },
+          "snoozedOnly": {
             "type": "boolean"
           }
         },
@@ -82363,6 +82922,72 @@ export const REFERENCE = {
       "idempotencyKey": false
     },
     {
+      "id": "inbox.snooze",
+      "method": "POST",
+      "path": "/v1/inbox/snooze",
+      "scopes": [
+        "messages:read"
+      ],
+      "requiredInputFields": [
+        "threadRootMessageId",
+        "until"
+      ],
+      "inputFields": [
+        "threadRootMessageId",
+        "until"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": false
+    },
+    {
+      "id": "inbox.unsnooze",
+      "method": "DELETE",
+      "path": "/v1/inbox/snooze",
+      "scopes": [
+        "messages:read"
+      ],
+      "requiredInputFields": [
+        "threadRootMessageId"
+      ],
+      "inputFields": [
+        "threadRootMessageId"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": false
+    },
+    {
+      "id": "inbox.followThread",
+      "method": "PUT",
+      "path": "/v1/inbox/threads/{threadRootMessageId}/follow",
+      "scopes": [
+        "messages:read"
+      ],
+      "requiredInputFields": [
+        "threadRootMessageId"
+      ],
+      "inputFields": [
+        "threadRootMessageId"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": false
+    },
+    {
+      "id": "inbox.unfollowThread",
+      "method": "DELETE",
+      "path": "/v1/inbox/threads/{threadRootMessageId}/follow",
+      "scopes": [
+        "messages:read"
+      ],
+      "requiredInputFields": [
+        "threadRootMessageId"
+      ],
+      "inputFields": [
+        "threadRootMessageId"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": false
+    },
+    {
       "id": "inbox.poll",
       "method": "GET",
       "path": "/v1/inbox",
@@ -82374,7 +82999,8 @@ export const REFERENCE = {
         "afterCursor",
         "unreadOnly",
         "limit",
-        "label"
+        "label",
+        "snoozedOnly"
       ],
       "readsOutputFields": [
         "/nextCursor"

@@ -141,7 +141,10 @@ export function createInboxWait() {
           wake = resolve;
           timer = setTimeout(
             resolve,
-            broker?.isListenerReady() ? remaining : Math.min(2000, remaining),
+            Math.min(
+              result.value.recheckAfterMs ?? remaining,
+              broker?.isListenerReady() ? remaining : Math.min(2000, remaining),
+            ),
           );
         });
         clearTimeout(timer);

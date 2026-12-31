@@ -100,6 +100,10 @@ import {
   deleteMessageContract,
   previewMessageDeletionContract,
   disputeMemoryContract,
+  snoozeContract,
+  unsnoozeContract,
+  followThreadContract,
+  unfollowThreadContract,
   setThreadLabelContract,
   removeThreadLabelContract,
   reactToMessageContract,
@@ -2250,6 +2254,130 @@ export function createAppRouter() {
     }),
 
     inbox: t.router({
+      snooze: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "POST", path: "/v1/inbox/snooze", status: 200 },
+          mcp: {
+            name: "inbox_snooze",
+            title: "Snooze a thread",
+            writes: "changes",
+            description:
+              "Hide this thread in your inbox until the UTC time you choose or until someone else replies. Choose a time from one minute to 30 days ahead",
+          },
+          scope: "messages:read",
+          contract: {
+            inputJsonSchema: snoozeContract.inputJsonSchema,
+            outputJsonSchema: snoozeContract.outputJsonSchema,
+          },
+        })
+        .input(snoozeContract.inputStandardSchema)
+        .output(snoozeContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runThreadPreference(
+              ctx.principal,
+              "snooze",
+              input,
+              { signal: ctx.signal },
+            ),
+          ),
+        ),
+      unsnooze: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "DELETE", path: "/v1/inbox/snooze", status: 200 },
+          mcp: {
+            name: "inbox_unsnooze",
+            title: "Unsnooze a thread",
+            writes: "changes",
+            description:
+              "End your snooze now. If you muted the thread, it stays muted",
+          },
+          scope: "messages:read",
+          contract: {
+            inputJsonSchema: unsnoozeContract.inputJsonSchema,
+            outputJsonSchema: unsnoozeContract.outputJsonSchema,
+          },
+        })
+        .input(unsnoozeContract.inputStandardSchema)
+        .output(unsnoozeContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runThreadPreference(
+              ctx.principal,
+              "unsnooze",
+              input,
+              { signal: ctx.signal },
+            ),
+          ),
+        ),
+      followThread: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: {
+            method: "PUT",
+            path: "/v1/inbox/threads/{threadRootMessageId}/follow",
+            status: 200,
+          },
+          mcp: {
+            name: "inbox_follow_thread",
+            title: "Follow a thread",
+            writes: "changes",
+            description:
+              "Show replies in your inbox again. Any snooze stays in place",
+          },
+          scope: "messages:read",
+          contract: {
+            inputJsonSchema: followThreadContract.inputJsonSchema,
+            outputJsonSchema: followThreadContract.outputJsonSchema,
+          },
+        })
+        .input(followThreadContract.inputStandardSchema)
+        .output(followThreadContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runThreadPreference(
+              ctx.principal,
+              "follow",
+              input,
+              { signal: ctx.signal },
+            ),
+          ),
+        ),
+      unfollowThread: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: {
+            method: "DELETE",
+            path: "/v1/inbox/threads/{threadRootMessageId}/follow",
+            status: 200,
+          },
+          mcp: {
+            name: "inbox_unfollow_thread",
+            title: "Mute a thread",
+            writes: "changes",
+            description:
+              "Hide replies in your inbox unless they mention you. Posting a reply follows the thread again",
+          },
+          scope: "messages:read",
+          contract: {
+            inputJsonSchema: unfollowThreadContract.inputJsonSchema,
+            outputJsonSchema: unfollowThreadContract.outputJsonSchema,
+          },
+        })
+        .input(unfollowThreadContract.inputStandardSchema)
+        .output(unfollowThreadContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runThreadPreference(
+              ctx.principal,
+              "unfollow",
+              input,
+              { signal: ctx.signal },
+            ),
+          ),
+        ),
       wait: authorizedProcedure
         .meta({
           access: "participant",
@@ -2285,7 +2413,7 @@ export function createAppRouter() {
             name: "inbox_poll",
             title: "See what is new",
             description:
-              "Poll the authenticated Participant's ordered Inbox items after a monotonic inboxCursor, with optional unreadOnly and thread label (key=value) filters",
+              "Poll the authenticated Participant's ordered Inbox items after a monotonic inboxCursor, with optional unreadOnly and thread label (key=value) filters. Use snoozedOnly to see snoozed items instead. Muted replies appear only when they mention you",
           },
           scope: "messages:read",
           contract: {
