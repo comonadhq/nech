@@ -3,6 +3,7 @@ import { expect } from "@playwright/test";
 import {
   assertZeroAxeViolations,
   field,
+  press,
   test,
   webOrigin,
 } from "./support/harness";
@@ -120,6 +121,14 @@ test("[control:structured-data-review] an AI reply waits with its data", async (
     page.getByTestId("pending-answer").getByTestId(card),
   ).toContainText(invoice.title);
   await assertZeroAxeViolations(page, "Held invoice");
+  await press(page.getByRole("button", { name: "Add a text", exact: true }));
+  const pending = page.getByTestId("pending-answer");
+  await pending.getByLabel("Your text").fill("Delivery is free.");
+  await expect(pending).toContainText(
+    "1 data card goes out unchanged with your text.",
+  );
+  await expect(pending).toContainText("Nech tells Dana Reed");
+  await expect(pending.getByTestId(card)).toContainText("£1,280");
 });
 test("[control:structured-data-guest] guest reads text without interpreting links", async ({
   page,

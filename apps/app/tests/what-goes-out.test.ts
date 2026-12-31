@@ -191,6 +191,32 @@ describe("what goes out with a waiting message", () => {
     ]);
   });
 
+  test("replacement text goes out with unchanged data cards, even without other notices", () => {
+    const card: NonNullable<Message["dataBlocks"]>[number] = {
+      type: "data",
+      data: { chairs: 40 },
+    };
+    const after = (item: Message) =>
+      wordsOf({ kind: "message", item }).afterTheChange("On Tuesday.");
+    expect(
+      wordsOf({
+        kind: "message",
+        item: messageWith(QUIET, { answer: "", dataBlocks: [card] }),
+      }).lead,
+    ).toContain("wants to send the message below.");
+    expect(after(messageWith(QUIET, { dataBlocks: [card] }))).toBe(
+      "1 data card goes out unchanged with your text.",
+    );
+    expect(
+      after(
+        messageWith(QUIET, {
+          dataBlocks: [card, card],
+          filenames: ["offer.pdf"],
+        }),
+      ),
+    ).toBe("2 data cards go out unchanged with your text and the files below.");
+  });
+
   test("[control:goes-out-label] the label is the one of the feed, in quotes, and a free text is marked as a text of the AI", () => {
     const label = (
       senderHarness: string | null,

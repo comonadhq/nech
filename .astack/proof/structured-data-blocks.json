@@ -80,6 +80,10 @@
       "obligation": "DATA-02"
     },
     {
+      "path": "apps/app/src/components/knowledge/pending-item.ts",
+      "obligation": "DATA-02"
+    },
+    {
       "path": "apps/app/src/components/message-revisions-dialog.tsx",
       "obligation": "DATA-02"
     },
@@ -101,6 +105,10 @@
     },
     {
       "path": "apps/app/src/lib/workspace-shell-model.ts",
+      "obligation": "DATA-02"
+    },
+    {
+      "path": "apps/app/tests/what-goes-out.test.ts",
       "obligation": "DATA-02"
     },
     {
@@ -146,6 +154,10 @@
     {
       "path": "docs/product/workflows/conversations.md",
       "obligation": "DATA-01"
+    },
+    {
+      "path": "docs/product/workflows/knowledge-and-external.md",
+      "obligation": "DATA-02"
     },
     {
       "path": "formal/StructuredDataBlocks.cfg",
