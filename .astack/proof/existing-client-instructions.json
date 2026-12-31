@@ -1,0 +1,264 @@
+{
+  "version": 1,
+  "change": "existing-client-instructions",
+  "base": "c9ad45d9a4fc6cd892916724221224e347c9cff8",
+  "scope": [
+    {
+      "path": ".astack/archive/inbox-snooze-follow.json",
+      "obligation": "INT-RULES-01"
+    },
+    {
+      "path": ".astack/proof/existing-client-instructions.json",
+      "obligation": "INT-RULES-01"
+    },
+    {
+      "path": ".astack/proof/inbox-snooze-follow.json",
+      "obligation": "INT-RULES-01"
+    },
+    {
+      "path": "AGENTS.md",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "apps/app/e2e/integration-builder.spec.ts",
+      "obligation": "INT-RULES-01"
+    },
+    {
+      "path": "apps/app/e2e/people-and-ai.spec.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "apps/app/src/components/conversations/channel-integration-builder.tsx",
+      "obligation": "INT-RULES-01"
+    },
+    {
+      "path": "apps/app/src/components/conversations/integration-builder-outputs.tsx",
+      "obligation": "INT-RULES-01"
+    },
+    {
+      "path": "apps/app/tests/integration-builder.test.tsx",
+      "obligation": "INT-RULES-01"
+    },
+    {
+      "path": "apps/web/src/content/agent-guide.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "apps/web/src/content/agents-hub.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "apps/web/src/content/communication.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "apps/web/src/lib/agent-guides.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "apps/web/tests/ai-setup-guide.test.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "apps/web/tests/guides-and-references.test.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "docs/product/workflows/agents-and-connections.md",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "packages/contracts/src/agent-presets.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "packages/contracts/src/ai-apps.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "packages/contracts/src/ai-setup-guide.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "packages/contracts/src/connect-guide.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "packages/contracts/src/mcp-instructions.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "packages/contracts/src/mcp-prompts.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "packages/contracts/src/project-integration.ts",
+      "obligation": "INT-RULES-01"
+    },
+    {
+      "path": "packages/contracts/src/project-steering.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "packages/contracts/tests/agent-presets.test.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "packages/contracts/tests/ai-apps.test.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "packages/contracts/tests/ai-setup.test.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "packages/contracts/tests/connect-guide.test.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "packages/contracts/tests/fixtures/project-updates-v1.txt",
+      "obligation": "INT-RULES-01"
+    },
+    {
+      "path": "packages/contracts/tests/mcp-instructions.test.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "packages/contracts/tests/project-integration.test.ts",
+      "obligation": "INT-RULES-01"
+    },
+    {
+      "path": "packages/domain/src/member-onboarding.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "packages/domain/tests/agent-nicknames.test.ts",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "skills/nech/SKILL.md",
+      "obligation": "INT-FILES-01"
+    },
+    {
+      "path": "skills/nech/references/personal-agents.md",
+      "obligation": "INT-FILES-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/integration-contracts.md",
+    "aggregate": {
+      "path": "packages/contracts/src/project-integration.ts",
+      "symbol": "IntegrationConfig"
+    },
+    "terms": [
+      "Channel Instruction",
+      "Workspace",
+      "Channel",
+      "Thread",
+      "Approval"
+    ],
+    "invariants": [
+      {
+        "name": "Only canonical guidance can be managed.",
+        "modelRef": "ExactMatch"
+      },
+      {
+        "name": "A human edit cannot count as blank guidance.",
+        "modelRef": "KeepEdits"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/integration-contracts-links.json",
+      "criteria": ["INT-RULES-01", "INT-FILES-01"]
+    },
+    "adrs": [
+      {
+        "file": "docs/adr/0003-effect-v4-domain-core-and-all-doors-hono-api.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0019-governance-policies-loop-limits-and-bound-approvals.md",
+        "decision": "D2"
+      }
+    ]
+  },
+  "abstraction": {
+    "hides": "An exact copy of either generation of Channel Instructions restores the settings. The builder compares the draft with the current wording.",
+    "callersKnow": [
+      "The original text stays in the editor until the owner loads the new wording. A person still publishes the draft.",
+      "The update prompts reuse the Connection and keep the person's project conventions."
+    ],
+    "deletionTest": "Without the previous rendering, an older Channel Instruction looks custom. Comparing two new renderings hides the upgrade action.",
+    "alternatives": [
+      {
+        "name": "Read only the settings",
+        "rejectedBecause": "A person can change the guidance below the settings."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/contracts/src/project-integration.ts",
+          "symbol": "parseChannelIntegrationRules"
+        },
+        "modelAction": "ReadFields"
+      },
+      {
+        "concrete": {
+          "path": "packages/contracts/src/project-integration.ts",
+          "symbol": "parseChannelIntegrationRules"
+        },
+        "modelAction": "Compare"
+      }
+    ],
+    "omitted": [
+      "Contract and app tests check the actual prompts, tool scopes, saved text, browser controls and character limits."
+    ]
+  },
+  "model": {
+    "module": "formal/IntegrationContracts.tla",
+    "config": "formal/IntegrationContracts.cfg",
+    "dependencies": [],
+    "bounds": ["Four classes of normalized text and one recognition attempt."],
+    "fairness": [],
+    "invariants": ["ExactMatch", "KeepEdits"],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/IntegrationContracts.tla",
+      "action": "Compare",
+      "original": "IF body = \"canonical\" THEN",
+      "replacement": "IF candidate THEN",
+      "defect": "N01: Recognize an edited document by its fields alone.",
+      "expect": {
+        "kind": "invariant",
+        "name": "ExactMatch"
+      }
+    },
+    {
+      "file": "formal/IntegrationContracts.tla",
+      "action": "ReadFields",
+      "original": "IF body = \"blank\" THEN",
+      "replacement": "IF body # \"canonical\" THEN",
+      "defect": "N02: Discard custom text as empty.",
+      "expect": {
+        "kind": "invariant",
+        "name": "KeepEdits"
+      }
+    }
+  ],
+  "limits": [
+    "The canonical class includes both complete renderings. The model does not predict whether a client follows a prompt or refreshes its tools."
+  ]
+}
