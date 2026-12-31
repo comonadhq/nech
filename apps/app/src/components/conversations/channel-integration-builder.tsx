@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  buildChannelIntegrationRules,
   buildProjectWatcherCommand,
   type GetChannelInstructionsResponseDto,
   type IntegrationFileStyle,
@@ -218,11 +217,7 @@ function BuilderControls(
     conversationId: channel.conversationId,
   });
   const canLoad =
-    canPublish &&
-    editor.body !== output.rules &&
-    (live.kind !== "managed" ||
-      editor.hasDraft ||
-      buildChannelIntegrationRules(live.config) !== output.rules);
+    canPublish && editor.body.trim().replace(/\r\n?/g, "\n") !== output.rules;
   return (
     <section
       aria-label="Channel integration builder"

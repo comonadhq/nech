@@ -81,6 +81,15 @@ test("[control:apps-check-rule] the check answers the own AIs, lets Nech hold an
     const sentences = app.byItself.steps.flatMap((step) =>
       step.kind === "say" ? [step.sentence] : [],
     );
+    expect(sentences[0]).not.toContain("Nothing new");
+    for (const phrase of [
+      "silent",
+      "inbox_wait",
+      "messages_react",
+      "expectedLatestMessageId",
+      "Never resend",
+    ])
+      expect(sentences[0]).toContain(phrase);
     expect(sentences, app.slug).toEqual([
       expect.stringMatching(/^Each (?:hour|day), do this: Look into Nech now /),
     ]);

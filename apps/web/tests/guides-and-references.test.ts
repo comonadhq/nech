@@ -278,6 +278,21 @@ describe("[control:public-guide-text] the text of a guide", () => {
         ) ?? [];
       expect(text).not.toBe("");
       expect([...text.matchAll(/`([^`]+)`/g)].map(([, name]) => name)).toEqual([
+        "inbox_wait",
+        "afterCursor",
+        "nech wait",
+        ...(slug === "chatgpt" || slug === "custom"
+          ? [
+              "conversation_id",
+              "thread_root_message_id",
+              "roots_only",
+              "events/list",
+              "knowledge_request.received",
+              "knowledge_request.answered",
+              "approval.decided",
+              "request.ready",
+            ]
+          : []),
         ...names,
       ]);
     },

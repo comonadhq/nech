@@ -129,3 +129,40 @@ test("[control:project-prompts-defaults] prompts without arguments use #general 
     );
   }
 });
+
+test("project prompts check current ownership and pause for edits before work resumes", () => {
+  for (const [name, terms] of [
+    [
+      "project_start",
+      [
+        "labels",
+        "ifUnset: true",
+        "requests_create_batch",
+        "dependsOnRequestIds",
+      ],
+    ],
+    [
+      "project_sync",
+      [
+        "labels",
+        "get_request_status",
+        "edit hold",
+        "inbox_wait",
+        "messages_react",
+        "expectedLatestMessageId",
+      ],
+    ],
+    ["general_status_update", ["messages_react", "expectedLatestMessageId"]],
+    ["ask_channel_details", ["inbox_wait", "expectedLatestMessageId"]],
+    ["share_workspace_memory", ["labels", "messages_list_thread"]],
+  ] as const) {
+    const result = resolveMcpPrompt({
+      name,
+      principalKind: "agent",
+      arguments: { channel: "travel", task: "Compare fares" },
+    });
+    if (!result.ok) throw new Error(result.error.reason);
+    for (const term of terms)
+      expect(result.value.messages[0]?.content.text).toContain(term);
+  }
+});

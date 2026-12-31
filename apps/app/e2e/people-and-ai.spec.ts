@@ -837,6 +837,9 @@ for (const theme of ["light", "dark"] as const)
       await expect(dialog.getByLabel("Prompt preview")).toHaveValue(
         new RegExp(`^Replace the Nech instructions for "${aiName}"`),
       );
+      await expect(dialog.getByLabel("Prompt preview")).toHaveValue(
+        /inbox_wait[\s\S]*messages_react[\s\S]*expectedLatestMessageId/,
+      );
       const copy = dialog.getByRole("button", { name: "Copy prompt" });
       await expect(copy).toBeEnabled();
       if (width === 390)

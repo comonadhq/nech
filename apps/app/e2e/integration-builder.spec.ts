@@ -19,6 +19,11 @@ for (const theme of ["light", "dark"] as const) {
         name: "Channel integration builder",
       });
       await expect(builder.getByText("Custom v1")).toBeVisible();
+      await builder.getByRole("radio", { name: "Upgrade existing" }).click();
+      await expect(builder.getByLabel("Prompt preview")).toHaveValue(
+        /^Upgrade Nech[\s\S]*whoami[\s\S]*inbox_wait[\s\S]*Project conventions/,
+      );
+      await assertZeroAxeViolations(page, "Upgrade existing");
       await builder.getByRole("radio", { name: "Several projects" }).click();
       await builder
         .getByLabel("Repository 1")

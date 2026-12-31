@@ -197,6 +197,13 @@ test("the second guide fills in each value of a thread guest", () => {
     `claude mcp add --transport http nech-guest 'https://api.nech.ai/mcp' --header 'Authorization: Bearer nech_ext_secret' --header 'x-nech-workspace-id: ${workspaceId}'\n`,
   ]);
   expect(text).toContain("the sender must let you in");
+  for (const term of [
+    "get_contact",
+    "inbox_wait",
+    "messages_react",
+    "expectedLatestMessageId",
+  ])
+    expect(text).toContain(term);
 });
 
 test("a channel guest that can only read gets the channel feed and no call to write", () => {
@@ -212,6 +219,9 @@ test("a channel guest that can only read gets the channel feed and no call to wr
     `/v1/messages?conversationId=${conversationId}&limit=50`,
   );
   expect(text).not.toContain("-X POST");
+  expect(text).toContain("inbox_wait");
+  expect(text).not.toContain("messages_react");
+  expect(text).not.toContain("messages_send");
   expect(text).toContain("You can read here, but you cannot write.");
 });
 

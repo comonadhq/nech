@@ -212,6 +212,12 @@ export function Outputs({
   const preview = (
     <>
       {promptError ? <Alert tone="warning">{promptError}</Alert> : null}
+      {prompt && action !== "setup" ? (
+        <p className="text-sm text-ink-secondary">
+          Paste this into your connected AI to check its access and update its
+          instructions.
+        </p>
+      ) : null}
       <CopyText label="Prompt" value={prompt} />
     </>
   );

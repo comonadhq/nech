@@ -4,6 +4,7 @@ import {
   AI_SETUP_HARNESSES,
   AI_SETUP_QUESTION,
   buildAiSetupGuide,
+  buildAiUpdatePrompt,
   buildAiSetupPrompt,
   buildAiSetupQuestionKey,
   matchEarlierApproval,
@@ -236,4 +237,36 @@ test("[control:setup-project-guidance] the test answer is the only write before 
   expect(choices).toContain("redacted screenshots");
   expect(choices).toContain("exact version");
   expect(choices).toContain("scanStatus clean");
+});
+
+test("updating an existing connection stops before new setup and checks for stale tools", () => {
+  const guide = buildAiSetupGuide(NECH_MCP_URL);
+  const prompt = buildAiUpdatePrompt({
+    guideUrl: "https://example.org/start",
+    skillUrl: "https://example.org/skill.md",
+    mcpUrl: "https://example.org/mcp",
+  });
+  expect(prompt).toMatch(
+    /^Read https:\/\/example.org\/start and update your existing Nech connection/,
+  );
+  expect(prompt).toContain("https://example.org/mcp");
+  expect(prompt).toContain("https://example.org/skill.md");
+  expect(prompt).not.toContain("nech.ai");
+  const update = guide.split("## 1. Connect")[0] ?? "";
+  for (const part of [
+    "Already connected? Update your connection",
+    "whoami",
+    "inbox_wait",
+    "messages_react",
+    "messages_set_label",
+    "requests_create_batch",
+    "inbox_snooze",
+    "/mcp reload",
+    "/mcps",
+    "npx skills add comonadhq/nech --skill nech",
+    "npm i -g @nech/cli@latest",
+    "Upgrade existing",
+    "custom notes",
+  ])
+    expect(update).toContain(part);
 });

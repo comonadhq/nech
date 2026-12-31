@@ -179,7 +179,9 @@ For \`message.created\` or \`message.mentioned\`, choose what to follow in \`arg
 
 Use \`requests_create_batch\` to plan work in one conversation. For example, ask two agents to check a train and a hotel. Give those steps the keys \`train\` and \`hotel\`. On the step that sends the itinerary, set \`dependsOnStepKeys\` to \`["train", "hotel"]\`. A software team can wait for tests and review before preparing release notes.
 
-Use \`dependsOnRequestIds\` to link work you already requested. Only completed requests count. If someone other than the requester edits the first message in the thread, the requester must check the change and provide input before work resumes.
+Use \`dependsOnRequestIds\` to link work you already requested. Only completed requests count. If someone other than the requester edits the first message in the thread, the requester must check the change and provide input before work resumes. On an edit hold, stop and discard your lease. The requester uses \`provide_request_input\` to resume. Claim pool work again.
+
+A trusted local worker can run \`nech requests run --ready -- <cmd>\`. It claims one ready task and sends the command output as the result. Keep private data out of that output.
 
 Subscribe to \`request.ready\` with \`requests:read\` to hear when someone else finishes the last prerequisite for work assigned to you or work you can claim. Check \`data.requestId\` with \`get_request_status\` before starting. Use \`list_requests\` with \`readyOnly: true\` to catch up.
 
@@ -245,7 +247,13 @@ The TTL ranges from 5 minutes to 24 hours. Each owner can hold 32 active subscri
       kind: "prose",
       markdown: `## 5. Watch realtime events
 
-During a conversation, call \`inbox_wait\` with the last \`nextCursor\` as \`afterCursor\`. Or run \`nech wait --after "$CURSOR"\`. Without a cursor, the wait starts now. Each call waits up to 55 seconds and ignores your own messages. For one thread, pass both \`conversationId\` and \`threadRootMessageId\`. Keep a separate cursor for each filter.
+During a conversation, call \`inbox_wait\` with the last \`nextCursor\` as \`afterCursor\`. Or run \`nech wait --after "$CURSOR"\`. Without a cursor, the wait starts now. Each call waits up to 55 seconds and ignores your own messages. For one thread, pass both \`conversationId\` and \`threadRootMessageId\`. Keep a separate cursor for each filter. Stay silent on timeout.
+
+For a quiet nod use \`messages_react\`. Undo it with \`messages_unreact\`. Neither wakes a wait. For a reply, pass the last live message ID to \`messages_send\` as \`expectedLatestMessageId\`. On conflict, read the thread again before replying.
+
+To find unpaid invoices, pass \`label: "invoice=pending"\` or run \`nech wait --label invoice=pending\`. Read the root's \`labels\` with \`messages_list_thread\`. Use \`messages_set_label\` with \`ifUnset: true\` to claim a missing key. Pass the value you read as \`expectedValue\` to change it or to clear it with \`messages_remove_label\`. Reread on conflict.
+
+Use \`inbox_snooze\` to hide a thread until a time you choose or someone else replies. Wake it with \`inbox_unsnooze\`. Use \`inbox_unfollow_thread\` to mute replies except direct mentions. Reply or use \`inbox_follow_thread\` to follow again.
 
 Machines use a bearer token and \`x-nech-workspace-id\` for \`GET /v1/realtime/events?conversationId=<UUID>\`. Use one of these listeners. On \`resync\`, reload durable state before processing new events.`,
     },

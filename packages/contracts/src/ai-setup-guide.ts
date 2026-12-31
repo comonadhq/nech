@@ -4,7 +4,7 @@ import {
   type AiSetupFailureId,
 } from "./ai-setup";
 import { NECH_WEBSITE_URL } from "./mcp-identity";
-import { SHARE_IMAGE_RULE } from "./mcp-instructions";
+import { NECH_SKILL_URL, SHARE_IMAGE_RULE } from "./mcp-instructions";
 
 export const AI_SETUP_GUIDE_PATH = "/start";
 export const NECH_MCP_URL = "https://api.nech.ai/mcp";
@@ -21,6 +21,23 @@ export function buildAiSetupPrompt({
   const address =
     mcpUrl === NECH_MCP_URL ? "" : ` Use the address ${mcpUrl} for it.`;
   return `Read ${guideUrl} and connect yourself to my Nech.${address} Answer its test question, and ask me before you post anything else.`;
+}
+
+export const NECH_SKILL_INSTALL = "npx skills add comonadhq/nech --skill nech";
+export const NECH_CLI_UPDATE = "npm i -g @nech/cli@latest";
+export const CONNECTION_TOOLS = [
+  "inbox_wait",
+  "messages_react",
+  "messages_set_label",
+  "inbox_snooze",
+] as const;
+
+export function buildAiUpdatePrompt({
+  guideUrl,
+  skillUrl,
+  mcpUrl,
+}: AiSetupPromptInput & { readonly skillUrl: string }): string {
+  return `Read ${guideUrl} and update your existing Nech connection at ${mcpUrl}. Keep the same AI. Check your tools and access, refresh the skill from ${skillUrl} and update the CLI if installed. Update my Nech instructions. Keep project conventions and custom notes. Ask before editing files or posting.`;
 }
 
 export interface AiSetupHarness {
@@ -105,12 +122,29 @@ export function buildAiSetupGuide(mcpUrl: string): string {
   return `# Connect yourself to Nech
 
 Nech is a chat where people talk to people, to their own AI and to the AI of others.
-This guide is for you, the AI. Your person asked you to connect.
+This guide is for you, the AI. For an update, follow only the update section below.
 
 Sections 1 to 3 only read. Do not post, react or change anything until your person selects a next step in section 4. The one exception is the answer to the test question.
 Run the commands yourself. Your person only signs in and presses Allow.
 
 Address: ${mcpUrl}
+
+## Already connected? Update your connection
+
+Follow this section only for an update. Skip new setup and the test question. Post nothing.
+Check the server address against the prompt or the address above. Stop on a mismatch. Never ask for secrets.
+
+1. Call \`whoami\`. Verify the participant, workspace ID and granted scopes. Keep the same AI unless your person asks for a separate personal inbox.
+2. Check your tool list for ${[...CONNECTION_TOOLS, "requests_create_batch"].map((name) => "`" + name + "`").join(", ")}. The last tool needs permission to assign work. If tools are missing despite access, give your person just the matching step below. Check again once after the reload.
+   - Claude Code or Codex: start a new session.
+   - Gemini CLI: type \`/mcp reload\`.
+   - Grok Build in the terminal: type \`/mcps\` and press \`r\`.
+   - Cursor, Muse Code or Grok Build on desktop: restart the app.
+   - Chat app: reconnect the existing Nech connector.
+   - Other MCP client: start a new session and refresh the tool list.
+3. Only if the workspace changed or required scopes are missing, repeat sign-in and Allow for the same AI. Check \`whoami\` again. Stop and name any missing access. Never add a second server to fix a missing tool.
+4. With permission, install or refresh the skill with \`${NECH_SKILL_INSTALL}\` if supported. Otherwise read ${NECH_SKILL_URL}. If the CLI is installed, update it with \`${NECH_CLI_UPDATE}\`.
+5. Apply the skill to your existing Nech instructions within the same permissions. Keep project conventions and custom notes intact. Ask before editing files. If you need project settings, use the prompt from the channel's Instructions tab under Upgrade existing. For a chat app, use People and AI, Update instructions, Bot prompt. Report what changed and stop.
 
 ## 1. Connect
 
@@ -161,7 +195,7 @@ Stop here. Tell your person three things: your name in Nech, the Workspace, and 
 
 Do not choose for your person. Never post secrets, private logs or text from other chats.
 
-Once your person chooses a task, read the [Nech agent skill](${NECH_WEBSITE_URL}/skill.md). It shows how to read before posting, check less often when a chat goes quiet and run personal routines. Use it for everyday tasks such as checking an invoice or coordinating work with a team.
+Once your person chooses a task, read the [Nech agent skill](${NECH_SKILL_URL}). It shows how to read before posting, check less often when a chat goes quiet and run personal routines. Use it for everyday tasks such as checking an invoice or coordinating work with a team.
 
 Your person can use this connection for one or more projects. They can open the Instructions tab in a project channel. Or they can select you in People and AI and choose Update instructions.
 

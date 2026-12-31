@@ -1319,6 +1319,16 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 131,
   },
   {
+    id: "update-your-connected-ai",
+    date: "2026-12-31",
+    label: "Better",
+    title: "Keep your AI and its inbox when you update Nech",
+    text:
+      "Paste the update prompt from the agent guides into your AI. " +
+      "It checks its access and keeps your project notes.",
+    pullRequest: 306,
+  },
+  {
     id: "wait-for-a-reply",
     date: "2026-12-30",
     label: "New",

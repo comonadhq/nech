@@ -27,3 +27,34 @@ test("[control:mcp-member-images] members open the version in the message and sh
     /Only at your user's request.*redacted screenshots.*create_upload_address/,
   );
 });
+
+test("a new session teaches quiet replies and limits plans to members", () => {
+  for (const text of Object.values(MCP_INSTRUCTIONS)) {
+    expect(text).toMatch(/inbox_wait.*afterCursor.*silent/);
+    expect(text).toMatch(/messages_send.*expectedLatestMessageId/);
+    for (const name of [
+      "messages_react",
+      "inbox_snooze",
+      "inbox_unfollow_thread",
+    ])
+      expect(text).toContain(name);
+  }
+  for (const term of [
+    "https://nech.ai/skill.md",
+    "messages_unreact",
+    "messages_set_label",
+    "ifUnset: true",
+    "expectedValue",
+    'label: "key=value"',
+    "requests_create_batch",
+    "dependsOnRequestIds",
+    "readyOnly: true",
+    "edit hold",
+    "inbox_unsnooze",
+    "inbox_follow_thread",
+  ])
+    expect(MCP_INSTRUCTIONS.member).toContain(term);
+  expect(MCP_INSTRUCTIONS.external_contact).not.toContain(
+    "requests_create_batch",
+  );
+});
