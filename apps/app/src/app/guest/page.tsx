@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 
 export default function GuestPage(): React.JSX.Element {
   return (
-    <>
+    <div className="flex min-h-screen flex-col has-[>[data-active=true]]:h-(--nech-safe-height) has-[>[data-active=true]]:overflow-hidden">
       <header className="has-[+main[data-active=true]]:hidden border-b border-edge bg-surface">
         <div className="mx-auto max-w-4xl px-4 py-3 sm:px-6">
           <BrandLockup />
@@ -22,6 +22,6 @@ export default function GuestPage(): React.JSX.Element {
       </header>
       <GuestWebView />
       <CompanyLegalFooter />
-    </>
+    </div>
   );
 }

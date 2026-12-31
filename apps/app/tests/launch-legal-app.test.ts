@@ -50,12 +50,23 @@ describe("launch legal screens of the app", () => {
     expect(readable(html)).toContain(FOOTER);
   });
 
-  test("the guest page shows the company footer", () => {
+  test("the guest page shows the company footer", async () => {
     const html = renderPage(createElement(GuestPage));
     expect(readable(html)).toContain(FOOTER);
     expect(html).toContain('href="https://nech.ai/terms"');
     expect(html).toContain('href="https://nech.ai/privacy"');
     expect(html).toContain('href="https://nech.ai/support"');
+    const page = await Bun.file(
+      new URL("../src/app/guest/page.tsx", import.meta.url),
+    ).text();
+    const view = await Bun.file(
+      new URL("../src/components/guest/guest-web-view.tsx", import.meta.url),
+    ).text();
+    expect(page).toContain("has-[>[data-active=true]]:h-(--nech-safe-height)");
+    expect(view).toContain("min-h-0 w-full max-w-screen-2xl flex-1");
+    expect(view).not.toContain(
+      "h-[calc(100dvh-var(--nech-safe-top)-var(--nech-safe-bottom))]",
+    );
   });
 
   test("the OAuth consent screen shows the company footer", async () => {

@@ -8,7 +8,7 @@ const SUPPORT = "https://nech.ai/support";
 export function CompanyLegalFooter(): React.JSX.Element {
   const { legalName, registeredIn, companyNumber } = NECH_COMPANY;
   return (
-    <footer className="px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 text-center text-xs text-ink-muted">
+    <footer className="mt-auto shrink-0 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 text-center text-xs text-ink-muted">
       <p>
         Nech is operated by {legalName}, registered in {registeredIn}, company
         number {companyNumber}.{" "}
