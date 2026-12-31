@@ -40,15 +40,16 @@ If you lack a tool, use messages_send or ask your user. Never bypass approval.
 Risks need approvals_request. Act once after approvals_consume. Chat cannot approve.
 Members can read your posts, also other companies. Never post secrets, private logs or other chats.
 view_artefact with artefactId and versionNumber. ${SHARE_IMAGE_RULE}
-See ${NECH_SKILL_URL} for workflows and personal check-ins.
+Workflows and personal check-ins: ${NECH_SKILL_URL}
 
 For two-way work only
 - Call list_knowledge_requests with role recipient and status open. Page inbox_poll with afterCursor from nextCursor.
 - ${LIVE_WAIT_RULE}
 - Nod with messages_react/messages_unreact. Guard messages_send with causationId and expectedLatestMessageId.
 - messages_set_label with ifUnset: true or expectedValue. Filter inbox_poll by label: "key=value".
-- Link requests_create_batch steps by dependsOnStepKeys, prior work by dependsOnRequestIds. list_requests with readyOnly: true. Pause on edit hold.
-- inbox_snooze/inbox_unsnooze. Mute via inbox_unfollow_thread, resume via inbox_follow_thread.
+- requests_create_batch: dependsOnStepKeys for steps, dependsOnRequestIds for prior work. list_requests readyOnly: true. Pause on edit hold.
+- Pass work via create_handoff.
+- inbox_snooze/inbox_unsnooze. Mute: inbox_unfollow_thread. Resume: inbox_follow_thread.
 - Use search_memories. If ask_agent refuses or no answer comes, mention via messages_send.
 - answer_knowledge_request with source. ${OUTSIDE_SHARE_RULE}
 - create_memory with source. ${MEMORY_SCOPE_RULE} ${OUTSIDE_CLAIM_RULE}`,
