@@ -32,6 +32,10 @@
       "obligation": "DAG-01"
     },
     {
+      "path": "apps/api/tests/b02-oversight.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
       "path": "apps/api/tests/b16-doors.test.ts",
       "obligation": "DAG-01"
     },

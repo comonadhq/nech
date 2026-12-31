@@ -1814,4 +1814,416 @@ begin
 end;
 $$;
 
+
+grant select on table public.request_dependencies to nech_oversight_reader;
+drop policy if exists request_dependencies_oversight on public.request_dependencies;
+create policy request_dependencies_oversight on public.request_dependencies for select to nech_oversight_reader
+  using (workspace_id = private.current_workspace_id() and private.current_principal_kind() = 'oversight-reader');
+
+create or replace function private.oversight_list_entities_in_tx(
+  p_conversation_id uuid,
+  p_limit integer default 50
+)
+returns table (
+  outcome text,
+  access_scope text,
+  payload jsonb
+)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_workspace_id uuid := private.current_workspace_id();
+  v_viewer_id uuid := private.current_participant_id();
+  v_prior_kind text := pg_catalog.current_setting('nech.principal_kind', true);
+  v_is_member boolean := false;
+  v_access_scope text;
+  v_limit integer := least(greatest(coalesce(p_limit, 50), 1), 100);
+  v_now timestamptz := pg_catalog.clock_timestamp();
+  v_should_audit boolean := false;
+  v_requests jsonb := '[]'::jsonb;
+  v_handoffs jsonb := '[]'::jsonb;
+  v_approvals jsonb := '[]'::jsonb;
+  v_knowledge jsonb := '[]'::jsonb;
+  v_memories jsonb := '[]'::jsonb;
+  v_artefacts jsonb := '[]'::jsonb;
+begin
+  if v_prior_kind is distinct from 'human'
+     or private.current_auth_mode() is distinct from 'jwt'
+     or not private.is_active_principal()
+     or v_workspace_id is null
+     or v_viewer_id is null then
+    return query select 'forbidden'::text, null::text, null::jsonb;
+    return;
+  end if;
+
+  if p_conversation_id is null then
+    return query select 'conversation_unavailable'::text, null::text, null::jsonb;
+    return;
+  end if;
+
+  v_is_member := private.is_conversation_member(v_workspace_id, p_conversation_id);
+
+  begin
+    perform pg_catalog.set_config('nech.principal_kind', 'oversight-reader', true);
+
+    if not v_is_member and not exists (
+      select 1
+        from public.conversation_members cm
+        join public.participants a
+          on a.workspace_id = cm.workspace_id
+         and a.id = cm.participant_id
+       where cm.workspace_id = v_workspace_id
+         and cm.conversation_id = p_conversation_id
+         and cm.revoked_at is null
+         and a.kind in ('agent', 'service')
+         and a.owner_participant_id = v_viewer_id
+         and a.revoked_at is null
+    ) then
+      perform pg_catalog.set_config('nech.principal_kind', coalesce(v_prior_kind, ''), true);
+      return query select 'conversation_unavailable'::text, null::text, null::jsonb;
+      return;
+    end if;
+
+    v_access_scope := case when v_is_member then 'member' else 'agent_owner' end;
+
+    if v_access_scope = 'agent_owner' then
+      insert into private.oversight_read_receipts (workspace_id, viewer_participant_id, conversation_id, last_audited_at)
+      values (v_workspace_id, v_viewer_id, p_conversation_id, v_now)
+      on conflict (workspace_id, viewer_participant_id, conversation_id) do update
+        set last_audited_at = excluded.last_audited_at
+        where private.oversight_read_receipts.last_audited_at <= excluded.last_audited_at - interval '15 minutes'
+      returning true into v_should_audit;
+
+      if coalesce(v_should_audit, false) then
+        perform private.record_compliance_audit(
+          v_workspace_id,
+          v_viewer_id,
+          'oversight.conversation_viewed',
+          'conversation',
+          p_conversation_id,
+          pg_catalog.jsonb_build_object('accessScope', 'agent_owner')
+        );
+      end if;
+    end if;
+
+    with page as materialized (
+      select r.* from public.requests r
+      where r.workspace_id = v_workspace_id and r.conversation_id = p_conversation_id
+      order by r.created_at desc, r.id asc
+      limit v_limit
+    ), links as (
+      select d.request_id, array_agg(p.id order by p.id) as prerequisites,
+        array_agg(p.id order by p.id) filter (where p.status <> 'completed') as waiting
+      from page r
+      join public.request_dependencies d on d.workspace_id = r.workspace_id and d.request_id = r.id
+      join public.requests p on p.workspace_id = d.workspace_id and p.id = d.depends_on_request_id
+      group by d.request_id
+    )
+    select coalesce(pg_catalog.jsonb_agg(item order by created_at desc, id asc), '[]'::jsonb)
+      into v_requests
+      from (
+        select
+          r.id,
+          r.created_at,
+          pg_catalog.jsonb_build_object(
+            'id', r.id,
+            'conversationId', r.conversation_id,
+            'requesterParticipantId', r.requester_participant_id,
+            'assigneeParticipantId', r.assignee_participant_id,
+            'claimable', r.claimable,
+            'dependsOnRequestIds', coalesce(l.prerequisites, '{}'::uuid[]),
+            'waitingOnRequestIds', coalesce(l.waiting, '{}'::uuid[]),
+            'ready', r.status = 'requested' and l.waiting is null,
+            'requiredCapabilities', pg_catalog.to_jsonb(r.required_capabilities),
+            'lease', case
+              when r.claimable and r.assignee_participant_id is not null then pg_catalog.jsonb_build_object(
+                'token', r.claim_lease_token,
+                'expiresAt', r.claim_lease_expires_at
+              )
+              else null
+            end,
+            'title', r.title,
+            'status', r.status,
+            'awaiting', r.awaiting,
+            'requiresReview', r.requires_review,
+            'expiresAt', r.expires_at,
+            'overdue', r.status in ('requested', 'accepted', 'needs_input') and r.expires_at <= v_now,
+            'createdAt', r.created_at,
+            'updatedAt', r.updated_at,
+            'terminalAt', r.terminal_at,
+            'correlationId', r.correlation_id,
+            'transitionCount', r.transition_count
+          ) as item
+        from page r left join links l on l.request_id = r.id
+      ) sub;
+
+    select coalesce(pg_catalog.jsonb_agg(item order by created_at desc, id asc), '[]'::jsonb)
+      into v_handoffs
+      from (
+        select
+          h.id,
+          h.created_at,
+          pg_catalog.jsonb_build_object(
+            'id', h.id,
+            'workspaceId', h.workspace_id,
+            'conversationId', h.conversation_id,
+            'requestId', h.request_id,
+            'senderParticipantId', h.sender_participant_id,
+            'senderDisplayName', sp.display_name,
+            'recipientParticipantId', h.recipient_participant_id,
+            'recipientDisplayName', rp.display_name,
+            'status', h.status,
+            'title', h.title,
+            'objective', h.objective,
+            'summary', h.summary,
+            'expectedResult', h.expected_result,
+            'decisions', h.decisions,
+            'constraints', h.constraints,
+            'openQuestions', h.open_questions,
+            'citations', h.citations,
+            'resultSummary', h.result_summary,
+            'originMessageId', h.origin_message_id,
+            'latestMessageId', h.latest_message_id,
+            'closedAt', h.closed_at,
+            'createdAt', h.created_at,
+            'updatedAt', h.updated_at
+          ) as item
+        from public.handoffs h
+        left join public.participants sp
+          on sp.workspace_id = h.workspace_id
+         and sp.id = h.sender_participant_id
+        left join public.participants rp
+          on rp.workspace_id = h.workspace_id
+         and rp.id = h.recipient_participant_id
+        where h.workspace_id = v_workspace_id
+          and h.conversation_id = p_conversation_id
+        order by h.created_at desc, h.id asc
+        limit v_limit
+      ) sub;
+
+    select coalesce(pg_catalog.jsonb_agg(item order by created_at desc, id asc), '[]'::jsonb)
+      into v_approvals
+      from (
+        select
+          a.id,
+          a.created_at,
+          pg_catalog.jsonb_build_object(
+            'approvalId', a.id,
+            'status', a.status,
+            'action', a.action,
+            'parameters', a.parameters,
+            'parametersSha256', a.parameters_sha256,
+            'conversationId', a.conversation_id,
+            'requesterParticipantId', a.requester_participant_id,
+            'requiredApproverParticipantId', a.required_approver_participant_id,
+            'artefactVersionId', a.artefact_version_id,
+            'artefactSha256', a.artefact_sha256,
+            'requestId', a.request_id,
+            'handoffId', a.handoff_id,
+            'reason', a.reason,
+            'consequences', a.consequences,
+            'expiresAt', a.expires_at,
+            'createdAt', a.created_at,
+            'decidedAt', a.decided_at,
+            'consumedAt', a.consumed_at,
+            'terminalAt', a.terminal_at
+          ) as item
+        from public.approvals a
+        where a.workspace_id = v_workspace_id
+          and a.conversation_id = p_conversation_id
+          and (
+            v_access_scope = 'agent_owner'
+            or a.artefact_version_id is null
+            or exists (
+              select 1
+                from public.artefact_versions av
+                join public.artefacts ar
+                  on ar.workspace_id = av.workspace_id
+                 and ar.id = av.artefact_id
+               where av.workspace_id = a.workspace_id
+                 and av.id = a.artefact_version_id
+                 and ar.conversation_id = a.conversation_id
+                 and (
+                   ar.restricted_to_participant_id is null
+                   or ar.restricted_to_participant_id = v_viewer_id
+                 )
+            )
+          )
+        order by a.created_at desc, a.id asc
+        limit v_limit
+      ) sub;
+
+    select coalesce(pg_catalog.jsonb_agg(item order by created_at desc, id asc), '[]'::jsonb)
+      into v_knowledge
+      from (
+        select
+          kr.id,
+          kr.created_at,
+          pg_catalog.jsonb_build_object(
+            'id', kr.id,
+            'conversationId', kr.conversation_id,
+            'requesterParticipantId', kr.requester_participant_id,
+            'recipientParticipantId', kr.recipient_participant_id,
+            'question', kr.question,
+            'purpose', kr.purpose,
+            'domains', pg_catalog.to_jsonb(kr.domains),
+            'sourcesRequested', kr.sources_requested,
+            'followUpAllowed', kr.follow_up_allowed,
+            'persistencePreference', kr.persistence_preference,
+            'status', case when reply.message_id is null then kr.status else 'responded' end,
+            'expiryTrigger', case when reply.message_id is null then kr.expiry_trigger end,
+            'originMessageId', kr.origin_message_id,
+            'correlationId', kr.correlation_id,
+            'expiresAt', kr.expires_at,
+            'overdue', kr.status = 'open' and kr.expires_at <= v_now and reply.message_id is null,
+            'createdAt', kr.created_at,
+            'updatedAt', kr.updated_at,
+            'terminalAt', coalesce(reply.posted_at, kr.terminal_at),
+            'responseOutcome', case when reply.message_id is null then kresp.outcome else 'answered' end
+          ) as item
+        from public.knowledge_requests kr
+        left join public.knowledge_responses kresp
+          on kresp.workspace_id = kr.workspace_id
+         and kresp.knowledge_request_id = kr.id
+        left join lateral private.find_reply_to_question(
+          kr.conversation_id,
+          case when kr.status in ('open', 'expired') and kresp.id is null then kr.origin_message_id end,
+          kr.requester_participant_id, kr.recipient_participant_id, kr.expires_at) reply on true
+        where kr.workspace_id = v_workspace_id
+          and kr.conversation_id = p_conversation_id
+        order by kr.created_at desc, kr.id asc
+        limit v_limit
+      ) sub;
+
+    select coalesce(pg_catalog.jsonb_agg(item order by updated_at desc, id asc), '[]'::jsonb)
+      into v_memories
+      from (
+        select
+          mr.id,
+          mr.updated_at,
+          pg_catalog.jsonb_build_object(
+            'id', mr.id,
+            'workspaceId', mr.workspace_id,
+            'scope', mr.scope,
+            'conversationId', mr.conversation_id,
+            'ownerParticipantId', mr.owner_participant_id,
+            'kind', mr.kind,
+            'status', mr.status,
+            'origin', mr.origin,
+            'currentVersion', mr.current_version,
+            'title', mr.title,
+            'summary', mr.summary,
+            'body', mr.body,
+            'tags', pg_catalog.to_jsonb(mr.tags),
+            'knowledgeDomains', pg_catalog.to_jsonb(mr.knowledge_domains),
+            'replacesMemoryId', mr.replaces_memory_id,
+            'supersededByMemoryId', mr.superseded_by_memory_id,
+            'confirmedByParticipantId', mr.confirmed_by_participant_id,
+            'confirmedAt', mr.confirmed_at,
+            'createdAt', mr.created_at,
+            'updatedAt', mr.updated_at,
+            'terminalAt', mr.terminal_at
+          ) as item
+        from public.memory_records mr
+        where mr.workspace_id = v_workspace_id
+          and (
+            (mr.scope = 'conversation' and mr.conversation_id = p_conversation_id)
+            or mr.scope = 'workspace'
+          )
+        order by mr.updated_at desc, mr.id asc
+        limit v_limit
+      ) sub;
+
+    select coalesce(pg_catalog.jsonb_agg(item order by created_at desc, id asc), '[]'::jsonb)
+      into v_artefacts
+      from (
+        select
+          a.id,
+          a.created_at,
+          pg_catalog.jsonb_build_object(
+            'id', a.id,
+            'conversationId', a.conversation_id,
+            'requestId', a.request_id,
+            'sourceMessageId', a.source_message_id,
+            'createdByParticipantId', a.created_by_participant_id,
+            'title', a.title,
+            'description', a.description,
+            'latestVersionNumber', a.latest_version_number,
+            'revokedAt', a.revoked_at,
+            'revokedByParticipantId', a.revoked_by_participant_id,
+            'revokeReason', a.revoke_reason,
+            'isRestricted', a.restricted_to_participant_id is not null,
+            'restricted', a.restricted_to_participant_id is not null,
+            'restrictedToParticipantId', a.restricted_to_participant_id,
+            'canDownload', (
+              a.revoked_at is null
+              and av.id is not null
+              and av.revoked_at is null
+              and av.scan_status = 'clean'
+              and av.storage_deleted_at is null
+              and (a.restricted_to_participant_id is null or a.restricted_to_participant_id = v_viewer_id)
+            ),
+            'createdAt', a.created_at,
+            'updatedAt', a.updated_at,
+            'latestVersion', case
+              when av.id is null then null
+              else pg_catalog.jsonb_build_object(
+                'id', av.id,
+                'artefactId', av.artefact_id,
+                'versionNumber', av.version_number,
+                'uploadedByParticipantId', av.uploaded_by_participant_id,
+                'filename', av.filename,
+                'declaredMimeType', av.declared_mime_type,
+                'detectedMimeType', av.detected_mime_type,
+                'sizeBytes', av.size_bytes::integer,
+                'sha256', av.sha256,
+                'scanStatus', av.scan_status,
+                'scanVerdict', av.scan_verdict,
+                'scanEngine', av.scan_engine,
+                'scannedAt', av.scanned_at,
+                'revokedAt', av.revoked_at,
+                'revokedByParticipantId', av.revoked_by_participant_id,
+                'revokeReason', av.revoke_reason,
+                'createdAt', av.created_at,
+                'updatedAt', av.updated_at
+              )
+            end
+          ) as item
+        from public.artefacts a
+        left join public.artefact_versions av
+          on av.workspace_id = a.workspace_id
+         and av.artefact_id = a.id
+         and av.version_number = a.latest_version_number
+        where a.workspace_id = v_workspace_id
+          and a.conversation_id = p_conversation_id
+          and (
+            v_access_scope = 'agent_owner'
+            or a.restricted_to_participant_id is null
+            or a.restricted_to_participant_id = v_viewer_id
+          )
+        order by a.created_at desc, a.id asc
+        limit v_limit
+      ) sub;
+
+    perform pg_catalog.set_config('nech.principal_kind', coalesce(v_prior_kind, ''), true);
+  exception
+    when others then
+      perform pg_catalog.set_config('nech.principal_kind', coalesce(v_prior_kind, ''), true);
+      raise;
+  end;
+
+  return query select 'ok'::text, v_access_scope, pg_catalog.jsonb_build_object(
+    'requests', v_requests,
+    'handoffs', v_handoffs,
+    'approvals', v_approvals,
+    'knowledgeRequests', v_knowledge,
+    'memories', v_memories,
+    'artefacts', v_artefacts
+  );
+end;
+$$;
+
 reset lock_timeout;
