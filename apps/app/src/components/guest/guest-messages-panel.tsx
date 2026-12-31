@@ -45,6 +45,7 @@ export interface GuestMessagesPanelProps {
   readonly attachableArtefacts: readonly ArtefactListItemDto[];
   readonly onDraftChange: (draft: GuestDraft) => void;
   readonly onSelectThread: (threadRootId: string | null) => void;
+  readonly onReaction: () => void;
   readonly onSendMessage: (input: {
     readonly text: string;
     readonly threadRootMessageId?: string | undefined;

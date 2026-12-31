@@ -74,12 +74,15 @@ function parseSendBody(raw: unknown): SendMessageInputDto | undefined {
           "idempotencyKey",
           "blocks",
           "threadRootMessageId",
+          "expectedLatestMessageId",
           "broadcastToChannel",
           "mentionParticipantIds",
           "artefactVersionIds",
         ].includes(key),
     ) ||
     typeof raw.conversationId !== "string" ||
+    (raw.expectedLatestMessageId !== undefined &&
+      typeof raw.expectedLatestMessageId !== "string") ||
     typeof raw.idempotencyKey !== "string"
   ) {
     return undefined;
@@ -114,6 +117,9 @@ function parseSendBody(raw: unknown): SendMessageInputDto | undefined {
 
   return {
     conversationId: raw.conversationId,
+    ...(raw.expectedLatestMessageId === undefined
+      ? {}
+      : { expectedLatestMessageId: raw.expectedLatestMessageId }),
     idempotencyKey: raw.idempotencyKey,
     blocks,
     ...(raw.threadRootMessageId !== undefined

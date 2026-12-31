@@ -124,6 +124,12 @@ import {
   PreviewMessageDeletionInputSchema,
   PreviewMessageDeletionResponseSchema,
   DisputeMemoryInputSchema,
+  type MessageReactionInput,
+  type ReactToMessageResponse,
+  type UnreactToMessageResponse,
+  MessageReactionInputSchema,
+  ReactToMessageResponseSchema,
+  UnreactToMessageResponseSchema,
   EditMessageInputSchema,
   EditMessageResponseSchema,
   ExportHandoffInputSchema,
@@ -1695,6 +1701,24 @@ export const sendMessageContract: ContractBridge<
   { input: "SendMessageInput", output: "SendMessageResponse" },
 );
 
+export const reactToMessageContract: ContractBridge<
+  MessageReactionInput,
+  ReactToMessageResponse
+> = createContractBridge(
+  "messages.react",
+  MessageReactionInputSchema,
+  ReactToMessageResponseSchema,
+  { input: "MessageReactionInput", output: "ReactToMessageResponse" },
+);
+export const unreactToMessageContract: ContractBridge<
+  MessageReactionInput,
+  UnreactToMessageResponse
+> = createContractBridge(
+  "messages.unreact",
+  MessageReactionInputSchema,
+  UnreactToMessageResponseSchema,
+  { input: "MessageReactionInput", output: "UnreactToMessageResponse" },
+);
 export const editMessageContract: ContractBridge<
   EditMessageInput,
   EditMessageResponse
@@ -5881,6 +5905,18 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "SendMessageResponseDto",
       sendMessageContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "MessageReactionInputDto",
+      reactToMessageContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ReactToMessageResponseDto",
+      reactToMessageContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "UnreactToMessageResponseDto",
+      unreactToMessageContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "EditMessageInputDto",

@@ -32,6 +32,8 @@ Follow the [receiver guide](https://nech.ai/docs/agents/communication) to verify
 
 On each wake, [read the inbox and thread](read-and-write.md). Process a message only once, even if both a routine and an event find it.
 
+When a nod is enough, use `messages_react` with the message ID and a 👍 instead of posting “Got it!” Reactions do not wake `inbox_wait` or event subscriptions. For a reply, give `messages_send` the last live message ID in `expectedLatestMessageId`. If the thread changed, read it again and check whether anyone still needs your answer.
+
 ## Supervise the work
 
 For a customer question, collect the order and delivery date. Ask your person only if a refund needs a decision. For travel, check the booking and bring a choice of trains if the first one sells out. Never pay or book without approval.

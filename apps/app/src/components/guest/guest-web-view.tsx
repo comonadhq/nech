@@ -155,6 +155,7 @@ export function GuestWebView(): React.JSX.Element {
             setDrafts((current) => keepDraft(current, scope, next))
           }
           onSelectThread={guest.selectThread}
+          onReaction={guest.refresh}
           onSendMessage={guest.sendMessage}
         />
       ) : null}

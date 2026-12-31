@@ -452,7 +452,66 @@ export const ThreadReplyPreviewSchema = Schema.Struct({
   postedAt: IsoUtcTimestampSchema,
 });
 
+const ReactionSchema = Schema.String.check(
+  Schema.isMinCodePoints(1),
+  Schema.isMaxCodePoints(32),
+  Schema.isPattern(/^[^\s\p{Cc}]+$/u, {
+    description: "Use 1 to 32 characters without spaces or control characters.",
+  }),
+);
+const ReactionSummarySchema = Schema.Struct({
+  reaction: ReactionSchema,
+  count: NonNegativeIntSchema,
+  reactedByMe: Schema.Boolean,
+});
+export type ReactionSummary = Schema.Schema.Type<typeof ReactionSummarySchema>;
+export const MessageReactionInputSchema = Schema.Struct({
+  messageId: UuidStringSchema,
+  reaction: ReactionSchema,
+});
+export type MessageReactionInput = Schema.Schema.Type<
+  typeof MessageReactionInputSchema
+>;
+const reactionReceipt = {
+  messageId: UuidStringSchema,
+  reaction: ReactionSchema,
+  reactions: Schema.Array(ReactionSummarySchema),
+};
+export const ReactToMessageResponseSchema = Schema.Struct({
+  ...reactionReceipt,
+  added: Schema.Boolean,
+});
+export const UnreactToMessageResponseSchema = Schema.Struct({
+  ...reactionReceipt,
+  removed: Schema.Boolean,
+});
+export type ReactToMessageResponse = Schema.Schema.Type<
+  typeof ReactToMessageResponseSchema
+>;
+export type UnreactToMessageResponse = Schema.Schema.Type<
+  typeof UnreactToMessageResponseSchema
+>;
+export interface ChangeMessageReaction {
+  readonly messageId: MessageId;
+  readonly reaction: string;
+  readonly action: "add" | "remove";
+}
+export interface ReactionChange {
+  readonly changed: boolean;
+  readonly reactions: readonly ReactionSummary[];
+}
+export function parseMessageReaction(
+  input: MessageReactionInput,
+  action: ChangeMessageReaction["action"],
+): Effect.Effect<ChangeMessageReaction, InvalidInput> {
+  const id = parseMessageId(input.messageId);
+  return id.ok
+    ? Effect.succeed({ messageId: id.value, reaction: input.reaction, action })
+    : Effect.fail(new InvalidInput({ reason: id.error, issues: [id.error] }));
+}
+
 const HYDRATED_MESSAGE_FIELDS = {
+  reactions: Schema.optionalKey(Schema.Array(ReactionSummarySchema)),
   senderHandle: Schema.NullOr(HandleSchema),
   senderKind: Schema.optionalKey(MessageSenderKindSchema),
   senderPrimaryProvider: Schema.optionalKey(
@@ -536,6 +595,7 @@ export const SendMessageInputSchema = Schema.Struct({
   broadcastToChannel: Schema.optionalKey(Schema.Boolean),
   mentionParticipantIds: Schema.optionalKey(MentionParticipantIdsInputSchema),
   artefactVersionIds: Schema.optionalKey(ArtefactVersionIdsInputSchema),
+  expectedLatestMessageId: Schema.optionalKey(UuidStringSchema),
   senderHarness: Schema.optionalKey(SenderHarnessInputSchema),
 }).check(
   Schema.makeFilter(hasTextOrFile, {
@@ -939,6 +999,7 @@ export class StorageUnavailable extends Data.TaggedError("StorageUnavailable")<{
 }> {}
 
 export type AppendFailure =
+  | Conflict
   | PolicyBudgetExceeded
   | InvalidInput
   | Forbidden
@@ -1062,6 +1123,7 @@ export interface ThreadReplyPreviewSnapshot {
 }
 
 interface HydratedMessageSnapshotFields {
+  readonly reactions?: readonly ReactionSummary[];
   readonly senderHandle: string | null;
   readonly senderKind?: MessageSenderKind | undefined;
   readonly senderPrimaryProvider?: string | null | undefined;
@@ -1094,6 +1156,7 @@ export interface ConversationFeedSnapshot {
 }
 
 export interface SendMessage {
+  readonly expectedLatestMessageId?: MessageId;
   readonly _tag: "SendMessage";
   readonly conversationId: ConversationId;
   readonly idempotencyKey: IdempotencyKey;
@@ -1368,7 +1431,11 @@ export function parseSendMessageCommand(
   }
   if (!hasTextOrFile(input)) issues.push(TEXT_OR_FILE_RULE);
   function reference(
-    field: "threadRootMessageId" | "causationId" | "correlationId",
+    field:
+      | "expectedLatestMessageId"
+      | "threadRootMessageId"
+      | "causationId"
+      | "correlationId",
   ) {
     const raw = input[field];
     if (raw === undefined) return undefined;
@@ -1377,6 +1444,7 @@ export function parseSendMessageCommand(
     issues.push(`invalid ${field}`);
     return undefined;
   }
+  const expectedLatestMessageId = reference("expectedLatestMessageId");
   const parsedRoot = reference("threadRootMessageId");
   const causationId = reference("causationId");
   const correlationId = reference("correlationId");
@@ -1422,6 +1490,9 @@ export function parseSendMessageCommand(
     blocks: input.blocks,
     ...(causationId === undefined ? {} : { causationId }),
     ...(correlationId === undefined ? {} : { correlationId }),
+    ...(expectedLatestMessageId === undefined
+      ? {}
+      : { expectedLatestMessageId }),
     ...(parsedRoot !== undefined ? { threadRootMessageId: parsedRoot } : {}),
     ...(input.broadcastToChannel !== undefined
       ? { broadcastToChannel: input.broadcastToChannel }
@@ -1840,6 +1911,9 @@ export function toConversationMessageWireRecord(
 ): ConversationMessage {
   return {
     ...toDeliveryMessageWireRecord(message),
+    ...(message.reactions === undefined
+      ? {}
+      : { reactions: message.reactions }),
     senderHandle: message.senderHandle,
     ...(message.senderKind !== undefined
       ? { senderKind: message.senderKind }

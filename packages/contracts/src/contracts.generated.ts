@@ -1569,6 +1569,11 @@ export type ConversationMessageDto = {
     readonly source: "explicit" | "inline";
   })[];
   readonly postedAt: string;
+  readonly reactions?: readonly ({
+    readonly count: number;
+    readonly reactedByMe: boolean;
+    readonly reaction: string;
+  })[];
   readonly replyCount: number;
   readonly requestId: string | null;
   readonly revisionCount: number;
@@ -1609,6 +1614,11 @@ export type ConversationMessageDto = {
   readonly latestReplyAt: string | null;
   readonly mentions: readonly [];
   readonly postedAt: string;
+  readonly reactions?: readonly ({
+    readonly count: number;
+    readonly reactedByMe: boolean;
+    readonly reaction: string;
+  })[];
   readonly replyCount: number;
   readonly requestId: null;
   readonly revisionCount: number;
@@ -1634,6 +1644,7 @@ export interface SendMessageInputDto {
   readonly causationId?: string;
   readonly conversationId: string;
   readonly correlationId?: string;
+  readonly expectedLatestMessageId?: string;
   readonly idempotencyKey: string;
   readonly mentionParticipantIds?: readonly (string)[];
   readonly senderHarness?: string;
@@ -1652,6 +1663,33 @@ export interface SendMessageResponseDto {
   readonly sequence: string | null;
   readonly threadRootMessageId: string | null;
   readonly waitsForPerson?: true;
+}
+
+export interface MessageReactionInputDto {
+  readonly messageId: string;
+  readonly reaction: string;
+}
+
+export interface ReactToMessageResponseDto {
+  readonly added: boolean;
+  readonly messageId: string;
+  readonly reaction: string;
+  readonly reactions: readonly ({
+    readonly count: number;
+    readonly reactedByMe: boolean;
+    readonly reaction: string;
+  })[];
+}
+
+export interface UnreactToMessageResponseDto {
+  readonly messageId: string;
+  readonly reaction: string;
+  readonly reactions: readonly ({
+    readonly count: number;
+    readonly reactedByMe: boolean;
+    readonly reaction: string;
+  })[];
+  readonly removed: boolean;
 }
 
 export interface EditMessageInputDto {
@@ -1903,6 +1941,11 @@ export interface ListThreadMessagesResponseDto {
       readonly source: "explicit" | "inline";
     })[];
     readonly postedAt: string;
+    readonly reactions?: readonly ({
+      readonly count: number;
+      readonly reactedByMe: boolean;
+      readonly reaction: string;
+    })[];
     readonly replyCount: number;
     readonly requestId: string | null;
     readonly revisionCount: number;
@@ -1943,6 +1986,11 @@ export interface ListThreadMessagesResponseDto {
     readonly latestReplyAt: string | null;
     readonly mentions: readonly [];
     readonly postedAt: string;
+    readonly reactions?: readonly ({
+      readonly count: number;
+      readonly reactedByMe: boolean;
+      readonly reaction: string;
+    })[];
     readonly replyCount: number;
     readonly requestId: null;
     readonly revisionCount: number;
@@ -2061,6 +2109,11 @@ export interface ListThreadMessagesResponseDto {
       readonly source: "explicit" | "inline";
     })[];
     readonly postedAt: string;
+    readonly reactions?: readonly ({
+      readonly count: number;
+      readonly reactedByMe: boolean;
+      readonly reaction: string;
+    })[];
     readonly replyCount: number;
     readonly requestId: string | null;
     readonly revisionCount: number;
@@ -2101,6 +2154,11 @@ export interface ListThreadMessagesResponseDto {
     readonly latestReplyAt: string | null;
     readonly mentions: readonly [];
     readonly postedAt: string;
+    readonly reactions?: readonly ({
+      readonly count: number;
+      readonly reactedByMe: boolean;
+      readonly reaction: string;
+    })[];
     readonly replyCount: number;
     readonly requestId: null;
     readonly revisionCount: number;
@@ -2666,6 +2724,11 @@ export interface ListMessagesResponseDto {
       readonly source: "explicit" | "inline";
     })[];
     readonly postedAt: string;
+    readonly reactions?: readonly ({
+      readonly count: number;
+      readonly reactedByMe: boolean;
+      readonly reaction: string;
+    })[];
     readonly replyCount: number;
     readonly requestId: string | null;
     readonly revisionCount: number;
@@ -2706,6 +2769,11 @@ export interface ListMessagesResponseDto {
     readonly latestReplyAt: string | null;
     readonly mentions: readonly [];
     readonly postedAt: string;
+    readonly reactions?: readonly ({
+      readonly count: number;
+      readonly reactedByMe: boolean;
+      readonly reaction: string;
+    })[];
     readonly replyCount: number;
     readonly requestId: null;
     readonly revisionCount: number;
@@ -3735,6 +3803,11 @@ export type WorkspaceShellMessageDto = {
     readonly source: "explicit" | "inline";
   })[];
   readonly postedAt: string;
+  readonly reactions?: readonly ({
+    readonly count: number;
+    readonly reactedByMe: boolean;
+    readonly reaction: string;
+  })[];
   readonly replyCount: number;
   readonly requestId: string | null;
   readonly revisionCount: number;
@@ -3775,6 +3848,11 @@ export type WorkspaceShellMessageDto = {
   readonly latestReplyAt: string | null;
   readonly mentions: readonly [];
   readonly postedAt: string;
+  readonly reactions?: readonly ({
+    readonly count: number;
+    readonly reactedByMe: boolean;
+    readonly reaction: string;
+  })[];
   readonly replyCount: number;
   readonly requestId: null;
   readonly revisionCount: number;
@@ -4017,6 +4095,11 @@ export interface WorkspaceShellResponseDto {
       readonly source: "explicit" | "inline";
     })[];
     readonly postedAt: string;
+    readonly reactions?: readonly ({
+      readonly count: number;
+      readonly reactedByMe: boolean;
+      readonly reaction: string;
+    })[];
     readonly replyCount: number;
     readonly requestId: string | null;
     readonly revisionCount: number;
@@ -4057,6 +4140,11 @@ export interface WorkspaceShellResponseDto {
     readonly latestReplyAt: string | null;
     readonly mentions: readonly [];
     readonly postedAt: string;
+    readonly reactions?: readonly ({
+      readonly count: number;
+      readonly reactedByMe: boolean;
+      readonly reaction: string;
+    })[];
     readonly replyCount: number;
     readonly requestId: null;
     readonly revisionCount: number;
@@ -4558,6 +4646,11 @@ export interface InboxWaitResultDto {
         readonly source: "explicit" | "inline";
       })[];
       readonly postedAt: string;
+      readonly reactions?: readonly ({
+        readonly count: number;
+        readonly reactedByMe: boolean;
+        readonly reaction: string;
+      })[];
       readonly replyCount: number;
       readonly requestId: string | null;
       readonly revisionCount: number;
@@ -4598,6 +4691,11 @@ export interface InboxWaitResultDto {
       readonly latestReplyAt: string | null;
       readonly mentions: readonly [];
       readonly postedAt: string;
+      readonly reactions?: readonly ({
+        readonly count: number;
+        readonly reactedByMe: boolean;
+        readonly reaction: string;
+      })[];
       readonly replyCount: number;
       readonly requestId: null;
       readonly revisionCount: number;
@@ -4733,6 +4831,11 @@ export interface InboxItemDto {
       readonly source: "explicit" | "inline";
     })[];
     readonly postedAt: string;
+    readonly reactions?: readonly ({
+      readonly count: number;
+      readonly reactedByMe: boolean;
+      readonly reaction: string;
+    })[];
     readonly replyCount: number;
     readonly requestId: string | null;
     readonly revisionCount: number;
@@ -4773,6 +4876,11 @@ export interface InboxItemDto {
     readonly latestReplyAt: string | null;
     readonly mentions: readonly [];
     readonly postedAt: string;
+    readonly reactions?: readonly ({
+      readonly count: number;
+      readonly reactedByMe: boolean;
+      readonly reaction: string;
+    })[];
     readonly replyCount: number;
     readonly requestId: null;
     readonly revisionCount: number;
@@ -4901,6 +5009,11 @@ export interface InboxPollResponseDto {
         readonly source: "explicit" | "inline";
       })[];
       readonly postedAt: string;
+      readonly reactions?: readonly ({
+        readonly count: number;
+        readonly reactedByMe: boolean;
+        readonly reaction: string;
+      })[];
       readonly replyCount: number;
       readonly requestId: string | null;
       readonly revisionCount: number;
@@ -4941,6 +5054,11 @@ export interface InboxPollResponseDto {
       readonly latestReplyAt: string | null;
       readonly mentions: readonly [];
       readonly postedAt: string;
+      readonly reactions?: readonly ({
+        readonly count: number;
+        readonly reactedByMe: boolean;
+        readonly reaction: string;
+      })[];
       readonly replyCount: number;
       readonly requestId: null;
       readonly revisionCount: number;
@@ -8352,6 +8470,11 @@ export interface OversightListMessagesResponseDto {
       readonly source: "explicit" | "inline";
     })[];
     readonly postedAt: string;
+    readonly reactions?: readonly ({
+      readonly count: number;
+      readonly reactedByMe: boolean;
+      readonly reaction: string;
+    })[];
     readonly replyCount: number;
     readonly requestId: string | null;
     readonly revisionCount: number;
@@ -8392,6 +8515,11 @@ export interface OversightListMessagesResponseDto {
     readonly latestReplyAt: string | null;
     readonly mentions: readonly [];
     readonly postedAt: string;
+    readonly reactions?: readonly ({
+      readonly count: number;
+      readonly reactedByMe: boolean;
+      readonly reaction: string;
+    })[];
     readonly replyCount: number;
     readonly requestId: null;
     readonly revisionCount: number;
@@ -8525,6 +8653,11 @@ export interface OversightListThreadResponseDto {
       readonly source: "explicit" | "inline";
     })[];
     readonly postedAt: string;
+    readonly reactions?: readonly ({
+      readonly count: number;
+      readonly reactedByMe: boolean;
+      readonly reaction: string;
+    })[];
     readonly replyCount: number;
     readonly requestId: string | null;
     readonly revisionCount: number;
@@ -8565,6 +8698,11 @@ export interface OversightListThreadResponseDto {
     readonly latestReplyAt: string | null;
     readonly mentions: readonly [];
     readonly postedAt: string;
+    readonly reactions?: readonly ({
+      readonly count: number;
+      readonly reactedByMe: boolean;
+      readonly reaction: string;
+    })[];
     readonly replyCount: number;
     readonly requestId: null;
     readonly revisionCount: number;
@@ -8683,6 +8821,11 @@ export interface OversightListThreadResponseDto {
       readonly source: "explicit" | "inline";
     })[];
     readonly postedAt: string;
+    readonly reactions?: readonly ({
+      readonly count: number;
+      readonly reactedByMe: boolean;
+      readonly reaction: string;
+    })[];
     readonly replyCount: number;
     readonly requestId: string | null;
     readonly revisionCount: number;
@@ -8723,6 +8866,11 @@ export interface OversightListThreadResponseDto {
     readonly latestReplyAt: string | null;
     readonly mentions: readonly [];
     readonly postedAt: string;
+    readonly reactions?: readonly ({
+      readonly count: number;
+      readonly reactedByMe: boolean;
+      readonly reaction: string;
+    })[];
     readonly replyCount: number;
     readonly requestId: null;
     readonly revisionCount: number;
@@ -9349,6 +9497,11 @@ export const SEND_MESSAGE_INPUT_JSON_SCHEMA = {
       "type": "string"
     },
     "correlationId": {
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+      "type": "string"
+    },
+    "expectedLatestMessageId": {
       "format": "uuid",
       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
       "type": "string"
@@ -11204,6 +11357,35 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                 "format": "date-time",
                 "type": "string"
               },
+              "reactions": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "count": {
+                      "maximum": 2147483647,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "reactedByMe": {
+                      "type": "boolean"
+                    },
+                    "reaction": {
+                      "description": "Use 1 to 32 characters without spaces or control characters.",
+                      "maxLength": 32,
+                      "minLength": 1,
+                      "pattern": "^[^\\s\\p{Cc}]+$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "reaction",
+                    "count",
+                    "reactedByMe"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
               "replyCount": {
                 "maximum": 2147483647,
                 "minimum": 0,
@@ -11525,6 +11707,35 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "postedAt": {
                 "format": "date-time",
                 "type": "string"
+              },
+              "reactions": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "count": {
+                      "maximum": 2147483647,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "reactedByMe": {
+                      "type": "boolean"
+                    },
+                    "reaction": {
+                      "description": "Use 1 to 32 characters without spaces or control characters.",
+                      "maxLength": 32,
+                      "minLength": 1,
+                      "pattern": "^[^\\s\\p{Cc}]+$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "reaction",
+                    "count",
+                    "reactedByMe"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
               },
               "replyCount": {
                 "maximum": 2147483647,

@@ -249,6 +249,7 @@ import {
   createWorkspaceWithGeneral,
   deleteMessageInTx,
   previewMessageDeletionInTx,
+  changeMessageReactionInTx,
   editMessageInTx,
   exchangeCode,
   findAgentsInTx,
@@ -505,6 +506,8 @@ function mapDbFailure(
       return new MessageUnavailable({ reason: error.reason });
     case "ArtefactUnavailable":
       return new ArtefactUnavailable({ reason: error.reason });
+    case "Conflict":
+      return new Conflict({ reason: error.reason });
     case "IdempotencyConflict":
       return new IdempotencyConflict({ reason: error.reason });
     case "QuotaExceeded":
@@ -939,6 +942,11 @@ function createMessageTransactionScope(
         mapDbFailure,
       ),
 
+    changeReaction: (command) =>
+      runDbCall(
+        () => changeMessageReactionInTx(rlsTx, principal, command),
+        mapMessageMutationFailure,
+      ),
     editMessage: (
       command: EditMessageCommand,
     ): Effect.Effect<

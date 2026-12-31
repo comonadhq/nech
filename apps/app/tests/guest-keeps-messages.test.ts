@@ -446,6 +446,7 @@ const showMessages = (
       attachableArtefacts,
       onDraftChange: () => undefined,
       onSelectThread: () => undefined,
+      onReaction: () => {},
       onSendMessage: async () => ({ ok: true }) as const,
     }),
   );

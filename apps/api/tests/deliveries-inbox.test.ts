@@ -1165,6 +1165,44 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
       { changed: true, items: [{ message: { id } }] },
     );
   });
+  test("[control:reaction-inbox] polls and waits show the viewer's reactions without advancing the cursor", async () => {
+    const snapshot = await readJsonObj(await wait("timeoutSeconds=0"));
+    const id = await send(convPublicAId);
+    const query = "afterCursor=" + String(snapshot.nextCursor);
+    const react = await app.request("/v1/messages/" + id + "/reactions", {
+      method: "POST",
+      headers: memberAHeaders(),
+      body: JSON.stringify({ reaction: "👀" }),
+    });
+    expect(react.status).toBe(200);
+    const items = [
+      {
+        message: {
+          id,
+          reactions: [{ reaction: "👀", count: 1, reactedByMe: true }],
+        },
+      },
+    ];
+    const poll = await readJsonObj(
+      await app.request("/v1/inbox?" + query, { headers: memberAHeaders() }),
+    );
+    expect(poll).toMatchObject({ items });
+    expect(
+      await readJsonObj(await wait(query + "&timeoutSeconds=0")),
+    ).toMatchObject({ items, nextCursor: poll.nextCursor });
+    const remove = await app.request(
+      "/v1/messages/" + id + "/reactions?reaction=" + encodeURIComponent("👀"),
+      { method: "DELETE", headers: memberAHeaders() },
+    );
+    expect(remove.status).toBe(200);
+    expect(
+      await readJsonObj(
+        await wait(
+          "afterCursor=" + String(poll.nextCursor) + "&timeoutSeconds=0",
+        ),
+      ),
+    ).toMatchObject({ items: [], changed: false, nextCursor: poll.nextCursor });
+  });
   test("[control:wait-live] wait wakes on committed replies, ignores self and catches up after reconnect", async () => {
     const { nextCursor } = await readJsonObj(await wait("timeoutSeconds=0"));
     const query = "timeoutSeconds=3&afterCursor=" + String(nextCursor);

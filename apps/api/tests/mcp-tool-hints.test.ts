@@ -110,6 +110,7 @@ const REVIEWED_AS_ADDING = new Set([
   "create_memory",
   "export_handoff",
   "extract_memory_candidates",
+  "messages_react",
   "messages_send",
   "provide_handoff_clarification",
   "provide_request_input",

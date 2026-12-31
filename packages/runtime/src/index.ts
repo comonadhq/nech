@@ -213,6 +213,8 @@ export {
   deleteMessageContract,
   previewMessageDeletionContract,
   disputeMemoryContract,
+  reactToMessageContract,
+  unreactToMessageContract,
   editMessageContract,
   encodeAdminCancelRequest,
   encodeDescribeAgent,

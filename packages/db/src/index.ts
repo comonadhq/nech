@@ -43,6 +43,7 @@ export {
   deleteMessageInTx,
   previewMessageDeletionInTx,
   editMessage,
+  changeMessageReactionInTx,
   editMessageInTx,
   hashMessagePayload,
   hydrateConversationMessagesInTx,

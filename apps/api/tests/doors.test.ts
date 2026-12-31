@@ -332,7 +332,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       "messages and workspace shell",
       14,
     ],
-    ["channels and threads agree on each door", "channels and threads", 11],
+    ["channels and threads agree on each door", "channels and threads", 13],
     [
       "[control:b08-door-security] connections and deliveries stay closed to MCP, machines and other members",
       "connections and deliveries",
@@ -398,7 +398,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     expect(report.cases.every((item) => item.matched)).toBe(true);
     expect(report.openApiHasB17Paths).toBe(true);
     expect(report.openApiHasB02OversightPaths).toBe(true);
-    expect(report.cases.length).toBe(153);
+    expect(report.cases.length).toBe(155);
   });
 
   test("parseApiPort accepts only a valid port", () => {

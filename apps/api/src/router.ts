@@ -99,6 +99,8 @@ import {
   deleteMessageContract,
   previewMessageDeletionContract,
   disputeMemoryContract,
+  reactToMessageContract,
+  unreactToMessageContract,
   editMessageContract,
   exportHandoffContract,
   extractMemoriesContract,
@@ -933,7 +935,7 @@ export function createAppRouter() {
             title: "Send a message",
             writes: "adds",
             description:
-              "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. It needs a text or a file: blocks can be [] when artefactVersionIds has a file. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do",
+              "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. It needs a text or a file: blocks can be [] when artefactVersionIds has a file. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do. Set expectedLatestMessageId to the last reply you read, or the latest root for a new thread. On conflict, read again before replying.",
           },
           scope: "messages:send",
           contract: {
@@ -951,6 +953,66 @@ export function createAppRouter() {
           ),
         ),
 
+      react: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: {
+            method: "POST",
+            path: "/v1/messages/{messageId}/reactions",
+            status: 200,
+          },
+          mcp: {
+            name: "messages_react",
+            title: "Add a reaction",
+            writes: "adds",
+            description:
+              "Add your reaction on a visible message without sending a reply or alert. Repeating the call is safe.",
+          },
+          scope: "messages:send",
+          contract: {
+            inputJsonSchema: reactToMessageContract.inputJsonSchema,
+            outputJsonSchema: reactToMessageContract.outputJsonSchema,
+          },
+        })
+        .input(reactToMessageContract.inputStandardSchema)
+        .output(reactToMessageContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runReactToMessage(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      unreact: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: {
+            method: "DELETE",
+            path: "/v1/messages/{messageId}/reactions",
+            status: 200,
+          },
+          mcp: {
+            name: "messages_unreact",
+            title: "Remove a reaction",
+            writes: "changes",
+            description:
+              "Remove your reaction on a visible message without sending a reply or alert. Repeating the call is safe.",
+          },
+          scope: "messages:send",
+          contract: {
+            inputJsonSchema: unreactToMessageContract.inputJsonSchema,
+            outputJsonSchema: unreactToMessageContract.outputJsonSchema,
+          },
+        })
+        .input(unreactToMessageContract.inputStandardSchema)
+        .output(unreactToMessageContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runUnreactToMessage(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
       edit: authorizedProcedure
         .meta({
           access: "participant",

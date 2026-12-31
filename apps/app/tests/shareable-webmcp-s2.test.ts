@@ -2104,6 +2104,7 @@ describe("shareable-webmcp-links S2", () => {
         attachableArtefacts: [],
         onDraftChange: () => undefined,
         onSelectThread: () => undefined,
+        onReaction: () => {},
         onSendMessage: async () => ({ ok: true }) as const,
       }),
     );
@@ -2873,6 +2874,7 @@ describe("shareable-webmcp-links S2", () => {
         attachableArtefacts: [],
         onDraftChange: () => undefined,
         onSelectThread: () => undefined,
+        onReaction: () => {},
         onSendMessage: async () => ({ ok: true }) as const,
       }),
     );
@@ -2948,6 +2950,7 @@ describe("shareable-webmcp-links S2", () => {
         attachableArtefacts: [],
         onDraftChange: () => undefined,
         onSelectThread: () => undefined,
+        onReaction: () => {},
         onSendMessage: async () => ({ ok: true }) as const,
       }),
     );
