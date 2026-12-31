@@ -115,7 +115,13 @@ export interface RequestLeaseRecord {
   readonly expiresAt: Date | null;
 }
 
-export interface RequestSummaryRecord {
+interface DependencyState {
+  readonly dependsOnRequestIds: readonly RequestId[];
+  readonly waitingOnRequestIds: readonly RequestId[];
+  readonly ready: boolean;
+}
+
+export interface RequestSummaryRecord extends DependencyState {
   readonly id: RequestId;
   readonly conversationId: ConversationId;
   readonly requesterParticipantId: ParticipantId;
@@ -167,7 +173,14 @@ export interface RequestResponseRecord {
   readonly createdAt: Date;
 }
 
+export interface RequestPlanStepRecord extends CreateRequestInputRecord {
+  readonly position: number;
+  readonly stepKey: string;
+  readonly dependsOnStepKeys: readonly string[];
+}
+
 export interface CreateRequestInputRecord {
+  readonly dependsOnRequestIds?: readonly RequestId[];
   readonly conversationId: ConversationId;
   readonly assigneeParticipantId: ParticipantId | null;
   readonly claimable?: boolean | undefined;
@@ -291,6 +304,7 @@ export interface RequestListCursorRecord {
 }
 
 export interface ListRequestsQueryRecord {
+  readonly readyOnly?: boolean;
   readonly role: RequestListRole;
   readonly status?: RequestListStatusFilter | undefined;
   readonly conversationId?: ConversationId | undefined;
@@ -498,10 +512,6 @@ function parsePgTextArray(value: unknown): Result<readonly string[], string> {
   return { ok: false, error: "invalid text array column" };
 }
 
-function toPgTextArrayLiteral(tags: readonly string[]): string {
-  return `{${tags.map((item) => `"${item.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`).join(",")}}`;
-}
-
 function parseRequiredDate(
   value: unknown,
   label: string,
@@ -566,6 +576,70 @@ function parseUuidString(
   return { ok: true, value };
 }
 
+type Summary = Omit<RequestSummaryRecord, keyof DependencyState>;
+
+function requestIds(raw: unknown): RequestId[] | undefined {
+  const ids = parsePgTextArray(raw);
+  if (!ids.ok) return undefined;
+  const parsed: RequestId[] = [];
+  for (const value of ids.value) {
+    const id = parseRequestId(value);
+    if (!id.ok) return undefined;
+    parsed.push(id.value);
+  }
+  return parsed;
+}
+
+async function withDependencies(
+  tx: RlsTx,
+  summaries: readonly Summary[],
+): Promise<Result<RequestSummaryRecord[], StorageFailure>> {
+  if (!summaries.length) return { ok: true, value: [] };
+  const states = new Map<RequestId, DependencyState>();
+  try {
+    const ids = summaries.map((r) => r.id).join(",");
+    const rows = await tx.execute(
+      sql`select * from private.request_dependency_state(${"{" + ids + "}"}::uuid[])`,
+    );
+    for (const row of rows) {
+      const id = parseRequiredId(row.request_id, parseRequestId, "requestId");
+      const dependsOnRequestIds = requestIds(row.prerequisites);
+      const waitingOnRequestIds = requestIds(row.waiting);
+      if (
+        !id.ok ||
+        !dependsOnRequestIds ||
+        !waitingOnRequestIds ||
+        typeof row.ready !== "boolean"
+      )
+        return storageFailure("invalid request dependencies");
+      states.set(id.value, {
+        dependsOnRequestIds,
+        waitingOnRequestIds,
+        ready: row.ready,
+      });
+    }
+  } catch (error) {
+    return { ok: false, error: mapPgErrorToStorageFailure(error) };
+  }
+  const requests: RequestSummaryRecord[] = [];
+  for (const summary of summaries) {
+    const state = states.get(summary.id);
+    if (!state) return storageFailure("request dependencies unavailable");
+    requests.push({ ...summary, ...state });
+  }
+  return { ok: true, value: requests };
+}
+
+async function withRequestDependencies(
+  tx: RlsTx,
+  summary: Summary,
+): Promise<Result<RequestSummaryRecord, StorageFailure>> {
+  const rows = await withDependencies(tx, [summary]);
+  if (!rows.ok) return rows;
+  const [item] = rows.value;
+  return item ? { ok: true, value: item } : storageFailure("missing request");
+}
+
 function parseRequestSummaryFromRow(row: {
   readonly id: unknown;
   readonly conversationId: unknown;
@@ -586,7 +660,7 @@ function parseRequestSummaryFromRow(row: {
   readonly terminalAt: unknown;
   readonly correlationId: unknown;
   readonly transitionCount: unknown;
-}): Result<RequestSummaryRecord, string> {
+}): Result<Summary, string> {
   const id = parseRequiredId(row.id, parseRequestId, "requestId");
   const conversationId = parseRequiredId(
     row.conversationId,
@@ -686,16 +760,52 @@ export async function createRequestInTx(
 ): Promise<
   Result<CreatedRequestRecord, RequestMutationFailure | StorageFailure>
 > {
-  if (!principal.scopes.includes("requests:write")) {
+  const result = await createPlan(tx, principal, [input], false);
+  if (!result.ok) return result;
+  const [created] = result.value;
+  return created
+    ? { ok: true, value: created }
+    : storageFailure("missing request receipt");
+}
+
+export async function createRequestBatchInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  steps: readonly RequestPlanStepRecord[],
+) {
+  const result = await createPlan(tx, principal, steps, true);
+  if (!result.ok) return result;
+  const ordered: CreatedRequestRecord[] = [];
+  for (const [index, step] of steps.entries()) {
+    const created = result.value[index];
+    if (!created) return storageFailure("missing plan receipt");
+    ordered[step.position] = created;
+  }
+  return { ok: true, value: ordered } as const;
+}
+
+async function createPlan(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  steps: readonly CreateRequestInputRecord[],
+  batch: boolean,
+): Promise<
+  Result<CreatedRequestRecord[], RequestMutationFailure | StorageFailure>
+> {
+  if (!principal.scopes.includes("requests:write"))
     return {
       ok: false,
       error: { _tag: "Forbidden", reason: "missing requests:write scope" },
     };
-  }
-
-  let inputJson: string;
+  const first = steps[0];
+  if (!first)
+    return {
+      ok: false,
+      error: { _tag: "InvalidInput", reason: "Provide at least one step." },
+    };
+  let items: string;
   try {
-    inputJson = JSON.stringify(input.input);
+    items = JSON.stringify(steps);
   } catch {
     return {
       ok: false,
@@ -705,52 +815,12 @@ export async function createRequestInTx(
       },
     };
   }
-
-  const claimable = input.claimable ?? false;
-  const requiredCapsLiteral = toPgTextArrayLiteral(
-    input.requiredCapabilities ?? [],
-  );
-
-  let rows: Iterable<unknown>;
+  let row: unknown;
   try {
     await applyRequestTxTimeouts(tx);
-    rows = await tx.execute(
-      sql`select
-          outcome,
-          request_id,
-          message_id,
-          sequence::text as sequence,
-          outbox_id,
-          status,
-          awaiting,
-          expires_at,
-          created_at,
-          updated_at,
-          terminal_at,
-          correlation_id,
-          transition_count,
-          replayed,
-          assignee_participant_id,
-          claimable,
-          required_capabilities,
-          claim_lease_token,
-          claim_lease_seconds,
-          claim_lease_expires_at
-        from private.create_request_in_tx(
-          ${input.conversationId}::uuid,
-          ${input.assigneeParticipantId}::uuid,
-          ${input.title}::text,
-          ${input.body}::text,
-          ${inputJson}::jsonb,
-          ${input.requiresReview}::boolean,
-          ${input.expiresInSeconds}::integer,
-          ${input.threadRootMessageId}::uuid,
-          ${input.causationMessageId}::uuid,
-          ${input.idempotencyKey}::text,
-          ${claimable}::boolean,
-          ${requiredCapsLiteral}::text[]
-        )`,
-    );
+    [row] =
+      await tx.execute(sql`select * from private.create_request_plan_in_tx(
+      ${first.conversationId}::uuid,${first.idempotencyKey}::text,${items}::jsonb,${batch}::boolean)`);
   } catch (error) {
     return {
       ok: false,
@@ -758,15 +828,15 @@ export async function createRequestInTx(
         mapWriteRefusal(error, "step") ?? mapPgErrorToStorageFailure(error),
     };
   }
-
-  const [row] = Array.from(rows);
-  if (!isRecord(row) || typeof row.outcome !== "string") {
-    return storageFailure("corrupt create_request_in_tx response");
-  }
-
+  if (!isRecord(row)) return storageFailure("invalid plan result");
   switch (row.outcome) {
     case "ok":
       break;
+    case "forbidden_dependency_scope":
+      return {
+        ok: false,
+        error: { _tag: "Forbidden", reason: "missing requests:read scope" },
+      };
     case "forbidden_scope":
       return {
         ok: false,
@@ -821,6 +891,14 @@ export async function createRequestInTx(
           reason: "idempotency key reused with different payload",
         },
       };
+    case "invalid_dependency":
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason: "Choose requests you can read in this conversation.",
+        },
+      };
     case "invalid_assignee":
       return {
         ok: false,
@@ -873,6 +951,40 @@ export async function createRequestInTx(
       );
   }
 
+  if (!Array.isArray(row.receipts) || row.receipts.length !== steps.length)
+    return storageFailure("invalid plan receipts");
+  const results: (Omit<CreatedRequestRecord, "request"> & {
+    request: Summary;
+  })[] = [];
+  for (const [i, input] of steps.entries()) {
+    const receipt: unknown = row.receipts[i];
+    if (!isRecord(receipt)) return storageFailure("invalid request receipt");
+    const parsed = parseCreatedRequest(receipt, principal, input);
+    if (!parsed.ok) return parsed;
+    results.push(parsed.value);
+  }
+  const hydrated = await withDependencies(
+    tx,
+    results.map((r) => r.request),
+  );
+  if (!hydrated.ok) return hydrated;
+  const created: CreatedRequestRecord[] = [];
+  for (const [i, result] of results.entries()) {
+    const request = hydrated.value[i];
+    if (!request) return storageFailure("missing request dependencies");
+    created.push({ ...result, request });
+  }
+  return { ok: true, value: created };
+}
+
+function parseCreatedRequest(
+  row: Record<string, unknown>,
+  principal: ParticipantPrincipal,
+  input: CreateRequestInputRecord,
+): Result<
+  Omit<CreatedRequestRecord, "request"> & { request: Summary },
+  StorageFailure
+> {
   const summary = parseRequestSummaryFromRow({
     id: row.request_id,
     conversationId: input.conversationId,
@@ -1069,6 +1181,11 @@ export async function transitionRequestInTx(
         _tag: "Forbidden",
         reason: "participant is not permitted to perform this request action",
       });
+    case "waiting":
+      return rejectedTransition({
+        _tag: "Conflict",
+        reason: "This request is waiting for earlier requests to finish.",
+      });
     case "claim_capability_missing":
       return rejectedTransition({
         _tag: "ClaimCapabilityMissing",
@@ -1180,12 +1297,14 @@ export async function transitionRequestInTx(
     return storageFailure("corrupt transition_request_in_tx receipt");
   }
 
+  const hydrated = await withRequestDependencies(tx, summary.value);
+  if (!hydrated.ok) return hydrated;
   return {
     ok: true,
     value: {
       _tag: "Transitioned",
       value: {
-        request: summary.value,
+        request: hydrated.value,
         transitionSeq: transitionSeq.value,
         messageId: messageId.value,
         outboxId: outboxId.value,
@@ -1590,6 +1709,16 @@ export async function listRequestsInTx(
     }
   }
 
+  if (query.readyOnly) {
+    conditions.push(
+      eq(requests.status, "requested"),
+      principal.kind === "external-contact"
+        ? sql`exists(select 1 from private.request_dependency_state(array[${requests.id}]) s where s.ready)`
+        : sql`not exists(select 1 from public.request_dependencies d join public.requests p
+          on p.workspace_id=d.workspace_id and p.id=d.depends_on_request_id
+          where d.workspace_id=${requests.workspaceId} and d.request_id=${requests.id} and p.status <> 'completed')`,
+    );
+  }
   if (query.matchCapabilities === true) {
     conditions.push(
       sql`${requests.requiredCapabilities} <@ (
@@ -1679,7 +1808,7 @@ export async function listRequestsInTx(
 
   const hasMore = rows.length > query.limit;
   const pageRows = hasMore ? rows.slice(0, query.limit) : rows;
-  const items: RequestSummaryRecord[] = [];
+  const items: Summary[] = [];
   let lastCreatedAtCursor: string | null = null;
   for (const row of pageRows) {
     const parsed = parseRequestSummaryFromRow(row);
@@ -1690,6 +1819,8 @@ export async function listRequestsInTx(
     lastCreatedAtCursor = row.createdAtCursor;
   }
 
+  const hydrated = await withDependencies(tx, items);
+  if (!hydrated.ok) return hydrated;
   const last = items[items.length - 1];
   const nextCursor: RequestListCursorRecord | null =
     hasMore && last !== undefined && lastCreatedAtCursor !== null
@@ -1699,7 +1830,7 @@ export async function listRequestsInTx(
   return {
     ok: true,
     value: {
-      requests: Object.freeze(items),
+      requests: Object.freeze(hydrated.value),
       hasMore,
       nextCursor,
     },
@@ -1782,6 +1913,8 @@ export async function getRequestStatusInTx(
       return storageFailure("corrupt request detail row");
     }
 
+    const hydrated = await withRequestDependencies(tx, summary.value);
+    if (!hydrated.ok) return hydrated;
     const trRows = await tx
       .select({
         id: requestTransitions.id,
@@ -1940,7 +2073,7 @@ export async function getRequestStatusInTx(
       ok: true,
       value: {
         request: {
-          ...summary.value,
+          ...hydrated.value,
           body: reqRow.body,
           input: inputObj.value,
         },

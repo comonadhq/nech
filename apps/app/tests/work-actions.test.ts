@@ -278,6 +278,9 @@ test("[control:b06-item-content] the newest result or question stands last, dire
       requiredCapabilities: [],
       requiresReview: true,
       transitionCount: 4,
+      dependsOnRequestIds: [],
+      waitingOnRequestIds: [],
+      ready: false,
     },
     responses: [response(2, "Northgate"), response(1, "Harbour")],
     transitions: [

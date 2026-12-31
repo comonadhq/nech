@@ -98,6 +98,7 @@ export {
   createHandoffContract,
   createMemoryContract,
   createRequestContract,
+  createRequestBatchContract,
   createWorkspaceContract,
   renameWorkspaceContract,
   decodeAcceptHandoffInput,

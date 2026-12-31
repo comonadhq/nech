@@ -111,6 +111,12 @@ import {
   CreateHandoffInputSchema,
   CreateHandoffResponseSchema,
   CreateMemoryInputSchema,
+  CreateRequestBatchInputSchema,
+  CreateRequestBatchResponseSchema,
+  type CreateRequestBatchInput,
+  type CreateRequestBatchResponse,
+  parseCreateRequestBatchCommand,
+  toRequestSummaryWireRecord,
   CreateRequestInputSchema,
   CreateRequestResponseSchema,
   CreateWorkspaceInputSchema,
@@ -2336,6 +2342,19 @@ export const redriveDeliveriesContract: ContractBridge<
   },
 );
 
+export const createRequestBatchContract: ContractBridge<
+  CreateRequestBatchInput,
+  CreateRequestBatchResponse
+> = createContractBridge(
+  "requests.createBatch",
+  CreateRequestBatchInputSchema,
+  CreateRequestBatchResponseSchema,
+  {
+    input: "CreateRequestBatchInput",
+    output: "CreateRequestBatchResponse",
+  },
+);
+
 export const createRequestContract: ContractBridge<
   CreateRequestInput,
   CreateRequestResponse
@@ -4369,6 +4388,26 @@ function isValidRequestSummary(summary: RequestSummarySnapshot): boolean {
     isValidDate(summary.updatedAt) &&
     isValidDate(summary.terminalAt)
   );
+}
+
+export function decodeCreateRequestBatchInput(raw: unknown) {
+  return createRequestBatchContract
+    .decodeInput(raw)
+    .pipe(Effect.flatMap(parseCreateRequestBatchCommand));
+}
+
+export function encodeCreateRequestBatch(
+  results: readonly CreatedRequestSnapshot[],
+  now: Date = new Date(),
+) {
+  if (!results.length || results.some((r) => !isValidRequestSummary(r.request)))
+    return Effect.fail(
+      new OutputEncodingFailure({ reason: "invalid request plan" }),
+    );
+  return createRequestBatchContract.encodeOutput({
+    requests: results.map((r) => toRequestSummaryWireRecord(r.request, now)),
+    replayed: results.every((r) => r.replayed),
+  });
 }
 
 export function decodeCreateRequestInput(
@@ -6502,6 +6541,14 @@ export function renderContractsGeneratedSource(): string {
         "responses",
       ),
       requestStatusDefs,
+    ),
+    renderNamedInterface(
+      "CreateRequestBatchInputDto",
+      createRequestBatchContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CreateRequestBatchResponseDto",
+      createRequestBatchContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "CreateRequestInputDto",

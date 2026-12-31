@@ -386,6 +386,9 @@ describe("work that goes on to somebody", () => {
     requiredCapabilities: [],
     requiresReview: true,
     transitionCount: 2,
+    dependsOnRequestIds: [],
+    waitingOnRequestIds: [],
+    ready: false,
   } as const;
   const detail = { historyTruncated: false, transitions: [], responses: [] };
 

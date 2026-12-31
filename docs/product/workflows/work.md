@@ -40,6 +40,10 @@ The page has three parts: **Requests**, **Board** and **Approvals**. A phone has
 
 The list keeps its order while an item is open or a row has the focus. A line then says "2 tasks changed.", and **Show** applies the new order. An own action applies it at once.
 
+### Wait for earlier work
+
+The API can link requests in one chat. A request waits until every prerequisite is complete, including any review. A failed or cancelled prerequisite keeps the next step on hold. Only the requester can resume work after someone else edits the first message in its thread. Check the new text before providing input. A pool task needs a fresh claim.
+
 ### Ask a person or an AI for something
 
 1. Select **New request**. The form opens beside the list.

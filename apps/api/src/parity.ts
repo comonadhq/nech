@@ -2205,6 +2205,13 @@ export async function* runDoorParitySections(
       mcpTool: "send_request",
     },
     {
+      path: "/v1/requests/batch",
+      method: "post",
+      operationId: "requests.createBatch",
+      scope: "requests:write",
+      mcpTool: "requests_create_batch",
+    },
+    {
       path: "/v1/requests",
       method: "get",
       operationId: "requests.list",
@@ -4986,6 +4993,49 @@ export async function* runDoorParitySections(
     fixture.preB11AgentToken !== undefined
       ? buildAuthHeaders(fixture.preB11AgentToken, fixture.workspaceId)
       : readOnlyHeaders;
+  const planInput = {
+    conversationId: fixture.conversationId,
+    idempotencyKey: randomUUID(),
+    items: [
+      {
+        stepKey: "train",
+        title: "Train",
+        body: "Check the train",
+        claimable: true,
+      },
+    ],
+  };
+  const deniedPlan = {
+    trpc: await callGenericTrpcDoor(
+      app,
+      "mutation",
+      "requests.createBatch",
+      preB11Headers,
+      planInput,
+    ),
+    rest: await callGenericRestDoor(
+      app,
+      "POST",
+      "/v1/requests/batch",
+      preB11Headers,
+      planInput,
+    ),
+    mcp: await callGenericMcpDoor(
+      app,
+      "requests_create_batch",
+      preB11Headers,
+      planInput,
+    ),
+  };
+  rawTexts.push(
+    deniedPlan.trpc.rawText,
+    deniedPlan.rest.rawText,
+    deniedPlan.mcp.rawText,
+  );
+  cases.push(
+    checkErrorParity("b11-request-batch-denied", "FORBIDDEN", deniedPlan),
+  );
+
   const preB11ListOutcomes = {
     trpc: await callGenericTrpcDoor(
       app,

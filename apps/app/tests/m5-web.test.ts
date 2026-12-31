@@ -1206,6 +1206,9 @@ describe("M5 write intent and recovery", () => {
       requiresReview: false,
       title: "Review",
       transitionCount: 2,
+      dependsOnRequestIds: [],
+      waitingOnRequestIds: [],
+      ready: false,
     } as const;
     const transition = {
       request,

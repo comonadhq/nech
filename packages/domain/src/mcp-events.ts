@@ -20,6 +20,7 @@ export const MCP_EVENT_NAMES = [
   "message.mentioned",
   "message.created",
   "request.assigned",
+  "request.ready",
   "handoff.assigned",
   "knowledge_request.received",
   "knowledge_request.answered",
@@ -375,6 +376,7 @@ export function requiredScopeForMcpEvent(name: McpEventName): ParticipantScope {
     case "message.mentioned":
     case "message.created":
       return "messages:read";
+    case "request.ready":
     case "request.assigned":
       return "requests:read";
     case "handoff.assigned":
@@ -473,6 +475,10 @@ function payloadSchemaForEvent(
     "authorParticipantId",
     "createdAt",
   ];
+  if (name === "request.ready") {
+    baseProperties.requestId = { type: "string", format: "uuid" };
+    required.push("requestId");
+  }
   if (
     name === "knowledge_request.received" ||
     name === "knowledge_request.answered"
@@ -511,6 +517,8 @@ function eventDescription(name: McpEventName): string {
       return "Fires when a joined conversation message mentions the subscribed participant.";
     case "message.created":
       return "Fires when another participant posts a message in a joined conversation.";
+    case "request.ready":
+      return "Someone finishes the last prerequisite for a request assigned to you or one you can claim.";
     case "request.assigned":
       return "Fires when a work request is assigned to or claimed by the subscribed participant.";
     case "handoff.assigned":
@@ -1015,7 +1023,7 @@ export function serializeMcpEventEnvelope(
     authorParticipantId: input.authorParticipantId,
     createdAt: input.createdAt,
   };
-  if (input.name === "request.assigned") {
+  if (input.name === "request.assigned" || input.name === "request.ready") {
     baseData.requestId = input.requestId ?? null;
   }
   if (input.name === "handoff.assigned") {

@@ -338,7 +338,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
       "connections and deliveries",
       10,
     ],
-    ["requests and artefacts agree on each door", "requests and artefacts", 12],
+    ["requests and artefacts agree on each door", "requests and artefacts", 13],
     ["handoffs agree on each door", "handoffs", 8],
     [
       "participants and knowledge agree on each door",
@@ -398,7 +398,7 @@ describe("apps/api all-doors Hono projection and secret redaction", () => {
     expect(report.cases.every((item) => item.matched)).toBe(true);
     expect(report.openApiHasB17Paths).toBe(true);
     expect(report.openApiHasB02OversightPaths).toBe(true);
-    expect(report.cases.length).toBe(157);
+    expect(report.cases.length).toBe(158);
   });
 
   test("parseApiPort accepts only a valid port", () => {

@@ -62,7 +62,7 @@ describe("SQL and Drizzle schema:drift gate", () => {
     const clean = await checkSchemaDrift();
     expect(clean).toEqual({
       ok: true,
-      value: { sqlTables: 76, drizzleTables: 46, liveChecked: false },
+      value: { sqlTables: 77, drizzleTables: 47, liveChecked: false },
     });
 
     const schema = stripSqlComments(
@@ -475,4 +475,12 @@ describe("SQL and Drizzle schema:drift gate", () => {
       ).toBe(true);
     }
   });
+});
+
+test("a replaced unique constraint tracks its new columns including nullable keys", () => {
+  const [table] = parseSqlTables(`
+    create table private.events (id uuid, request_id uuid, constraint deliveries unique (id));
+    alter table private.events drop constraint if exists deliveries,
+      add constraint deliveries unique nulls not distinct (id, request_id);`);
+  expect(table?.uniqueConstraints).toEqual(new Set(["(id,request_id)"]));
 });

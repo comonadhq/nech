@@ -88,10 +88,8 @@ export const mcpEventDeliveries = internal.table(
   },
   (t) => [
     unique("mcp_event_deliveries_workspace_id_key").on(t.workspaceId, t.id),
-    unique("mcp_event_deliveries_dedup_key").on(
-      t.workspaceId,
-      t.outboxEventId,
-      t.subscriptionId,
-    ),
+    unique("mcp_event_deliveries_dedup_key")
+      .on(t.workspaceId, t.outboxEventId, t.subscriptionId, t.requestId)
+      .nullsNotDistinct(),
   ],
 );

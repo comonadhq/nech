@@ -2022,6 +2022,9 @@ export async function listRequests(
         ? { conversationId: query.conversationId }
         : {}),
       ...(query.role !== undefined ? { role: query.role } : {}),
+      ...(query.readyOnly === undefined
+        ? {}
+        : { readyOnly: String(query.readyOnly) }),
       ...(query.matchCapabilities === undefined
         ? {}
         : { matchCapabilities: String(query.matchCapabilities) }),

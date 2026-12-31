@@ -56,10 +56,10 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
 (select count(distinct proowner)::int from pg_proc where pronamespace='private'::regnamespace and prosecdef) as owners,
 (select count(*)::int from supabase_migrations.schema_migrations) as migrations`;
     expect(counts).toEqual({
-      tables: 76,
+      tables: 77,
       roles: 25,
       owners: 21,
-      migrations: 77,
+      migrations: 79,
     });
     for (const table of [mcpEventSubscriptions, mcpEventDeliveries]) {
       const { schema, name, columns } = getTableConfig(table);
@@ -71,7 +71,7 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
         columns.map((c) => [c.name, c.notNull]).sort(),
       );
     }
-    expect(Object.keys(publicSchema)).toHaveLength(46);
+    expect(Object.keys(publicSchema)).toHaveLength(47);
     const actions = Object.fromEntries(
       getTableConfig(publicSchema.invitations).foreignKeys.map((key) => [
         key.getName(),
@@ -96,12 +96,22 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       readdirSync(join(root, "migrations")).filter((name) =>
         name.endsWith(".sql"),
       ),
-    ).toHaveLength(77);
+    ).toHaveLength(79);
     expect(
       readFileSync(join(root, "schemas/99zzb_message_reactions.sql")),
     ).toEqual(
       readFileSync(
         join(root, "migrations/20270202000100_message_reactions.sql"),
+      ),
+    );
+    expect(readFileSync(join(root, "schemas/99zzd_request_dags.sql"))).toEqual(
+      readFileSync(join(root, "migrations/20270204000100_request_dags.sql")),
+    );
+    expect(
+      readFileSync(join(root, "schemas/99zzd_request_dags_validate.sql")),
+    ).toEqual(
+      readFileSync(
+        join(root, "migrations/20270204000200_request_dags_validate.sql"),
       ),
     );
     expect(readFileSync(join(root, "schemas/99zzc_thread_labels.sql"))).toEqual(

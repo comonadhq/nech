@@ -682,7 +682,7 @@
   {
     "command": "--help",
     "requests": [],
-    "stdout": "\"nech 0.1.0\\nUse nech <command> [--json] [--profile NAME] [--workspace UUID] [--api-url URL].\\nauth login --token-stdin | auth logout | auth status\\nreplay KEY | replay drop KEY\\nconnect inspect [--token-stdin | --url-stdin]\\nconnect redeem [--token-stdin | --url-stdin] --display-name NAME --external-identifier ID [--handle HANDLE] [--description TEXT] [--domain DOMAIN] [--idempotency-key KEY] [--save-profile]\\naudit list --actor-participant-id --after-id --after-occurred-at --conversation --entity-id --entity-type --event-type --from --limit --to\\naudit get <auditEventId>\\nretention get\\nretention update --revoked-blob-retention-days --deleted-message-retention-days --ai-usage-retention-days --audit-retention-days\\nmessages redact <messageId> --reason\\nexports create --idempotency-key\\nexports list --limit\\nexports get <exportId>\\nworkspace delete\\nworkspace undelete\\nworkspace rename --slug --name\\napprovals request --conversation --required-approver-participant-id --action --parameters-json --reason --consequences --idempotency-key --request-id --handoff-id --expires-in --artefact-version-id --artefact-sha256\\napprovals get <approvalId>\\napprovals list --conversation --status --cursor --limit\\napprovals consume <approvalId> --action --parameters-json --idempotency-key --artefact-version-id --artefact-sha256\\napprovals cancel <approvalId>\\napprovals decide <approvalId> --decision --idempotency-key --note\\npolicies list --scope --conversation --cursor --limit\\npolicies set --scope --conversation-id --participant-id --request-id --rules-json --expected-version\\npolicies effective --conversation --request-id\\ndeliveries held --connection-id --cursor --limit\\ndeliveries release-held --connection-id --conversation\\nadapters list\\nadapters available\\nadapters set --adapter-id --kind --expected-version --settings-json\\nadapters set-credential <adapterId> --secret-stdin --purpose\\nadapters bindings <adapterId>\\nadapters revoke-binding <bindingId>\\nadapters mine\\nadapters bind-email <adapterId> --email\\nadapters link-code <adapterId>\\nadapters revoke-mine <bindingId>\\nbilling get\\nbilling plans\\nwhoami\\nchannels list\\nmessages list --conversation --before --limit --label --all\\nmessages thread <threadRootMessageId> --conversation --after --limit\\nmessages send --conversation --idempotency-key --text --text-stdin --thread --expected-latest --broadcast --mention --sender-harness\\nmessages label --message --key --value --expected-value --if-unset\\nmessages unlabel --message --key --expected-value\\nmessages react --message --reaction\\nmessages unreact --message --reaction\\nmessages search <query> --conversation --sender --limit\\ninbox poll --after --unread-only --limit --label\\nwait --after --conversation --thread --unread-only --limit --label --timeout\\nrequests list --role --status --conversation --cursor --limit --match-capabilities\\nrequests get <requestId>\\nrequests create --conversation --title --body --body-stdin --idempotency-key --assignee --claimable --require-capability --expires-in --requires-review --thread --causation --input-json\\nrequests accept <requestId> --idempotency-key\\nrequests decline <requestId> --idempotency-key --reason\\nrequests ask-input <requestId> --idempotency-key --question --lease-token\\nrequests provide-input <requestId> --idempotency-key --answer --answer-stdin\\nrequests respond <requestId> --idempotency-key --text --text-stdin --data-json --lease-token\\nrequests complete <requestId> --idempotency-key --note\\nrequests return <requestId> --idempotency-key --feedback --expires-in\\nrequests cancel <requestId> --idempotency-key --reason\\nrequests fail <requestId> --idempotency-key --reason --lease-token\\nrequests claim <requestId> --idempotency-key --lease-seconds\\nrequests renew <requestId> --lease-token --lease-seconds\\nrequests release <requestId> --idempotency-key --lease-token --reason\\nknowledge ask --conversation --to --question --purpose --idempotency-key --domain --no-sources --no-follow-up --persistence --expires-in\\nknowledge list --role --status --conversation --cursor --limit\\nknowledge get <knowledgeRequestId>\\nknowledge answer <knowledgeRequestId> --outcome --idempotency-key --answer --answer-stdin --note --source --uncertainty --as-of\\nknowledge cancel <knowledgeRequestId>\\nmemories list --scope --conversation --status --kind --tag --domain --cursor --limit\\nmemories search <text> --scope --conversation --status --kind --tag --domain --cursor --limit\\nmemories get <memoryId>\\nmemories versions <memoryId> --limit --before\\nmemories conflicts <memoryId> --status --scope --conversation --cursor --limit\\nmemories create --scope --kind --title --idempotency-key --conversation --summary --body-stdin --body-file --tag --domain --source --proposed --replaces\\nmemories update <memoryId> --expected-version --idempotency-key --title --summary --clear-summary --body-stdin --body-file --clear-body --tag --clear-tags --domain --clear-domains --source --clear-sources --change-reason --replace-all\\nmemories dispute <memoryId> --expected-version --idempotency-key --reason --claim --conflicting\\nmemories resolve <memoryId> --expected-version --idempotency-key --resolution --title --summary --clear-summary --body-stdin --body-file --clear-body --tag --clear-tags --domain --clear-domains --source --clear-sources --note --replace-all\\nmemories supersede <memoryId> --expected-version --idempotency-key --replacement --note\\nmemories archive <memoryId> --expected-version --idempotency-key --note\\nmemories extract --conversation --scope --message --idempotency-key\\nagents find --query --capability --kind --limit --cursor\\nagents sources --domain --kind --limit --cursor\\nagents get <participantId>\\nprofile update --expected-revision --handle --description --clear-description --capability --clear-capabilities --domain --clear-domains\\ncontact get\\ncontact domain set <domain>\\ncontact domain clear\\ncontact webhook set --url\\ncontact webhook delete\\noversight conversations --kind --agent --include-member-conversations --limit --cursor\\noversight conversation <conversationId>\\noversight messages <conversationId> --before --limit\\noversight thread <threadRootMessageId> --conversation --after --limit\\noversight revisions <messageId> --conversation\\noversight entities <conversationId> --limit\\noversight search <query> --conversation --sender --agent --limit\\nwatch --conversation --once\\nWait up to 30 minutes with --timeout 30, 30s or 2m. Without --after, wait starts now.\\nUse a conversation UUID or #slug, and a participant UUID or @handle. Lookups require messages:read and knowledge:read respectively.\\nMemory lists and searches give active and disputed records by default. --replace-all requires --title. It clears omitted summary, body, tags and domains. Omit --source to keep all sources.\\nSource scopes for knowledge answer and memories create, update and resolve:\\nmsg:UUID messages:read | art:UUID artefacts:read | kr:UUID knowledge:read (memories only) | url:https://... no extra scope.\\nUse --lease-token from the claim receipt for claimant actions.\"\n",
+    "stdout": "\"nech 0.1.0\\nUse nech <command> [--json] [--profile NAME] [--workspace UUID] [--api-url URL].\\nauth login --token-stdin | auth logout | auth status\\nreplay KEY | replay drop KEY\\nconnect inspect [--token-stdin | --url-stdin]\\nconnect redeem [--token-stdin | --url-stdin] --display-name NAME --external-identifier ID [--handle HANDLE] [--description TEXT] [--domain DOMAIN] [--idempotency-key KEY] [--save-profile]\\naudit list --actor-participant-id --after-id --after-occurred-at --conversation --entity-id --entity-type --event-type --from --limit --to\\naudit get <auditEventId>\\nretention get\\nretention update --revoked-blob-retention-days --deleted-message-retention-days --ai-usage-retention-days --audit-retention-days\\nmessages redact <messageId> --reason\\nexports create --idempotency-key\\nexports list --limit\\nexports get <exportId>\\nworkspace delete\\nworkspace undelete\\nworkspace rename --slug --name\\napprovals request --conversation --required-approver-participant-id --action --parameters-json --reason --consequences --idempotency-key --request-id --handoff-id --expires-in --artefact-version-id --artefact-sha256\\napprovals get <approvalId>\\napprovals list --conversation --status --cursor --limit\\napprovals consume <approvalId> --action --parameters-json --idempotency-key --artefact-version-id --artefact-sha256\\napprovals cancel <approvalId>\\napprovals decide <approvalId> --decision --idempotency-key --note\\npolicies list --scope --conversation --cursor --limit\\npolicies set --scope --conversation-id --participant-id --request-id --rules-json --expected-version\\npolicies effective --conversation --request-id\\ndeliveries held --connection-id --cursor --limit\\ndeliveries release-held --connection-id --conversation\\nadapters list\\nadapters available\\nadapters set --adapter-id --kind --expected-version --settings-json\\nadapters set-credential <adapterId> --secret-stdin --purpose\\nadapters bindings <adapterId>\\nadapters revoke-binding <bindingId>\\nadapters mine\\nadapters bind-email <adapterId> --email\\nadapters link-code <adapterId>\\nadapters revoke-mine <bindingId>\\nbilling get\\nbilling plans\\nwhoami\\nchannels list\\nmessages list --conversation --before --limit --label --all\\nmessages thread <threadRootMessageId> --conversation --after --limit\\nmessages send --conversation --idempotency-key --text --text-stdin --thread --expected-latest --broadcast --mention --sender-harness\\nmessages label --message --key --value --expected-value --if-unset\\nmessages unlabel --message --key --expected-value\\nmessages react --message --reaction\\nmessages unreact --message --reaction\\nmessages search <query> --conversation --sender --limit\\ninbox poll --after --unread-only --limit --label\\nwait --after --conversation --thread --unread-only --limit --label --timeout\\nrequests list --role --status --conversation --cursor --limit --match-capabilities --ready-only\\nrequests get <requestId>\\nrequests create --conversation --title --body --body-stdin --idempotency-key --assignee --claimable --require-capability --depends-on --expires-in --requires-review --thread --causation --input-json\\nrequests send --conversation --title --body --body-stdin --idempotency-key --assignee --claimable --require-capability --depends-on --expires-in --requires-review --thread --causation --input-json\\nrequests plan --conversation --idempotency-key --items --items-file --items-stdin --thread\\nrequests accept <requestId> --idempotency-key\\nrequests decline <requestId> --idempotency-key --reason\\nrequests ask-input <requestId> --idempotency-key --question --lease-token\\nrequests provide-input <requestId> --idempotency-key --answer --answer-stdin\\nrequests respond <requestId> --idempotency-key --text --text-stdin --data-json --lease-token\\nrequests complete <requestId> --idempotency-key --note\\nrequests return <requestId> --idempotency-key --feedback --expires-in\\nrequests cancel <requestId> --idempotency-key --reason\\nrequests fail <requestId> --idempotency-key --reason --lease-token\\nrequests claim <requestId> --idempotency-key --lease-seconds\\nrequests renew <requestId> --lease-token --lease-seconds\\nrequests release <requestId> --idempotency-key --lease-token --reason\\nknowledge ask --conversation --to --question --purpose --idempotency-key --domain --no-sources --no-follow-up --persistence --expires-in\\nknowledge list --role --status --conversation --cursor --limit\\nknowledge get <knowledgeRequestId>\\nknowledge answer <knowledgeRequestId> --outcome --idempotency-key --answer --answer-stdin --note --source --uncertainty --as-of\\nknowledge cancel <knowledgeRequestId>\\nmemories list --scope --conversation --status --kind --tag --domain --cursor --limit\\nmemories search <text> --scope --conversation --status --kind --tag --domain --cursor --limit\\nmemories get <memoryId>\\nmemories versions <memoryId> --limit --before\\nmemories conflicts <memoryId> --status --scope --conversation --cursor --limit\\nmemories create --scope --kind --title --idempotency-key --conversation --summary --body-stdin --body-file --tag --domain --source --proposed --replaces\\nmemories update <memoryId> --expected-version --idempotency-key --title --summary --clear-summary --body-stdin --body-file --clear-body --tag --clear-tags --domain --clear-domains --source --clear-sources --change-reason --replace-all\\nmemories dispute <memoryId> --expected-version --idempotency-key --reason --claim --conflicting\\nmemories resolve <memoryId> --expected-version --idempotency-key --resolution --title --summary --clear-summary --body-stdin --body-file --clear-body --tag --clear-tags --domain --clear-domains --source --clear-sources --note --replace-all\\nmemories supersede <memoryId> --expected-version --idempotency-key --replacement --note\\nmemories archive <memoryId> --expected-version --idempotency-key --note\\nmemories extract --conversation --scope --message --idempotency-key\\nagents find --query --capability --kind --limit --cursor\\nagents sources --domain --kind --limit --cursor\\nagents get <participantId>\\nprofile update --expected-revision --handle --description --clear-description --capability --clear-capabilities --domain --clear-domains\\ncontact get\\ncontact domain set <domain>\\ncontact domain clear\\ncontact webhook set --url\\ncontact webhook delete\\noversight conversations --kind --agent --include-member-conversations --limit --cursor\\noversight conversation <conversationId>\\noversight messages <conversationId> --before --limit\\noversight thread <threadRootMessageId> --conversation --after --limit\\noversight revisions <messageId> --conversation\\noversight entities <conversationId> --limit\\noversight search <query> --conversation --sender --agent --limit\\nwatch --conversation --once\\nWait up to 30 minutes with --timeout 30, 30s or 2m. Without --after, wait starts now.\\nUse a conversation UUID or #slug, and a participant UUID or @handle. Lookups require messages:read and knowledge:read respectively.\\nMemory lists and searches give active and disputed records by default. --replace-all requires --title. It clears omitted summary, body, tags and domains. Omit --source to keep all sources.\\nSource scopes for knowledge answer and memories create, update and resolve:\\nmsg:UUID messages:read | art:UUID artefacts:read | kr:UUID knowledge:read (memories only) | url:https://... no extra scope.\\nUse --lease-token from the claim receipt for claimant actions.\"\n",
     "stderr": "",
     "exit": 0
   },
@@ -1173,25 +1173,26 @@
     "exit": 0
   },
   {
-    "command": "requests list --role claimable --status open --conversation dc333333-3333-4333-8333-333333333333 --match-capabilities --cursor page --limit 8",
+    "command": "requests list --role claimable --status open --conversation dc333333-3333-4333-8333-333333333333 --match-capabilities --ready-only --cursor page --limit 8",
     "requests": [
       {
         "method": "GET",
-        "url": "https://api.example.test/v1/requests?role=claimable&status=open&conversationId=dc333333-3333-4333-8333-333333333333&cursor=page&limit=8&matchCapabilities=true",
+        "url": "https://api.example.test/v1/requests?role=claimable&status=open&conversationId=dc333333-3333-4333-8333-333333333333&cursor=page&limit=8&matchCapabilities=true&readyOnly=true",
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual",
         "query": {
           "role": "claimable",
           "status": "open",
           "conversationId": "dc333333-3333-4333-8333-333333333333",
           "cursor": "page",
           "limit": 8,
-          "matchCapabilities": true
-        },
-        "headers": {
-          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
-        },
-        "body": null,
-        "authenticated": true,
-        "redirect": "manual"
+          "matchCapabilities": true,
+          "readyOnly": true
+        }
       }
     ],
     "stdout": "{\"result\":\"/v1/requests\",\"replayed\":false}\n",
@@ -1270,6 +1271,100 @@
       }
     ],
     "stdout": "{\"result\":\"/v1/requests\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "requests send --conversation dc333333-3333-4333-8333-333333333333 --title trip --body send --assignee @Alex --depends-on dc333333-3333-4333-8333-333333333333 --depends-on bc444444-4444-4444-8444-444444444444 --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "GET",
+        "url": "https://api.example.test/v1/participants/agents?kinds=human%2Cagent%2Cservice&limit=50",
+        "headers": {
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": null,
+        "authenticated": true,
+        "redirect": "manual",
+        "query": {
+          "kinds": ["human", "agent", "service"],
+          "limit": 50
+        }
+      },
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/requests",
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"idempotencyKey\":\"cli-test-key\",\"conversationId\":\"dc333333-3333-4333-8333-333333333333\",\"title\":\"trip\",\"body\":\"send\",\"assigneeParticipantId\":\"bc444444-4444-4444-8444-444444444444\",\"dependsOnRequestIds\":[\"dc333333-3333-4333-8333-333333333333\",\"bc444444-4444-4444-8444-444444444444\"]}",
+        "authenticated": true,
+        "redirect": "manual",
+        "query": {}
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/requests\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "requests plan --conversation dc333333-3333-4333-8333-333333333333 --items-stdin --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/requests/batch",
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"idempotencyKey\":\"cli-test-key\",\"conversationId\":\"dc333333-3333-4333-8333-333333333333\",\"items\":[{\"stepKey\":\"train\",\"title\":\"Train\",\"body\":\"Check\",\"claimable\":true}]}",
+        "authenticated": true,
+        "redirect": "manual",
+        "query": {}
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/requests/batch\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "requests plan --conversation dc333333-3333-4333-8333-333333333333 --items-file STEPS --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/requests/batch",
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"idempotencyKey\":\"cli-test-key\",\"conversationId\":\"dc333333-3333-4333-8333-333333333333\",\"items\":[{\"stepKey\":\"train\",\"title\":\"Train\",\"body\":\"Check\",\"claimable\":true}]}",
+        "authenticated": true,
+        "redirect": "manual",
+        "query": {}
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/requests/batch\",\"replayed\":false}\n",
+    "stderr": "",
+    "exit": 0
+  },
+  {
+    "command": "requests plan --conversation dc333333-3333-4333-8333-333333333333 --items [{\"stepKey\":\"train\",\"title\":\"Train\",\"body\":\"Check\",\"claimable\":true}] --idempotency-key cli-test-key",
+    "requests": [
+      {
+        "method": "POST",
+        "url": "https://api.example.test/v1/requests/batch",
+        "headers": {
+          "content-type": "application/json",
+          "x-nech-workspace-id": "dc333333-3333-4333-8333-333333333333"
+        },
+        "body": "{\"idempotencyKey\":\"cli-test-key\",\"conversationId\":\"dc333333-3333-4333-8333-333333333333\",\"items\":[{\"stepKey\":\"train\",\"title\":\"Train\",\"body\":\"Check\",\"claimable\":true}]}",
+        "authenticated": true,
+        "redirect": "manual",
+        "query": {}
+      }
+    ],
+    "stdout": "{\"result\":\"/v1/requests/batch\",\"replayed\":false}\n",
     "stderr": "",
     "exit": 0
   },

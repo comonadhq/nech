@@ -1,6 +1,6 @@
 begin;
 
-select plan(1323);
+select plan(1332);
 
 select is(
   (
@@ -12,8 +12,8 @@ select is(
       and c.relrowsecurity = true
       and c.relforcerowsecurity = true
   ),
-  76,
-  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] [control:b15-sql-roles] all 76 tables enable and force RLS'
+  77,
+  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] [control:b15-sql-roles] all 77 tables enable and force RLS'
 );
 
 select is(
@@ -3079,6 +3079,7 @@ select is(
     from information_schema.role_table_grants
     where grantee = 'nech_request_writer'
       and (table_schema, table_name) not in (
+        ('public', 'request_dependencies'),
         ('public', 'requests'),
         ('public', 'request_responses'),
         ('public', 'request_transitions'),
@@ -5714,6 +5715,12 @@ select is(
   'true:null:deploy|invalid_input|invalid_input',
   'create_request_in_tx creates open-pool request with null assignee and rejects DM pool or directed required_capabilities'
 );
+select is((select outcome from private.create_request_plan_in_tx(
+  '70000000-0000-4000-8000-00000000b140','plan-test',
+  jsonb_build_array(jsonb_build_object('claimable',true,'title','Check','body','Trip','requiresReview',false,
+    'dependsOnRequestIds',jsonb_build_array(current_setting('pgtap.b14_pool_req_id')))),false))
+  || ':' || (select count(*) from private.request_dependency_state(array[current_setting('pgtap.b14_pool_req_id')::uuid])),
+  'ok:1','[control:dag-isolation] an owner can link requests in the same room');
 reset role;
 
 select throws_ok(
@@ -5738,6 +5745,8 @@ select set_config('nech.credential_id', '60000000-0000-4000-8000-00000000b141', 
 select set_config('nech.connection_id', '40000000-0000-4000-8000-00000000b141', true);
 select set_config('nech.contact_id', '', true);
 set local role nech_tenant;
+select is((select count(*)::integer from public.request_dependencies),1,'An AI member sees the dependency');
+
 
 select is(
   (
@@ -7911,6 +7920,9 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     and p.proacl::text = (select array_agg(format('%s=X/%s',r,expected.owner_name))::text from unnest(expected.roles) r),
     'exact owner, execution rights and search path for ' || expected.signature::text)
   from (values
+    ('private.create_request_plan_in_tx(uuid,text,jsonb,boolean)'::regprocedure,'nech_request_writer',true,'{nech_request_writer,nech_tenant}'::text[]),
+    ('private.request_dependency_state(uuid[])'::regprocedure,'nech_request_writer',true,'{nech_request_writer,nech_tenant}'::text[]),
+    ('private.hold_requests_after_edit()'::regprocedure,'nech_request_writer',true,'{nech_request_writer}'::text[]),
     ('private.change_thread_label_in_tx(uuid,text,text,text,boolean,boolean)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer}'::text[]),
     ('private.set_thread_label_in_tx(uuid,text,text,text,boolean)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
     ('private.remove_thread_label_in_tx(uuid,text,text)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
@@ -7969,7 +7981,7 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.contact_scopes_allow_message(uuid, uuid, uuid, uuid, text[], text[])'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_connect_writer,nech_delivery_writer,nech_mcp_events_writer}'::text[]),
     ('private.contact_has_message_scopes(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer,nech_knowledge_writer}'::text[]),
     ('private.member_conversation_ids()'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_tenant}'::text[]),
-    ('private.member_conversation_ids_without_window(text)'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_tenant,nech_artefact_writer,nech_compliance_writer}'::text[]),
+    ('private.member_conversation_ids_without_window(text)'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_tenant,nech_artefact_writer,nech_compliance_writer,nech_request_writer}'::text[]),
     ('private.is_message_in_member_window(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant,nech_request_writer,nech_artefact_writer,nech_handoff_writer,nech_knowledge_writer,nech_connect_writer,nech_governance_writer,nech_mcp_events_writer,nech_compliance_writer}'::text[]),
     ('private.files_of_guest(uuid, uuid, uuid)'::regprocedure, 'nech_compliance_writer', true, '{nech_compliance_writer,nech_artefact_writer}'::text[]),
     ('private.is_guest_of_chat(uuid, uuid, uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer}'::text[]),
@@ -11142,6 +11154,16 @@ insert into private.message_artefact_refs (workspace_id, conversation_id, messag
 update public.conversation_members set revoked_at = now(), removal_reason = 'voluntary_leave'
  where conversation_id = '70000000-0000-4000-8000-0000000000f1' and participant_id = '20000000-0000-4000-8000-0000000000f2';
 
+insert into public.requests(id,workspace_id,conversation_id,requester_participant_id,assignee_participant_id,title,body,
+  correlation_id,expires_at,create_idempotency_key,create_payload_hash)
+select ('90000000-0000-4000-8000-0000000000'||part)::uuid,'10000000-0000-4000-8000-0000000000f1',
+  '70000000-0000-4000-8000-0000000000f1','20000000-0000-4000-8000-0000000000f1',
+  '20000000-0000-4000-8000-0000000000f2','Check','Trip',gen_random_uuid(),now()+interval '1 hour',part,repeat('a',64)
+  from unnest(array['f1','f2']) part;
+insert into public.request_dependencies(workspace_id,conversation_id,request_id,depends_on_request_id)
+values ('10000000-0000-4000-8000-0000000000f1','70000000-0000-4000-8000-0000000000f1',
+  '90000000-0000-4000-8000-0000000000f2','90000000-0000-4000-8000-0000000000f1');
+
 insert into public.thread_labels(workspace_id, conversation_id, thread_root_message_id, updated_by_participant_id, label_key, label_value)
 select workspace_id, conversation_id, id, sender_participant_id, 'invoice', 'pending' from public.messages
 where conversation_id = '70000000-0000-4000-8000-0000000000f1';
@@ -11162,6 +11184,7 @@ set local role nech_tenant;
 select is((select count(*)::integer from public.message_reactions), 0,
   'Reactions respect the visibility of another Workspace');
 select is((select count(*)::integer from public.thread_labels), 0, 'Labels respect the visibility of another Workspace');
+select is((select count(*)::integer from public.request_dependencies),0,'No dependency for another Workspace outside its access');
 select is(
   (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1', true, null))
     || ':' || (select count(*) from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1')),
@@ -11186,6 +11209,7 @@ select is((select outcome from private.set_thread_label_in_tx('80000000-0000-400
 select is((select count(*)::integer from public.message_reactions), 0,
   'Reactions respect the visibility of a former member');
 select is((select count(*)::integer from public.thread_labels), 0, 'Labels respect the visibility of a former member');
+select is((select count(*)::integer from public.request_dependencies),0,'No dependency for a former member outside its access');
 select is(
   (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f2', true, null))
     || ':' || (select count(*) from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f2')),
@@ -11204,6 +11228,7 @@ set local role nech_tenant;
 select is((select count(*)::integer from public.message_reactions), 2,
   'Reactions respect the visibility of a guest');
 select is((select count(*)::integer from public.thread_labels), 2, 'Labels respect the visibility of a guest');
+select is((select count(*)::integer from public.request_dependencies),0,'No dependency for a guest outside its access');
 select is((select outcome from private.set_thread_label_in_tx('80000000-0000-4000-8000-0000000000f1','invoice','paid')), 'forbidden', 'A guest cannot label a file outside the history window');
 select is((select outcome from private.remove_thread_label_in_tx('80000000-0000-4000-8000-0000000000f2','invoice','pending')), 'ok', 'A guest removes a visible label');
 select is((select outcome from private.change_message_reaction_in_tx('80000000-0000-4000-8000-0000000000f1','👀',true)),
@@ -11256,6 +11281,7 @@ select set_config('nech.contact_id', '', true);
 select set_config('nech.auth_mode', 'supabase-jwt', true);
 set local role nech_tenant;
 select is((select outcome from private.set_thread_label_in_tx('80000000-0000-4000-8000-0000000000f1','invoice','paid')), 'ok', 'A member changes a visible label');
+select is((select count(*)::integer from public.request_dependencies),1,'A member sees the dependency');
 select is(
   (select p::text from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1') p),
   '(a0000000-0000-4000-8000-0000000000f1,f1.png,,)',

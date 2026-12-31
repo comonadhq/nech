@@ -544,7 +544,7 @@ describe("MCP Events domain rules", () => {
       ["messages:read", "requests:read", "handoffs:read"],
       "full",
     );
-    expect(fullCatalog.length).toBe(4);
+    expect(fullCatalog.length).toBe(5);
     for (const item of fullCatalog) {
       expect(JSON.stringify(item.payloadSchema)).toContain('"truncated"');
     }

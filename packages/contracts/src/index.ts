@@ -98,6 +98,8 @@ export {
   type CreateHandoffResponseDto,
   type CreateMemoryInputDto,
   type CreateRequestInputDto,
+  type CreateRequestBatchInputDto,
+  type CreateRequestBatchResponseDto,
   type CreateRequestResponseDto,
   type CreateWorkspaceInputDto,
   type CreateWorkspaceResponseDto,

@@ -270,7 +270,7 @@ test("[control:mcp-category-assoc] regrouping preserves replaySubscriptionHistor
   });
 });
 
-test("[control:event-catalog] the seven events describe the available filters and delivered IDs in both modes", () => {
+test("[control:event-catalog] the eight events describe the available filters and delivered IDs in both modes", () => {
   const sample = envelopeSamples[0];
   if (!sample) throw new Error("missing message sample");
   for (const payloadMode of ["pointer", "full"] as const) {
@@ -288,6 +288,7 @@ test("[control:event-catalog] the seven events describe the available filters an
       "message.mentioned",
       "message.created",
       "request.assigned",
+      "request.ready",
       "handoff.assigned",
       "knowledge_request.received",
       "knowledge_request.answered",
@@ -301,11 +302,14 @@ test("[control:event-catalog] the seven events describe the available filters an
           ? ["conversation_id", "roots_only", "thread_root_message_id"]
           : ["conversation_id"],
       );
-      const key = name.startsWith("knowledge_request.")
-        ? "knowledgeRequestId"
-        : name === "approval.decided"
-          ? "approvalId"
-          : null;
+      const key =
+        name === "request.ready"
+          ? "requestId"
+          : name.startsWith("knowledge_request.")
+            ? "knowledgeRequestId"
+            : name === "approval.decided"
+              ? "approvalId"
+              : null;
       if (key === null) continue;
       expect(payloadSchema.properties).toHaveProperty(key);
       const envelope = serializeMcpEventEnvelope({
@@ -313,6 +317,7 @@ test("[control:event-catalog] the seven events describe the available filters an
         payloadMode,
         name,
         knowledgeRequestId: sample.messageId,
+        requestId: sample.messageId,
         approvalId: sample.messageId,
       });
       expect(JSON.parse(envelope.body)).toMatchObject({

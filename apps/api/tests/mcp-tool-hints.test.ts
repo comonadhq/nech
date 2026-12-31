@@ -116,6 +116,7 @@ const REVIEWED_AS_ADDING = new Set([
   "provide_request_input",
   "respond_to_request",
   "return_handoff_result",
+  "requests_create_batch",
   "send_request",
 ]);
 const REVIEWED_AS_OPENING = new Set([

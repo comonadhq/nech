@@ -1,0 +1,487 @@
+{
+  "version": 1,
+  "change": "request-dags",
+  "base": "856dc72849bb1034acf2c8ffe746ef366b652537",
+  "scope": [
+    {
+      "path": ".astack/archive/thread-labels.json",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": ".astack/proof/request-dags.json",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": ".astack/proof/thread-labels.json",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": ".astack/request-dags-links.json",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "apps/api/src/parity.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "apps/api/tests/b02-member-onboarding.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "apps/api/tests/b16-doors.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "apps/api/tests/b17-acceptance.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "apps/api/tests/b17-contact-doors.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "apps/api/tests/b21-doors.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "apps/api/tests/cli-openapi-conformance.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "apps/api/tests/cli-wire-golden.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "apps/api/tests/doors.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "apps/api/tests/fixtures/cli-wire-golden.v1.json",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "apps/api/tests/mcp-events.test.ts",
+      "obligation": "DAG-02"
+    },
+    {
+      "path": "apps/api/tests/mcp-tool-hints.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "apps/api/tests/requests.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "apps/app/src/lib/api-client.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "apps/app/src/lib/m4-client-model.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "apps/app/tests/m4-web.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "apps/app/tests/m5-web.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "apps/app/tests/new-work.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "apps/app/tests/rules-page.test.tsx",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "apps/app/tests/work-actions.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "apps/web/src/content/communication.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "apps/web/tests/b24-web.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "docs/adr/0082-request-dags-edit-hold-and-ready-events.md",
+      "obligation": "DAG-03"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "docs/plans/request-dags.md",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "docs/product/workflows/work.md",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "formal/RequestDag.cfg",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "formal/RequestDag.tla",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/application/src/requests.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/application/tests/requests.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/db/src/requests.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/db/src/schema/mcp-events.ts",
+      "obligation": "DAG-02"
+    },
+    {
+      "path": "packages/db/src/schema/workspaces.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/db/tests/b02-member-onboarding.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/db/tests/b23-deletion.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/db/tests/mcp-events.test.ts",
+      "obligation": "DAG-02"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/domain/src/mcp-events.ts",
+      "obligation": "DAG-02"
+    },
+    {
+      "path": "packages/domain/src/requests.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/domain/tests/mcp-events.test.ts",
+      "obligation": "DAG-02"
+    },
+    {
+      "path": "packages/domain/tests/request-dag.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/runtime/src/contracts.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/runtime/src/index.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/runtime/src/runtime.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/sdk/cli/src/cli.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/sdk/cli/src/operations.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270204000100_request_dags.sql",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270204000200_request_dags_validate.sql",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zzd_request_dags.sql",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zzd_request_dags_validate.sql",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "skills/nech/references/cli.md",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "skills/nech/references/personal-agents.md",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "skills/nech/references/work-and-swarms.md",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "tests/b21-cli-boundary.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "tests/b24-docs-reference.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "tests/mcp-events-category.test-d.ts",
+      "obligation": "DAG-02"
+    },
+    {
+      "path": "tests/mcp-events-category.test.ts",
+      "obligation": "DAG-02"
+    },
+    {
+      "path": "tests/schema-drift.test.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "tooling/parity-doors.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "tooling/schema-drift.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "tooling/sdk-pack-smoke.ts",
+      "obligation": "DAG-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/request-dags.md#domain-and-effects",
+    "aggregate": {
+      "path": "packages/domain/src/requests.ts",
+      "symbol": "RequestPlanStep"
+    },
+    "terms": ["Request", "Participant", "Conversation", "Message"],
+    "invariants": [
+      {
+        "name": "Each step names only existing prerequisites.",
+        "modelRef": "Acyclic"
+      },
+      {
+        "name": "Work can start only after all prerequisites complete.",
+        "modelRef": "Gated"
+      },
+      {
+        "name": "The last completion makes a waiting step ready once.",
+        "modelRef": "Once"
+      },
+      {
+        "name": "A hold leaves no usable old lease.",
+        "modelRef": "Fenced"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0082-request-dags-edit-hold-and-ready-events.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0082-request-dags-edit-hold-and-ready-events.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0082-request-dags-edit-hold-and-ready-events.md",
+        "decision": "D3"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/request-dags-links.json",
+      "criteria": ["DAG-01", "DAG-02", "DAG-03"]
+    }
+  },
+  "abstraction": {
+    "hides": "The Conversation lock orders completions and edits. The writer resolves the plan in dependency order.",
+    "callersKnow": [
+      "Use a unique step key and retry the same plan with its original key."
+    ],
+    "deletionTest": "Without the lock, concurrent completions could both miss the last prerequisite.",
+    "alternatives": [
+      {
+        "name": "Poll each prerequisite",
+        "rejectedBecause": "A client could start too early and miss edits."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/requests.ts",
+          "symbol": "createRequestBatchInTx"
+        },
+        "modelAction": "Create"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/requests.ts",
+          "symbol": "transitionRequestInTx"
+        },
+        "modelAction": "Start"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/requests.ts",
+          "symbol": "transitionRequestInTx"
+        },
+        "modelAction": "Complete"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "editMessageInTx"
+        },
+        "modelAction": "Edit"
+      }
+    ],
+    "omitted": [
+      "Database tests cover history windows, roles and delivery retries."
+    ]
+  },
+  "model": {
+    "module": "formal/RequestDag.tla",
+    "config": "formal/RequestDag.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Three Requests with up to two claims each and all possible earlier prerequisites."
+    ],
+    "fairness": [],
+    "invariants": ["TypeOK", "Acyclic", "Gated", "Once", "Fenced"],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/RequestDag.tla",
+      "action": "Create",
+      "original": "deps' = [deps EXCEPT ![i] = parents]",
+      "replacement": "deps' = [deps EXCEPT ![i] = {i}]",
+      "defect": "N01: Let a step name itself.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Acyclic"
+      }
+    },
+    {
+      "file": "formal/RequestDag.tla",
+      "action": "Start",
+      "original": "/\\ deps[i] \\subseteq Done",
+      "replacement": "/\\ TRUE",
+      "defect": "N02: Allow a premature start.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Gated"
+      }
+    },
+    {
+      "file": "formal/RequestDag.tla",
+      "action": "Complete",
+      "original": "THEN count[j] + 1 ELSE count[j]",
+      "replacement": "THEN count[j] ELSE count[j]",
+      "defect": "N03: Omit the ready event.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Once"
+      }
+    },
+    {
+      "file": "formal/RequestDag.tla",
+      "action": "Edit",
+      "original": "lease' = [lease EXCEPT ![i] = 0]\n    /\\ UNCHANGED <<deps, token, count, due>>",
+      "replacement": "lease' = lease\n    /\\ UNCHANGED <<deps, token, count, due>>",
+      "defect": "N04: Keep the old lease active.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Fenced"
+      }
+    }
+  ],
+  "limits": [
+    "The model treats direct responses as a start followed by completion. It combines accepted and submitted work. It checks ready transitions before webhook retries."
+  ]
+}

@@ -5268,6 +5268,7 @@ export interface RequestSummaryDto {
   readonly conversationId: string;
   readonly correlationId: string;
   readonly createdAt: string;
+  readonly dependsOnRequestIds: readonly (string)[];
   readonly expiresAt: string;
   readonly id: string;
   readonly lease: {
@@ -5275,6 +5276,7 @@ export interface RequestSummaryDto {
     readonly token: number;
   } | null;
   readonly overdue: boolean;
+  readonly ready: boolean;
   readonly requesterParticipantId: string;
   readonly requiredCapabilities: readonly (string)[];
   readonly requiresReview: boolean;
@@ -5283,6 +5285,7 @@ export interface RequestSummaryDto {
   readonly title: string;
   readonly transitionCount: number;
   readonly updatedAt: string;
+  readonly waitingOnRequestIds: readonly (string)[];
 }
 
 export interface RequestDetailDto {
@@ -5293,6 +5296,7 @@ export interface RequestDetailDto {
   readonly conversationId: string;
   readonly correlationId: string;
   readonly createdAt: string;
+  readonly dependsOnRequestIds: readonly (string)[];
   readonly expiresAt: string;
   readonly id: string;
   readonly input: Readonly<Record<string, unknown>>;
@@ -5301,6 +5305,7 @@ export interface RequestDetailDto {
     readonly token: number;
   } | null;
   readonly overdue: boolean;
+  readonly ready: boolean;
   readonly requesterParticipantId: string;
   readonly requiredCapabilities: readonly (string)[];
   readonly requiresReview: boolean;
@@ -5309,6 +5314,7 @@ export interface RequestDetailDto {
   readonly title: string;
   readonly transitionCount: number;
   readonly updatedAt: string;
+  readonly waitingOnRequestIds: readonly (string)[];
 }
 
 export interface RequestTransitionDto {
@@ -5338,12 +5344,62 @@ export interface RequestResponseDto {
   readonly text: string;
 }
 
+export interface CreateRequestBatchInputDto {
+  readonly conversationId: string;
+  readonly idempotencyKey: string;
+  readonly items: readonly ({
+    readonly assigneeParticipantId?: string;
+    readonly body: string;
+    readonly claimable?: boolean;
+    readonly dependsOnRequestIds?: readonly (string)[];
+    readonly dependsOnStepKeys?: readonly (string)[];
+    readonly input?: Readonly<Record<string, unknown>>;
+    readonly requiredCapabilities?: readonly (string)[];
+    readonly requiresReview?: boolean;
+    readonly stepKey: string;
+    readonly title: string;
+    readonly ttlSeconds?: number;
+  })[];
+  readonly threadRootMessageId?: string;
+}
+
+export interface CreateRequestBatchResponseDto {
+  readonly replayed: boolean;
+  readonly requests: readonly ({
+    readonly assigneeParticipantId: string | null;
+    readonly awaiting: "requester" | "assignee" | null;
+    readonly claimable: boolean;
+    readonly conversationId: string;
+    readonly correlationId: string;
+    readonly createdAt: string;
+    readonly dependsOnRequestIds: readonly (string)[];
+    readonly expiresAt: string;
+    readonly id: string;
+    readonly lease: {
+      readonly expiresAt: string | null;
+      readonly token: number;
+    } | null;
+    readonly overdue: boolean;
+    readonly ready: boolean;
+    readonly requesterParticipantId: string;
+    readonly requiredCapabilities: readonly (string)[];
+    readonly requiresReview: boolean;
+    readonly status: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired";
+    readonly terminalAt: string | null;
+    readonly title: string;
+    readonly transitionCount: number;
+    readonly updatedAt: string;
+    readonly waitingOnRequestIds: readonly (string)[];
+  })[];
+}
+
 export interface CreateRequestInputDto {
   readonly assigneeParticipantId?: string;
   readonly body: string;
   readonly causationMessageId?: string;
   readonly claimable?: boolean;
   readonly conversationId: string;
+  readonly dependsOnRequestIds?: readonly (string)[];
   readonly expiresInSeconds?: number;
   readonly idempotencyKey: string;
   readonly input?: Readonly<Record<string, unknown>>;
@@ -5363,6 +5419,7 @@ export interface CreateRequestResponseDto {
     readonly conversationId: string;
     readonly correlationId: string;
     readonly createdAt: string;
+    readonly dependsOnRequestIds: readonly (string)[];
     readonly expiresAt: string;
     readonly id: string;
     readonly lease: {
@@ -5370,6 +5427,7 @@ export interface CreateRequestResponseDto {
       readonly token: number;
     } | null;
     readonly overdue: boolean;
+    readonly ready: boolean;
     readonly requesterParticipantId: string;
     readonly requiredCapabilities: readonly (string)[];
     readonly requiresReview: boolean;
@@ -5378,6 +5436,7 @@ export interface CreateRequestResponseDto {
     readonly title: string;
     readonly transitionCount: number;
     readonly updatedAt: string;
+    readonly waitingOnRequestIds: readonly (string)[];
   };
   readonly sequence: string;
 }
@@ -5387,6 +5446,7 @@ export interface ListRequestsInputDto {
   readonly cursor?: string;
   readonly limit?: number;
   readonly matchCapabilities?: boolean;
+  readonly readyOnly?: boolean;
   readonly role?: "assignee" | "requester" | "any" | "claimable";
   readonly status?: "requested" | "accepted" | "needs_input" | "submitted" | "completed" | "declined" | "failed" | "cancelled" | "expired" | "open" | "terminal";
 }
@@ -5401,6 +5461,7 @@ export interface ListRequestsResponseDto {
     readonly conversationId: string;
     readonly correlationId: string;
     readonly createdAt: string;
+    readonly dependsOnRequestIds: readonly (string)[];
     readonly expiresAt: string;
     readonly id: string;
     readonly lease: {
@@ -5408,6 +5469,7 @@ export interface ListRequestsResponseDto {
       readonly token: number;
     } | null;
     readonly overdue: boolean;
+    readonly ready: boolean;
     readonly requesterParticipantId: string;
     readonly requiredCapabilities: readonly (string)[];
     readonly requiresReview: boolean;
@@ -5416,6 +5478,7 @@ export interface ListRequestsResponseDto {
     readonly title: string;
     readonly transitionCount: number;
     readonly updatedAt: string;
+    readonly waitingOnRequestIds: readonly (string)[];
   })[];
 }
 
@@ -5433,6 +5496,7 @@ export interface GetRequestStatusResponseDto {
     readonly conversationId: string;
     readonly correlationId: string;
     readonly createdAt: string;
+    readonly dependsOnRequestIds: readonly (string)[];
     readonly expiresAt: string;
     readonly id: string;
     readonly input: Readonly<Record<string, unknown>>;
@@ -5441,6 +5505,7 @@ export interface GetRequestStatusResponseDto {
       readonly token: number;
     } | null;
     readonly overdue: boolean;
+    readonly ready: boolean;
     readonly requesterParticipantId: string;
     readonly requiredCapabilities: readonly (string)[];
     readonly requiresReview: boolean;
@@ -5449,6 +5514,7 @@ export interface GetRequestStatusResponseDto {
     readonly title: string;
     readonly transitionCount: number;
     readonly updatedAt: string;
+    readonly waitingOnRequestIds: readonly (string)[];
   };
   readonly responses: readonly ({
     readonly attempt: number;
@@ -5545,6 +5611,7 @@ export interface TransitionRequestResponseDto {
     readonly conversationId: string;
     readonly correlationId: string;
     readonly createdAt: string;
+    readonly dependsOnRequestIds: readonly (string)[];
     readonly expiresAt: string;
     readonly id: string;
     readonly lease: {
@@ -5552,6 +5619,7 @@ export interface TransitionRequestResponseDto {
       readonly token: number;
     } | null;
     readonly overdue: boolean;
+    readonly ready: boolean;
     readonly requesterParticipantId: string;
     readonly requiredCapabilities: readonly (string)[];
     readonly requiresReview: boolean;
@@ -5560,6 +5628,7 @@ export interface TransitionRequestResponseDto {
     readonly title: string;
     readonly transitionCount: number;
     readonly updatedAt: string;
+    readonly waitingOnRequestIds: readonly (string)[];
   };
   readonly responseId: string | null;
   readonly transitionSeq: number;
@@ -7154,6 +7223,7 @@ export interface ClaimRequestResponseDto {
     readonly conversationId: string;
     readonly correlationId: string;
     readonly createdAt: string;
+    readonly dependsOnRequestIds: readonly (string)[];
     readonly expiresAt: string;
     readonly id: string;
     readonly lease: {
@@ -7161,6 +7231,7 @@ export interface ClaimRequestResponseDto {
       readonly token: number;
     } | null;
     readonly overdue: boolean;
+    readonly ready: boolean;
     readonly requesterParticipantId: string;
     readonly requiredCapabilities: readonly (string)[];
     readonly requiresReview: boolean;
@@ -7169,6 +7240,7 @@ export interface ClaimRequestResponseDto {
     readonly title: string;
     readonly transitionCount: number;
     readonly updatedAt: string;
+    readonly waitingOnRequestIds: readonly (string)[];
   };
   readonly transitionSeq: number;
 }
@@ -9372,6 +9444,7 @@ export interface OversightListEntitiesResponseDto {
     readonly conversationId: string;
     readonly correlationId: string;
     readonly createdAt: string;
+    readonly dependsOnRequestIds: readonly (string)[];
     readonly expiresAt: string;
     readonly id: string;
     readonly lease: {
@@ -9379,6 +9452,7 @@ export interface OversightListEntitiesResponseDto {
       readonly token: number;
     } | null;
     readonly overdue: boolean;
+    readonly ready: boolean;
     readonly requesterParticipantId: string;
     readonly requiredCapabilities: readonly (string)[];
     readonly requiresReview: boolean;
@@ -9387,6 +9461,7 @@ export interface OversightListEntitiesResponseDto {
     readonly title: string;
     readonly transitionCount: number;
     readonly updatedAt: string;
+    readonly waitingOnRequestIds: readonly (string)[];
   })[];
 }
 

@@ -574,6 +574,7 @@ describe("MCP Events /mcp API and imported outbound signing secrets", () => {
         "message.mentioned",
         "message.created",
         "request.assigned",
+        "request.ready",
         "handoff.assigned",
         "knowledge_request.received",
         "knowledge_request.answered",
@@ -1175,6 +1176,7 @@ describe("MCP Events /mcp API and imported outbound signing secrets", () => {
     expect(await missingThread.json()).toEqual(missingJson);
     for (const name of [
       "request.assigned",
+      "request.ready",
       "knowledge_request.received",
       "knowledge_request.answered",
       "approval.decided",
@@ -1289,6 +1291,7 @@ describe("MCP Events /mcp API and imported outbound signing secrets", () => {
       "message.mentioned",
       "message.created",
       "request.assigned",
+      "request.ready",
     ]);
     const firstContactEvent = contactEvents[0];
     expect(
