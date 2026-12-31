@@ -31,6 +31,24 @@ for (const theme of ["light", "dark"] as const) {
       await expect(page.getByLabel("Local date and time")).toBeVisible();
       await check("Schedule a message");
       await button("In 1 hour").click();
+      if (width === 1440 && theme === "light") {
+        await page.route(
+          "**/messages/scheduled",
+          async (route) => {
+            const response = await route.fetch();
+            expect(response.ok()).toBe(true);
+            await route.abort();
+          },
+          { times: 1 },
+        );
+        await button("Schedule message").click();
+        await expect(
+          page.getByText(
+            "Nech could not confirm the schedule. Your draft is here. Try again.",
+          ),
+        ).toBeVisible();
+        await expect(composer.locator("textarea")).toHaveValue(message);
+      }
       await button("Schedule message").click();
       await expect(button("1 scheduled message")).toBeVisible();
       await expect(composer.locator("textarea")).toHaveValue("");

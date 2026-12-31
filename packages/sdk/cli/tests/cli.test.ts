@@ -1948,3 +1948,41 @@ describe("requests run", () => {
     );
   }
 });
+
+test("[control:schedule-cli] use exactly one time flag and keep the UTC deadline", async () => {
+  const now = () => new Date("2028-02-01T12:00:00Z");
+  const args = [
+    "messages",
+    "schedule",
+    "--conversation",
+    id,
+    "--text",
+    "Invoice",
+  ];
+  for (const flags of [
+    [],
+    ["--in", "0m"],
+    ["--in", "31d"],
+    ["--in", "1h", "--at", "2028-02-01T14:00:00Z"],
+    ["--at", "1m"],
+    ["--at", "2028-02-01T12:00:59Z"],
+  ]) {
+    const { run, calls } = setup();
+    expect(
+      (await run([...args, ...flags], undefined, { deps: { now } })).exit,
+    ).toBe(2);
+    expect(calls).toHaveLength(0);
+  }
+  for (const flags of [
+    ["--in", "1m"],
+    ["--at", "2028-02-01T13:01:00+01:00"],
+  ]) {
+    const { run, calls } = setup();
+    expect(
+      (await run([...args, ...flags], undefined, { deps: { now } })).exit,
+    ).toBe(0);
+    expect(JSON.parse(calls[0]?.body ?? "{}").sendAt).toBe(
+      "2028-02-01T12:01:00.000Z",
+    );
+  }
+});

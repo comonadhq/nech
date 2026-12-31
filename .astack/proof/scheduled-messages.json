@@ -92,6 +92,10 @@
       "obligation": "SCHEDULE-01"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
       "path": "apps/web/src/content/communication.ts",
       "obligation": "SCHEDULE-02"
     },
@@ -261,6 +265,10 @@
     },
     {
       "path": "packages/sdk/cli/src/operations.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "packages/sdk/cli/tests/cli.test.ts",
       "obligation": "SCHEDULE-02"
     },
     {

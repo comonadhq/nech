@@ -25,10 +25,10 @@ One lock per Workspace protects the limits of 50 pending posts per
 sender and 250 per Workspace. A repeat with the same key and content
 returns the first result.
 
-### D2. Check the right to send again
+### D2. Examine access at send time
 
 Each minute the worker locks up to 50 due rows and skips locks
-that another worker holds. It checks the Workspace, sender, Connection,
+that another worker holds. It examines the Workspace, sender, Connection,
 scope, membership, Conversation, Thread and mentions again.
 Keep the Connection ID even if the Connection goes away.
 Read the current credential on that Connection after a token change.

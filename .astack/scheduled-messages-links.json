@@ -10,7 +10,13 @@
   "links": [
     {
       "criterion": "SCHEDULE-01",
-      "controls": ["schedule-private", "schedule-composer", "schedule-cap"]
+      "controls": [
+        "schedule-private",
+        "schedule-composer",
+        "schedule-cap",
+        "schedule-workspace-cap",
+        "schedule-owner"
+      ]
     },
     {
       "criterion": "SCHEDULE-02",
@@ -18,12 +24,20 @@
         "schedule-race",
         "schedule-send",
         "schedule-window",
-        "schedule-worker"
+        "schedule-worker",
+        "schedule-batch"
       ]
     },
     {
       "criterion": "SCHEDULE-03",
-      "controls": ["schedule-authority", "schedule-held"]
+      "controls": [
+        "schedule-authority",
+        "schedule-held",
+        "schedule-rotation",
+        "schedule-company",
+        "schedule-new-guest",
+        "schedule-guest-role"
+      ]
     }
   ],
   "exemptions": []

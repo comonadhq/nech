@@ -1,6 +1,6 @@
 begin;
 
-select plan(1373);
+select plan(1379);
 
 select is(
   (
@@ -838,6 +838,7 @@ select is((select outcome from private.set_thread_label_in_tx('80000000-0000-400
 select is((select count(*)::integer from public.scheduled_messages), 0, 'An agent cannot read a human schedule');
 select is((select outcome from private.schedule_message_in_tx('70000000-0000-4000-8000-000000000001','agent',repeat('a',64),'[{"type":"text","text":"Check the order"}]',null,false,'{}',null,clock_timestamp()+interval '1 hour')), 'ok', 'An agent can schedule');
 select is((select count(*)::integer from public.scheduled_messages), 1, 'An agent sees its schedule');
+select set_config('nech_test.agent_schedule', (select id::text from public.scheduled_messages), true);
 select is((select count(*)::integer from public.thread_inbox_preferences), 0, 'An AI cannot see the owner preference');
 select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-000000000001','unfollow',null)), 'ok', 'An AI can mute a thread');
 select is((select count(*)::integer from public.thread_inbox_preferences), 1, 'An AI sees only its own preference');
@@ -1069,6 +1070,9 @@ select set_config('nech.credential_id', '', true);
 select set_config('nech.contact_id', '', true);
 select set_config('nech.auth_mode', 'human-jwt', true);
 set local role nech_tenant;
+select is((select count(*)::integer from public.scheduled_messages), 0, 'The member sees no schedules');
+select is((select outcome from private.cancel_scheduled_message_in_tx(current_setting('nech_test.agent_schedule')::uuid)),
+  'forbidden', 'The member cannot cancel the AI schedule');
 select is(
   (select count(*)::integer from private.list_discoverable_public_channels()),
   2,
@@ -1091,6 +1095,9 @@ reset role;
 select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000006', true);
 select set_config('nech.user_id', '30000000-0000-4000-8000-000000000006', true);
 set local role nech_tenant;
+select is((select count(*)::integer from public.scheduled_messages), 0, 'The admin sees no schedules');
+select is((select outcome from private.cancel_scheduled_message_in_tx(current_setting('nech_test.agent_schedule')::uuid)),
+  'forbidden', 'The admin cannot cancel the AI schedule');
 select throws_ok(
   $$insert into public.workspace_invites (workspace_id, token_hash, role, created_by_participant_id, expires_at)
     values ('10000000-0000-4000-8000-000000000001', 'admin_escalated_hash', 'admin', '20000000-0000-4000-8000-000000000006', now() + interval '1 day')$$,
@@ -1157,6 +1164,9 @@ reset role;
 select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
 select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
 set local role nech_tenant;
+select is((select count(*)::integer from public.scheduled_messages), 2, 'The Agent Owner sees both schedules');
+select is((select outcome from private.cancel_scheduled_message_in_tx(current_setting('nech_test.agent_schedule')::uuid)),
+  'ok', 'The Agent Owner can cancel the AI schedule');
 select throws_ok(
   $$insert into public.channel_instruction_versions (id, workspace_id, conversation_id, version, body, author_participant_id)
     values ('a0000000-0000-4000-8000-000000000099', '10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', 1, 'Unallocated version.', '20000000-0000-4000-8000-000000000001')$$,

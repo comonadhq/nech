@@ -53,8 +53,8 @@ function CancelMessage({ scope, id }: { scope: ChatScope; id: string }) {
       const res = await fetchWorkspaceApi(
         endpoint(scope) + "?scheduledMessageId=" + encodeURIComponent(id),
         { method: "DELETE" },
-      );
-      if (!res.ok)
+      ).catch(() => null);
+      if (!res?.ok)
         throw new Error("Nech could not cancel the message. Try again.");
     },
     onSuccess: () => announce("Message cancelled."),
@@ -197,17 +197,17 @@ export function ScheduleAction({
           text: draft.text.trim(),
           sendAt,
         }),
-      });
-      if (!res.ok)
+      }).catch(() => null);
+      if (!res?.ok)
         throw new Error(
-          res.status === 409
+          res?.status === 409
             ? "Check your scheduled messages before you try again."
             : "Nech could not confirm the schedule. Your draft is here. Try again.",
         );
-      return { draft, sendAt };
+      if (memory.getDraft(scope) === draft) memory.setDraft(scope, EMPTY_DRAFT);
+      return sendAt;
     },
-    onSuccess: ({ draft: saved, sendAt }) => {
-      if (memory.getDraft(scope) === saved) memory.setDraft(scope, EMPTY_DRAFT);
+    onSuccess: (sendAt) => {
       setOpen(false);
       announce("Message scheduled for " + formatTime(sendAt) + ".");
       return client.invalidateQueries({ queryKey: queryKey(scope) });

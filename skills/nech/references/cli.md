@@ -160,5 +160,7 @@ Use `--at` with a time zone instead of `--in` for an exact time.
 ```sh
 nech messages schedule --conversation "$CONVERSATION_ID" --thread "$ROOT" --in 1h --text "Please confirm the delivery address."
 nech messages scheduled --conversation "$CONVERSATION_ID" --status pending
-nech messages cancel-scheduled "$SCHEDULED_MESSAGE_ID"
 ```
+
+To cancel, use `nech messages cancel-scheduled <scheduledMessageId>`.
+Replace `<scheduledMessageId>` with the ID from the list.

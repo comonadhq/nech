@@ -12,6 +12,7 @@ import type { ConversationId, MessageId, ParticipantId } from "@nech/auth";
 import { fixture, must, type Fixture } from "./b17-schema-counts.test";
 import {
   office,
+  ask,
   key,
   say,
   idOf,
@@ -237,4 +238,119 @@ test("[control:schedule-cap] concurrent schedules cannot take the last place twi
     ]);
     expect(results.filter((r) => r.ok)).toHaveLength(1);
     expect(await list(f, alice)).toHaveLength(50);
+  }));
+
+test("[control:schedule-owner] an admin and another member cannot read or cancel after an AI changes hands", () =>
+  fixture(async (f) => {
+    const { alice, person, ai, chat } = await office(f);
+    const bob = await person(),
+      other = await person(),
+      admin = await person(),
+      agent = await ai(alice);
+    await f.admin`update public.participants set role='admin' where id=${admin.id}`;
+    const room = await chat(alice, bob, admin, other, agent);
+    const id = must(await schedule(f, agent, room)()).scheduledMessageId;
+    expect(await list(f, alice)).toHaveLength(1);
+    await f.admin`update public.participants set owner_participant_id=${bob.id} where id=${agent.id}`;
+    for (const who of [alice, admin, other]) {
+      expect(await list(f, who)).toEqual([]);
+      expect((await cancel(f, who, id)).ok).toBe(false);
+    }
+    expect(await list(f, bob)).toHaveLength(1);
+    must(await cancel(f, bob, id));
+  }));
+
+test("[control:schedule-rotation] a fresh OAuth grant on the original connection survives access token rotation", () =>
+  fixture(async (f) => {
+    const { alice, ai, chat } = await office(f);
+    const agent = await ai(alice),
+      room = await chat(alice, agent);
+    const id = must(await schedule(f, agent, room)()).scheduledMessageId;
+    await f.admin`update private.credentials set expires_at=now()-interval '1 second' where participant_id=${agent.id}`;
+    await f.admin`insert into private.credentials(workspace_id,participant_id,connection_id,principal_kind,token_prefix,oauth_resource,token_hash,scopes,expires_at)
+ select workspace_id,participant_id,id,'machine','nech_mcp_','https://example.org/mcp',replace(gen_random_uuid()::text,'-','')||replace(gen_random_uuid()::text,'-',''),array['messages:send','messages:read'],now()+interval '1 hour'
+ from public.connections where participant_id=${agent.id}`;
+    await due(f, id);
+    await processDue(f, id);
+    expect((await list(f, alice))[0]?.status).toBe("sent");
+  }));
+
+test("[control:schedule-company] a reply to another owner's knowledge request needs a decision", () =>
+  fixture(async (f) => {
+    const { alice, ai, person, chat } = await office(f);
+    const agent = await ai(alice),
+      bob = await person(),
+      other = await ai(bob),
+      room = await chat(alice, agent, bob, other);
+    const { originMessageId: root } = await ask(f, other, agent, room);
+    if (!root) throw new Error("missing question");
+    const id = must(
+      await schedule(f, agent, room, root, [other.id])(),
+    ).scheduledMessageId;
+    await due(f, id);
+    await processDue(f, id);
+    expect((await list(f, alice))[0]?.status).toBe("held");
+    expect(
+      await f.admin`select id from public.messages where thread_root_message_id=${root}`,
+    ).toHaveLength(0);
+  }));
+
+test("[control:schedule-new-guest] a guest who writes after scheduling changes the decision", () =>
+  fixture(async (f) => {
+    const { alice, ai, chat, guest } = await office(f);
+    const agent = await ai(alice),
+      room = await chat(alice, agent);
+    const id = must(await schedule(f, agent, room)()).scheduledMessageId;
+    const visitor = await guest(room);
+    await idOf(say(f, visitor, room));
+    await due(f, id);
+    await processDue(f, id);
+    expect((await list(f, alice))[0]).toMatchObject({
+      status: "held",
+      heldPendingAnswerId: (await onlyWaiting(f, alice)).id,
+    });
+    expect(
+      await f.admin`select id from public.messages where sender_participant_id=${agent.id}`,
+    ).toHaveLength(0);
+  }));
+
+test("[control:schedule-workspace-cap] a full workspace stops another sender until one pending post is cancelled", () =>
+  fixture(async (f) => {
+    const { alice, chat, person } = await office(f);
+    const authors = await Promise.all(
+      Array.from({ length: 5 }, () => person()),
+    );
+    const room = await chat(alice, ...authors);
+    const [first] =
+      await f.admin`insert into public.scheduled_messages(workspace_id,conversation_id,sender_participant_id,blocks,send_at,idempotency_key,payload_hash)
+ select ${f.ws},${room},author,'[{"type":"text","text":"Check"}]',now()+interval '1 hour',i::text,repeat('b',64)
+ from unnest(${authors.map((a) => a.id)}::uuid[]) author cross join generate_series(1,50)i returning id,sender_participant_id`;
+    const sender = authors.find((a) => a.id === first?.sender_participant_id);
+    if (!sender || !first) throw Error("Missing scheduled post");
+    const post = schedule(f, alice, room);
+    expect(await post()).toMatchObject({
+      ok: false,
+      error: { _tag: "Conflict" },
+    });
+    must(await cancel(f, sender, first.id));
+    expect(must(await post()).status).toBe("pending");
+  }));
+
+test("[control:schedule-guest-role] membership with a guest role cannot schedule or deliver a pending message", () =>
+  fixture(async (f) => {
+    const { alice, chat, person } = await office(f);
+    const bob = await person(),
+      room = await chat(alice, bob);
+    const id = must(await schedule(f, bob, room)()).scheduledMessageId;
+    await f.admin`update public.conversation_members set role='guest' where participant_id=${bob.id} and conversation_id=${room}`;
+    expect(await schedule(f, bob, room)()).toMatchObject({
+      ok: false,
+      error: { _tag: "Forbidden" },
+    });
+    await due(f, id);
+    await processDue(f, id);
+    expect((await list(f, bob))[0]).toMatchObject({
+      status: "failed",
+      failureReason: "membership_ended",
+    });
   }));

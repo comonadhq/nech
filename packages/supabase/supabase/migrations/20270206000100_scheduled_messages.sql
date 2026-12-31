@@ -122,7 +122,7 @@ begin
   perform 1 from public.conversation_members m where m.workspace_id = w and m.conversation_id = c
     and (m.participant_id = p or m.participant_id = any(mentions) or chat_kind = 'dm') order by m.participant_id for share;
   if not exists (select 1 from public.conversation_members m where m.workspace_id = w and m.conversation_id = c
-      and m.participant_id = p and m.revoked_at is null)
+      and m.participant_id = p and m.revoked_at is null and m.role <> 'guest')
      or (chat_kind = 'dm' and not exists (
       select 1 from public.conversation_members m join public.participants a on a.workspace_id = w and a.id = m.participant_id
       where m.workspace_id = w and m.conversation_id = c and m.participant_id <> p and m.revoked_at is null and a.revoked_at is null
