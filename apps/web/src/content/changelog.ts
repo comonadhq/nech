@@ -448,6 +448,15 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 282,
   },
   {
+    id: "channel-sync",
+    date: "2026-12-31",
+    label: "New",
+    title: "Share channel messages with Slack, GitHub or Linear",
+    text: "Use the CLI or API to connect a channel. By default, a person decides which AI messages to share.",
+    points: ["Use nech messages send --no-sync to keep a note in Nech."],
+    pullRequest: 311,
+  },
+  {
     id: "channels-open-faster",
     date: "2026-12-25",
     label: "Better",

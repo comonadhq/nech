@@ -19,7 +19,7 @@ A direct Conversation cannot have one.
 
 Set `syncExternal` to false or use `nech messages send --no-sync` to keep
 one Message in Nech. Save the choice with the Message or the draft.
-A Message from outside always stays in Nech. Verify the signature before
+A Message from outside always stays in Nech. Check the signature before
 you read the body. Save the event ID and a hash of the body in the same
 transaction as the Message. Use a service Participant for the sender.
 
