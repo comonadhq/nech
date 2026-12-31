@@ -27,6 +27,7 @@ export interface Draft {
   readonly leftOutCount: number;
   readonly isAlsoForChannel: boolean;
   readonly messageKey: string;
+  readonly scheduleAt?: string | undefined;
   readonly mayHaveArrived: boolean;
 }
 
@@ -131,6 +132,7 @@ export const EMPTY_DRAFT: Draft = {
   leftOutCount: 0,
   isAlsoForChannel: false,
   messageKey: "",
+  scheduleAt: undefined,
   mayHaveArrived: false,
 };
 const NO_DRAFTS: readonly Draft[] = [];
@@ -467,7 +469,12 @@ export function createChatMemory(effects: ChatMemoryEffects): ChatMemory {
       drafts = new Map(drafts).set(
         key,
         isEmptyDraft(next)
-          ? { ...next, messageKey: "", mayHaveArrived: false }
+          ? {
+              ...next,
+              messageKey: "",
+              scheduleAt: undefined,
+              mayHaveArrived: false,
+            }
           : { ...next, messageKey: next.messageKey || crypto.randomUUID() },
       );
       announce();

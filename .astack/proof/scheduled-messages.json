@@ -80,6 +80,10 @@
       "obligation": "SCHEDULE-01"
     },
     {
+      "path": "apps/app/src/components/shell/chat-file-drop.tsx",
+      "obligation": "SCHEDULE-02"
+    },
+    {
       "path": "apps/app/src/components/shell/scheduled-messages.tsx",
       "obligation": "SCHEDULE-01"
     },
@@ -88,8 +92,20 @@
       "obligation": "SCHEDULE-01"
     },
     {
+      "path": "apps/app/src/lib/chat-memory.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
+      "path": "apps/app/src/lib/kept-texts.ts",
+      "obligation": "SCHEDULE-02"
+    },
+    {
       "path": "apps/app/src/lib/scheduled-messages.ts",
       "obligation": "SCHEDULE-01"
+    },
+    {
+      "path": "apps/app/tests/scheduled-messages.test.ts",
+      "obligation": "SCHEDULE-02"
     },
     {
       "path": "apps/web/src/content/changelog.ts",

@@ -1,4 +1,42 @@
-import { isRecord } from "./shared";
+import type { ScheduleMessageResponseDto } from "@nech/contracts";
+import { id, oneOf } from "./dto-guards";
+import { isRecord, readJsonSafe } from "./shared";
+
+type ScheduleOutcome =
+  | {
+      readonly kind: "confirmed";
+      readonly status: ScheduleMessageResponseDto["status"];
+    }
+  | { readonly kind: "rejected"; readonly status: number }
+  | { readonly kind: "uncertain" };
+
+const isStatus = oneOf("pending", "sent", "cancelled", "held", "failed");
+
+async function attemptSchedule(
+  post: () => Promise<Response>,
+): Promise<ScheduleOutcome> {
+  const res = await post().catch(() => null);
+  if (!res) return { kind: "uncertain" };
+  if (res.status >= 400 && res.status < 500 && res.status !== 408)
+    return { kind: "rejected", status: res.status };
+  const receipt = res.ok ? await readJsonSafe(res) : undefined;
+  return isRecord(receipt) &&
+    id(receipt.scheduledMessageId) &&
+    isStatus(receipt.status)
+    ? { kind: "confirmed", status: receipt.status }
+    : { kind: "uncertain" };
+}
+
+export async function submitSchedule(
+  post: () => Promise<Response>,
+  mode: "schedule" | "check",
+): Promise<ScheduleOutcome> {
+  const first = await attemptSchedule(post);
+  if (mode === "schedule" && first.kind !== "uncertain") return first;
+  const result = mode === "check" ? first : await attemptSchedule(post);
+  return result.kind === "confirmed" ? result : { kind: "uncertain" };
+}
+
 export function parseScheduledPreviews(raw: unknown) {
   if (!isRecord(raw) || !Array.isArray(raw.items)) return undefined;
   const items = [];

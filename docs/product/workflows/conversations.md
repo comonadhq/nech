@@ -45,6 +45,10 @@ Choose **In 1 hour**, **Tomorrow**, **In 3 days** or a local date and time.
 Select **Schedule message**. Open the count above the composer to see the
 time and text. Select **Cancel** to stop a pending message.
 
+If Nech cannot confirm the schedule, **Send** stays off for this draft.
+Select **Check again** to retry with the same text and time.
+**Clear draft** removes the text from the composer. It leaves any scheduled message in place.
+
 You also see messages your own AI scheduled. Guests cannot schedule a
 message. Nech checks access and the need for approval again when the
 message is due. A held draft appears in **Needs you**.

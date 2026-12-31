@@ -8,6 +8,7 @@ import {
   nullable,
   optional,
   string,
+  timestamp,
 } from "./dto-guards";
 
 const VERSION = 1;
@@ -24,6 +25,7 @@ type StoredDraft = AsItIs<{
   artefactVersionIds: "as it is";
   isAlsoForChannel: "as it is";
   messageKey: "as it is";
+  scheduleAt: "as it is";
   mayHaveArrived: "as it is";
   files: "only its name";
   leftOutCount: "not kept";
@@ -54,6 +56,7 @@ const isStored = exact<{
         artefactVersionIds: array(string),
         isAlsoForChannel: bool,
         messageKey: string,
+        scheduleAt: optional(timestamp),
         mayHaveArrived: bool,
         files: array(exact({ name: string, refusal: string })),
       }),
@@ -83,6 +86,7 @@ export function writeTexts(texts: readonly KeptText[]): string | null {
         artefactVersionIds: draft.artefactVersionIds,
         isAlsoForChannel: draft.isAlsoForChannel,
         messageKey: draft.messageKey,
+        scheduleAt: draft.scheduleAt,
         mayHaveArrived: draft.mayHaveArrived,
         files: draft.files.map(({ name, refusal }) => ({
           name,

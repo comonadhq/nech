@@ -6,6 +6,7 @@
     "packages/domain/tests/scheduled-messages.test.ts",
     "packages/runtime/tests/scheduled-messages.test.ts",
     "apps/worker/tests/scheduled-messages.test.ts",
+    "apps/app/tests/scheduled-messages.test.ts",
     "apps/app/e2e/scheduled-messages.spec.ts"
   ],
   "links": [
@@ -25,6 +26,10 @@
         "schedule-race",
         "schedule-send",
         "schedule-window",
+        "schedule-kept",
+        "schedule-retry",
+        "schedule-recover",
+        "schedule-rejection",
         "schedule-replay",
         "schedule-deadline",
         "schedule-worker",

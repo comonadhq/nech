@@ -12,6 +12,7 @@ import {
   DialogTitle,
   Input,
   Label,
+  toast,
 } from "@nech/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, ChevronDown } from "lucide-react";
@@ -21,10 +22,13 @@ import {
   parseScheduledPreviews,
   presetTime,
   sendTime,
+  submitSchedule,
 } from "../../lib/scheduled-messages";
+import { EPHEMERAL_MUTATION_OPTIONS } from "../../lib/ephemeral-mutation";
+import { restartQueries } from "../../lib/restart-queries";
 import { readJsonSafe } from "../../lib/shared";
 import { fetchWorkspaceApi } from "../../lib/workspace-fetch";
-import { useChatMemory } from "../chat-memory-provider";
+import { useChatMemory, useTextKeeper } from "../chat-memory-provider";
 
 function endpoint(scope: ChatScope) {
   return `/api/workspaces/${encodeURIComponent(scope.workspaceSlug)}/messages/scheduled`;
@@ -169,50 +173,121 @@ export function ScheduledMessages({ scope }: { scope: ChatScope }) {
   );
 }
 
+export function useSchedulePost(scope: ChatScope, draft: Draft) {
+  const memory = useChatMemory();
+  const keeper = useTextKeeper();
+  const client = useQueryClient();
+  return useMutation({
+    ...EPHEMERAL_MUTATION_OPTIONS,
+    mutationFn: async (sendAt: string | null) => {
+      if (!sendAt)
+        throw new Error("Choose a time from 1 minute to 30 days ahead.");
+      if (memory.getDraft(scope) !== draft) return;
+      const checking = draft.scheduleAt !== undefined;
+      if (!checking) memory.setDraft(scope, { scheduleAt: sendAt });
+      const locked = memory.getDraft(scope);
+      await keeper.save();
+      const body = JSON.stringify({
+        conversationId: scope.conversationId,
+        threadRootMessageId: scope.threadRootMessageId,
+        broadcastToChannel: draft.isAlsoForChannel,
+        idempotencyKey: draft.messageKey,
+        text: draft.text.trim(),
+        sendAt,
+      });
+      const result = await submitSchedule(
+        () =>
+          fetchWorkspaceApi(endpoint(scope), {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            signal: AbortSignal.timeout(30000),
+            body,
+          }),
+        checking ? "check" : "schedule",
+      );
+      if (result.kind === "rejected") {
+        if (memory.getDraft(scope) === locked)
+          memory.setDraft(scope, { scheduleAt: undefined });
+        throw new Error(
+          result.status === 409
+            ? "Check your scheduled messages before you try again."
+            : "Nech could not schedule this message. Check the time and try again.",
+        );
+      }
+      if (result.kind === "uncertain") return;
+      if (memory.getDraft(scope) === locked)
+        memory.setDraft(scope, EMPTY_DRAFT);
+      const words = {
+        pending: "Message scheduled for " + formatTime(sendAt) + ".",
+        sent: "Message sent.",
+        held: "Your message is waiting for approval.",
+        cancelled: "Message cancelled.",
+        failed: "Nech could not send this message.",
+      };
+      toast(words[result.status]);
+    },
+    onSettled: () => {
+      void keeper.save();
+      void restartQueries(client, queryKey(scope));
+    },
+  });
+}
+
+type SchedulePost = ReturnType<typeof useSchedulePost>;
+
+export function ScheduleNotice({
+  save,
+  sendAt,
+  clear,
+}: {
+  save: SchedulePost;
+  sendAt: string;
+  clear: () => void;
+}) {
+  return (
+    <Alert tone="warning" className="mb-2 shrink-0">
+      <AlertDescription>
+        {save.isPending
+          ? "Checking your schedule."
+          : "Nech could not confirm the schedule. Check again to retry. Clearing this draft keeps any scheduled message."}
+      </AlertDescription>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          className="max-sm:min-h-11"
+          disabled={save.isPending}
+          onClick={() => save.mutate(sendAt)}
+        >
+          Check again
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="max-sm:min-h-11"
+          disabled={save.isPending}
+          onClick={clear}
+        >
+          Clear draft
+        </Button>
+      </div>
+    </Alert>
+  );
+}
+
 export function ScheduleAction({
-  scope,
+  save,
   draft,
 }: {
-  scope: ChatScope;
+  save: SchedulePost;
   draft: Draft;
 }) {
-  const memory = useChatMemory();
-  const client = useQueryClient();
   const field = useId();
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
-  const save = useMutation({
-    mutationFn: async () => {
-      const sendAt = sendTime(value, Date.now());
-      if (!sendAt)
-        throw new Error("Choose a time from 1 minute to 30 days ahead.");
-      const res = await fetchWorkspaceApi(endpoint(scope), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          conversationId: scope.conversationId,
-          threadRootMessageId: scope.threadRootMessageId,
-          broadcastToChannel: draft.isAlsoForChannel,
-          idempotencyKey: draft.messageKey,
-          text: draft.text.trim(),
-          sendAt,
-        }),
-      }).catch(() => null);
-      if (!res?.ok)
-        throw new Error(
-          res?.status === 409
-            ? "Check your scheduled messages before you try again."
-            : "Nech could not confirm the schedule. Your draft is here. Try again.",
-        );
-      if (memory.getDraft(scope) === draft) memory.setDraft(scope, EMPTY_DRAFT);
-      return sendAt;
-    },
-    onSuccess: (sendAt) => {
-      setOpen(false);
-      announce("Message scheduled for " + formatTime(sendAt) + ".");
-      return client.invalidateQueries({ queryKey: queryKey(scope) });
-    },
-  });
+  if (draft.scheduleAt !== undefined && (!open || !save.isPending)) return null;
   return (
     <>
       <Button
@@ -300,7 +375,11 @@ export function ScheduleAction({
             <Button
               type="button"
               className="max-sm:min-h-11"
-              onClick={() => save.mutate()}
+              onClick={() =>
+                save.mutate(sendTime(value, Date.now()), {
+                  onSuccess: () => setOpen(false),
+                })
+              }
               disabled={!value || save.isPending}
             >
               Schedule message
