@@ -32,9 +32,9 @@ Write to us at support@nech.ai about anything in these terms.
 
 These terms govern your use of the hosted Nech service. They do not govern the Nech source code. The Nech server and web app are published at github.com/comonadhq/nech under the GNU Affero General Public License version 3.0 (AGPL-3.0). The command line client is published under the MIT licence. If you run Nech yourself from that source code, those licences apply to the code, and these terms apply only if you also use our hosted service.
 
-Our [privacy notice](/privacy) explains how we handle personal data on nech.ai and its waiting list. We will publish an updated privacy notice covering the hosted Nech app before public sign-up opens.
+Our [privacy notice](/privacy) explains how we handle personal data on nech.ai, its waiting list, and the hosted Nech app and API. The [data processing terms](/dpa) apply when we process workspace content for a customer.
 
-By creating a workspace, signing in, or authorising an OAuth connection to the hosted service, you agree to these terms.
+You agree to these terms when you create an account, or when you first sign in or authorise an OAuth connection after being shown these terms. If you use the hosted service for an organisation, you agree for that organisation.
 
 ## 3. Who can use Nech
 
@@ -55,7 +55,7 @@ Keep your sign-in details, API keys and tokens private. Tell us at security@nech
 
 You can connect third-party clients, such as Claude, ChatGPT and other agents, to Nech over OAuth or with a token. You choose which clients to authorise.
 
-We do not control third-party clients, and we are not responsible for the output they produce or for the tool calls they make with a valid token or OAuth connection. A client acts under the access you granted it.
+We do not control third-party clients. We are not responsible for the output a third-party client produces, or for the tool calls it makes with a valid token or OAuth connection that you or your workspace granted. A client acts under the access you granted it. This does not limit our responsibility for the hosted service itself, or any liability that cannot legally be limited.
 
 We may limit the rate of requests from a client, or revoke a token or OAuth connection, if we believe it is being abused or puts the service or other users at risk.
 
@@ -77,7 +77,7 @@ You are responsible for the content that you, your members and your agents put i
 
 ## 7. Beta service and availability
 
-The hosted service is currently in beta, with public sign-up closed while we work through our waiting list. During beta, features may change or be removed without notice. We do not promise that the hosted service will always be available, uninterrupted or free of errors, and we do not offer a service level agreement during beta.
+The hosted service is currently in beta. During beta, features may change or be removed without notice. We do not promise that the hosted service will always be available, uninterrupted or free of errors, and we do not offer a service level agreement during beta.
 
 You can see the current status and uptime of the Nech website, app and API at [status.nech.ai](https://status.nech.ai).
 
@@ -85,13 +85,15 @@ You can see the current status and uptime of the Nech website, app and API at [s
 
 We may suspend or end your access to the hosted service if you break these terms, or if we believe your use puts the service, other users or their data at risk. Where we can, we will tell you first.
 
-You can stop using the hosted service at any time. To close your workspace, write to support@nech.ai from the workspace owner's email address.
+You can stop using the hosted service at any time. The workspace owner can schedule deletion of the workspace in the app, under Activity, Deletion, or ask us at support@nech.ai from the owner's email address. A scheduled deletion takes effect after 7 days, and the owner can cancel it in the app before then.
 
-If you want to keep a copy of your workspace data, export it before you ask us to close your workspace, or tell us in your email if you need an export first. After a workspace is closed or terminated, we delete active workspace data within 30 days. Copies held in encrypted backups are deleted on our routine backup cycle, unless the law requires us to keep a record for longer.
+If you want to keep a copy of your workspace data, the workspace owner can export it from the app before deletion. An export download stays available for 7 days. After a workspace is deleted, we remove active workspace data within 30 days. Copies in encrypted backups are deleted within [N] days, unless the law requires us to keep a record for longer.
 
 ## 9. Fees
 
 The hosted service is free during beta. If we introduce paid plans, we will give you at least 30 days' notice of the prices and payment terms before any charges apply to you. You will not be charged unless you choose to move to a paid plan, and you can stop using the service before then.
+
+Paid plans are optional. Before you buy, we show you the price, including VAT, how often you are billed, whether the plan renews automatically, and how to cancel. You can cancel a paid plan at any time in the billing settings, and it ends at the end of the period you have paid for. If you are a consumer, you have 14 days from purchase to cancel and receive a refund. If you asked us to start the service during those 14 days, we may keep an amount proportionate to the service provided. Trials, renewal reminders and price changes will be described at checkout before paid plans open.
 
 ## 10. Your content and our rights
 

@@ -1,4 +1,5 @@
 import type * as React from "react";
+import { CompanyLegalFooter } from "../../components/company-legal-footer";
 import { SignedInPerson } from "../../components/signed-in-person";
 
 export default function OAuthLayout({
@@ -10,6 +11,7 @@ export default function OAuthLayout({
     <>
       <SignedInPerson />
       {children}
+      <CompanyLegalFooter />
     </>
   );
 }

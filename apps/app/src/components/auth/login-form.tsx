@@ -23,6 +23,7 @@ import { useMutation } from "@tanstack/react-query";
 import { LockKeyhole } from "lucide-react";
 import * as React from "react";
 import { BrandIcon } from "../brand-mark";
+import { CompanyLegalFooter, SignUpAgreement } from "../company-legal-footer";
 import { useOptionalQueryClient } from "../providers";
 import { useEarlyText } from "../use-early-text";
 import { startGoogleAuth, submitEmailAuth } from "./auth-api";
@@ -172,6 +173,8 @@ export function LoginForm({
                 : "Continue with Google"}
             </Button>
 
+            <SignUpAgreement />
+
             <div className="flex items-center gap-3">
               <Separator className="flex-1" />
               <span className="text-xs uppercase tracking-wider text-ink-muted">
@@ -288,6 +291,7 @@ export function LoginForm({
                   >
                     {submitting ? "Creating account..." : "Create account"}
                   </Button>
+                  <SignUpAgreement />
                 </form>
               </TabsPanel>
             </Tabs>
@@ -301,6 +305,7 @@ export function LoginForm({
           </CardContent>
         </Card>
       </div>
+      <CompanyLegalFooter />
     </main>
   );
 }

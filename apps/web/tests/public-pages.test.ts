@@ -13,7 +13,9 @@ import AgentGuide from "../src/app/docs/agents/[slug]/page";
 import AgentsHub from "../src/app/docs/agents/page";
 import DocsOverview from "../src/app/docs/page";
 import Security from "../src/app/docs/security/page";
+import DpaPage from "../src/app/dpa/page";
 import PrivacyNotice from "../src/app/privacy/page";
+import SubprocessorsPage from "../src/app/subprocessors/page";
 import Support from "../src/app/support/page";
 import Terms from "../src/app/terms/page";
 import A2aNote from "../src/app/updates/a2a-protocol-multi-provider-agents/page";
@@ -64,6 +66,8 @@ const PAGES_WITH_ANCHORS: ReadonlyMap<string, WebPage> = new Map([
   ["/docs/agents", () => createElement(AgentsHub)],
   ["/docs/security", () => createElement(Security)],
   ["/privacy", () => createElement(PrivacyNotice)],
+  ["/dpa", () => createElement(DpaPage)],
+  ["/subprocessors", () => createElement(SubprocessorsPage)],
   ["/support", () => createElement(Support)],
   ["/terms", () => createElement(Terms)],
   ["/updates", () => createElement(Updates)],
@@ -87,18 +91,18 @@ const LEGAL_WORDS = [
   {
     path: "/terms",
     Page: Terms,
-    words: 1324,
-    sha256: "c6f23c7ec68941e30258ba1aad5b7c18d2f64c42891b329cca9b840a24863016",
+    words: 1493,
+    sha256: "dd5b68ea96e6b6dd6e5322465041fc166d398cd34cc7acf7ca473b1db46b4004",
   },
   {
     path: "/privacy",
     Page: PrivacyNotice,
-    words: 980,
-    sha256: "3b2a8171e8664c60bbd13419fd7d9fead1aa111dd613486b4b703e94883f4e4d",
+    words: 1701,
+    sha256: "0abb7c36f4c1b25fa474d15c02cb59c716e61192fa49603d9062fbe936365c08",
   },
 ] as const;
 
-const LEGAL_DATE = /Last updated: 23 December 2026 /g;
+const LEGAL_DATE = /Last updated: 31 December 2026 /g;
 const NAVIGATION = /<nav\b[\s\S]*?<\/nav>/g;
 
 const withoutControl = (html: string) =>
@@ -108,7 +112,10 @@ const withoutControl = (html: string) =>
 
 function legalTextOf(text: string) {
   const dates = text.match(LEGAL_DATE) ?? [];
-  const legal = text.replace(LEGAL_DATE, "");
+  const legal = text
+    .replace(LEGAL_DATE, "")
+    .replaceAll("[", "")
+    .replaceAll("]", "");
   return {
     dates: dates.length,
     words: text.split(" ").length,
@@ -174,6 +181,7 @@ describe("what a reader keeps", () => {
         .replace(LINK_TARGET, "")
         .replace(/^\s*(?:#+|-)\s+/gm, "")
         .replaceAll("[", "")
+        .replaceAll("]", "")
         .replace(/\*\*/g, "")
         .replace(/\s+/g, " ")
         .trim();

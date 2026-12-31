@@ -16,7 +16,9 @@ import McpReference, * as mcp from "../src/app/docs/mcp/page";
 import * as quickstarts from "../src/app/docs/quickstarts/page";
 import * as security from "../src/app/docs/security/page";
 import * as shareable from "../src/app/docs/shareable-links/page";
+import * as dpa from "../src/app/dpa/page";
 import * as privacy from "../src/app/privacy/page";
+import * as subprocessors from "../src/app/subprocessors/page";
 import * as terms from "../src/app/terms/page";
 import * as support from "../src/app/support/page";
 import * as changelog from "../src/app/changelog/page";
@@ -164,6 +166,8 @@ describe("[control:seo-aeo] host, copy, structured data and analytics", () => {
       ["/docs/shareable-links", shareable.metadata],
       ["/privacy", privacy.metadata],
       ["/terms", terms.metadata],
+      ["/dpa", dpa.metadata],
+      ["/subprocessors", subprocessors.metadata],
       ["/support", support.metadata],
       ["/changelog", changelog.metadata],
       ["/updates", updates.metadata],

@@ -6,6 +6,7 @@ export const FRAME_IDS = [
   "footer-docs",
   "footer-compare",
   "footer-company",
+  "footer-legal",
 ] as const;
 
 export function headingId(title: string): string {

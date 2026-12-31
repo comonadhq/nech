@@ -330,7 +330,7 @@ describe("[control:public-copy-control] control of a page", () => {
       PageActions(publicPage(path));
     expect(
       PUBLIC_PATHS.filter((path) => menuOf(path).props.assistants === null),
-    ).toEqual(["/privacy", "/terms"]);
+    ).toEqual(["/privacy", "/terms", "/dpa", "/subprocessors"]);
   });
 
   test("with no script the control is one plain link to the Markdown", async () => {

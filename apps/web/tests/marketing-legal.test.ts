@@ -33,7 +33,7 @@ const ARTICLE_13_ITEMS: ReadonlyArray<
     "the controller and its contact",
     "Who is responsible",
     [
-      "Comonad Limited is the controller of your data",
+      "Comonad Limited is the controller",
       "registered with the Information Commissioner's Office, number ZB690438",
       "71-75 Shelton Street, Covent Garden, London WC2H 9JQ",
       "Write to privacy@nech.ai",
@@ -67,10 +67,11 @@ const ARTICLE_13_ITEMS: ReadonlyArray<
     "each recipient and what it holds",
     "Who receives it",
     [
-      "Resend sends the email and stores the waiting list in the United States. It holds your address, the agents you pressed, the form version and the times.",
-      "Vercel hosts this site. It can process your network address and browser details in the United States.",
+      "Resend sends waiting-list and service email, stores the waiting list, and handles email sent through a workspace email connection. United States.",
+      "Vercel hosts nech.ai and the app (London), and runs Vercel AI Gateway for internal AI features.",
       "Fly.io",
       "Upstash",
+      "Supabase",
       "Plausible Insights OÜ counts visits to this site",
     ],
   ],
@@ -78,7 +79,7 @@ const ARTICLE_13_ITEMS: ReadonlyArray<
     "the safeguard for each transfer",
     "Who receives it",
     [
-      "The EU standard contractual clauses and the UK Addendum cover the transfers to Resend and Vercel.",
+      "Where data goes outside the UK, we rely on UK adequacy regulations (for the EU and EEA) or on the EU standard contractual clauses with the UK Addendum, or the UK International Data Transfer Agreement, as set out in each provider's data processing terms.",
     ],
   ],
   [
@@ -240,6 +241,13 @@ describe("[control:marketing-legal] company details and privacy notice", () => {
           ["Terms", "/terms"],
         ],
       ],
+      [
+        "Legal",
+        [
+          ["Data processing", "/dpa"],
+          ["Subprocessors", "/subprocessors"],
+        ],
+      ],
     ]);
     expect(linksIn(html)).toContainEqual([
       "support@nech.ai",
@@ -281,7 +289,12 @@ describe("[control:marketing-legal] company details and privacy notice", () => {
         /<dt[^>]*>(.*?)<\/dt><dd>(.*?\.)[^<]*/g,
       ),
     ];
-    expect(rows.map(([, purpose, basis]) => [purpose, basis])).toEqual([
+    expect(
+      rows.map(([, purpose, basis]) => [
+        readableText(purpose ?? ""),
+        readableText(basis ?? ""),
+      ]),
+    ).toEqual([
       ["News about Nech and one invitation to sign up", "Consent."],
       [
         "One email to confirm the address, if you left the list before",
@@ -292,6 +305,34 @@ describe("[control:marketing-legal] company details and privacy notice", () => {
       ["A record of your choice", "Legitimate interests."],
       ["Delivery of this site", "Legitimate interests."],
       ["Measure visits to this site", "Legitimate interests."],
+      [
+        "Create and secure your account and workspace",
+        "Contract (to provide the service you asked for).",
+      ],
+      [
+        "Store and deliver workspace content, including to AI clients and guests you or the workspace authorise",
+        "Contract, on the workspace owner's instructions.",
+      ],
+      [
+        "Suggest memories and detect conflicting memories",
+        "Contract, on the workspace owner's instructions.",
+      ],
+      [
+        "Send service emails, such as invitations and notices about your account",
+        "Contract.",
+      ],
+      [
+        "Keep the service secure, prevent abuse and fix errors",
+        "Legitimate interests (keeping the service and its users safe).",
+      ],
+      [
+        "Keep audit records and meet legal duties",
+        "Legal obligation, and legitimate interests in keeping reliable records.",
+      ],
+      [
+        "Billing and tax records, if you buy a paid plan",
+        "Contract, and legal obligation.",
+      ],
     ]);
     expect(rows[0]?.[0]).toContain("You ask for both when you send the form.");
   });
@@ -309,15 +350,15 @@ describe("[control:marketing-legal] company details and privacy notice", () => {
   test("the notice links the agreement behind each transfer", () => {
     expect(linksIn(noticeSection("Who receives it"))).toEqual([
       ["Who receives it", "#who-receives-it"],
-      ["Resend data processing agreement", "https://resend.com/legal/dpa"],
-      ["Vercel data processing agreement", "https://vercel.com/legal/dpa"],
+      ["subprocessors", "/subprocessors"],
+      ["data processing terms", "/dpa"],
     ]);
   });
 
   test("the notice shows its date and stays open to search engines", () => {
     const html = renderToStaticMarkup(createElement(PrivacyNotice));
     expect(html).toContain(
-      '<time dateTime="2026-12-23">23 December 2026</time>',
+      '<time dateTime="2026-12-31">31 December 2026</time>',
     );
     expect(privacy.metadata).not.toHaveProperty("robots");
   });

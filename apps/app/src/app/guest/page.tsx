@@ -2,6 +2,7 @@ import { PORTAL_PREVIEWS } from "@nech/contracts";
 import type { Metadata } from "next";
 import type * as React from "react";
 import { BrandLockup } from "../../components/brand-mark";
+import { CompanyLegalFooter } from "../../components/company-legal-footer";
 import { GuestWebView } from "../../components/guest/guest-web-view";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,7 @@ export default function GuestPage(): React.JSX.Element {
         </div>
       </header>
       <GuestWebView />
+      <CompanyLegalFooter />
     </>
   );
 }

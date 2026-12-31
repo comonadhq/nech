@@ -30,13 +30,13 @@ Resend sends the waiting list email and stores the addresses in the United State
 
 Cookie-free Plausible Analytics counts visits to nech.ai. It processes that data in the European Union. It sets no cookie.
 
-## Startup validation
+## Internal AI
 
-Set \`NECH_RESIDENCY_ENFORCE\` to \`true\` to check configured origins at startup. Validation rejects invalid URLs and unapproved hosts. Its report omits credentials, paths, and query strings.
+Nech uses Vercel AI Gateway for internal features that suggest memories and detect conflicting memories. These features send the relevant workspace text to an AI model. Nech does not use workspace content to train AI models.
 
-## Processor endpoints
+## Other processors
 
-Approved scanner and telemetry endpoints use London Fly.io or Vercel hosts. Upstash uses EU regions and Sentry uses its German ingest host. AI Gateway has no approved host. Set \`NECH_AI_OFFLINE=1\` to use the offline model.`,
+Upstash holds short-lived rate-limit counters in the EU. Sentry receives error reports on its German ingest host. Google handles sign-in only if you choose "Continue with Google".`,
     },
   ],
 };

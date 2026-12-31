@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { Alert, AlertDescription, AlertTitle } from "@nech/ui";
 import { BrandLockup } from "../../../components/brand-mark";
+import { CompanyLegalFooter } from "../../../components/company-legal-footer";
 import { ConnectRedeemClient } from "../../../components/connect-redeem-client";
 import { ReloadButton } from "../../../components/reload-button";
 import { readConnectManifestForPage } from "../../../lib/api-client";
@@ -47,12 +48,16 @@ export default async function ConnectPage() {
           </AlertDescription>
         </Alert>
         <ReloadButton>Try again</ReloadButton>
+        <CompanyLegalFooter />
       </main>
     );
   return (
-    <ConnectRedeemClient
-      manifest={manifest}
-      chatHere={findGuestChatHere(await cookies())}
-    />
+    <>
+      <ConnectRedeemClient
+        manifest={manifest}
+        chatHere={findGuestChatHere(await cookies())}
+      />
+      <CompanyLegalFooter />
+    </>
   );
 }
