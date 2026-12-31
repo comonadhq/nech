@@ -12650,7 +12650,6 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "causationId",
               "postedAt",
               "threadRootMessageId",
-              "syncExternal",
               "broadcastToChannel",
               "replyCount",
               "latestReplyAt",
@@ -12659,6 +12658,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "deletedAt",
               "blocks",
               "mentions",
+              "syncExternal",
               "labels",
               "senderHandle",
               "latestReply"
@@ -13019,7 +13019,6 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "causationId",
               "postedAt",
               "threadRootMessageId",
-              "syncExternal",
               "broadcastToChannel",
               "replyCount",
               "latestReplyAt",
@@ -13028,6 +13027,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "deletedAt",
               "blocks",
               "mentions",
+              "syncExternal",
               "labels",
               "senderHandle",
               "latestReply"

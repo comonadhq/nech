@@ -11838,9 +11838,6 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
-                                "syncExternal": {
-                                  "type": "boolean"
-                                },
                                 "broadcastToChannel": {
                                   "type": "boolean"
                                 },
@@ -12619,6 +12616,9 @@ export const REFERENCE = {
                                   },
                                   "maxItems": 50
                                 },
+                                "syncExternal": {
+                                  "type": "boolean"
+                                },
                                 "labels": {
                                   "type": "array",
                                   "items": {
@@ -12852,7 +12852,6 @@ export const REFERENCE = {
                                 "causationId",
                                 "postedAt",
                                 "threadRootMessageId",
-                                "syncExternal",
                                 "broadcastToChannel",
                                 "replyCount",
                                 "latestReplyAt",
@@ -12861,6 +12860,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "syncExternal",
                                 "labels",
                                 "senderHandle",
                                 "latestReply"
@@ -12938,9 +12938,6 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
-                                "syncExternal": {
-                                  "type": "boolean"
-                                },
                                 "broadcastToChannel": {
                                   "type": "boolean"
                                 },
@@ -12987,6 +12984,9 @@ export const REFERENCE = {
                                 "mentions": {
                                   "type": "array",
                                   "items": false
+                                },
+                                "syncExternal": {
+                                  "type": "boolean"
                                 },
                                 "labels": {
                                   "type": "array",
@@ -13221,7 +13221,6 @@ export const REFERENCE = {
                                 "causationId",
                                 "postedAt",
                                 "threadRootMessageId",
-                                "syncExternal",
                                 "broadcastToChannel",
                                 "replyCount",
                                 "latestReplyAt",
@@ -13230,6 +13229,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "syncExternal",
                                 "labels",
                                 "senderHandle",
                                 "latestReply"
@@ -14233,9 +14233,6 @@ export const REFERENCE = {
                                   }
                                 ]
                               },
-                              "syncExternal": {
-                                "type": "boolean"
-                              },
                               "broadcastToChannel": {
                                 "type": "boolean"
                               },
@@ -15014,6 +15011,9 @@ export const REFERENCE = {
                                 },
                                 "maxItems": 50
                               },
+                              "syncExternal": {
+                                "type": "boolean"
+                              },
                               "labels": {
                                 "type": "array",
                                 "items": {
@@ -15247,7 +15247,6 @@ export const REFERENCE = {
                               "causationId",
                               "postedAt",
                               "threadRootMessageId",
-                              "syncExternal",
                               "broadcastToChannel",
                               "replyCount",
                               "latestReplyAt",
@@ -15256,6 +15255,7 @@ export const REFERENCE = {
                               "deletedAt",
                               "blocks",
                               "mentions",
+                              "syncExternal",
                               "labels",
                               "senderHandle",
                               "latestReply"
@@ -15333,9 +15333,6 @@ export const REFERENCE = {
                                   }
                                 ]
                               },
-                              "syncExternal": {
-                                "type": "boolean"
-                              },
                               "broadcastToChannel": {
                                 "type": "boolean"
                               },
@@ -15382,6 +15379,9 @@ export const REFERENCE = {
                               "mentions": {
                                 "type": "array",
                                 "items": false
+                              },
+                              "syncExternal": {
+                                "type": "boolean"
                               },
                               "labels": {
                                 "type": "array",
@@ -15616,7 +15616,6 @@ export const REFERENCE = {
                               "causationId",
                               "postedAt",
                               "threadRootMessageId",
-                              "syncExternal",
                               "broadcastToChannel",
                               "replyCount",
                               "latestReplyAt",
@@ -15625,6 +15624,7 @@ export const REFERENCE = {
                               "deletedAt",
                               "blocks",
                               "mentions",
+                              "syncExternal",
                               "labels",
                               "senderHandle",
                               "latestReply"
@@ -15761,9 +15761,6 @@ export const REFERENCE = {
                                       "type": "null"
                                     }
                                   ]
-                                },
-                                "syncExternal": {
-                                  "type": "boolean"
                                 },
                                 "broadcastToChannel": {
                                   "type": "boolean"
@@ -16543,6 +16540,9 @@ export const REFERENCE = {
                                   },
                                   "maxItems": 50
                                 },
+                                "syncExternal": {
+                                  "type": "boolean"
+                                },
                                 "labels": {
                                   "type": "array",
                                   "items": {
@@ -16776,7 +16776,6 @@ export const REFERENCE = {
                                 "causationId",
                                 "postedAt",
                                 "threadRootMessageId",
-                                "syncExternal",
                                 "broadcastToChannel",
                                 "replyCount",
                                 "latestReplyAt",
@@ -16785,6 +16784,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "syncExternal",
                                 "labels",
                                 "senderHandle",
                                 "latestReply"
@@ -16862,9 +16862,6 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
-                                "syncExternal": {
-                                  "type": "boolean"
-                                },
                                 "broadcastToChannel": {
                                   "type": "boolean"
                                 },
@@ -16911,6 +16908,9 @@ export const REFERENCE = {
                                 "mentions": {
                                   "type": "array",
                                   "items": false
+                                },
+                                "syncExternal": {
+                                  "type": "boolean"
                                 },
                                 "labels": {
                                   "type": "array",
@@ -17145,7 +17145,6 @@ export const REFERENCE = {
                                 "causationId",
                                 "postedAt",
                                 "threadRootMessageId",
-                                "syncExternal",
                                 "broadcastToChannel",
                                 "replyCount",
                                 "latestReplyAt",
@@ -17154,6 +17153,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "syncExternal",
                                 "labels",
                                 "senderHandle",
                                 "latestReply"
@@ -24371,9 +24371,6 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
-                                "syncExternal": {
-                                  "type": "boolean"
-                                },
                                 "broadcastToChannel": {
                                   "type": "boolean"
                                 },
@@ -25152,6 +25149,9 @@ export const REFERENCE = {
                                   },
                                   "maxItems": 50
                                 },
+                                "syncExternal": {
+                                  "type": "boolean"
+                                },
                                 "labels": {
                                   "type": "array",
                                   "items": {
@@ -25385,7 +25385,6 @@ export const REFERENCE = {
                                 "causationId",
                                 "postedAt",
                                 "threadRootMessageId",
-                                "syncExternal",
                                 "broadcastToChannel",
                                 "replyCount",
                                 "latestReplyAt",
@@ -25394,6 +25393,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "syncExternal",
                                 "labels",
                                 "senderHandle",
                                 "latestReply"
@@ -25471,9 +25471,6 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
-                                "syncExternal": {
-                                  "type": "boolean"
-                                },
                                 "broadcastToChannel": {
                                   "type": "boolean"
                                 },
@@ -25520,6 +25517,9 @@ export const REFERENCE = {
                                 "mentions": {
                                   "type": "array",
                                   "items": false
+                                },
+                                "syncExternal": {
+                                  "type": "boolean"
                                 },
                                 "labels": {
                                   "type": "array",
@@ -25754,7 +25754,6 @@ export const REFERENCE = {
                                 "causationId",
                                 "postedAt",
                                 "threadRootMessageId",
-                                "syncExternal",
                                 "broadcastToChannel",
                                 "replyCount",
                                 "latestReplyAt",
@@ -25763,6 +25762,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "syncExternal",
                                 "labels",
                                 "senderHandle",
                                 "latestReply"
@@ -32077,9 +32077,6 @@ export const REFERENCE = {
                                         }
                                       ]
                                     },
-                                    "syncExternal": {
-                                      "type": "boolean"
-                                    },
                                     "broadcastToChannel": {
                                       "type": "boolean"
                                     },
@@ -32858,6 +32855,9 @@ export const REFERENCE = {
                                       },
                                       "maxItems": 50
                                     },
+                                    "syncExternal": {
+                                      "type": "boolean"
+                                    },
                                     "labels": {
                                       "type": "array",
                                       "items": {
@@ -33091,7 +33091,6 @@ export const REFERENCE = {
                                     "causationId",
                                     "postedAt",
                                     "threadRootMessageId",
-                                    "syncExternal",
                                     "broadcastToChannel",
                                     "replyCount",
                                     "latestReplyAt",
@@ -33100,6 +33099,7 @@ export const REFERENCE = {
                                     "deletedAt",
                                     "blocks",
                                     "mentions",
+                                    "syncExternal",
                                     "labels",
                                     "senderHandle",
                                     "latestReply"
@@ -33177,9 +33177,6 @@ export const REFERENCE = {
                                         }
                                       ]
                                     },
-                                    "syncExternal": {
-                                      "type": "boolean"
-                                    },
                                     "broadcastToChannel": {
                                       "type": "boolean"
                                     },
@@ -33226,6 +33223,9 @@ export const REFERENCE = {
                                     "mentions": {
                                       "type": "array",
                                       "items": false
+                                    },
+                                    "syncExternal": {
+                                      "type": "boolean"
                                     },
                                     "labels": {
                                       "type": "array",
@@ -33460,7 +33460,6 @@ export const REFERENCE = {
                                     "causationId",
                                     "postedAt",
                                     "threadRootMessageId",
-                                    "syncExternal",
                                     "broadcastToChannel",
                                     "replyCount",
                                     "latestReplyAt",
@@ -33469,6 +33468,7 @@ export const REFERENCE = {
                                     "deletedAt",
                                     "blocks",
                                     "mentions",
+                                    "syncExternal",
                                     "labels",
                                     "senderHandle",
                                     "latestReply"
@@ -33799,9 +33799,6 @@ export const REFERENCE = {
                                         }
                                       ]
                                     },
-                                    "syncExternal": {
-                                      "type": "boolean"
-                                    },
                                     "broadcastToChannel": {
                                       "type": "boolean"
                                     },
@@ -34580,6 +34577,9 @@ export const REFERENCE = {
                                       },
                                       "maxItems": 50
                                     },
+                                    "syncExternal": {
+                                      "type": "boolean"
+                                    },
                                     "labels": {
                                       "type": "array",
                                       "items": {
@@ -34813,7 +34813,6 @@ export const REFERENCE = {
                                     "causationId",
                                     "postedAt",
                                     "threadRootMessageId",
-                                    "syncExternal",
                                     "broadcastToChannel",
                                     "replyCount",
                                     "latestReplyAt",
@@ -34822,6 +34821,7 @@ export const REFERENCE = {
                                     "deletedAt",
                                     "blocks",
                                     "mentions",
+                                    "syncExternal",
                                     "labels",
                                     "senderHandle",
                                     "latestReply"
@@ -34899,9 +34899,6 @@ export const REFERENCE = {
                                         }
                                       ]
                                     },
-                                    "syncExternal": {
-                                      "type": "boolean"
-                                    },
                                     "broadcastToChannel": {
                                       "type": "boolean"
                                     },
@@ -34948,6 +34945,9 @@ export const REFERENCE = {
                                     "mentions": {
                                       "type": "array",
                                       "items": false
+                                    },
+                                    "syncExternal": {
+                                      "type": "boolean"
                                     },
                                     "labels": {
                                       "type": "array",
@@ -35182,7 +35182,6 @@ export const REFERENCE = {
                                     "causationId",
                                     "postedAt",
                                     "threadRootMessageId",
-                                    "syncExternal",
                                     "broadcastToChannel",
                                     "replyCount",
                                     "latestReplyAt",
@@ -35191,6 +35190,7 @@ export const REFERENCE = {
                                     "deletedAt",
                                     "blocks",
                                     "mentions",
+                                    "syncExternal",
                                     "labels",
                                     "senderHandle",
                                     "latestReply"
@@ -73473,9 +73473,6 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
-                                "syncExternal": {
-                                  "type": "boolean"
-                                },
                                 "broadcastToChannel": {
                                   "type": "boolean"
                                 },
@@ -74254,6 +74251,9 @@ export const REFERENCE = {
                                   },
                                   "maxItems": 50
                                 },
+                                "syncExternal": {
+                                  "type": "boolean"
+                                },
                                 "labels": {
                                   "type": "array",
                                   "items": {
@@ -74487,7 +74487,6 @@ export const REFERENCE = {
                                 "causationId",
                                 "postedAt",
                                 "threadRootMessageId",
-                                "syncExternal",
                                 "broadcastToChannel",
                                 "replyCount",
                                 "latestReplyAt",
@@ -74496,6 +74495,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "syncExternal",
                                 "labels",
                                 "senderHandle",
                                 "latestReply"
@@ -74573,9 +74573,6 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
-                                "syncExternal": {
-                                  "type": "boolean"
-                                },
                                 "broadcastToChannel": {
                                   "type": "boolean"
                                 },
@@ -74622,6 +74619,9 @@ export const REFERENCE = {
                                 "mentions": {
                                   "type": "array",
                                   "items": false
+                                },
+                                "syncExternal": {
+                                  "type": "boolean"
                                 },
                                 "labels": {
                                   "type": "array",
@@ -74856,7 +74856,6 @@ export const REFERENCE = {
                                 "causationId",
                                 "postedAt",
                                 "threadRootMessageId",
-                                "syncExternal",
                                 "broadcastToChannel",
                                 "replyCount",
                                 "latestReplyAt",
@@ -74865,6 +74864,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "syncExternal",
                                 "labels",
                                 "senderHandle",
                                 "latestReply"
@@ -75132,9 +75132,6 @@ export const REFERENCE = {
                                     "type": "null"
                                   }
                                 ]
-                              },
-                              "syncExternal": {
-                                "type": "boolean"
                               },
                               "broadcastToChannel": {
                                 "type": "boolean"
@@ -75914,6 +75911,9 @@ export const REFERENCE = {
                                 },
                                 "maxItems": 50
                               },
+                              "syncExternal": {
+                                "type": "boolean"
+                              },
                               "labels": {
                                 "type": "array",
                                 "items": {
@@ -76147,7 +76147,6 @@ export const REFERENCE = {
                               "causationId",
                               "postedAt",
                               "threadRootMessageId",
-                              "syncExternal",
                               "broadcastToChannel",
                               "replyCount",
                               "latestReplyAt",
@@ -76156,6 +76155,7 @@ export const REFERENCE = {
                               "deletedAt",
                               "blocks",
                               "mentions",
+                              "syncExternal",
                               "labels",
                               "senderHandle",
                               "latestReply"
@@ -76233,9 +76233,6 @@ export const REFERENCE = {
                                   }
                                 ]
                               },
-                              "syncExternal": {
-                                "type": "boolean"
-                              },
                               "broadcastToChannel": {
                                 "type": "boolean"
                               },
@@ -76282,6 +76279,9 @@ export const REFERENCE = {
                               "mentions": {
                                 "type": "array",
                                 "items": false
+                              },
+                              "syncExternal": {
+                                "type": "boolean"
                               },
                               "labels": {
                                 "type": "array",
@@ -76516,7 +76516,6 @@ export const REFERENCE = {
                               "causationId",
                               "postedAt",
                               "threadRootMessageId",
-                              "syncExternal",
                               "broadcastToChannel",
                               "replyCount",
                               "latestReplyAt",
@@ -76525,6 +76524,7 @@ export const REFERENCE = {
                               "deletedAt",
                               "blocks",
                               "mentions",
+                              "syncExternal",
                               "labels",
                               "senderHandle",
                               "latestReply"
@@ -76661,9 +76661,6 @@ export const REFERENCE = {
                                       "type": "null"
                                     }
                                   ]
-                                },
-                                "syncExternal": {
-                                  "type": "boolean"
                                 },
                                 "broadcastToChannel": {
                                   "type": "boolean"
@@ -77443,6 +77440,9 @@ export const REFERENCE = {
                                   },
                                   "maxItems": 50
                                 },
+                                "syncExternal": {
+                                  "type": "boolean"
+                                },
                                 "labels": {
                                   "type": "array",
                                   "items": {
@@ -77676,7 +77676,6 @@ export const REFERENCE = {
                                 "causationId",
                                 "postedAt",
                                 "threadRootMessageId",
-                                "syncExternal",
                                 "broadcastToChannel",
                                 "replyCount",
                                 "latestReplyAt",
@@ -77685,6 +77684,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "syncExternal",
                                 "labels",
                                 "senderHandle",
                                 "latestReply"
@@ -77762,9 +77762,6 @@ export const REFERENCE = {
                                     }
                                   ]
                                 },
-                                "syncExternal": {
-                                  "type": "boolean"
-                                },
                                 "broadcastToChannel": {
                                   "type": "boolean"
                                 },
@@ -77811,6 +77808,9 @@ export const REFERENCE = {
                                 "mentions": {
                                   "type": "array",
                                   "items": false
+                                },
+                                "syncExternal": {
+                                  "type": "boolean"
                                 },
                                 "labels": {
                                   "type": "array",
@@ -78045,7 +78045,6 @@ export const REFERENCE = {
                                 "causationId",
                                 "postedAt",
                                 "threadRootMessageId",
-                                "syncExternal",
                                 "broadcastToChannel",
                                 "replyCount",
                                 "latestReplyAt",
@@ -78054,6 +78053,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "syncExternal",
                                 "labels",
                                 "senderHandle",
                                 "latestReply"

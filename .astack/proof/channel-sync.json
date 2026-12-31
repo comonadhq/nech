@@ -168,10 +168,6 @@
       "obligation": "SYNC-02"
     },
     {
-      "path": "packages/db/src/delivery.ts",
-      "obligation": "SYNC-03"
-    },
-    {
       "path": "packages/db/src/index.ts",
       "obligation": "SYNC-02"
     },

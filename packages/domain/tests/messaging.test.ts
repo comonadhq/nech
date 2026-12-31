@@ -1058,7 +1058,6 @@ describe("packages/domain messaging contracts and aggregate", () => {
       "causationId",
       "postedAt",
       "threadRootMessageId",
-      "syncExternal",
       "broadcastToChannel",
       "replyCount",
       "latestReplyAt",
@@ -1077,6 +1076,7 @@ describe("packages/domain messaging contracts and aggregate", () => {
     ).toBe(true);
 
     const conversation = toConversationMessageWireRecord(hydrated);
+    expect(conversation.syncExternal).toBeTrue();
     expect(conversation.labels).toEqual([]);
     expect(conversation.senderHandle).toBe("alice");
     expect(conversation.latestReply).toEqual({

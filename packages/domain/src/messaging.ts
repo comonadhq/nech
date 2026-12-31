@@ -418,7 +418,6 @@ const LIVE_MESSAGE_CORE_FIELDS = {
   causationId: Schema.NullOr(UuidStringSchema),
   postedAt: IsoUtcTimestampSchema,
   threadRootMessageId: Schema.NullOr(UuidStringSchema),
-  syncExternal: Schema.Boolean,
   broadcastToChannel: Schema.Boolean,
   replyCount: NonNegativeIntSchema,
   latestReplyAt: Schema.NullOr(IsoUtcTimestampSchema),
@@ -446,7 +445,6 @@ const DELETED_MESSAGE_CORE_FIELDS = {
   causationId: Schema.Null,
   postedAt: IsoUtcTimestampSchema,
   threadRootMessageId: Schema.NullOr(UuidStringSchema),
-  syncExternal: Schema.Boolean,
   broadcastToChannel: Schema.Boolean,
   replyCount: NonNegativeIntSchema,
   latestReplyAt: Schema.NullOr(IsoUtcTimestampSchema),
@@ -780,6 +778,7 @@ export function parseMessageReaction(
 }
 
 const HYDRATED_MESSAGE_FIELDS = {
+  syncExternal: Schema.Boolean,
   labels: Schema.Array(ThreadLabelSchema),
   reactions: Schema.optionalKey(Schema.Array(ReactionSummarySchema)),
   senderHandle: Schema.NullOr(HandleSchema),
@@ -1497,7 +1496,6 @@ export interface LiveDeliveryMessageSnapshot {
   readonly causationId: string | null;
   readonly postedAt: Date;
   readonly threadRootMessageId: MessageId | null;
-  readonly syncExternal?: boolean | undefined;
   readonly broadcastToChannel: boolean;
   readonly replyCount: number;
   readonly latestReplyAt: Date | null;
@@ -1523,7 +1521,6 @@ export interface DeletedDeliveryMessageSnapshot {
   readonly causationId: null;
   readonly postedAt: Date;
   readonly threadRootMessageId: MessageId | null;
-  readonly syncExternal?: boolean | undefined;
   readonly broadcastToChannel: boolean;
   readonly replyCount: number;
   readonly latestReplyAt: Date | null;
@@ -1552,6 +1549,7 @@ export interface ThreadReplyPreviewSnapshot {
 }
 
 interface HydratedMessageSnapshotFields {
+  readonly syncExternal?: boolean | undefined;
   readonly labels?: readonly ThreadLabel[];
   readonly reactions?: readonly ReactionSummary[];
   readonly senderHandle: string | null;
@@ -2355,6 +2353,7 @@ export function toConversationMessageWireRecord(
 ): ConversationMessage {
   return {
     ...toDeliveryMessageWireRecord(message),
+    syncExternal: message.syncExternal ?? true,
     labels: message.labels ?? [],
     ...(message.reactions === undefined
       ? {}
@@ -2413,7 +2412,6 @@ export function toDeliveryMessageWireRecord(
         causationId: message.causationId,
         postedAt: message.postedAt.toISOString(),
         threadRootMessageId: message.threadRootMessageId,
-        syncExternal: message.syncExternal ?? true,
         broadcastToChannel: message.broadcastToChannel,
         replyCount: message.replyCount,
         latestReplyAt:
@@ -2448,7 +2446,6 @@ export function toDeliveryMessageWireRecord(
         causationId: null,
         postedAt: message.postedAt.toISOString(),
         threadRootMessageId: message.threadRootMessageId,
-        syncExternal: message.syncExternal ?? true,
         broadcastToChannel: message.broadcastToChannel,
         replyCount: message.replyCount,
         latestReplyAt:
