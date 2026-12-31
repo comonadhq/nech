@@ -71536,6 +71536,16 @@ export const REFERENCE = {
                                 }
                               ]
                             },
+                            "groupPath": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "archivedAt": {
                               "anyOf": [
                                 {
@@ -71886,6 +71896,16 @@ export const REFERENCE = {
                               {
                                 "type": "string",
                                 "maxLength": 1000
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "groupPath": {
+                            "anyOf": [
+                              {
+                                "type": "string"
                               },
                               {
                                 "type": "null"

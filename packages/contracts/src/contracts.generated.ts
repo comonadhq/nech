@@ -8956,6 +8956,7 @@ export interface OversightListConversationsResponseDto {
     readonly archivedAt: string | null;
     readonly conversationId: string;
     readonly createdAt: string;
+    readonly groupPath?: string | null;
     readonly kind: "public_channel" | "private_channel" | "dm" | "group_dm";
     readonly lastMessageAt: string | null;
     readonly lastSequence: string;
@@ -8999,6 +9000,7 @@ export interface OversightGetConversationResponseDto {
     readonly archivedAt: string | null;
     readonly conversationId: string;
     readonly createdAt: string;
+    readonly groupPath?: string | null;
     readonly kind: "public_channel" | "private_channel" | "dm" | "group_dm";
     readonly lastMessageAt: string | null;
     readonly lastSequence: string;

@@ -24,6 +24,7 @@
         "sandbox-doors",
         "sandbox-cli",
         "sandbox-service",
+        "sandbox-agent-group",
         "wait-isolation",
         "b09-inbox-privacy-api"
       ]

@@ -8,7 +8,10 @@ import { parseOversightListConversationsResponse } from "../../lib/oversight-mod
 import { parseWorkspaceShellView } from "../../lib/workspace-shell-model";
 interface Props {
   readonly workspaceSlug: string;
-  readonly connection: ConnectionSummaryDto;
+  readonly connection: Pick<
+    ConnectionSummaryDto,
+    "participantId" | "participantKind"
+  >;
   readonly channels: readonly WorkspaceShellChannelDto[];
 }
 type Channel = Pick<
@@ -72,7 +75,10 @@ export async function eligible(
           result.push({
             conversationId: room.conversationId,
             name: room.name,
-            groupPath: paths.get(room.conversationId) ?? null,
+            groupPath:
+              room.groupPath === undefined
+                ? (paths.get(room.conversationId) ?? null)
+                : room.groupPath,
           });
       }
       if (!page.hasMore || !page.nextCursor) break;

@@ -32,6 +32,10 @@
       "obligation": "GROUP-01"
     },
     {
+      "path": "apps/api/tests/b02-oversight.test.ts",
+      "obligation": "GROUP-02"
+    },
+    {
       "path": "apps/api/tests/b22-doors.test.ts",
       "obligation": "GROUP-01"
     },
@@ -118,6 +122,10 @@
     {
       "path": "apps/app/src/lib/chats-model.ts",
       "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/src/lib/oversight-model.ts",
+      "obligation": "GROUP-02"
     },
     {
       "path": "apps/app/src/lib/workspace-shell-model.ts",
@@ -366,6 +374,10 @@
     {
       "path": "packages/domain/src/messaging.ts",
       "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/domain/src/oversight.ts",
+      "obligation": "GROUP-02"
     },
     {
       "path": "packages/domain/src/workspace-shell.ts",
