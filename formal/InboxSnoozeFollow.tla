@@ -2,8 +2,8 @@
 EXTENDS Naturals
 
 People == {"Alice", "Bob"}
-VARIABLES clock, seq, until, cutoff, following, lastOther, mentioned, leak, wrongWrite
-vars == <<clock, seq, until, cutoff, following, lastOther, mentioned, leak, wrongWrite>>
+VARIABLES clock, seq, until, cutoff, following, lastOther, authorOfLast, mentioned, leak, wrongWrite
+vars == <<clock, seq, until, cutoff, following, lastOther, authorOfLast, mentioned, leak, wrongWrite>>
 
 Init ==
     /\ clock = 0
@@ -12,6 +12,7 @@ Init ==
     /\ cutoff = [p \in People |-> 0]
     /\ following = [p \in People |-> TRUE]
     /\ lastOther = [p \in People |-> 0]
+    /\ authorOfLast = "none"
     /\ mentioned = {}
     /\ leak = FALSE
     /\ wrongWrite = FALSE
@@ -19,7 +20,7 @@ Init ==
 Read(viewer, owner) ==
     /\ viewer = owner
     /\ leak' = (viewer # owner)
-    /\ UNCHANGED <<clock, seq, until, cutoff, following, lastOther, mentioned, wrongWrite>>
+    /\ UNCHANGED <<clock, seq, until, cutoff, following, lastOther, authorOfLast, mentioned, wrongWrite>>
 
 Change(viewer, owner, op) ==
     /\ viewer = owner
@@ -32,13 +33,14 @@ Change(viewer, owner, op) ==
          CASE op = "follow" -> TRUE [] op = "mute" -> FALSE [] OTHER -> @]
     /\ wrongWrite' = (\E p \in People \ {viewer} :
           <<until'[p],cutoff'[p],following'[p]>> # <<until[p],cutoff[p],following[p]>>)
-    /\ UNCHANGED <<clock, seq, lastOther, mentioned, leak>>
+    /\ UNCHANGED <<clock, seq, lastOther, authorOfLast, mentioned, leak>>
 
 Reply(author, recipients) ==
     /\ seq < 3
     /\ recipients \subseteq People \ {author}
     /\ seq' = seq + 1
     /\ lastOther' = [p \in People |-> IF author # p THEN seq' ELSE lastOther[p]]
+    /\ authorOfLast' = author
     /\ mentioned' = recipients
     /\ following' = [following EXCEPT ![author] = TRUE]
     /\ UNCHANGED <<clock, until, cutoff, leak, wrongWrite>>
@@ -46,7 +48,7 @@ Reply(author, recipients) ==
 Tick ==
     /\ clock < 2
     /\ clock' = clock + 1
-    /\ UNCHANGED <<seq, until, cutoff, following, lastOther, mentioned, leak, wrongWrite>>
+    /\ UNCHANGED <<seq, until, cutoff, following, lastOther, authorOfLast, mentioned, leak, wrongWrite>>
 
 Next ==
     \/ \E v, p \in People : Read(v,p) \/ (\E op \in {"snooze","wake","follow","mute"} : Change(v,p,op))
@@ -60,9 +62,10 @@ Visible(p) == lastOther[p] = seq /\ ~(Asleep(p) /\ seq <= cutoff[p])
 Spec == Init /\ [][Next]_vars
 TypeOK == clock \in 0..2 /\ seq \in 1..3 /\ until \in [People -> 0..3]
           /\ cutoff \in [People -> 0..seq] /\ following \in [People -> BOOLEAN]
+          /\ authorOfLast \in People \cup {"none"}
           /\ lastOther \in [People -> 0..seq] /\ mentioned \subseteq People
 Privacy == ~leak /\ ~wrongWrite
-EarlyWake == \A p \in People : (clock < until[p] /\ lastOther[p] > cutoff[p]) => ~Asleep(p)
+EarlyWake == \A p \in People : (clock < until[p] /\ authorOfLast # p /\ seq > cutoff[p]) => ~Asleep(p)
 Expiry == \A p \in People : clock >= until[p] => ~Asleep(p)
-MentionBreakthrough == \A p \in mentioned : lastOther[p] > cutoff[p] => Visible(p)
+MentionBreakthrough == \A p \in mentioned : seq > cutoff[p] => Visible(p)
 ====

@@ -1,0 +1,111 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/inbox-snooze-follow.md"],
+  "tests": [
+    "packages/db/tests/inbox-preference.test.ts",
+    "packages/domain/tests/inbox-preference.test.ts",
+    "apps/app/e2e/inbox-snooze-follow.spec.ts",
+    "apps/api/tests/deliveries-inbox.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "INBOX-01",
+      "controls": ["thread-private", "snooze-expiry"]
+    },
+    {
+      "criterion": "INBOX-02",
+      "controls": ["snooze-window", "thread-preference", "snooze-inbox"]
+    },
+    {
+      "criterion": "INBOX-03",
+      "controls": ["thread-mute", "mute-wait"]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b09-delivery-doors",
+      "kind": "regression",
+      "reason": "This test also checks existing inbox and delivery behavior."
+    },
+    {
+      "control": "b09-delivery-list-cursor",
+      "kind": "regression",
+      "reason": "This test also checks existing inbox and delivery behavior."
+    },
+    {
+      "control": "b09-enqueue-api",
+      "kind": "regression",
+      "reason": "This test also checks existing inbox and delivery behavior."
+    },
+    {
+      "control": "b09-inbox-deletions-api",
+      "kind": "regression",
+      "reason": "This test also checks existing inbox and delivery behavior."
+    },
+    {
+      "control": "b09-inbox-door-parity",
+      "kind": "regression",
+      "reason": "This test also checks existing inbox and delivery behavior."
+    },
+    {
+      "control": "b09-inbox-privacy-api",
+      "kind": "regression",
+      "reason": "This test also checks existing inbox and delivery behavior."
+    },
+    {
+      "control": "b09-redrive-audit-api",
+      "kind": "regression",
+      "reason": "This test also checks existing inbox and delivery behavior."
+    },
+    {
+      "control": "b09-redrive-selection-api",
+      "kind": "regression",
+      "reason": "This test also checks existing inbox and delivery behavior."
+    },
+    {
+      "control": "reaction-inbox",
+      "kind": "regression",
+      "reason": "This test also checks existing inbox and delivery behavior."
+    },
+    {
+      "control": "wait-cap",
+      "kind": "regression",
+      "reason": "This test also checks existing inbox and delivery behavior."
+    },
+    {
+      "control": "wait-credential",
+      "kind": "regression",
+      "reason": "This test also checks existing inbox and delivery behavior."
+    },
+    {
+      "control": "wait-isolation",
+      "kind": "regression",
+      "reason": "This test also checks existing inbox and delivery behavior."
+    },
+    {
+      "control": "wait-listen",
+      "kind": "regression",
+      "reason": "This test also checks existing inbox and delivery behavior."
+    },
+    {
+      "control": "wait-live",
+      "kind": "regression",
+      "reason": "This test also checks existing inbox and delivery behavior."
+    },
+    {
+      "control": "wait-membership",
+      "kind": "regression",
+      "reason": "This test also checks existing inbox and delivery behavior."
+    },
+    {
+      "control": "wait-race",
+      "kind": "regression",
+      "reason": "This test also checks existing inbox and delivery behavior."
+    },
+    {
+      "control": "wait-shutdown",
+      "kind": "regression",
+      "reason": "This test also checks existing inbox and delivery behavior."
+    }
+  ]
+}

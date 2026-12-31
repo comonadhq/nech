@@ -1047,6 +1047,7 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
     conversationId: string,
     threadRootMessageId?: string,
     headers = ownerAHeaders(),
+    mentionParticipantIds?: readonly string[],
   ) {
     const res = await app.request("/v1/messages", {
       method: "POST",
@@ -1054,6 +1055,7 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
       body: JSON.stringify({
         conversationId,
         threadRootMessageId,
+        mentionParticipantIds,
         idempotencyKey: randomUUID(),
         blocks: [{ type: "text", text: "Waiting for a reply" }],
       }),
@@ -1104,8 +1106,37 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
     expect((await snooze(reply)).status).toBe(400);
     expect(
       await readJsonObj(await wait(cursor + "&timeoutSeconds=0")),
-    ).toMatchObject({ changed: true });
+    ).toMatchObject({
+      changed: true,
+      items: [{ message: { id: root } }, { message: { id: reply } }],
+    });
     expect(await poll("&snoozedOnly=true")).toMatchObject({ items: [] });
+  });
+  test("[control:mute-wait] poll and wait skip muted replies before limiting the page and keep direct mentions", async () => {
+    const root = await send(convPublicAId);
+    const { nextCursor } = await readJsonObj(await wait("timeoutSeconds=0"));
+    const response = await app.request(
+      "/v1/inbox/threads/" + root + "/follow",
+      { method: "DELETE", headers: memberAHeaders() },
+    );
+    expect(response.status).toBe(200);
+    const cursor = "afterCursor=" + String(nextCursor) + "&limit=1";
+    await send(convPublicAId, root);
+    expect(
+      await readJsonObj(await wait(cursor + "&timeoutSeconds=0")),
+    ).toMatchObject({ changed: false, nextCursor });
+    const mention = await send(convPublicAId, root, ownerAHeaders(), [
+      partMemberAId,
+    ]);
+    for (const result of [
+      await wait(cursor + "&timeoutSeconds=0"),
+      await app.request("/v1/inbox?" + cursor, { headers: memberAHeaders() }),
+    ]) {
+      expect(await readJsonObj(result)).toMatchObject({
+        items: [{ message: { id: mention } }],
+        hasMore: false,
+      });
+    }
   });
   test("[control:snooze-expiry] a quiet wait rechecks a snoozed item on expiry", async () => {
     const { nextCursor } = await readJsonObj(await wait("timeoutSeconds=0"));

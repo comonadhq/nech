@@ -21,7 +21,7 @@ test("[control:b20-migration-copy] migration matches the declarative schema byte
 
 test("[control:b20-schema-counts] adapter tables force RLS and the worker payload preserves transport and payload fields", () =>
   fixture(async ({ admin }) => {
-    expect(Object.keys(publicSchema)).toHaveLength(47);
+    expect(Object.keys(publicSchema)).toHaveLength(48);
     expect(
       first(
         await admin`select

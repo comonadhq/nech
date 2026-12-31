@@ -1280,6 +1280,18 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 302,
   },
   {
+    id: "thread-snooze-and-mute",
+    date: "2026-12-31",
+    label: "New",
+    title: "Choose when a thread returns to your inbox",
+    text: "Snooze a thread for an hour, three hours or until tomorrow.",
+    points: [
+      "A reply from someone else brings the thread back early.",
+      "Mute replies to hear only when someone mentions you.",
+    ],
+    pullRequest: 305,
+  },
+  {
     id: "tool-behind-a-message",
     date: "2026-12-23",
     label: "New",

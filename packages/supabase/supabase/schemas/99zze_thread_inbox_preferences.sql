@@ -51,7 +51,7 @@ drop policy if exists thread_inbox_preferences_select_member on public.thread_in
 create policy thread_inbox_preferences_select_member on public.thread_inbox_preferences for select to nech_tenant
   using (
     workspace_id = (select private.current_workspace_id() as current_workspace_id)
-    and participant_id = (select private.current_participant_id())
+    and participant_id = (select private.current_participant_id() as current_participant_id)
     and conversation_id in (select private.member_conversation_ids() as member_conversation_ids)
     and exists (
       select 1 from public.messages m
@@ -66,7 +66,7 @@ create policy thread_preferences_writer on public.thread_inbox_preferences for a
   using (workspace_id = private.current_workspace_id() and participant_id = private.current_participant_id())
   with check (workspace_id = private.current_workspace_id() and participant_id = private.current_participant_id());
 
-create or replace function private.active_thread_snooze(pref public.thread_inbox_preferences)
+create or replace function private.active_thread_snooze(pref thread_inbox_preferences)
 returns timestamptz language sql stable security invoker set search_path = '' as $$
   select case when pref.snoozed_until > now() and not exists (
     select 1 from public.messages reply
@@ -89,7 +89,7 @@ begin
   return new;
 end $$;
 create or replace trigger messages_follow_on_reply after insert on public.messages
-  for each row when (new.thread_root_message_id is not null) execute function private.follow_on_reply();
+  for each row when ((new.thread_root_message_id is not null)) execute function private.follow_on_reply();
 
 create or replace function private.change_thread_preference_in_tx(
   p_message_id uuid, p_action text, p_until timestamptz
@@ -172,13 +172,13 @@ end $$;
 
 grant create on schema private to nech_message_writer;
 alter function private.follow_on_reply() owner to nech_message_writer;
-alter function private.active_thread_snooze(public.thread_inbox_preferences) owner to nech_message_writer;
+alter function private.active_thread_snooze(thread_inbox_preferences) owner to nech_message_writer;
 alter function private.change_thread_preference_in_tx(uuid,text,timestamptz) owner to nech_message_writer;
 revoke create on schema private from nech_message_writer;
 revoke all on function private.follow_on_reply() from public, anon, authenticated, service_role;
-revoke all on function private.active_thread_snooze(public.thread_inbox_preferences) from public, anon, authenticated, service_role;
+revoke all on function private.active_thread_snooze(thread_inbox_preferences) from public, anon, authenticated, service_role;
 revoke all on function private.change_thread_preference_in_tx(uuid,text,timestamptz) from public, anon, authenticated, service_role;
-grant execute on function private.active_thread_snooze(public.thread_inbox_preferences) to nech_tenant;
+grant execute on function private.active_thread_snooze(thread_inbox_preferences) to nech_tenant;
 grant execute on function private.change_thread_preference_in_tx(uuid,text,timestamptz) to nech_tenant;
 
 grant select, delete on table public.thread_inbox_preferences to nech_compliance_writer;
