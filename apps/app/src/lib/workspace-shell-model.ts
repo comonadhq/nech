@@ -1574,7 +1574,7 @@ export function canViewerDeleteMessage(
   view: WorkspaceShellView,
   message: WebConversationMessage,
 ): boolean {
-  if (message.status === "deleted") return false;
+  if (message.status !== "live") return false;
   if (message.kind !== "message") return false;
   if (view.activeChannel !== null && view.activeChannel.archivedAt !== null) {
     return false;

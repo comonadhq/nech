@@ -52,6 +52,10 @@
       "obligation": "DATA-03"
     },
     {
+      "path": "apps/app/e2e/delete-files.spec.ts",
+      "obligation": "DATA-03"
+    },
+    {
       "path": "apps/app/e2e/structured-data.spec.ts",
       "obligation": "DATA-02"
     },
@@ -106,6 +110,10 @@
     {
       "path": "apps/app/src/lib/workspace-shell-model.ts",
       "obligation": "DATA-02"
+    },
+    {
+      "path": "apps/app/tests/web-lib.test.ts",
+      "obligation": "DATA-03"
     },
     {
       "path": "apps/app/tests/what-goes-out.test.ts",

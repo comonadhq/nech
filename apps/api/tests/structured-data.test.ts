@@ -63,6 +63,14 @@ test("[control:structured-data-api] reject invalid blocks, find, edit and clear 
       const path = "/v1/messages/" + messageId + "/redact";
       const erased = await api.request(path, "POST", { reason: "other" });
       expect(await erased.text()).toContain('"redactedMessageCount":1');
+      const target = new URLSearchParams({ conversationId, messageId });
+      const preview = await api.request(`/v1/messages/deletion?${target}`);
+      expect(await preview.json()).toEqual({ files: [] });
+      const deletion = await api.request(`/v1/messages?${target}`, "DELETE");
+      expect(deletion.status).toBe(409);
+      expect(await deletion.json()).toMatchObject({
+        error: { code: "CONFLICT" },
+      });
       const feed = await api.request(
         "/v1/messages?conversationId=" + conversationId,
       );

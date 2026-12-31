@@ -149,6 +149,13 @@ for (const scheduled of [true, false])
             ),
           );
           expect(removed.outcome).toBe("redacted");
+          const deletion = await f.tenant(
+            (tx) =>
+              tx`select outcome from private.delete_message_in_tx(${room}, ${messageId})`,
+          );
+          expect(Array.from(deletion)).toEqual([
+            { outcome: "message_immutable" },
+          ]);
           const [copy] =
             await f.admin`select blocks from public.scheduled_messages where held_pending_answer_id=${held.id}`;
           expect(copy?.blocks).toEqual([{ type: "text", text: "[redacted]" }]);

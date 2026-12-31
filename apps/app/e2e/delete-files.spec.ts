@@ -247,6 +247,35 @@ test("[control:message-files-e2e-delete-moderator] who deletes the message of so
   }
 });
 
+test("redacting a data card closes the file dialog and removes Delete", async ({
+  board,
+  page,
+}) => {
+  const photo = await share(board, board.bob, "desk.png");
+  const id = field(
+    await board.bob.write("messages", {
+      conversationId: board.general,
+      blocks: [{ type: "data", title: "Desk quote", data: { total: 120 } }],
+      artefactVersionIds: [photo.versionId],
+    }),
+  );
+  await board.bob.login(page);
+  await askToDelete(page, "Desk quote");
+  await expect(buttonOf(page, "Delete the file too")).toBeEnabled();
+  await board.alice.api(`messages/${id}/redact`, {
+    messageId: id,
+    reason: "confidential",
+  });
+  const row = page
+    .getByTestId("message-item")
+    .and(page.locator(`[data-message-id="${id}"]`));
+  await expect(row).toContainText("Content redacted");
+  await expect(dialogOf(page)).toHaveCount(0);
+  await expect(
+    row.getByRole("button", { name: "Delete", exact: true }),
+  ).toHaveCount(0);
+});
+
 test("[control:message-files-e2e-delete-meanwhile] the question stays while the chat moves, and it says when the message is deleted already", async ({
   board,
   page,

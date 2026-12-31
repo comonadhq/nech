@@ -89,7 +89,7 @@ export function MessageCard({
     isArchived,
     isRedacted,
   });
-  const canDelete = canViewerDeleteMessage(view, message);
+  const canDelete = !isRedacted && canViewerDeleteMessage(view, message);
 
   const {
     draft: keptEdit,
@@ -389,7 +389,7 @@ export function MessageCard({
           onCancelDelete={deletion.cancel}
         />
       </div>
-      {deletion.dialog}
+      {isRedacted ? null : deletion.dialog}
       {redaction.question}
     </li>
   );

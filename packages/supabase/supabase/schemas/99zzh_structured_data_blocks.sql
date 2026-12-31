@@ -1951,6 +1951,285 @@ begin
 end;
 $$;
 
+create or replace function private.delete_message_in_tx(
+  p_conversation_id uuid,
+  p_message_id uuid
+)
+returns table (
+  outcome text,
+  message_id uuid,
+  sequence bigint,
+  deleted_at timestamptz,
+  deleted_by_participant_id uuid,
+  already_deleted boolean
+)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_workspace_id uuid := private.current_workspace_id();
+  v_caller_id uuid := private.current_participant_id();
+  v_principal_kind text := private.current_principal_kind();
+  v_credential_id uuid := private.current_credential_id();
+  v_connection_id uuid := private.current_connection_id();
+  v_contact_id uuid := private.current_contact_id();
+  v_dm_pair_key text;
+  v_dm_peer_id uuid;
+  v_lock_participant_ids uuid[];
+  v_conv record;
+  v_caller_active boolean;
+  v_caller_cm_role text;
+  v_msg record;
+  v_can_delete boolean;
+  v_deleted_at timestamptz;
+begin
+  if private.current_auth_mode() = 'adapter' then
+    return query select 'forbidden_scope'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, false;
+    return;
+  end if;
+  if v_workspace_id is null
+     or v_caller_id is null
+     or v_principal_kind is null
+     or p_conversation_id is null
+     or p_message_id is null then
+    return query select 'invalid_input'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, false;
+    return;
+  end if;
+
+  if v_credential_id is not null then
+    if not private.lock_active_credential(v_workspace_id, v_credential_id) then
+      return query select 'forbidden_credential'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, false;
+      return;
+    end if;
+  end if;
+
+  if v_principal_kind = 'machine' then
+    if not private.lock_active_connection(v_workspace_id, v_connection_id) then
+      return query select 'forbidden_connection'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, false;
+      return;
+    end if;
+  elsif v_principal_kind = 'external-contact' then
+    if not private.lock_active_contact(v_workspace_id, v_contact_id) then
+      return query select 'forbidden_contact'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, false;
+      return;
+    end if;
+  end if;
+
+  if not private.has_scope('messages:send') then
+    return query select 'forbidden_scope'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, false;
+    return;
+  end if;
+
+  select c.dm_pair_key
+    into v_dm_pair_key
+    from public.conversations c
+   where c.workspace_id = v_workspace_id
+     and c.id = p_conversation_id
+     and c.kind = 'dm';
+
+  if v_dm_pair_key is not null then
+    if pg_catalog.split_part(v_dm_pair_key, ':', 1) = v_caller_id::text then
+      v_dm_peer_id := pg_catalog.split_part(v_dm_pair_key, ':', 2)::uuid;
+    elsif pg_catalog.split_part(v_dm_pair_key, ':', 2) = v_caller_id::text then
+      v_dm_peer_id := pg_catalog.split_part(v_dm_pair_key, ':', 1)::uuid;
+    end if;
+  end if;
+
+  select pg_catalog.array_agg(distinct pid order by pid asc)
+    into v_lock_participant_ids
+    from pg_catalog.unnest(
+      array[v_caller_id]
+      || case when v_dm_peer_id is not null then array[v_dm_peer_id] else '{}'::uuid[] end
+    ) as pid
+   where pid is not null;
+
+  perform 1
+    from public.participants p
+   where p.workspace_id = v_workspace_id
+     and p.id = any(v_lock_participant_ids)
+   order by p.id::text asc
+   for share;
+
+  select exists (
+    select 1
+      from public.participants p
+     where p.workspace_id = v_workspace_id
+       and p.id = v_caller_id
+       and p.revoked_at is null
+  ) into v_caller_active;
+
+  if not v_caller_active then
+    return query select 'forbidden_participant'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, false;
+    return;
+  end if;
+
+  select c.id, c.kind, c.archived_at, c.dm_pair_key
+    into v_conv
+    from public.conversations c
+   where c.workspace_id = v_workspace_id
+     and c.id = p_conversation_id
+   for share;
+
+  if not found then
+    return query select 'forbidden_membership'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, false;
+    return;
+  end if;
+
+  perform 1
+    from public.conversation_members cm
+   where cm.workspace_id = v_workspace_id
+     and cm.conversation_id = p_conversation_id
+     and cm.participant_id = any(v_lock_participant_ids)
+   order by cm.participant_id::text asc
+   for share;
+
+  select cm.role
+    into v_caller_cm_role
+    from public.conversation_members cm
+   where cm.workspace_id = v_workspace_id
+     and cm.conversation_id = p_conversation_id
+     and cm.participant_id = v_caller_id
+     and cm.revoked_at is null;
+
+  if not found then
+    return query select 'forbidden_membership'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, false;
+    return;
+  end if;
+
+  if v_conv.archived_at is not null then
+    return query select 'conversation_archived'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, false;
+    return;
+  end if;
+
+  if v_conv.kind = 'dm' then
+    if v_dm_peer_id is null
+       or v_dm_peer_id = v_caller_id
+       or not exists (
+         select 1
+           from public.participants p
+           join public.conversation_members cm
+             on cm.workspace_id = p.workspace_id
+            and cm.participant_id = p.id
+          where p.workspace_id = v_workspace_id
+            and p.id = v_dm_peer_id
+            and p.revoked_at is null
+            and cm.conversation_id = p_conversation_id
+            and cm.revoked_at is null
+       ) then
+      return query select 'dm_peer_revoked'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, false;
+      return;
+    end if;
+  end if;
+
+  perform private.lock_files_of_message_in_tx(p_conversation_id, p_message_id);
+
+  select
+    m.id,
+    m.sender_participant_id,
+    m.sequence,
+    m.kind,
+    m.redacted_at,
+    m.deleted_at,
+    m.deleted_by_participant_id
+    into v_msg
+    from public.messages m
+   where m.workspace_id = v_workspace_id
+     and m.conversation_id = p_conversation_id
+     and m.id = p_message_id
+       and (private.current_principal_kind() is distinct from 'external-contact'
+         or private.is_message_visible_to_principal(v_workspace_id, m.conversation_id, m.id))
+   for no key update;
+
+  if not found then
+    return query select 'message_unavailable'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, false;
+    return;
+  end if;
+
+  v_can_delete :=
+    v_msg.sender_participant_id = v_caller_id
+    or private.is_workspace_admin()
+    or (v_conv.kind in ('public_channel', 'private_channel') and v_caller_cm_role = 'owner');
+
+  if not v_can_delete then
+    return query select 'forbidden_moderator'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, false;
+    return;
+  end if;
+
+  if v_msg.kind <> 'message' or v_msg.redacted_at is not null then
+    return query select 'message_immutable'::text, null::uuid, null::bigint, null::timestamptz, null::uuid, false;
+    return;
+  end if;
+
+  if v_msg.deleted_at is not null then
+    return query
+      select
+        'ok'::text,
+        v_msg.id,
+        v_msg.sequence,
+        v_msg.deleted_at,
+        v_msg.deleted_by_participant_id,
+        true;
+    return;
+  end if;
+
+  delete from private.message_artefact_refs r
+   where r.workspace_id = v_workspace_id and r.message_id = p_message_id;
+
+  delete from public.message_mentions mm
+   where mm.workspace_id = v_workspace_id
+     and mm.conversation_id = p_conversation_id
+     and mm.message_id = p_message_id;
+
+  v_deleted_at := now();
+  update public.messages m
+     set blocks = '[]'::jsonb,
+         deleted_at = v_deleted_at,
+         deleted_by_participant_id = v_caller_id
+   where m.workspace_id = v_workspace_id
+     and m.conversation_id = p_conversation_id
+     and m.id = p_message_id;
+
+  return query
+    select
+      'ok'::text,
+      v_msg.id,
+      v_msg.sequence,
+      v_deleted_at,
+      v_caller_id,
+      false;
+end;
+$$;
+
+create or replace function private.preview_message_deletion_in_tx(p_conversation_id uuid, p_message_id uuid)
+returns table (artefact_id uuid, filename text, stays_because text, uploaded_by_participant_id uuid)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select f.artefact_id, f.filename, f.stays_because, f.uploaded_by_participant_id
+    from public.messages m
+    cross join lateral private.find_file_fates(m.id, array(
+      select (b.value ->> 'versionId')::uuid
+        from pg_catalog.jsonb_array_elements(m.blocks) with ordinality b
+       where b.value ->> 'type' = 'artefact_ref'
+       order by b.ordinality
+    )) f
+   where private.is_active_principal()
+     and private.has_scope('messages:read')
+     and private.is_conversation_member(private.current_workspace_id(), p_conversation_id)
+     and m.workspace_id = private.current_workspace_id()
+     and m.conversation_id = p_conversation_id
+     and m.id = p_message_id
+     and m.deleted_at is null
+     and m.redacted_at is null
+     and (private.current_principal_kind() is distinct from 'external-contact'
+       or private.is_message_visible_to_principal(m.workspace_id, m.conversation_id, m.id))
+   order by f.place
+$$;
+
 alter table public.messages drop constraint if exists messages_redacted_pair_check;
 alter table public.messages add constraint messages_redacted_pair_check check (
   ((redacted_at is null) = (redacted_by_participant_id is null))

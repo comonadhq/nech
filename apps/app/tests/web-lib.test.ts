@@ -56,6 +56,7 @@ import {
   parseWorkspaceShellResponse,
   parseWorkspaceShellView,
   resolveLoadedReadSequence,
+  type WebConversationMessage,
   type WorkspaceShellView,
 } from "../src/lib/workspace-shell-model";
 
@@ -399,8 +400,20 @@ describe("apps/app security, return URL, origin, and retry-safe composer invaria
       mentions: [],
     });
     expect(liveMsg?.status).toBe("live");
-    if (liveMsg !== undefined) {
+    if (liveMsg?.status === "live") {
       expect(canViewerDeleteMessage(SAMPLE_VIEW, liveMsg)).toBe(true);
+      const redacted = {
+        ...liveMsg,
+        status: "redacted",
+        blocks: [{ type: "redacted", reason: "correlated_redaction" }],
+      } satisfies WebConversationMessage;
+      expect(canViewerDeleteMessage(SAMPLE_VIEW, redacted)).toBe(false);
+      expect(
+        canViewerDeleteMessage(SAMPLE_VIEW, {
+          ...redacted,
+          senderParticipantId: SAMPLE_VIEW.viewer.participantId,
+        }),
+      ).toBe(false);
     }
     expect(
       parseConversationMessage({
