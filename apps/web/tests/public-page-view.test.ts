@@ -79,7 +79,11 @@ describe("[control:public-record-view] one record fills the frame", () => {
     async ({ path, page, crumbs, closes }) => {
       expect(frameOf(await serverHtml(page))).toEqual({
         crumbs: [...crumbs],
-        facts: ["Last updated: 23 December 2026"],
+        facts: [
+          path === "/docs/security"
+            ? "Last updated: 23 December 2026"
+            : "Last updated: 31 December 2026",
+        ],
         contents: Object.entries(KEPT_HEADING_IDS[path]).map(([id, title]) => [
           `#${id}`,
           title,
@@ -264,7 +268,7 @@ describe("[control:public-record-view] one record fills the frame", () => {
       paths.filter(
         (_path, index) => !htmls[index]?.includes("docs-strand-core"),
       ),
-    ).toEqual(["/privacy", "/terms"]);
+    ).toEqual(["/privacy", "/terms", "/dpa", "/subprocessors"]);
   });
 
   test("a note in the text has the space of a paragraph below it", async () => {

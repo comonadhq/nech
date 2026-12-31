@@ -52,6 +52,13 @@ const FOOTER_GROUPS = [
       { href: "/terms", label: "Terms" },
     ],
   },
+  {
+    title: "Legal",
+    links: [
+      { href: "/dpa", label: "Data processing" },
+      { href: "/subprocessors", label: "Subprocessors" },
+    ],
+  },
 ] as const;
 
 function CompanyDetails() {

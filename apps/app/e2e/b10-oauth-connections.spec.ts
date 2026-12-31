@@ -240,8 +240,11 @@ test.describe("B10/S1 MCP OAuth 2.1 browser consent and admin Connections/Delive
         outsiderOAuthPage.getByRole("img", { name: "Nech logo" }),
       ).toBeVisible();
       await expect(
-        outsiderOAuthPage.getByText("Comonad Limited"),
+        outsiderOAuthPage.getByText("Operated by Comonad Limited · nech.ai"),
       ).toBeVisible();
+      await expect(outsiderOAuthPage.getByRole("contentinfo")).toContainText(
+        "Comonad Limited",
+      );
       await expect(
         outsiderOAuthPage.getByText("Client-declared details"),
       ).toBeVisible();

@@ -24,8 +24,10 @@ import {
 } from "./features";
 import { HANDOFFS } from "./handoffs";
 import { HOME } from "./home";
+import { DPA } from "./dpa";
 import { MEMORY } from "./memory";
 import { PRIVACY } from "./privacy";
+import { SUBPROCESSORS } from "./subprocessors";
 import type { PublicDocument } from "./public-document";
 import {
   STATIC_PATHS,
@@ -84,6 +86,8 @@ const STATIC_DOCUMENTS: Readonly<Record<StaticPath, PublicDocument>> = {
   "/support": SUPPORT,
   "/privacy": PRIVACY,
   "/terms": TERMS,
+  "/dpa": DPA,
+  "/subprocessors": SUBPROCESSORS,
 };
 
 const DOCUMENTS: ReadonlyMap<PublicPath, PublicDocument> = new Map<

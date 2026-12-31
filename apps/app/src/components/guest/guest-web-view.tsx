@@ -84,7 +84,7 @@ export function GuestWebView(): React.JSX.Element {
     <main
       className={
         active
-          ? "mx-auto flex h-[calc(100dvh-var(--nech-safe-top)-var(--nech-safe-bottom))] max-w-screen-2xl flex-col overflow-hidden lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:grid-rows-[auto_minmax(0,1fr)]"
+          ? "mx-auto flex min-h-0 w-full max-w-screen-2xl flex-1 flex-col overflow-hidden lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:grid-rows-[auto_minmax(0,1fr)]"
           : "mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6"
       }
       data-active={active}

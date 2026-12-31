@@ -36,6 +36,8 @@ export const STATIC_PATHS = [
   "/support",
   "/privacy",
   "/terms",
+  "/dpa",
+  "/subprocessors",
 ] as const;
 
 export type StaticPath = (typeof STATIC_PATHS)[number];

@@ -37,11 +37,11 @@ const NEW_PAGES = [
     title: "Terms of service | Nech",
     heading: "Terms of service",
     phrases: [
-      "Last updated: 23 December 2026",
+      "Last updated: 31 December 2026",
       "Comonad Limited",
       "15713725",
       "Consumer Rights Act 2015",
-      "routine backup cycle",
+      "within [N] days",
       "support@nech.ai",
     ],
     jsonLd: "WebPage",
@@ -413,8 +413,12 @@ describe("[control:content-expansion] public pages, discovery and complaints", (
 
   test("only the line below the page title is metadata, so the terms acceptance clause is body text", async () => {
     const terms = await serverHtml(createElement(Terms));
-    expect(terms.match(/<p[^>]*>By creating a workspace.*?<\/p>/)?.[0]).toBe(
-      "<p>By creating a workspace, signing in, or authorising an OAuth connection to the hosted service, you agree to these terms.</p>",
+    expect(
+      terms.match(
+        /<p[^>]*>You agree to these terms when you create an account.*?<\/p>/,
+      )?.[0],
+    ).toBe(
+      "<p>You agree to these terms when you create an account, or when you first sign in or authorise an OAuth connection after being shown these terms. If you use the hosted service for an organisation, you agree for that organisation.</p>",
     );
     for (const Page of [Terms, HitlPost, McpPost, CompareSlack]) {
       const html = await serverHtml(createElement(Page));

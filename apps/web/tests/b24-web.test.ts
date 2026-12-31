@@ -153,8 +153,9 @@ test("[control:b24-web-site] readers can reach every guide and inspect the compl
     "Trigger.dev",
     "Telegram",
     "Stripe",
-    "NECH_RESIDENCY_ENFORCE",
-    "NECH_AI_OFFLINE=1",
+    "Vercel AI Gateway",
+    "Upstash",
+    "Sentry",
   ])
     expect(residency).toContain(fact);
   const shareLinks = renderToStaticMarkup(ShareableLinks());
