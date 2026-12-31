@@ -68,3 +68,8 @@ export {
 export { deliverAdapterTask, sweepAdapterDeliveriesTask } from "./adapters";
 export * from "./billing";
 export * from "./compliance";
+export {
+  createScheduledMessageSweepRuntime,
+  createConfiguredScheduledMessageSweepRuntime,
+  sweepScheduledMessagesTask,
+} from "./scheduled-messages";

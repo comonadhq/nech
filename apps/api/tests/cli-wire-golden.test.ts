@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Schema } from "effect";
 import {
+  ScheduleMessageInputSchema,
   SendMessageInputSchema,
   ThreadTargetSchema,
   SnoozeThreadInputSchema,
@@ -147,6 +148,7 @@ const decoders = new Map<string, (raw: unknown) => unknown>([
     "/v1/me/adapter-bindings/{bindingId}/revoke",
     (raw) => Effect.runPromise(revokeMyAdapterBindingContract.decodeInput(raw)),
   ],
+  ["/v1/messages/scheduled", strict(ScheduleMessageInputSchema)],
   ["/v1/messages", strict(SendMessageInputSchema)],
   ["/v1/inbox/snooze", strict(SnoozeThreadInputSchema)],
   [
@@ -264,6 +266,14 @@ const cases = [
   `messages label --message ${id} --key invoice --value paid --expected-value pending`,
   `messages unlabel --message ${id} --key invoice --expected-value paid`,
   `messages list ${conversation} --label invoice=paid`,
+  write(
+    `messages schedule ${conversation} --text Hello --thread ${id} --broadcast --mention ${id} --in 1m`,
+  ),
+  write(
+    `messages schedule ${conversation} --text Hello --at 2026-10-02T12:00:00Z`,
+  ),
+  `messages scheduled ${conversation} --status all --limit 7`,
+  `messages cancel-scheduled ${id}`,
   "inbox poll --snoozed-only",
   `inbox snooze --thread ${id} --until 2026-10-02T12:00:00Z`,
   `inbox unsnooze --thread ${id}`,

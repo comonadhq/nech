@@ -31,11 +31,11 @@ export function useTakeFiles(
         change.reason === "paste" &&
         target instanceof HTMLTextAreaElement &&
         target.id !== inputId;
-      if (isOtherField) {
+      const draft = memory.getDraft(scope);
+      if (isOtherField || draft.scheduleAt !== undefined) {
         change.cancel();
         return;
       }
-      const draft = memory.getDraft(scope);
       const added = addFiles({
         chosen: draft.files,
         storedCount: draft.artefactVersionIds.length,

@@ -38,6 +38,21 @@ Failure paths:
 - API failure: the page shows "Workspace temporarily unavailable" with Retry.
 - Refresh failure: the page shows "Unable to refresh conversation" with Retry and disables the composer.
 
+### Schedule a message
+
+Write a text in a channel, direct message or thread. Select **Schedule**.
+Choose **In 1 hour**, **Tomorrow**, **In 3 days** or a local date and time.
+Select **Schedule message**. Open the count above the composer to see the
+time and text. Select **Cancel** to stop a pending message.
+
+If Nech cannot confirm the schedule, **Send** stays off for this draft.
+Select **Check again** to retry with the same text and time.
+**Clear draft** removes the text from the composer. It leaves any scheduled message in place.
+
+You also see messages your own AI scheduled. Guests cannot schedule a
+message. Nech checks access and the need for approval again when the
+message is due. A held draft appears in **Needs you**.
+
 ### Snooze or mute a thread
 
 Open the thread and choose **Snooze**, then **1 hour**, **3 hours** or

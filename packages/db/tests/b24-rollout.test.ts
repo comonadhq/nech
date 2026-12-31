@@ -28,63 +28,64 @@ async function catalog(db: Sql) {
 
 test("[control:b24-rollout-rollback] the populated B22 database reaches the live B23 catalog and B24 needs no down migration", async () => {
   await withMigrationDatabase(async (db, _name, files, apply) => {
-    expect(files).toHaveLength(80);
-    const addMetadata = files.at(-56);
-    const validateMetadata = files.at(-55);
-    const addCimd = files.at(-54);
-    const validateCimd = files.at(-53);
-    const addWorkspaceIdentity = files.at(-52);
-    const addSenderHarness = files.at(-51);
-    const validateSenderHarness = files.at(-50);
-    const addChatExperience = files.at(-49);
-    const addClientApprovals = files.at(-48);
-    const restrictConsent = files.at(-47);
-    const restrictExports = files.at(-46);
-    const endForeignAccess = files.at(-45);
-    const decideChannelPolicy = files.at(-44);
-    const replaceGuestToken = files.at(-43);
-    const limitEventSubscriptions = files.at(-42);
-    const keepAdapterAccount = files.at(-41);
-    const readOncePerStatement = files.at(-40);
-    const readWithOneCall = files.at(-39);
-    const describeAgents = files.at(-38);
-    const limitTemporaryObjects = files.at(-37);
-    const readRequestsOnce = files.at(-36);
-    const readTransitionsOnce = files.at(-35);
-    const readHandoffsOnce = files.at(-34);
-    const keepPictureShape = files.at(-33);
-    const validatePictureShape = files.at(-32);
-    const readChatsOnce = files.at(-31);
-    const readChannelsOnce = files.at(-30);
-    const readMembersOnce = files.at(-29);
-    const holdOutsideAnswers = files.at(-28);
-    const holdOutsideMessages = files.at(-27);
-    const listHeldTexts = files.at(-26);
-    const closeMessageFiles = files.at(-25);
-    const keepAnswers = files.at(-24);
-    const checkKeptAnswers = files.at(-23);
-    const limitGuestFiles = files.at(-22);
-    const openHeldFiles = files.at(-21);
-    const findReplies = files.at(-20);
-    const makeUploadAddresses = files.at(-19);
-    const validateExportFailures = files.at(-18);
-    const showExtras = files.at(-17);
-    const findLaterText = files.at(-16);
-    const sendFromApp = files.at(-15);
-    const endGuestAccess = files.at(-14);
-    const emptyFacts = files.at(-13);
-    const nameOneAsker = files.at(-12);
-    const readMemoryOnce = files.at(-11);
-    const readQuestionsOnce = files.at(-10);
-    const readAnswersOnce = files.at(-9);
-    const preference = files.at(-1);
-    const dag = files.at(-3),
-      validateDag = files.at(-2);
-    const labels = files.at(-4);
-    const reactions = files.at(-5);
-    const eventFilters = files.at(-7);
-    const validateEventFilters = files.at(-6);
-    const describeFactsOnce = files.at(-8);
+    expect(files).toHaveLength(81);
+    const addMetadata = files.at(-57);
+    const validateMetadata = files.at(-56);
+    const addCimd = files.at(-55);
+    const validateCimd = files.at(-54);
+    const addWorkspaceIdentity = files.at(-53);
+    const addSenderHarness = files.at(-52);
+    const validateSenderHarness = files.at(-51);
+    const addChatExperience = files.at(-50);
+    const addClientApprovals = files.at(-49);
+    const restrictConsent = files.at(-48);
+    const restrictExports = files.at(-47);
+    const endForeignAccess = files.at(-46);
+    const decideChannelPolicy = files.at(-45);
+    const replaceGuestToken = files.at(-44);
+    const limitEventSubscriptions = files.at(-43);
+    const keepAdapterAccount = files.at(-42);
+    const readOncePerStatement = files.at(-41);
+    const readWithOneCall = files.at(-40);
+    const describeAgents = files.at(-39);
+    const limitTemporaryObjects = files.at(-38);
+    const readRequestsOnce = files.at(-37);
+    const readTransitionsOnce = files.at(-36);
+    const readHandoffsOnce = files.at(-35);
+    const keepPictureShape = files.at(-34);
+    const validatePictureShape = files.at(-33);
+    const readChatsOnce = files.at(-32);
+    const readChannelsOnce = files.at(-31);
+    const readMembersOnce = files.at(-30);
+    const holdOutsideAnswers = files.at(-29);
+    const holdOutsideMessages = files.at(-28);
+    const listHeldTexts = files.at(-27);
+    const closeMessageFiles = files.at(-26);
+    const keepAnswers = files.at(-25);
+    const checkKeptAnswers = files.at(-24);
+    const limitGuestFiles = files.at(-23);
+    const openHeldFiles = files.at(-22);
+    const findReplies = files.at(-21);
+    const makeUploadAddresses = files.at(-20);
+    const validateExportFailures = files.at(-19);
+    const showExtras = files.at(-18);
+    const findLaterText = files.at(-17);
+    const sendFromApp = files.at(-16);
+    const endGuestAccess = files.at(-15);
+    const emptyFacts = files.at(-14);
+    const nameOneAsker = files.at(-13);
+    const readMemoryOnce = files.at(-12);
+    const readQuestionsOnce = files.at(-11);
+    const readAnswersOnce = files.at(-10);
+    const scheduled = files.at(-1);
+    const preference = files.at(-2);
+    const dag = files.at(-4),
+      validateDag = files.at(-3);
+    const labels = files.at(-5);
+    const reactions = files.at(-6);
+    const eventFilters = files.at(-8);
+    const validateEventFilters = files.at(-7);
+    const describeFactsOnce = files.at(-9);
     if (
       addMetadata !== "20261226000100_mcp_connection_metadata.sql" ||
       validateMetadata !==
@@ -141,6 +142,7 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
       readQuestionsOnce !== "20270131000200_question_read_rule.sql" ||
       readAnswersOnce !== "20270131000300_answer_read_rule.sql" ||
       describeFactsOnce !== "20270131000400_facts_in_one_statement.sql" ||
+      scheduled !== "20270206000100_scheduled_messages.sql" ||
       preference !== "20270205000100_thread_inbox_preferences.sql" ||
       dag !== "20270204000100_request_dags.sql" ||
       validateDag !== "20270204000200_request_dags_validate.sql" ||
@@ -150,9 +152,9 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
       validateEventFilters !== "20270201000200_mcp_event_filters_validate.sql"
     )
       throw new Error(
-        "expected metadata (25, 26), CIMD (27, 28), workspace identity (29), sender harness (30, 31), chat experience (32), client approvals (33), Agent Owner consent (34), owner exports (35), Agent Owner change (36), Channel Policy (37), guest token managers (38), event subscription access (39), Adapter account (40), Message read rule (41), Message read in one call (42), agent topics (43), temporary objects (44), Work read rules (45, 46, 47), picture shape (48, 49), the read rules of Conversations (50), Channels (51), members (52), Pending Answers (53), waiting Messages (54), held texts (55), message files (56), kept answers (57), their checks (58), the files of a guest (59), the files of a held text (60), replies (61), upload addresses (62, 63), what goes out with a held Message (64), and the text after a question (65), uploads of the app (66), the end of an access of a guest (67), the text of a redacted source (68), the card of two questions (69), the read rules of Memory and of questions (70, 71, 72), the facts of a page (73) and MCP Event filters (74, 75) and Message reactions (76) and Thread labels (77) and request plans (78, 79) and inbox preferences (80) migrations",
+        "expected metadata (25, 26), CIMD (27, 28), workspace identity (29), sender harness (30, 31), chat experience (32), client approvals (33), Agent Owner consent (34), owner exports (35), Agent Owner change (36), Channel Policy (37), guest token managers (38), event subscription access (39), Adapter account (40), Message read rule (41), Message read in one call (42), agent topics (43), temporary objects (44), Work read rules (45, 46, 47), picture shape (48, 49), the read rules of Conversations (50), Channels (51), members (52), Pending Answers (53), waiting Messages (54), held texts (55), message files (56), kept answers (57), their checks (58), the files of a guest (59), the files of a held text (60), replies (61), upload addresses (62, 63), what goes out with a held Message (64), and the text after a question (65), uploads of the app (66), the end of an access of a guest (67), the text of a redacted source (68), the card of two questions (69), the read rules of Memory and of questions (70, 71, 72), the facts of a page (73) and MCP Event filters (74, 75) and Message reactions (76) and Thread labels (77) and request plans (78, 79) and inbox preferences (80) and scheduled messages (81) migrations",
       );
-    for (const file of files.slice(0, -56)) await apply(file);
+    for (const file of files.slice(0, -57)) await apply(file);
     const workspaceId = crypto.randomUUID();
     const owner = crypto.randomUUID();
     const creatorUserId = crypto.randomUUID();
@@ -301,6 +303,7 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
     await apply(dag);
     await apply(validateDag);
     await apply(preference);
+    await apply(scheduled);
     expect([
       ...(await db`select id,created_slug,created_name from public.workspaces where id=${workspaceId}`),
     ]).toEqual([

@@ -33,6 +33,12 @@ import { ArtefactAttachmentPicker } from "../message-feed";
 import { AddFilesButton, TakePhotoButton } from "./composer-file-buttons";
 import { usePhotoChecks } from "../files/use-photo-check";
 import { FieldFiles } from "./field-files";
+import {
+  ScheduleAction,
+  ScheduledMessages,
+  ScheduleNotice,
+  useSchedulePost,
+} from "./scheduled-messages";
 import { FieldNotes } from "./field-notes";
 
 const subscribeNever = (): (() => void) => () => undefined;
@@ -69,6 +75,8 @@ export function ChatField({
   const attachableArtefacts = useFreeArtefacts(allArtefacts);
   const memory = useChatMemory();
   const draft = useDraft(scope);
+  const schedule = useSchedulePost(scope, draft);
+  const locked = draft.scheduleAt !== undefined;
   const [sendKey] = useSendKey();
   const isTouch = useIsTouchScreen();
   const isApple = React.useSyncExternalStore(
@@ -94,7 +102,9 @@ export function ChatField({
   );
   const check = usePhotoChecks(selected);
   const cannotSend =
-    isDisabled || selected.some((file) => check(file).kind !== "chosen");
+    locked ||
+    isDisabled ||
+    selected.some((file) => check(file).kind !== "chosen");
   const fileCount = outgoing.length + draft.artefactVersionIds.length;
   const hasContent = draft.text.trim() !== "" || fileCount > 0;
 
@@ -117,7 +127,7 @@ export function ChatField({
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    if (cannotSend) return;
+    if (cannotSend || memory.getDraft(scope) !== draft) return;
 
     if (!hasContent) {
       setError("Write a text or add a file first.");
@@ -182,6 +192,17 @@ export function ChatField({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
+      {scope.threadRootMessageId === undefined &&
+      view.viewer.kind === "human" ? (
+        <ScheduledMessages key={scope.conversationId} scope={scope} />
+      ) : null}
+      {draft.scheduleAt !== undefined ? (
+        <ScheduleNotice
+          save={schedule}
+          sendAt={draft.scheduleAt}
+          clear={() => memory.setDraft(scope, EMPTY_DRAFT)}
+        />
+      ) : null}
       <FieldNotes
         scope={scope}
         perhapsId={perhapsId}
@@ -198,7 +219,7 @@ export function ChatField({
                 <ArtefactAttachmentPicker
                   artefacts={attachableArtefacts}
                   selectedVersionIds={draft.artefactVersionIds}
-                  disabled={isDisabled}
+                  disabled={isDisabled || locked}
                   onChange={(artefactVersionIds) => {
                     const tooMany =
                       artefactVersionIds.length >
@@ -227,29 +248,44 @@ export function ChatField({
             <AddFilesButton
               controller={fileController}
               hasStoredFiles={(attachableArtefacts?.length ?? 0) > 0}
-              disabled={isDisabled}
+              disabled={isDisabled || locked}
               onShowStoredFiles={() => setIsAttaching(!isAttaching)}
             />
             <TakePhotoButton
               scope={scope}
               inputId={inputId}
-              disabled={isDisabled}
+              disabled={isDisabled || locked}
             />
           </>
         }
         end={
-          <CompactButton
-            type="submit"
-            size="bar-icon"
-            variant={hasContent && !cannotSend ? "primary" : "ghost"}
-            aria-label={sendLabel}
-            disabled={cannotSend}
-          >
-            <ArrowUp className="size-4.5" aria-hidden="true" />
-          </CompactButton>
+          <>
+            {view.viewer.kind === "human" &&
+            !isDisabled &&
+            hasContent &&
+            fileCount === 0 &&
+            !draft.mayHaveArrived ? (
+              <ScheduleAction
+                key={draft.messageKey}
+                save={schedule}
+                draft={draft}
+              />
+            ) : null}
+            <CompactButton
+              type="submit"
+              size="bar-icon"
+              variant={hasContent && !cannotSend ? "primary" : "ghost"}
+              aria-label={sendLabel}
+              disabled={cannotSend}
+            >
+              <ArrowUp className="size-4.5" aria-hidden="true" />
+            </CompactButton>
+          </>
         }
         note={
-          isEmpty || (choice === undefined && note === null) ? null : (
+          locked ||
+          isEmpty ||
+          (choice === undefined && note === null) ? null : (
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
               {choice}
               {note === null ? null : <p id={noteId}>{note}</p>}
@@ -277,7 +313,7 @@ export function ChatField({
             memory.setDraft(scope, { text });
             setError(null);
           }}
-          disabled={isDisabled}
+          disabled={isDisabled || locked}
         />
       </MessageField>
     </form>

@@ -151,3 +151,16 @@ For manual work, `requests claim` and `requests renew` save the receipt in
 `claims` beside the configuration file. Use the same profile and workspace
 for `renew`, `ask-input`, `respond`, `fail` or `release`. An explicit
 `--lease-token` takes precedence. A new claim needs a fresh receipt.
+
+## Schedule a follow-up
+
+Use a text message and choose a time from 1 minute to 30 days ahead.
+Use `--at` with a time zone instead of `--in` for an exact time.
+
+```sh
+nech messages schedule --conversation "$CONVERSATION_ID" --thread "$ROOT" --in 1h --text "Please confirm the delivery address."
+nech messages scheduled --conversation "$CONVERSATION_ID" --status pending
+```
+
+To cancel, use `nech messages cancel-scheduled <scheduledMessageId>`.
+Replace `<scheduledMessageId>` with the ID from the list.

@@ -38,6 +38,14 @@ import {
   type ReactionChange,
   type ThreadLabel,
   type LabelChange,
+  type ScheduleMessage,
+  type ScheduleMessageResponse,
+  type ListScheduledMessagesInput,
+  type ListScheduledMessagesResponse,
+  type CancelScheduledMessageInput,
+  type CancelScheduledMessageResponse,
+  isScheduledMessageList,
+  isScheduleReceipt,
   type ChangeThreadPreference,
   type ThreadPreference,
   type ChangeThreadLabel,
@@ -4445,4 +4453,158 @@ export async function pollInbox(
     (tx) => pollInboxInTx(tx, principal, query),
     MESSAGE_READ_SNAPSHOT,
   );
+}
+
+type ScheduleResult<A> = Promise<
+  Result<A, MessageMutationFailure | StorageFailure>
+>;
+function scheduleFailure(
+  outcome: unknown,
+): Result<never, MessageMutationFailure | StorageFailure> {
+  switch (outcome) {
+    case "forbidden":
+      return {
+        ok: false,
+        error: {
+          _tag: "Forbidden",
+          reason: "You cannot schedule or cancel this message.",
+        },
+      };
+    case "conflict":
+      return {
+        ok: false,
+        error: {
+          _tag: "Conflict",
+          reason:
+            "The scheduled message changed. Check your scheduled messages.",
+        },
+      };
+    case "limit":
+      return {
+        ok: false,
+        error: {
+          _tag: "Conflict",
+          reason: "Cancel a pending message before scheduling another.",
+        },
+      };
+    case "invalid_input":
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason: "Check the time, thread and mentions.",
+        },
+      };
+    default:
+      return {
+        ok: false,
+        error: {
+          _tag: "StorageUnavailable",
+          reason: "Invalid scheduled message result",
+        },
+      };
+  }
+}
+export async function scheduleMessageInTx(
+  tx: RlsTx,
+  input: ScheduleMessage,
+): ScheduleResult<ScheduleMessageResponse> {
+  const mentions = normalizeMentionIds(input.mentionParticipantIds);
+  const [row] =
+    await tx.execute(sql`select outcome,scheduled_message_id,status,replayed from private.schedule_message_in_tx(
+ ${input.conversationId}::uuid,${input.idempotencyKey}::text,${hashMessagePayload(input.blocks, input)}::text,
+ ${JSON.stringify(input.blocks)}::jsonb,${input.threadRootMessageId ?? null}::uuid,${input.broadcastToChannel ?? false}::boolean,
+ ${toPgUuidArrayLiteral(mentions)}::uuid[],${input.senderHarness ?? null}::text,${input.sendAt}::timestamptz,${input.receivedAt}::timestamptz)`);
+  if (!isRecord(row) || row.outcome !== "ok")
+    return scheduleFailure(row?.outcome);
+  const receipt = {
+    scheduledMessageId: row.scheduled_message_id,
+    status: row.status,
+    replayed: row.replayed,
+  };
+  return isScheduleReceipt(receipt)
+    ? { ok: true, value: receipt }
+    : scheduleFailure(null);
+}
+export async function cancelScheduledMessageInTx(
+  tx: RlsTx,
+  input: CancelScheduledMessageInput,
+): ScheduleResult<CancelScheduledMessageResponse> {
+  const [row] = await tx.execute(
+    sql`select outcome from private.cancel_scheduled_message_in_tx(${input.scheduledMessageId}::uuid)`,
+  );
+  if (row?.outcome !== "ok") return scheduleFailure(row?.outcome);
+  return {
+    ok: true,
+    value: {
+      scheduledMessageId: input.scheduledMessageId,
+      status: "cancelled",
+    },
+  };
+}
+export async function listScheduledMessagesInTx(
+  tx: RlsTx,
+  input: ListScheduledMessagesInput,
+): ScheduleResult<ListScheduledMessagesResponse> {
+  const status = input.status ?? "pending";
+  const rows =
+    await tx.execute(sql`select s.id,s.conversation_id,s.sender_participant_id,p.display_name,s.sender_harness,s.thread_root_message_id,
+ s.broadcast_to_channel,to_jsonb(s.mention_participant_ids) mentions,s.blocks,s.send_at,s.status,s.sent_at,s.sent_message_id,
+ s.held_pending_answer_id,s.held_at,s.cancelled_at,s.cancelled_by_participant_id,s.failure_reason,s.failed_at
+ from public.scheduled_messages s join public.participants p on p.workspace_id=s.workspace_id and p.id=s.sender_participant_id
+ where s.workspace_id=private.current_workspace_id()
+ ${input.conversationId === undefined ? sql`` : sql`and s.conversation_id=${input.conversationId}::uuid`}
+ ${status === "all" ? sql`` : sql`and s.status=${status}::text`}
+ order by s.send_at,s.id limit ${input.limit ?? 50}`);
+  const iso = (value: unknown) => {
+    const date = parseOptionalDate(value);
+    return date.ok ? date.value?.toISOString() : undefined;
+  };
+  const items = Array.from(rows, (row) => {
+    const fields = {
+      scheduledMessageId: row.id,
+      conversationId: row.conversation_id,
+      senderParticipantId: row.sender_participant_id,
+      senderDisplayName: row.display_name,
+      senderHarness: row.sender_harness,
+      threadRootMessageId: row.thread_root_message_id,
+      broadcastToChannel: row.broadcast_to_channel,
+      mentionParticipantIds: row.mentions,
+      blocks: row.blocks,
+      sendAt: iso(row.send_at),
+      status: row.status,
+    };
+    switch (row.status) {
+      case "sent":
+        return {
+          ...fields,
+          sentMessageId: row.sent_message_id,
+          sentAt: iso(row.sent_at),
+        };
+      case "held":
+        return {
+          ...fields,
+          heldPendingAnswerId: row.held_pending_answer_id,
+          heldAt: iso(row.held_at),
+        };
+      case "cancelled":
+        return {
+          ...fields,
+          cancelledByParticipantId: row.cancelled_by_participant_id,
+          cancelledAt: iso(row.cancelled_at),
+        };
+      case "failed":
+        return {
+          ...fields,
+          failureReason: row.failure_reason,
+          failedAt: iso(row.failed_at),
+        };
+      default:
+        return fields;
+    }
+  });
+  const result = { items };
+  return isScheduledMessageList(result)
+    ? { ok: true, value: result }
+    : scheduleFailure(null);
 }

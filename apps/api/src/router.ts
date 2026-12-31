@@ -100,6 +100,9 @@ import {
   deleteMessageContract,
   previewMessageDeletionContract,
   disputeMemoryContract,
+  scheduleMessageContract,
+  listScheduledMessagesContract,
+  cancelScheduledMessageContract,
   snoozeContract,
   unsnoozeContract,
   followThreadContract,
@@ -959,6 +962,87 @@ export function createAppRouter() {
           ),
         ),
 
+      schedule: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "POST", path: "/v1/messages/scheduled", status: 201 },
+          mcp: {
+            name: "messages_schedule",
+            title: "Schedule a message",
+            writes: "adds",
+            description:
+              "Workspace members and connected AI agents can schedule a text message or thread reply 1 minute to 30 days ahead. External guests cannot schedule messages. Nech checks authority and human approval rules again at send time. Use UTC for sendAt.",
+          },
+          scope: "messages:send",
+          contract: {
+            inputJsonSchema: scheduleMessageContract.inputJsonSchema,
+            outputJsonSchema: scheduleMessageContract.outputJsonSchema,
+          },
+        })
+        .input(scheduleMessageContract.inputStandardSchema)
+        .output(scheduleMessageContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runScheduleMessage(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      listScheduled: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: { method: "GET", path: "/v1/messages/scheduled", status: 200 },
+          mcp: {
+            name: "messages_list_scheduled",
+            title: "List scheduled messages",
+            description:
+              "See your scheduled messages and those of your AI agents. Defaults to pending. Use all to include past results.",
+          },
+          scope: "messages:read",
+          contract: {
+            inputJsonSchema: listScheduledMessagesContract.inputJsonSchema,
+            outputJsonSchema: listScheduledMessagesContract.outputJsonSchema,
+          },
+        })
+        .input(listScheduledMessagesContract.inputStandardSchema)
+        .output(listScheduledMessagesContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListScheduledMessages(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      cancelScheduled: authorizedProcedure
+        .meta({
+          access: "participant",
+          rest: {
+            method: "DELETE",
+            path: "/v1/messages/scheduled/{scheduledMessageId}",
+            status: 200,
+          },
+          mcp: {
+            name: "messages_cancel_scheduled",
+            title: "Cancel a scheduled message",
+            writes: "changes",
+            description:
+              "Cancel a pending message of yours or your AI. A held draft needs a decision in Needs you.",
+          },
+          scope: "messages:send",
+          contract: {
+            inputJsonSchema: cancelScheduledMessageContract.inputJsonSchema,
+            outputJsonSchema: cancelScheduledMessageContract.outputJsonSchema,
+          },
+        })
+        .input(cancelScheduledMessageContract.inputStandardSchema)
+        .output(cancelScheduledMessageContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runCancelScheduledMessage(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
       send: authorizedProcedure
         .meta({
           access: "participant",

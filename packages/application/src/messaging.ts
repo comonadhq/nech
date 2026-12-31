@@ -43,6 +43,12 @@ import type {
   DeletedMessageSnapshot,
   DeleteMessageCommand,
   EditedMessageSnapshot,
+  ScheduleMessage,
+  ScheduleMessageResponse,
+  ListScheduledMessagesInput,
+  ListScheduledMessagesResponse,
+  CancelScheduledMessageInput,
+  CancelScheduledMessageResponse,
   ChangeThreadPreference,
   ThreadPreference,
   ChangeThreadLabel,
@@ -138,6 +144,12 @@ export type WorkReadFailure =
   Forbidden | RequestUnavailable | HandoffUnavailable | StorageUnavailable;
 
 export interface MessageReadScope {
+  readonly listScheduledMessages: (
+    command: ListScheduledMessagesInput,
+  ) => Effect.Effect<
+    ListScheduledMessagesResponse,
+    MessageMutationFailure | StorageUnavailable
+  >;
   readonly loadWorkspaceShell: (
     query: LoadWorkspaceShellQuery,
   ) => Effect.Effect<WorkspaceShellSnapshot, WorkspaceShellLoadFailure>;
@@ -200,6 +212,18 @@ export interface MessageReadScope {
 }
 
 export interface MessageTransactionScope extends MessageReadScope {
+  readonly cancelScheduledMessage: (
+    command: CancelScheduledMessageInput,
+  ) => Effect.Effect<
+    CancelScheduledMessageResponse,
+    MessageMutationFailure | StorageUnavailable
+  >;
+  readonly scheduleMessage: (
+    command: ScheduleMessage,
+  ) => Effect.Effect<
+    ScheduleMessageResponse,
+    MessageMutationFailure | StorageUnavailable
+  >;
   readonly appendMessage: (
     command: SendMessage,
   ) => Effect.Effect<
@@ -572,6 +596,27 @@ export function pollInbox(
 }
 
 export interface MessagingServiceShape {
+  readonly scheduleMessage: (
+    command: ScheduleMessage,
+  ) => Effect.Effect<
+    ScheduleMessageResponse,
+    Unauthenticated | MessageMutationFailure | StorageUnavailable,
+    ParticipantInvocation
+  >;
+  readonly listScheduledMessages: (
+    command: ListScheduledMessagesInput,
+  ) => Effect.Effect<
+    ListScheduledMessagesResponse,
+    Unauthenticated | MessageMutationFailure | StorageUnavailable,
+    ParticipantInvocation
+  >;
+  readonly cancelScheduledMessage: (
+    command: CancelScheduledMessageInput,
+  ) => Effect.Effect<
+    CancelScheduledMessageResponse,
+    Unauthenticated | MessageMutationFailure | StorageUnavailable,
+    ParticipantInvocation
+  >;
   readonly send: (
     command: SendMessage,
   ) => Effect.Effect<
@@ -698,6 +743,30 @@ export const MessagingServiceLive: Layer.Layer<
         sendMessage(command).pipe(
           Effect.provideService(UnitOfWork, unitOfWork),
         ),
+      scheduleMessage: (command) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          return yield* unitOfWork.transaction(principal, (tx) =>
+            tx.scheduleMessage(command),
+          );
+        }),
+      listScheduledMessages: (command) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          return yield* unitOfWork.readSnapshot(principal, (tx) =>
+            tx.listScheduledMessages(command),
+          );
+        }),
+      cancelScheduledMessage: (command) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          return yield* unitOfWork.transaction(principal, (tx) =>
+            tx.cancelScheduledMessage(command),
+          );
+        }),
       changeThreadPreference: (command) =>
         Effect.gen(function* () {
           const invocation = yield* ParticipantInvocation;

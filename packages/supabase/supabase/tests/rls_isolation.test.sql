@@ -1,6 +1,6 @@
 begin;
 
-select plan(1355);
+select plan(1379);
 
 select is(
   (
@@ -12,8 +12,8 @@ select is(
       and c.relrowsecurity = true
       and c.relforcerowsecurity = true
   ),
-  78,
-  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] [control:b15-sql-roles] all 78 tables enable and force RLS'
+  79,
+  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] [control:b15-sql-roles] all 79 tables enable and force RLS'
 );
 
 select is(
@@ -758,6 +758,10 @@ select is((select outcome from private.change_thread_preference_in_tx('80000000-
 select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-000000000001','snooze',clock_timestamp()+interval '48 seconds')), 'ok', 'A deadline accepted with 50 seconds left survives two more seconds');
 select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-000000000001','snooze',clock_timestamp()+interval '44 seconds')), 'invalid_input', 'A snooze needs at least 45 seconds at the database');
 select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-000000000001','snooze',clock_timestamp()+interval '31 days')), 'invalid_input', 'A snooze cannot exceed 30 days');
+select is((select outcome from private.schedule_message_in_tx('70000000-0000-4000-8000-000000000001','early',repeat('a',64),'[{"type":"text","text":"Check the order"}]',null,false,'{}',null,clock_timestamp()+interval '44 seconds',clock_timestamp()-interval '7 seconds')), 'invalid_input', 'A post needs 45 seconds left');
+select is((select outcome from private.schedule_message_in_tx('70000000-0000-4000-8000-000000000001','late',repeat('a',64),'[{"type":"text","text":"Check the order"}]',null,false,'{}',null,clock_timestamp()+interval '31 days')), 'invalid_input', 'A post cannot be more than 30 days ahead');
+select is((select outcome from private.schedule_message_in_tx('70000000-0000-4000-8000-000000000001','human',repeat('a',64),'[{"type":"text","text":"Check the order"}]',null,false,'{}',null,clock_timestamp()+interval '48 seconds',clock_timestamp()-interval '3 seconds')), 'ok', 'An owner can schedule after transit');
+select is((select count(*)::integer from public.scheduled_messages), 1, 'An author sees their own schedule');
 select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-000000000001','snooze',now()+interval '1 hour')), 'ok', 'An owner snoozes a thread');
 select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-000000000001','snooze',now()+interval '10 seconds')), 'invalid_input', 'A short snooze is refused');
 select is((select count(*)::integer from public.thread_inbox_preferences), 1, 'An owner sees one preference');
@@ -831,6 +835,10 @@ select set_config('nech.auth_mode', 'participant-token', true);
 set local role nech_tenant;
 select is((select count(*)::integer from public.messages), 1, 'machine Agent A sees only its member channel message');
 select is((select outcome from private.set_thread_label_in_tx('80000000-0000-4000-8000-000000000001','invoice','paid','pending')), 'ok', 'An AI updates a visible label');
+select is((select count(*)::integer from public.scheduled_messages), 0, 'An agent cannot read a human schedule');
+select is((select outcome from private.schedule_message_in_tx('70000000-0000-4000-8000-000000000001','agent',repeat('a',64),'[{"type":"text","text":"Check the order"}]',null,false,'{}',null,clock_timestamp()+interval '1 hour')), 'ok', 'An agent can schedule');
+select is((select count(*)::integer from public.scheduled_messages), 1, 'An agent sees its schedule');
+select set_config('nech_test.agent_schedule', (select id::text from public.scheduled_messages), true);
 select is((select count(*)::integer from public.thread_inbox_preferences), 0, 'An AI cannot see the owner preference');
 select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-000000000001','unfollow',null)), 'ok', 'An AI can mute a thread');
 select is((select count(*)::integer from public.thread_inbox_preferences), 1, 'An AI sees only its own preference');
@@ -1062,6 +1070,9 @@ select set_config('nech.credential_id', '', true);
 select set_config('nech.contact_id', '', true);
 select set_config('nech.auth_mode', 'human-jwt', true);
 set local role nech_tenant;
+select is((select count(*)::integer from public.scheduled_messages), 0, 'The member sees no schedules');
+select is((select outcome from private.cancel_scheduled_message_in_tx(current_setting('nech_test.agent_schedule')::uuid)),
+  'forbidden', 'The member cannot cancel the AI schedule');
 select is(
   (select count(*)::integer from private.list_discoverable_public_channels()),
   2,
@@ -1084,6 +1095,9 @@ reset role;
 select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000006', true);
 select set_config('nech.user_id', '30000000-0000-4000-8000-000000000006', true);
 set local role nech_tenant;
+select is((select count(*)::integer from public.scheduled_messages), 0, 'The admin sees no schedules');
+select is((select outcome from private.cancel_scheduled_message_in_tx(current_setting('nech_test.agent_schedule')::uuid)),
+  'forbidden', 'The admin cannot cancel the AI schedule');
 select throws_ok(
   $$insert into public.workspace_invites (workspace_id, token_hash, role, created_by_participant_id, expires_at)
     values ('10000000-0000-4000-8000-000000000001', 'admin_escalated_hash', 'admin', '20000000-0000-4000-8000-000000000006', now() + interval '1 day')$$,
@@ -1150,6 +1164,9 @@ reset role;
 select set_config('nech.participant_id', '20000000-0000-4000-8000-000000000001', true);
 select set_config('nech.user_id', '30000000-0000-4000-8000-000000000001', true);
 set local role nech_tenant;
+select is((select count(*)::integer from public.scheduled_messages), 2, 'The Agent Owner sees both schedules');
+select is((select outcome from private.cancel_scheduled_message_in_tx(current_setting('nech_test.agent_schedule')::uuid)),
+  'ok', 'The Agent Owner can cancel the AI schedule');
 select throws_ok(
   $$insert into public.channel_instruction_versions (id, workspace_id, conversation_id, version, body, author_participant_id)
     values ('a0000000-0000-4000-8000-000000000099', '10000000-0000-4000-8000-000000000001', '70000000-0000-4000-8000-000000000001', 1, 'Unallocated version.', '20000000-0000-4000-8000-000000000001')$$,
@@ -7934,6 +7951,14 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.request_dependency_state(uuid[])'::regprocedure,'nech_request_writer',true,'{nech_request_writer,nech_tenant}'::text[]),
     ('private.hold_requests_after_edit()'::regprocedure,'nech_request_writer',true,'{nech_request_writer}'::text[]),
     ('private.follow_on_reply()'::regprocedure, 'nech_message_writer', true, '{nech_message_writer}'::text[]),
+    ('private.lock_scheduling_caller()'::regprocedure, 'nech_message_writer', false, '{nech_message_writer}'::text[]),
+    ('private.check_scheduled_target(uuid,uuid,boolean,uuid[])'::regprocedure, 'nech_message_writer', false, '{nech_message_writer}'::text[]),
+    ('private.schedule_message_in_tx(uuid,text,text,jsonb,uuid,boolean,uuid[],text,timestamptz,timestamptz)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.cancel_scheduled_message_in_tx(uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.lock_scheduled_connection(uuid,uuid,uuid)'::regprocedure, 'nech_auth_helper', true, '{nech_auth_helper,nech_message_writer}'::text[]),
+    ('private.scheduled_pending_answer(uuid,text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_message_writer}'::text[]),
+    ('private.process_scheduled_message_in_tx(uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_worker}'::text[]),
+    ('private.sweep_due_scheduled_messages_in_tx(integer)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_worker}'::text[]),
     ('private.active_thread_snooze(public.thread_inbox_preferences)'::regprocedure, 'nech_message_writer', false, '{nech_message_writer,nech_tenant}'::text[]),
     ('private.change_thread_preference_in_tx(uuid,text,timestamptz)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
     ('private.change_thread_label_in_tx(uuid,text,text,text,boolean,boolean)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer}'::text[]),
@@ -8139,7 +8164,7 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.came_as_reply(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
     ('private.did_replace_reply(uuid)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
     ('private.hash_message_text(jsonb)'::regprocedure, 'nech_knowledge_writer', false, '{nech_knowledge_writer}'::text[]),
-    ('private.append_or_hold_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[], uuid, uuid, text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant}'::text[]),
+    ('private.append_or_hold_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[], uuid, uuid, text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_tenant,nech_message_writer}'::text[]),
     ('private.end_due_pending_messages_for_worker(integer)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_worker_runtime}'::text[]),
     ('private.let_ais_answer_guest_in_tx(uuid)'::regprocedure, 'nech_connect_writer', true, '{nech_connect_writer,nech_tenant}'::text[]),
     ('private.permit_ais_for_new_guest()'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer}'::text[]),
@@ -8308,7 +8333,7 @@ from unnest(array['public.billing_subscriptions','public.usage_limits','public.u
 select ok(not has_table_privilege('nech_tenant',name,'select,insert,update,delete,truncate'),name || ' hides the ledger')
 from unnest(array['private.billing_webhook_events','private.billing_retired_subscriptions']) name;
 
-select is((select count(*)::int from pg_trigger where tgfoid='private.billing_guard_write()'::regprocedure and tgenabled='O'),30,'all billing guards are active');
+select is((select count(*)::int from pg_trigger where tgfoid='private.billing_guard_write()'::regprocedure and tgenabled='O'),31,'all billing guards are active');
 select is((select count(*)::int from private.billing_plan_catalog()),4,'catalog contains beta and three paid plans');
 
 select is((select has_function_privilege(actor,p.oid,'execute') from pg_proc p
@@ -11197,6 +11222,7 @@ set local role nech_tenant;
 select is((select count(*)::integer from public.message_reactions), 0,
   'Reactions respect the visibility of another Workspace');
 select is((select count(*)::integer from public.thread_labels), 0, 'Labels respect the visibility of another Workspace');
+select is((select count(*)::integer from public.scheduled_messages), 0, 'Schedules stay in one workspace');
 select is((select count(*)::integer from public.thread_inbox_preferences), 0, 'No other workspace preferences are visible');
 select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-000000000001','follow',null)), 'forbidden', 'A cross tenant preference is denied');
 select is((select count(*)::integer from public.request_dependencies),0,'No dependency for another Workspace outside its access');
@@ -11247,6 +11273,8 @@ select is((select count(*)::integer from public.message_reactions), 2,
 select is((select count(*)::integer from public.thread_labels), 2, 'Labels respect the visibility of a guest');
 select is((select count(*)::integer from public.request_dependencies),0,'No dependency for a guest outside its access');
 select is((select outcome from private.set_thread_label_in_tx('80000000-0000-4000-8000-0000000000f1','invoice','paid')), 'forbidden', 'A guest cannot label a file outside the history window');
+select is((select outcome from private.schedule_message_in_tx('70000000-0000-4000-8000-000000000001','guest',repeat('a',64),'[{"type":"text","text":"Check the order"}]',null,false,'{}',null,clock_timestamp()+interval '1 hour')), 'forbidden', 'A guest cannot schedule');
+select is((select count(*)::integer from public.scheduled_messages), 0, 'A guest sees no schedules');
 select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-0000000000f1','follow',null)), 'forbidden', 'Guest history hides restricted roots');
 select is((select outcome from private.change_thread_preference_in_tx('80000000-0000-4000-8000-0000000000f2','snooze',now()+interval '1 hour')), 'ok', 'A guest snoozes a visible thread');
 select is((select outcome from private.remove_thread_label_in_tx('80000000-0000-4000-8000-0000000000f2','invoice','pending')), 'ok', 'A guest removes a visible label');

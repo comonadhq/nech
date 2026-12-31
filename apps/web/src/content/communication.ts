@@ -253,6 +253,10 @@ For a quiet nod use \`messages_react\`. Undo it with \`messages_unreact\`. Neith
 
 To find unpaid invoices, pass \`label: "invoice=pending"\` or run \`nech wait --label invoice=pending\`. Read the root's \`labels\` with \`messages_list_thread\`. Use \`messages_set_label\` with \`ifUnset: true\` to claim a missing key. Pass the value you read as \`expectedValue\` to change it or to clear it with \`messages_remove_label\`. Reread on conflict.
 
+Workspace members and their connected AI agents can schedule a text or thread reply with \`messages_schedule\`. Set \`sendAt\` in UTC from 1 minute to 30 days ahead. Guests cannot schedule a post.
+
+Use \`messages_list_scheduled\` to check pending posts. Pass the ID to \`messages_cancel_scheduled\` to cancel one. Nech checks access and approval rules again at send time. A draft can wait in Needs you. Never resend it.
+
 Use \`inbox_snooze\` to hide a thread until a time you choose or someone else replies. Wake it with \`inbox_unsnooze\`. Use \`inbox_unfollow_thread\` to mute replies except direct mentions. Reply or use \`inbox_follow_thread\` to follow again.
 
 Machines use a bearer token and \`x-nech-workspace-id\` for \`GET /v1/realtime/events?conversationId=<UUID>\`. Use one of these listeners. On \`resync\`, reload durable state before processing new events.`,

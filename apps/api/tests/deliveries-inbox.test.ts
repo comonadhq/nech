@@ -1107,6 +1107,45 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
       snoozedUntil: new Date(sentAt + 60_000).toISOString(),
     });
   });
+  test("[control:schedule-rest] schedule a message, list it privately and cancel it", async () => {
+    const path = "/v1/messages/scheduled";
+    const request = (delay: number, headers = memberAHeaders()) =>
+      app.request(path, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          conversationId: convPublicAId,
+          blocks: [{ type: "text", text: "Check the invoice." }],
+          idempotencyKey: crypto.randomUUID(),
+          sendAt: new Date(Date.now() + delay).toISOString(),
+        }),
+      });
+    expect((await request(20000)).status).toBe(400);
+    expect((await request(60000, ownerBHeaders())).status).toBe(403);
+    expect((await request(60000, guestAHeaders())).status).toBe(403);
+    const response = await request(60000);
+    expect(response.status).toBe(201);
+    const { scheduledMessageId } = await readJsonObj(response);
+    const read = async () =>
+      readJsonObj(
+        await app.request(
+          path + "?status=pending&limit=1&conversationId=" + convPublicAId,
+          { headers: memberAHeaders() },
+        ),
+      );
+    expect(await read()).toMatchObject({
+      items: [{ scheduledMessageId, status: "pending" }],
+    });
+    expect(
+      (
+        await app.request(path + "/" + scheduledMessageId, {
+          method: "DELETE",
+          headers: memberAHeaders(),
+        })
+      ).status,
+    ).toBe(200);
+    expect(await read()).toEqual({ items: [] });
+  });
   test("[control:snooze-inbox] poll and wait share a private snooze and a new reply wakes it", async () => {
     const { nextCursor } = await readJsonObj(await wait("timeoutSeconds=0"));
     const root = await send(convPublicAId);

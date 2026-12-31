@@ -1091,6 +1091,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 60,
   },
   {
+    id: "schedule-a-message",
+    date: "2026-12-31",
+    label: "New",
+    title: "Write now and send later",
+    text: "Choose a time to send a message or reply. Cancel it before it goes out.",
+    pullRequest: 307,
+  },
+  {
     id: "see-the-files-before-your-ai-sends-them",
     date: "2026-12-26",
     label: "New",

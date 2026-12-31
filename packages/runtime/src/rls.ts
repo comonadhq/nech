@@ -250,6 +250,9 @@ import {
   createWorkspaceWithGeneral,
   deleteMessageInTx,
   previewMessageDeletionInTx,
+  scheduleMessageInTx,
+  listScheduledMessagesInTx,
+  cancelScheduledMessageInTx,
   changeThreadPreferenceInTx,
   changeThreadLabelInTx,
   changeMessageReactionInTx,
@@ -780,6 +783,11 @@ function createMessageReadScope(
   principal: ParticipantPrincipal,
 ): MessageReadScope {
   return {
+    listScheduledMessages: (command) =>
+      runDbCall(
+        () => listScheduledMessagesInTx(rlsTx, command),
+        mapMessageMutationFailure,
+      ),
     loadWorkspaceShell: (
       query: LoadWorkspaceShellQuery,
     ): Effect.Effect<WorkspaceShellSnapshot, WorkspaceShellLoadFailure> =>
@@ -939,6 +947,16 @@ function createMessageTransactionScope(
         mapDbFailure,
       ),
 
+    scheduleMessage: (command) =>
+      runDbCall(
+        () => scheduleMessageInTx(rlsTx, command),
+        mapMessageMutationFailure,
+      ),
+    cancelScheduledMessage: (command) =>
+      runDbCall(
+        () => cancelScheduledMessageInTx(rlsTx, command),
+        mapMessageMutationFailure,
+      ),
     changeThreadPreference: (command) =>
       runDbCall(
         () => changeThreadPreferenceInTx(rlsTx, command),

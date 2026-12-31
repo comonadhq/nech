@@ -112,6 +112,7 @@ const REVIEWED_AS_ADDING = new Set([
   "extract_memory_candidates",
   "messages_react",
   "messages_send",
+  "messages_schedule",
   "provide_handoff_clarification",
   "provide_request_input",
   "respond_to_request",
@@ -237,6 +238,7 @@ async function fillWorkspace(
   const memoryId = field(memory, "id");
   return {
     messages_list: { conversationId },
+    messages_list_scheduled: { conversationId },
     messages_list_thread: { conversationId, threadRootMessageId: messageId },
     messages_list_revisions: { conversationId, messageId },
     messages_search: { query: "export" },

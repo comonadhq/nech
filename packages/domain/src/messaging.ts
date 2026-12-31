@@ -509,23 +509,38 @@ export function parseThreadPreference(
       threadRootMessageId: root.value,
       action: input.action,
     });
-  const time = Date.parse(input.until);
+  return validateFutureTime(input.until, now).pipe(
+    Effect.map(() => ({
+      threadRootMessageId: root.value,
+      action: "snooze" as const,
+      until: input.until,
+    })),
+  );
+}
+function isUtcTimestamp(value: string): boolean {
+  const time = Date.parse(value);
+  return (
+    Schema.is(IsoUtcTimestampSchema)(value) &&
+    Number.isFinite(time) &&
+    new Date(time).toISOString().slice(0, 19) === value.slice(0, 19)
+  );
+}
+
+function validateFutureTime(
+  until: string,
+  now: number,
+): Effect.Effect<void, InvalidInput> {
+  const time = Date.parse(until);
   const transitAllowanceMs = 10_000;
   if (
-    !Schema.is(IsoUtcTimestampSchema)(input.until) ||
-    !Number.isFinite(time) ||
-    new Date(time).toISOString().slice(0, 19) !== input.until.slice(0, 19) ||
+    !isUtcTimestamp(until) ||
     time - now < 60_000 - transitAllowanceMs ||
     time - now > 30 * 86400000
   ) {
     const reason = "Choose a UTC time between one minute and 30 days from now.";
     return Effect.fail(new InvalidInput({ reason, issues: [reason] }));
   }
-  return Effect.succeed({
-    threadRootMessageId: root.value,
-    action: "snooze",
-    until: input.until,
-  });
+  return Effect.void;
 }
 
 const ThreadLabelSchema = Schema.Struct({
@@ -785,6 +800,139 @@ export const SendMessageInputSchema = Schema.Struct({
   }),
 );
 
+export const ScheduleMessageInputSchema = Schema.Struct({
+  conversationId: SendMessageInputSchema.fields.conversationId,
+  idempotencyKey: SendMessageInputSchema.fields.idempotencyKey,
+  threadRootMessageId: SendMessageInputSchema.fields.threadRootMessageId,
+  broadcastToChannel: SendMessageInputSchema.fields.broadcastToChannel,
+  mentionParticipantIds: SendMessageInputSchema.fields.mentionParticipantIds,
+  senderHarness: SendMessageInputSchema.fields.senderHarness,
+
+  blocks: LiveBlocksSchema,
+  sendAt: IsoUtcTimestampSchema,
+});
+const scheduledStates = [
+  "pending",
+  "sent",
+  "held",
+  "cancelled",
+  "failed",
+] as const;
+export const ScheduleMessageResponseSchema = Schema.Struct({
+  scheduledMessageId: UuidStringSchema,
+  status: Schema.Literals(scheduledStates),
+  replayed: Schema.Boolean,
+});
+export const CancelScheduledMessageInputSchema = Schema.Struct({
+  scheduledMessageId: UuidStringSchema,
+});
+export const CancelScheduledMessageResponseSchema = Schema.Struct({
+  scheduledMessageId: UuidStringSchema,
+  status: Schema.Literal("cancelled"),
+});
+export const ListScheduledMessagesInputSchema = Schema.Struct({
+  conversationId: Schema.optionalKey(UuidStringSchema),
+  status: Schema.optionalKey(Schema.Literals([...scheduledStates, "all"])),
+  limit: Schema.optionalKey(
+    Schema.Int.check(
+      Schema.isGreaterThanOrEqualTo(1),
+      Schema.isLessThanOrEqualTo(250),
+    ),
+  ),
+});
+const scheduledFields = {
+  scheduledMessageId: UuidStringSchema,
+  conversationId: UuidStringSchema,
+  senderParticipantId: UuidStringSchema,
+  senderDisplayName: Schema.String,
+  senderHarness: Schema.NullOr(Schema.String),
+  threadRootMessageId: Schema.NullOr(UuidStringSchema),
+  broadcastToChannel: Schema.Boolean,
+  mentionParticipantIds: Schema.Array(UuidStringSchema),
+  blocks: LiveBlocksSchema,
+  sendAt: IsoUtcTimestampSchema,
+};
+export const ListScheduledMessagesResponseSchema = Schema.Struct({
+  items: Schema.Array(
+    Schema.Union([
+      Schema.Struct({ ...scheduledFields, status: Schema.Literal("pending") }),
+      Schema.Struct({
+        ...scheduledFields,
+        status: Schema.Literal("sent"),
+        sentMessageId: UuidStringSchema,
+        sentAt: IsoUtcTimestampSchema,
+      }),
+      Schema.Struct({
+        ...scheduledFields,
+        status: Schema.Literal("held"),
+        heldPendingAnswerId: UuidStringSchema,
+        heldAt: IsoUtcTimestampSchema,
+      }),
+      Schema.Struct({
+        ...scheduledFields,
+        status: Schema.Literal("cancelled"),
+        cancelledByParticipantId: UuidStringSchema,
+        cancelledAt: IsoUtcTimestampSchema,
+      }),
+      Schema.Struct({
+        ...scheduledFields,
+        status: Schema.Literal("failed"),
+        failedAt: IsoUtcTimestampSchema,
+        failureReason: Schema.Literals([
+          "sender_revoked",
+          "connection_revoked",
+          "scope_revoked",
+          "membership_ended",
+          "conversation_archived",
+          "thread_deleted",
+          "workspace_locked",
+          "policy_blocked",
+          "invalid_mentions",
+        ]),
+      }),
+    ]),
+  ),
+});
+export const isScheduledMessageList = Schema.is(
+  ListScheduledMessagesResponseSchema,
+);
+export const isScheduleReceipt = Schema.is(ScheduleMessageResponseSchema);
+export function parseScheduleMessage(input: ScheduleMessageInput, now: number) {
+  return Effect.gen(function* () {
+    if (!isUtcTimestamp(input.sendAt)) {
+      const reason = "Choose a valid UTC time.";
+      return yield* Effect.fail(new InvalidInput({ reason, issues: [reason] }));
+    }
+    const command = yield* parseSendMessageCommand(input);
+    return {
+      ...command,
+      sendAt: input.sendAt,
+      receivedAt: new Date(now).toISOString(),
+    };
+  });
+}
+export type ScheduleMessage = SendMessage & {
+  readonly sendAt: string;
+  readonly receivedAt: string;
+};
+export type ScheduleMessageInput = Schema.Schema.Type<
+  typeof ScheduleMessageInputSchema
+>;
+export type ScheduleMessageResponse = Schema.Schema.Type<
+  typeof ScheduleMessageResponseSchema
+>;
+export type ListScheduledMessagesInput = Schema.Schema.Type<
+  typeof ListScheduledMessagesInputSchema
+>;
+export type ListScheduledMessagesResponse = Schema.Schema.Type<
+  typeof ListScheduledMessagesResponseSchema
+>;
+export type CancelScheduledMessageInput = Schema.Schema.Type<
+  typeof CancelScheduledMessageInputSchema
+>;
+export type CancelScheduledMessageResponse = Schema.Schema.Type<
+  typeof CancelScheduledMessageResponseSchema
+>;
 export const SendMessageResponseSchema = Schema.Struct({
   id: Schema.NullOr(UuidStringSchema),
   conversationId: UuidStringSchema,
