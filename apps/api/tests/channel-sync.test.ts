@@ -2,7 +2,10 @@ import { test, expect } from "bun:test";
 import { randomUUID, createHmac } from "node:crypto";
 import { createWorkerDb } from "@nech/runtime";
 import { channelSyncWorker } from "../../worker/src/channel-sync";
-import { fixture } from "../../../packages/db/tests/b17-schema-counts.test";
+import {
+  fixture,
+  must,
+} from "../../../packages/db/tests/b17-schema-counts.test";
 import { office } from "../../../packages/db/tests/pending-messages-fixture";
 import {
   signHumanTestJwt,
@@ -161,20 +164,26 @@ test("[control:sync-doors] sandbox posts wait for a person, internal posts and s
         },
       });
       const ts = String(Math.floor(Date.now() / 1000));
-      const inbound = (key: string) =>
+      const inbound = (key: string, body = raw) =>
         app.request(path + "/" + syncId + "/webhook", {
           method: "POST",
-          body: raw,
+          body,
           headers: {
             "X-Slack-Request-Timestamp": ts,
             "X-Slack-Signature":
               "v0=" +
               createHmac("sha256", key)
-                .update("v0:" + ts + ":" + raw)
+                .update("v0:" + ts + ":" + body)
                 .digest("hex"),
           },
         });
       expect((await inbound("wrong")).status).toBe(401);
+      const challenge = await inbound(
+        secret,
+        JSON.stringify({ type: "url_verification", challenge: "verify-me" }),
+      );
+      expect(challenge.status).toBe(200);
+      expect(await challenge.json()).toEqual({ challenge: "verify-me" });
       await f.admin`update public.conversations set archived_at=now() where id=${conversationId}`;
       expect((await inbound(secret)).status).toBe(409);
       expect(
@@ -185,7 +194,7 @@ test("[control:sync-doors] sandbox posts wait for a person, internal posts and s
       ).toHaveLength(0);
       await f.admin`update public.conversations set archived_at=null where id=${conversationId}`;
       for (let i = 0; i < 2; i++)
-        expect((await inbound(secret)).status).toBe(204);
+        expect((await inbound(secret)).status).toBe(200);
       const inboundRows =
         await f.admin`select sync_external,thread_root_message_id,sender_participant_id from public.messages where external_sync_id=${syncId}`;
       expect([...inboundRows]).toEqual([
@@ -249,7 +258,11 @@ test("[control:sync-linear] only a signed issue in the team can start a link for
           })
         ).ok,
       ).toBeTrue();
-      const event = async (type: string, data: object) => {
+      const event = async (
+        type: string,
+        data: object,
+        delivery = randomUUID(),
+      ) => {
         const raw = JSON.stringify({ type, action: "create", data });
         const res = await app.request(
           "/v1/channel-syncs/" + syncId + "/webhook",
@@ -260,11 +273,12 @@ test("[control:sync-linear] only a signed issue in the team can start a link for
               "Linear-Signature": createHmac("sha256", secret)
                 .update(raw)
                 .digest("hex"),
-              "Linear-Delivery": randomUUID(),
+              "Linear-Delivery": delivery,
             },
           },
         );
-        expect(res.status).toBe(204);
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ ok: true });
       };
       const issueId = randomUUID();
       const comment = { id: randomUUID(), issueId, body: "Can you help?" };
@@ -282,10 +296,21 @@ test("[control:sync-linear] only a signed issue in the team can start a link for
         identifier: "PAY-1",
         title: "Invoice",
       });
-      for (let i = 0; i < 2; i++) await event("Comment", comment);
+      const delivery = randomUUID();
+      await event("Comment", comment, delivery);
+      await event("Comment", comment, delivery);
+      await event("Comment", comment);
+      await event("Comment", {
+        id: randomUUID(),
+        issueId,
+        body: "Sent from Nech [nech-sync:" + randomUUID() + "]",
+      });
       const rows =
         await f.admin`select id,thread_root_message_id,sync_external from public.messages where external_sync_id=${syncId} order by sequence`;
       expect(rows).toHaveLength(2);
+      expect(
+        await f.admin`select from private.channel_sync_replays where sync_id=${syncId}`,
+      ).toHaveLength(2);
       expect(rows[1]).toMatchObject({
         thread_root_message_id: rows[0]?.id,
         sync_external: false,
@@ -293,6 +318,56 @@ test("[control:sync-linear] only a signed issue in the team can start a link for
       expect(
         await f.admin`select from public.channel_sync_deliveries where sync_id=${syncId}`,
       ).toHaveLength(0);
+    } finally {
+      await runtime.dispose();
+    }
+  }));
+
+test("GitHub receives HTTP 200 for a signed issue", () =>
+  fixture(async (f) => {
+    const { app, runtime } = adapterApp(f);
+    try {
+      const secret = "local-only-test-secret";
+      const targetRef = "owner/invoices";
+      const { id: syncId } = must(
+        await runtime.runChannelSyncCreate(f.human, {
+          conversationId: f.conv,
+          provider: "github",
+          targetRef,
+          displayName: "Accounts",
+        }),
+      );
+      must(
+        await runtime.runChannelSyncSetCredentials(f.human, {
+          syncId,
+          credentialKind: "webhook_secret",
+          secret,
+        }),
+      );
+      const body = JSON.stringify({
+        repository: { full_name: targetRef },
+        issue: { number: 1, title: "Invoice" },
+        action: "opened",
+      });
+      const res = await app.request(
+        "/v1/channel-syncs/" + syncId + "/webhook",
+        {
+          method: "POST",
+          body,
+          headers: {
+            "X-GitHub-Delivery": randomUUID(),
+            "X-GitHub-Event": "issues",
+            "X-Hub-Signature-256":
+              "sha256=" +
+              createHmac("sha256", secret).update(body).digest("hex"),
+          },
+        },
+      );
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ ok: true });
+      expect(
+        await f.admin`select from public.messages where external_sync_id=${syncId}`,
+      ).toHaveLength(1);
     } finally {
       await runtime.dispose();
     }

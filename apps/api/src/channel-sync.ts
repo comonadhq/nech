@@ -46,7 +46,7 @@ export function mountChannelSync(app: Hono, deps: ApiAppDeps) {
         case "challenge":
           return c.json({ challenge: event.challenge });
         case "ignore":
-          return c.body(null, 204);
+          return c.json({ ok: true });
         case "post": {
           const result = await applyChannelSyncEvent(
             db,
@@ -62,7 +62,7 @@ export function mountChannelSync(app: Hono, deps: ApiAppDeps) {
             case "posted":
             case "duplicate":
             case "ignored":
-              return c.body(null, 204);
+              return c.json({ ok: true });
             default: {
               const unhandled: never = result;
               return unhandled;
