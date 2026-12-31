@@ -17,7 +17,7 @@ async function addPerson(f: ConnectFixture) {
   return { id, token: signHumanTestJwt(user) };
 }
 
-async function addAi(f: ConnectFixture) {
+export async function addAi(f: ConnectFixture) {
   const id = randomUUID();
   const connection = randomUUID();
   const token = `nech_pat_${randomUUID().replaceAll("-", "")}`;

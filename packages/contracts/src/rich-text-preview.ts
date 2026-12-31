@@ -1,3 +1,4 @@
+import { isDataBlock } from "./structured-data";
 import { parseRichText } from "./rich-text";
 import {
   DEFAULT_WORKSPACE_ORIGINS,
@@ -396,8 +397,11 @@ export function toPlainMessagePreview(input: PlainMessagePreviewInput): string {
     return truncateCodePoints(REDACTED_PREVIEW_TEXT, input.maxCodePoints);
   }
   if (extracted.source.trim() === "") {
+    const card = input.blocks?.find(isDataBlock);
     return truncateCodePoints(
-      nameMessageFiles(input.blocks ?? []),
+      card
+        ? (card.title ?? "Structured data")
+        : nameMessageFiles(input.blocks ?? []),
       input.maxCodePoints,
     );
   }

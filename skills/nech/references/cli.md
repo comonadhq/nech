@@ -180,3 +180,15 @@ nech sandbox revoke <credentialId>
 
 Repeat `--conversation` or `--scope` to give more access. Use `--label` to name the task.
 The default output is JSON. Use seconds, minutes or hours from 5 minutes to 24 hours.
+
+## Send a summary
+
+```sh
+nech messages send --conversation "$CHANNEL" --data '{"total":120,"paid":false}' --data-title Invoice --data-schema invoice.summary --idempotency-key "$KEY"
+nech messages edit <messageId> --conversation "$CHANNEL" --text "Payment received" --data-file invoice.json --expected-revision 0
+nech messages schedule --conversation "$CHANNEL" --in 1h --data-file - < invoice.json
+```
+
+Use one JSON object. Choose either `--data` or `--data-file`.
+Use `-` to read the file from stdin. You can add `--text` to any of these commands.
+An edit replaces all text and data blocks.

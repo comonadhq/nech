@@ -5,6 +5,7 @@ import {
 } from "./knowledge";
 import {
   ArtefactRefBlockSchema,
+  DataBlockSchema,
   IsoUtcTimestampSchema,
   SenderHarnessSchema,
   UuidStringSchema,
@@ -128,6 +129,9 @@ export const PendingMessageSchema = Schema.Struct({
   askerText: Schema.NullOr(Schema.String),
   askerTextAt: Schema.NullOr(IsoUtcTimestampSchema),
   answer: Schema.String,
+  dataBlocks: Schema.optionalKey(
+    Schema.Array(DataBlockSchema).check(Schema.isMaxLength(8)),
+  ),
   filenames: Schema.Array(Schema.String),
   expiresAt: IsoUtcTimestampSchema,
   newerTextAt: Schema.NullOr(IsoUtcTimestampSchema),

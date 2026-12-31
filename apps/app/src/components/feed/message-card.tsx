@@ -89,7 +89,7 @@ export function MessageCard({
     isArchived,
     isRedacted,
   });
-  const canDelete = canViewerDeleteMessage(view, message);
+  const canDelete = !isRedacted && canViewerDeleteMessage(view, message);
 
   const {
     draft: keptEdit,
@@ -168,7 +168,11 @@ export function MessageCard({
         expectedWorkspaceId: view.workspace.id,
         conversationId: message.conversationId,
         messageId: message.id,
-        blocks: builtBlocks.blocks,
+        blocks: [
+          builtBlocks.blocks[0],
+          ...builtBlocks.blocks.slice(1),
+          ...message.blocks.filter((b) => b.type === "data"),
+        ],
         expectedRevision: edit.revision,
         explicitMentionIds: edit.mentions,
       });
@@ -385,7 +389,7 @@ export function MessageCard({
           onCancelDelete={deletion.cancel}
         />
       </div>
-      {deletion.dialog}
+      {isRedacted ? null : deletion.dialog}
       {redaction.question}
     </li>
   );

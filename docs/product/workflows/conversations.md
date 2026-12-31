@@ -20,6 +20,14 @@ The API returns four flags for the viewer: `canSend`, `canManageWorkspace`, `can
 
 ## Workflows
 
+### Read a summary
+
+A message can contain a card with an invoice or a quote. Open **Details** to
+read a list or a group of fields. **Copy JSON** copies the data on that card.
+The same card appears in a thread, guest chat, oversight and edit history.
+In **Needs you**, check the card before you send a reply from your AI.
+A change to the text keeps the data.
+
 ### Open a conversation
 
 Trigger: the user opens a link, a row of the sidebar or of Chats, a quick switch result or `/w/[workspaceSlug]?channel=[slug]`.
@@ -252,7 +260,7 @@ Failure paths: a concurrent edit returns "message was edited concurrently; refre
 
 ### Delete a message
 
-Trigger: the author, a channel owner, or a workspace owner or admin selects Delete on an ordinary message.
+Trigger: the author, a channel owner, or a workspace owner or admin selects Delete on an ordinary message. A redacted message has no Delete button. If an admin redacts the message while the file dialog is open, the dialog closes.
 
 1. For a message without files, the user selects Confirm delete, or Cancel.
 2. For a message with files, a dialog looks up what happens to each file. It says which files go. For each file that stays, it gives the reason. For a file of somebody else, it names the uploader when the page knows the name.

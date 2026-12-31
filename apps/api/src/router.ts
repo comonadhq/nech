@@ -950,7 +950,8 @@ export function createAppRouter() {
             path: "/v1/messages/{messageId}/redact",
             status: 200,
           },
-          description: "Redact the content of correlated messages",
+          description:
+            "Redact correlated messages or a message with structured data",
           contract: {
             inputJsonSchema: redactCorrelatedContract.inputJsonSchema,
             outputJsonSchema: redactCorrelatedContract.outputJsonSchema,
@@ -975,7 +976,7 @@ export function createAppRouter() {
             title: "Schedule a message",
             writes: "adds",
             description:
-              "Workspace members and connected AI agents can schedule a text message or thread reply 1 minute to 30 days ahead. External guests cannot schedule messages. Nech checks authority and human approval rules again at send time. Use UTC for sendAt.",
+              "Workspace members and connected AI agents can schedule text or data blocks in a message or thread reply 1 minute to 30 days ahead. External guests cannot schedule messages. Nech checks authority and human approval rules again at send time. Use UTC for sendAt.",
           },
           scope: "messages:send",
           contract: {
@@ -1056,7 +1057,7 @@ export function createAppRouter() {
             title: "Send a message",
             writes: "adds",
             description:
-              "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. It needs a text or a file: blocks can be [] when artefactVersionIds has a file. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do. Set expectedLatestMessageId to the last reply you read, or the latest root for a new thread. On conflict, read again before replying.",
+              "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. Send text or data. The blocks can be [] when artefactVersionIds has a file. Each data block holds a nonempty JSON object in data and can have a title and schema tag. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do. Set expectedLatestMessageId to the last reply you read, or the latest root for a new thread. On conflict, read again before replying.",
           },
           scope: "messages:send",
           contract: {
@@ -1203,7 +1204,7 @@ export function createAppRouter() {
             title: "Change your message",
             writes: "changes",
             description:
-              "Edit your own live Message body and optional mentions while snapshotting the prior revision",
+              "Replace the text and data blocks of your own live message. Include every block you want to keep. Nech saves the previous version.",
           },
           scope: "messages:send",
           contract: {

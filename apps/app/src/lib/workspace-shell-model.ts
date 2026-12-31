@@ -1,3 +1,4 @@
+import { isDataBlock, withinDataBlockLimits } from "@nech/contracts";
 import type {
   ArtefactRefBlockDto,
   ChannelInstructionVersionDto,
@@ -20,6 +21,7 @@ import type {
   SendMessageInputDto,
   SendMessageResponseDto,
   StoredBlockDto,
+  ClientMessageBlockDto,
   TextBlockDto,
   WorkspaceInviteSummaryDto,
   WorkspaceShellActiveConversationDto,
@@ -465,6 +467,7 @@ function parseKnownStoredBlock(item: unknown): StoredBlockDto | undefined {
     }
     return undefined;
   }
+  if (isDataBlock(item)) return item;
   if (item.type === "artefact_ref") return parseFileBlock(item);
   if (item.type === "handoff_ref") {
     if (
@@ -511,6 +514,7 @@ export function parseStrictStoredBlocks(
     if (parsed === undefined) return undefined;
     blocks.push(parsed);
   }
+  if (!withinDataBlockLimits(blocks)) return undefined;
   const [first, ...rest] = blocks;
   return first === undefined ? undefined : [first, ...rest];
 }
@@ -536,6 +540,7 @@ function parseStoredBlocks(
       }
     }
   }
+  if (!withinDataBlockLimits(blocks)) return undefined;
   const [first, ...rest] = blocks;
   return first === undefined ? undefined : [first, ...rest];
 }
@@ -582,7 +587,7 @@ export function selectExplicitEditMentions(
 export interface EditMessagePatchBody {
   readonly conversationId: string;
   readonly messageId: string;
-  readonly blocks: readonly [TextBlockDto, ...TextBlockDto[]];
+  readonly blocks: readonly [ClientMessageBlockDto, ...ClientMessageBlockDto[]];
   readonly expectedRevision: number;
   readonly mentionParticipantIds?: readonly string[] | undefined;
 }
@@ -590,7 +595,7 @@ export interface EditMessagePatchBody {
 export function buildEditMessagePatchBody(input: {
   readonly conversationId: string;
   readonly messageId: string;
-  readonly blocks: readonly [TextBlockDto, ...TextBlockDto[]];
+  readonly blocks: readonly [ClientMessageBlockDto, ...ClientMessageBlockDto[]];
   readonly expectedRevision: number;
   readonly mentionsDirty: boolean;
   readonly explicitMentionIds: readonly string[];
@@ -1569,7 +1574,7 @@ export function canViewerDeleteMessage(
   view: WorkspaceShellView,
   message: WebConversationMessage,
 ): boolean {
-  if (message.status === "deleted") return false;
+  if (message.status !== "live") return false;
   if (message.kind !== "message") return false;
   if (view.activeChannel !== null && view.activeChannel.archivedAt !== null) {
     return false;

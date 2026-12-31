@@ -1404,6 +1404,16 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
         join(migrationsDir, "20270207000100_sandbox_tokens.sql"),
         join(migrationsDir, "20270207000200_sandbox_tokens_validate.sql"),
         join(migrationsDir, "20270207000200_sandbox_tokens_validate.sql"),
+        join(migrationsDir, "20270208000100_structured_data_blocks.sql"),
+        join(migrationsDir, "20270208000100_structured_data_blocks.sql"),
+        join(
+          migrationsDir,
+          "20270208000200_structured_data_blocks_validate.sql",
+        ),
+        join(
+          migrationsDir,
+          "20270208000200_structured_data_blocks_validate.sql",
+        ),
       ];
       const reapply = Bun.spawnSync(
         [

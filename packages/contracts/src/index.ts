@@ -373,6 +373,8 @@ export {
   type StoredBlockDto,
   type SupersedeMemoryInputDto,
   type TextBlockDto,
+  type DataBlockDto,
+  type ClientMessageBlockDto,
   type ThreadReplyPreviewDto,
   type TransitionHandoffResponseDto,
   type TransitionRequestResponseDto,
@@ -573,3 +575,12 @@ export {
   photoLocationProblem,
   type PhotoLocation,
 } from "./photo-location";
+export {
+  type JsonValue,
+  type DataPayload,
+  withinDataBlockLimits,
+  isDataPayload,
+  isDataBlock,
+  isDataTitle,
+  DATA_SCHEMA_PATTERN,
+} from "./structured-data";

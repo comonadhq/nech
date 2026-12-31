@@ -1986,3 +1986,74 @@ test("[control:schedule-cli] use exactly one time flag and keep the UTC deadline
     );
   }
 });
+
+test("structured-data-cli", async () => {
+  const data = { total: 42 };
+  const json = JSON.stringify(data);
+  for (const command of ["send", "schedule", "edit"]) {
+    const f = setup();
+    const file = join(f.HOME, "invoice.json");
+    writeFileSync(file, json);
+    const input =
+      command === "send"
+        ? ["--data", json]
+        : [
+            "--data-file",
+            command === "schedule" ? file : "-",
+            "--text",
+            "Ready",
+          ];
+    const flags =
+      command === "edit"
+        ? [id, "--expected-revision", "0"]
+        : command === "schedule"
+          ? ["--in", "5m", ...key]
+          : key;
+    const result = await f.run(
+      [
+        "messages",
+        command,
+        ...flags,
+        "--conversation",
+        id,
+        ...input,
+        "--data-title",
+        "Invoice",
+        "--data-schema",
+        "invoice.summary",
+      ],
+      undefined,
+      { input: json },
+    );
+    expect(result.exit, result.stderr).toBe(0);
+    expect(JSON.parse(f.calls[0]?.body ?? "{}").blocks).toEqual([
+      ...(command === "send" ? [] : [{ type: "text", text: "Ready" }]),
+      { type: "data", data, title: "Invoice", schema: "invoice.summary" },
+    ]);
+  }
+  for (const flags of [
+    ["--data", "[]"],
+    ["--data", JSON.stringify({ items: Array(200).fill(null) })],
+    ["--data", JSON.stringify({ note: "\u0000" })],
+    ["--data", "{"],
+    ["--data-title", "A"],
+    ["--data", json, "--data-file", "-"],
+    ["--data-file", "-", "--text-stdin"],
+    ["--data", '{"__proto__":true}'],
+  ]) {
+    const f = setup();
+    expect(
+      (
+        await f.run([
+          "messages",
+          "send",
+          "--conversation",
+          id,
+          ...flags,
+          ...key,
+        ])
+      ).exit,
+    ).toBe(2);
+    expect(f.calls).toHaveLength(0);
+  }
+});

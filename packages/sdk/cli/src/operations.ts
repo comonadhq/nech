@@ -367,6 +367,14 @@ export const CLI_OPERATIONS: readonly CliOperation[] = [
     ["scheduledMessageId"],
   ),
   door(
+    "messages.edit",
+    "PATCH",
+    "/v1/messages",
+    ["messages:send"],
+    ["conversationId", "messageId", "blocks"],
+    ["mentionParticipantIds", "expectedRevision"],
+  ),
+  door(
     "messages.send",
     "POST",
     "/v1/messages",

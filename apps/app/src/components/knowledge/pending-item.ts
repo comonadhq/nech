@@ -141,6 +141,12 @@ export function goesOutOf(
 }
 
 function afterTheChangeOf(item: PendingMessage, ownText: string): string {
+  const count = item.dataBlocks?.length ?? 0;
+  if (count > 0) {
+    const cards = count === 1 ? "1 data card goes" : `${count} data cards go`;
+    const files = item.filenames.length === 0 ? "" : " and the files below";
+    return `${cards} out unchanged with your text${files}.`;
+  }
   const goesOut = goesOutOf(item, ownText);
   if (goesOut !== null && Object.values(goesOut).some((row) => row !== null))
     return item.answer === ""
@@ -161,12 +167,17 @@ function messageWords(item: PendingMessage): PendingWords {
       : nameOf(item.asker);
   const nobody = "After “Do not send”, nobody gets a message.";
   const files = item.filenames.length === 1 ? "file" : "files";
+  const content = item.dataBlocks?.length
+    ? "message"
+    : item.answer === ""
+      ? files
+      : "text";
   const title = `${agent} wants to send this to ${to}`;
   return {
     lead:
       item.askerText === null
         ? title
-        : `${nameOf(item.asker)} wrote this. ${agent} wants to send the ${item.answer === "" ? files : "text"} below.`,
+        : `${nameOf(item.asker)} wrote this. ${agent} wants to send the ${content} below.`,
     place: `In ${chatOf(item.chat)}`,
     title,
     details: [

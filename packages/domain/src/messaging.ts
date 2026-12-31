@@ -17,12 +17,18 @@ import {
   type WorkspaceId,
 } from "@nech/auth";
 import {
+  type DataPayload,
+  isDataBlock,
+  withinDataBlockLimits,
+  isDataPayload,
+  isDataTitle,
+  DATA_SCHEMA_PATTERN,
   MAX_SENDER_HARNESS_CODE_POINTS,
   normalizeSenderHarness,
   toPlainMessagePreview,
   type PreviewMentionLike,
 } from "@nech/contracts";
-import { Data, Effect, Schema } from "effect";
+import { Data, Effect, Schema, SchemaGetter } from "effect";
 import type { ArtefactUnavailable } from "./artefacts";
 import { isServerKey } from "./message-keys";
 import { MAX_PICTURE_POINTS } from "./pictures";
@@ -306,21 +312,79 @@ export const RedactedBlockSchema = Schema.Struct({
 });
 export type RedactedBlock = Schema.Schema.Type<typeof RedactedBlockSchema>;
 
+const DataBlockFields = Schema.Struct({
+  type: Schema.Literal("data"),
+  data: Schema.declare(isDataPayload, {
+    toCodecJson: () =>
+      Schema.link<DataPayload>()(
+        Schema.Record(Schema.String, Schema.Unknown)
+          .annotate({ title: "DataPayload" })
+          .pipe(
+            Schema.refine(isDataPayload, {
+              description:
+                "A nonempty JSON object up to 16384 UTF-8 bytes, six levels and 200 entries",
+              toJsonSchema: () => ({ minProperties: 1, maxProperties: 200 }),
+            }),
+          ),
+        {
+          decode: SchemaGetter.passthrough(),
+          encode: SchemaGetter.passthrough(),
+        },
+      ),
+  }),
+  title: Schema.optionalKey(
+    Schema.String.check(
+      Schema.makeFilter(isDataTitle, {
+        toJsonSchema: () => ({ minLength: 1, maxLength: 120 }),
+      }),
+    ),
+  ),
+  schema: Schema.optionalKey(
+    Schema.String.check(
+      Schema.isPattern(DATA_SCHEMA_PATTERN, {
+        toJsonSchema: () => ({ pattern: DATA_SCHEMA_PATTERN.source }),
+      }),
+    ),
+  ),
+});
+export const DataBlockSchema = Schema.StructWithRest(DataBlockFields, [
+  Schema.Record(Schema.String, Schema.Unknown),
+]).check(
+  Schema.makeFilter(isDataBlock, {
+    toJsonSchema: () => ({
+      propertyNames: {
+        type: "string",
+        enum: Object.keys(DataBlockFields.fields),
+      },
+    }),
+  }),
+);
+export const ClientMessageBlockSchema = Schema.Union([
+  TextBlockSchema,
+  DataBlockSchema,
+]);
+export type ClientMessageBlock = typeof ClientMessageBlockSchema.Type;
+const dataLimit = Schema.makeFilter(withinDataBlockLimits, {
+  description: "At most eight data blocks",
+  toJsonSchema: () => ({}),
+});
 export const StoredBlockSchema = Schema.Union([
   RedactedBlockSchema,
   TextBlockSchema,
+  DataBlockSchema,
   RequestRefBlockSchema,
   ArtefactRefBlockSchema,
   HandoffRefBlockSchema,
   KnowledgeRefBlockSchema,
 ]);
 
-export const LiveBlocksSchema = Schema.NonEmptyArray(TextBlockSchema).check(
-  Schema.isMaxLength(MAX_MESSAGE_BLOCKS),
-);
+export const LiveBlocksSchema = Schema.NonEmptyArray(
+  ClientMessageBlockSchema,
+).check(dataLimit, Schema.isMaxLength(MAX_MESSAGE_BLOCKS));
 
 export const StoredBlocksSchema = Schema.NonEmptyArray(StoredBlockSchema).check(
   Schema.isMaxLength(MAX_STORED_MESSAGE_BLOCKS),
+  dataLimit,
 );
 
 export const MESSAGE_MENTION_SOURCE_VALUES = ["explicit", "inline"] as const;
@@ -772,6 +836,15 @@ const hasTextOrFile = (input: {
   readonly artefactVersionIds?: readonly string[] | undefined;
 }) => input.blocks.length > 0 || (input.artefactVersionIds?.length ?? 0) > 0;
 
+const withinBlockLimit = (input: {
+  readonly blocks: readonly unknown[];
+  readonly artefactVersionIds?: readonly string[] | undefined;
+}) =>
+  input.blocks.length +
+    new Set(input.artefactVersionIds?.map((id) => id.toLowerCase())).size <=
+  MAX_MESSAGE_BLOCKS;
+const BLOCK_LIMIT_RULE = "A message can have up to 64 blocks including files";
+
 export const SendMessageInputSchema = Schema.Struct({
   conversationId: UuidStringSchema,
   idempotencyKey: Schema.String.check(
@@ -781,7 +854,8 @@ export const SendMessageInputSchema = Schema.Struct({
       toJsonSchema: () => ({ pattern: "^\\s*\\S[\\s\\S]*$" }),
     }),
   ),
-  blocks: Schema.Array(TextBlockSchema).check(
+  blocks: Schema.Array(ClientMessageBlockSchema).check(
+    dataLimit,
     Schema.isMaxLength(MAX_MESSAGE_BLOCKS),
   ),
   causationId: Schema.optionalKey(UuidStringSchema),
@@ -793,6 +867,15 @@ export const SendMessageInputSchema = Schema.Struct({
   expectedLatestMessageId: Schema.optionalKey(UuidStringSchema),
   senderHarness: Schema.optionalKey(SenderHarnessInputSchema),
 }).check(
+  Schema.makeFilter(
+    (input) =>
+      input.blocks.length > MAX_MESSAGE_BLOCKS || withinBlockLimit(input),
+    {
+      description: BLOCK_LIMIT_RULE,
+      message: BLOCK_LIMIT_RULE,
+      toJsonSchema: () => ({}),
+    },
+  ),
   Schema.makeFilter(hasTextOrFile, {
     description: TEXT_OR_FILE_RULE,
     message: TEXT_OR_FILE_RULE,
@@ -1492,7 +1575,7 @@ export interface SendMessage {
   readonly _tag: "SendMessage";
   readonly conversationId: ConversationId;
   readonly idempotencyKey: IdempotencyKey;
-  readonly blocks: readonly TextBlock[];
+  readonly blocks: readonly ClientMessageBlock[];
   readonly causationId?: MessageId | undefined;
   readonly correlationId?: MessageId | undefined;
   readonly threadRootMessageId?: MessageId | undefined;
@@ -1548,7 +1631,7 @@ export interface EditMessageCommand {
   readonly _tag: "EditMessageCommand";
   readonly conversationId: ConversationId;
   readonly messageId: MessageId;
-  readonly blocks: readonly [TextBlock, ...TextBlock[]];
+  readonly blocks: readonly [ClientMessageBlock, ...ClientMessageBlock[]];
   readonly mentionParticipantIds?: readonly ParticipantId[] | undefined;
   readonly expectedRevision?: number | undefined;
 }
@@ -1762,6 +1845,7 @@ export function parseSendMessageCommand(
   } else if (isServerKey(parsedKey.value)) {
     issues.push(SERVER_KEY_RULE);
   }
+  if (!withinBlockLimit(input)) issues.push(BLOCK_LIMIT_RULE);
   if (!hasTextOrFile(input)) issues.push(TEXT_OR_FILE_RULE);
   function reference(
     field:
@@ -2291,10 +2375,7 @@ export function toDeliveryMessageWireRecord(
     case "redacted":
     case "live":
       return {
-        status:
-          message.kind !== "message" && message.blocks[0].type === "redacted"
-            ? "redacted"
-            : "live",
+        status: message.blocks[0].type === "redacted" ? "redacted" : "live",
         id: message.id,
         conversationId: message.conversationId,
         senderParticipantId: message.senderParticipantId,

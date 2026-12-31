@@ -1,5 +1,6 @@
 "use client";
 
+import { StructuredDataCard } from "./structured-data-card";
 import type {
   ListMessageRevisionsResponseDto,
   StoredBlockDto,
@@ -61,6 +62,8 @@ export function RevisionBlocksView({
   return (
     <div className={className}>
       {blocks.map((block, index) => {
+        if (block.type === "data")
+          return <StructuredDataCard key={index} block={block} />;
         if (block.type === "text") {
           return (
             <RichTextView

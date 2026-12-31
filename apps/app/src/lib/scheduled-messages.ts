@@ -1,4 +1,4 @@
-import type { ScheduleMessageResponseDto } from "@nech/contracts";
+import { isDataBlock, type ScheduleMessageResponseDto } from "@nech/contracts";
 import { id, oneOf } from "./dto-guards";
 import { isRecord, readJsonSafe } from "./shared";
 
@@ -53,18 +53,18 @@ export function parseScheduledPreviews(raw: unknown) {
     )
       return undefined;
     const [block] = item.blocks;
-    if (
-      !isRecord(block) ||
-      block.type !== "text" ||
-      typeof block.text !== "string"
-    )
-      return undefined;
+    const text = isDataBlock(block)
+      ? (block.title ?? "Structured data")
+      : isRecord(block) && block.type === "text"
+        ? block.text
+        : undefined;
+    if (typeof text !== "string") return undefined;
     items.push({
       id: item.scheduledMessageId,
       senderId: item.senderParticipantId,
       sender: item.senderDisplayName,
       time: item.sendAt,
-      text: block.text,
+      text,
     });
   }
   return items;

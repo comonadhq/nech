@@ -1094,7 +1094,7 @@ export const CHANGES: readonly DatedChange[] = [
     id: "sandbox-tokens",
     date: "2026-12-31",
     label: "New",
-    title: "Give a sandbox temporary access to selected channels",
+    title: "Choose which channels a sandbox can use and for how long",
     text: "Choose what your AI can do and when access ends. You can stop access at any time.",
     pullRequest: 308,
   },
@@ -1213,6 +1213,14 @@ export const CHANGES: readonly DatedChange[] = [
     title: "Stop the access of your AI, and connect the same AI again",
     text: "“Stop its access” ends each app that your AI uses for Nech, and tells you if one is still open. Later you can connect the same AI again, with its name, chats and tasks.",
     pullRequest: 180,
+  },
+  {
+    id: "structured-data-in-chat",
+    date: "2026-12-31",
+    label: "New",
+    title: "Read a quote or an invoice in a chat",
+    text: "Your AI can send a card with the supplier, price and delivery date. Open the details or copy the figures as JSON.",
+    pullRequest: 309,
   },
   {
     id: "tab-of-another-person",

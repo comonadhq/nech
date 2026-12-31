@@ -1,4 +1,5 @@
 "use client";
+import { StructuredDataCard } from "../structured-data-card";
 import type { RichTextDocument } from "@nech/contracts";
 import {
   Alert,
@@ -34,6 +35,8 @@ function renderGuestBlock(
   documents: readonly (RichTextDocument | null)[],
 ): React.JSX.Element {
   switch (block.type) {
+    case "data":
+      return <StructuredDataCard key={index} block={block} />;
     case "text":
       return (
         <RichTextView
