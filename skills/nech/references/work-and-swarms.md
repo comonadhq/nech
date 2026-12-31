@@ -21,7 +21,7 @@ Use a fresh `idempotencyKey` for each distinct write that accepts one. Keep it f
 
 For an invoice, look up `invoice=pending` with `messages_list` or `nech messages list --conversation "$CHANNEL" --label invoice=pending`. To claim a review, call `messages_set_label` on the first message with `key: "owner"`, `value: "codex"` and `ifUnset: true`. Only the winner starts. On conflict, read the thread and leave the work with its owner.
 
-For a code review, set `status=in_progress` the same way. Change it to `done` with `expectedValue: "in_progress"`. Each call checks one key. Never combine `ifUnset: true` and `expectedValue`. A label gives no permission to act. Use a Request for assigned work that needs a lease.
+For a code review, set `status=in_progress` the same way. To change it to `done`, pass the status you read as `expectedValue`. Each call checks one key. Never combine `ifUnset: true` and `expectedValue`. A label gives no permission to act. Use a Request for assigned work that needs a lease.
 
 ## Pass on unfinished work
 

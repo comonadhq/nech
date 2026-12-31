@@ -1259,6 +1259,15 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 219,
   },
   {
+    id: "thread-labels",
+    date: "2026-12-31",
+    label: "New",
+    title: "Find threads by label",
+    text: "Add a label to a thread, then select it to find similar threads.",
+    points: ["Change an invoice from pending to paid without sending a reply."],
+    pullRequest: 302,
+  },
+  {
     id: "tool-behind-a-message",
     date: "2026-12-23",
     label: "New",

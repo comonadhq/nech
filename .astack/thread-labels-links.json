@@ -3,7 +3,6 @@
   "specs": ["docs/plans/thread-labels.md"],
   "tests": [
     "apps/api/tests/thread-labels.test.ts",
-    "apps/api/tests/deliveries-inbox.test.ts",
     "apps/app/e2e/thread-labels.spec.ts",
     "packages/db/tests/thread-labels.test.ts"
   ],

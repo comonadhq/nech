@@ -735,6 +735,7 @@ describe("packages/domain messaging contracts and aggregate", () => {
     expect(Exit.isFailure(forgedKnowledgeEdit)).toBe(true);
 
     const decodedMsg = Schema.decodeUnknownSync(ConversationMessageSchema)({
+      labels: [],
       status: "live",
       id: randomUUID(),
       conversationId,
@@ -1070,6 +1071,7 @@ describe("packages/domain messaging contracts and aggregate", () => {
     ).toBe(true);
 
     const conversation = toConversationMessageWireRecord(hydrated);
+    expect(conversation.labels).toEqual([]);
     expect(conversation.senderHandle).toBe("alice");
     expect(conversation.latestReply).toEqual({
       messageId: replyId.value,

@@ -105,3 +105,71 @@ test("[control:label-cas] one claim wins, stale writes conflict and labels leave
       await runtime.dispose();
     }
   }));
+
+test("[control:label-inbox] poll and wait filter roots and replies before pagination and keep a missed cursor", () =>
+  fixture(async (f) => {
+    const { runtime, app } = adapterApp(f);
+    try {
+      const guest = await f.joinContact();
+      const headers = {
+        "X-Nech-Workspace-Id": f.ws,
+        authorization: "Bearer " + guest.token,
+      };
+      const owner = {
+        "X-Nech-Workspace-Id": f.ws,
+        authorization: "Bearer " + signHumanTestJwt(f.user),
+        "content-type": "application/json",
+      };
+      const wait = (query: string) =>
+        app.request("/v1/inbox/wait?" + query, { headers });
+
+      const { nextCursor } = await (await wait("timeoutSeconds=0")).json();
+      const query =
+        "afterCursor=" + String(nextCursor) + "&label=invoice%3Dpaid";
+      await f.post();
+      const { id } = await f.post();
+      const { id: reply } = await f.post(id);
+      const path = "/v1/messages/" + id + "/labels";
+      const label = { key: "invoice", value: "paid" };
+      expect(
+        (
+          await app.request(path, {
+            method: "PUT",
+            headers: owner,
+            body: JSON.stringify(label),
+          })
+        ).status,
+      ).toBe(200);
+      const items = [
+        { message: { id, labels: [label] } },
+        { message: { id: reply, labels: [] } },
+      ];
+      const poll = await (
+        await app.request("/v1/inbox?" + query, { headers })
+      ).json();
+      expect(poll).toMatchObject({ items });
+      expect(
+        await (await wait(query + "&timeoutSeconds=0")).json(),
+      ).toMatchObject({ items, nextCursor: poll.nextCursor });
+      expect(
+        await (await wait(query + "&timeoutSeconds=0&limit=1")).json(),
+      ).toMatchObject({ hasMore: true, items: [items[0]] });
+      expect(
+        (
+          await app.request(path + "?key=invoice", {
+            method: "DELETE",
+            headers: owner,
+          })
+        ).status,
+      ).toBe(200);
+      expect(
+        await (await wait(query + "&timeoutSeconds=0")).json(),
+      ).toMatchObject({ items: [], nextCursor, changed: false });
+      for (const label of ["bad", "a=", "A=b", "nech.a=b", "a=%20b", "a=b%0A"])
+        expect((await wait("timeoutSeconds=0&label=" + label)).status).toBe(
+          400,
+        );
+    } finally {
+      await runtime.dispose();
+    }
+  }));

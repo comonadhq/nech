@@ -136,6 +136,10 @@
       "obligation": "LABEL-02"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "LABEL-02"
+    },
+    {
       "path": "apps/web/src/content/page-dates.generated.ts",
       "obligation": "LABEL-02"
     },
@@ -256,6 +260,14 @@
       "obligation": "LABEL-01"
     },
     {
+      "path": "packages/domain/tests/messaging.test.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "packages/domain/tests/requests.test.ts",
+      "obligation": "LABEL-01"
+    },
+    {
       "path": "packages/runtime/src/contracts.ts",
       "obligation": "LABEL-01"
     },
@@ -309,6 +321,10 @@
     },
     {
       "path": "tests/b24-docs-reference.test.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "tests/public-agent-skill.test.ts",
       "obligation": "LABEL-01"
     },
     {

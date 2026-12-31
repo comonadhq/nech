@@ -50,6 +50,7 @@ test("[control:portable-skill-tools] the skill uses published MCP tools and cont
     const text = read(path);
     const names =
       text
+        .replace(/`[a-z0-9][a-z0-9._-]{0,31}=[a-z0-9_]+`/g, "")
         .replace(/`([a-z_.]+)`/g, (code: string, term: string) =>
           eventTerms.has(term) ? "" : code,
         )
