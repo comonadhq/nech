@@ -52,6 +52,10 @@
       "obligation": "TRUE-PAGES-01"
     },
     {
+      "path": "apps/web/tests/changes-without-entry.ts",
+      "obligation": "TRUE-PAGES-01"
+    },
+    {
       "path": "apps/web/tests/content-expansion.test.ts",
       "obligation": "TRUE-PAGES-01"
     },
