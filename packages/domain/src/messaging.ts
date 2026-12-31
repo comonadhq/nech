@@ -352,7 +352,10 @@ export const DataBlockSchema = Schema.StructWithRest(DataBlockFields, [
 ]).check(
   Schema.makeFilter(isDataBlock, {
     toJsonSchema: () => ({
-      propertyNames: { enum: Object.keys(DataBlockFields.fields) },
+      propertyNames: {
+        type: "string",
+        enum: Object.keys(DataBlockFields.fields),
+      },
     }),
   }),
 );

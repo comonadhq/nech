@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { fixture } from "../../../packages/db/tests/b17-schema-counts.test";
+import { record, withConnect } from "./b17-connect-routes.test";
+import { rpc } from "./b18-mcp-sessions.test";
+import { addAi } from "./message-files.test";
 import { complianceApi } from "./b23-doors.test";
 
 test("[control:structured-data-api] reject invalid blocks, find, edit and clear every copy", () =>
@@ -95,4 +98,42 @@ test("[control:structured-data-api] reject invalid blocks, find, edit and clear 
     } finally {
       await api.runtime.dispose();
     }
+  }));
+
+test("[control:structured-data-tools] an AI sends, edits and schedules a card with the same tools", () =>
+  withConnect(async (f) => {
+    const agent = await addAi(f);
+    const use = async (name: string, args: Record<string, unknown>) => {
+      const body = rpc("tools/call", {
+        name,
+        arguments: { conversationId: f.channel, ...args },
+      });
+      const reply = await f.request("/mcp", agent.token, "POST", body);
+      const result = record(record(await reply.json()).result);
+      expect(result.isError).not.toBe(true);
+      return record(result.structuredContent);
+    };
+    const blocks = [
+      {
+        type: "data",
+        data: { paid: false, total: 120 },
+        schema: "invoice.summary",
+      },
+    ];
+    const sent = await use("messages_send", {
+      idempotencyKey: randomUUID(),
+      blocks,
+    });
+    expect(sent.id).toBeString();
+    const edited = await use("messages_edit", {
+      messageId: sent.id,
+      blocks: [{ type: "text", text: "Due Friday" }, ...blocks],
+    });
+    expect(JSON.stringify(edited)).toContain("invoice.summary");
+    const scheduled = await use("messages_schedule", {
+      idempotencyKey: randomUUID(),
+      blocks,
+      sendAt: new Date(Date.now() + 3600000).toISOString(),
+    });
+    expect(scheduled.status).toBe("pending");
   }));

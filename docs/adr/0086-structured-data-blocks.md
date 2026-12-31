@@ -21,16 +21,21 @@ The tag matches `^[a-z][a-z0-9._-]{0,63}$`. It gives no rights.
 Count the bytes of the compact JSON object in UTF-8. The limit is 16384.
 The root is level one. Each object or array adds one level, up to six.
 Count each key and each array item once. The total cannot exceed 200.
+
 Reject `__proto__`, `constructor` and `prototype` at each level.
 Use the same rules in TypeScript and PostgreSQL.
+
 A Message can have eight data Blocks and 64 Blocks in all.
-A file alone still needs no client Block.
+A file alone still needs no client Block. Readers can still open older
+Messages with 64 text Blocks and up to ten file references.
 
 ### D2. Show the data before a decision
 
 Use the same rules for a Thread reply and a scheduled Message.
 Keep the original Blocks on a Pending Answer until the decision.
-Show each data Block in Needs you. A change to the text keeps the data.
+Show each data Block in Needs you. A review that omits the data cannot
+release the draft. A change to the text keeps the data.
+
 The Guest Web View and the Workspace show the same values as text.
 Copy JSON gives the reader the object. A tag cannot change the view.
 
@@ -47,9 +52,9 @@ and its scheduled copy. Keep only the mark of removal in the Message.
 The same scopes and membership rules apply. A sandbox still has access
 only to its selected Conversations. No new tool is necessary.
 Apply the migrations before the API. Keep readers that know this type
-until all Messages and drafts with data have gone.
+while a Message or draft still contains data.
 
 ## Alternatives considered
 
 JSON in a text Block gives a person no clear view of the fields.
-A second record would need its own access rules and removal process.
+A second record needs its own access rules and removal process.

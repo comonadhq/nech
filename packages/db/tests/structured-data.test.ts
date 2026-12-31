@@ -4,6 +4,7 @@ import {
   withRlsTransaction,
   scheduleMessageInTx,
   appendOrHoldMessageInTx,
+  redactCorrelatedMessageInTx,
 } from "@nech/db";
 import { fixture, must } from "./b17-schema-counts.test";
 import {
@@ -21,6 +22,13 @@ const card = {
 };
 test("[control:structured-data-sql] the same limits at the database", () =>
   fixture(async (f) => {
+    const [preview] = await f.admin`
+      select util.extract_message_blocks_text(${JSON.stringify([card])}::text::jsonb) as title,
+        util.extract_message_blocks_text('[{"type":"data","data":{"amount":42}}]'::jsonb) as fallback`;
+    expect(preview).toMatchObject({
+      title: "Desk",
+      fallback: "Structured data",
+    });
     const valid = async (blocks: unknown[]) => {
       const [row] =
         await f.admin`select util.are_valid_client_text_blocks(${JSON.stringify(blocks)}::text::jsonb) as client,util.are_valid_live_message_blocks(${JSON.stringify(blocks)}::text::jsonb) as live`;
@@ -71,7 +79,9 @@ for (const scheduled of [true, false])
           conversationId: room,
           threadRootMessageId: root,
           idempotencyKey: key(),
-          blocks: [card],
+          blocks: scheduled
+            ? [card]
+            : [{ type: "text" as const, text: "Delivery included" }, card],
         };
         if (scheduled) {
           const receipt = must(
@@ -118,11 +128,30 @@ for (const scheduled of [true, false])
         );
         expect(await replies()).toHaveLength(0);
         expect(await decide(f, alice, held)).toBe("sent");
-        expect(Array.from(await replies())).toEqual([{ blocks: [card] }]);
+        expect(Array.from(await replies())).toEqual([{ blocks: input.blocks }]);
         expect(
           Array.from(
             await f.admin`select message_blocks from private.pending_answers where id=${held.id}`,
           ),
         ).toEqual([{ message_blocks: null }]);
+        if (scheduled) {
+          const [sent] =
+            await f.admin`select message_id from private.pending_answers where id=${held.id}`;
+          if (typeof sent?.message_id !== "string")
+            throw new Error("expected a sent message");
+          const messageId = sent.message_id;
+          const removed = must(
+            await withRlsTransaction(f.db, alice.principal, (tx) =>
+              redactCorrelatedMessageInTx(tx, {
+                messageId,
+                reasonCode: "personal_data",
+              }),
+            ),
+          );
+          expect(removed.outcome).toBe("redacted");
+          const [copy] =
+            await f.admin`select blocks from public.scheduled_messages where held_pending_answer_id=${held.id}`;
+          expect(copy?.blocks).toEqual([{ type: "text", text: "[redacted]" }]);
+        }
       }),
   );

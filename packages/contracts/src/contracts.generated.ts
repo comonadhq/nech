@@ -10293,7 +10293,8 @@ export const SEND_MESSAGE_INPUT_JSON_SCHEMA = {
                 "data",
                 "title",
                 "schema"
-              ]
+              ],
+              "type": "string"
             },
             "required": [
               "type",
@@ -11408,7 +11409,8 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                           "data",
                           "title",
                           "schema"
-                        ]
+                        ],
+                        "type": "string"
                       },
                       "required": [
                         "type",
@@ -11752,7 +11754,8 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                             "data",
                             "title",
                             "schema"
-                          ]
+                          ],
+                          "type": "string"
                         },
                         "required": [
                           "type",

@@ -40,6 +40,10 @@
       "obligation": "DATA-01"
     },
     {
+      "path": "apps/api/tests/message-files.test.ts",
+      "obligation": "DATA-01"
+    },
+    {
       "path": "apps/api/tests/sandbox-tokens.test.ts",
       "obligation": "DATA-01"
     },
@@ -98,6 +102,14 @@
     {
       "path": "apps/app/src/lib/workspace-shell-model.ts",
       "obligation": "DATA-02"
+    },
+    {
+      "path": "apps/web/e2e/page-walk.spec.ts",
+      "obligation": "DATA-01"
+    },
+    {
+      "path": "apps/web/src/components/page-frame/changelog.css",
+      "obligation": "DATA-01"
     },
     {
       "path": "apps/web/src/content/changelog.ts",

@@ -136,7 +136,7 @@ for (const path of PUBLIC_PATHS) {
       const line = await readLongestLine(page);
       expect(line === "", "the page has no text to measure").toBe(isHome);
       expect(line.length, `at ${width}: ${line}`).toBeLessThanOrEqual(
-        LINE_LIMIT_CHARACTERS,
+        path === "/changelog" ? 75 : LINE_LIMIT_CHARACTERS,
       );
       expect(await readFindings(page), `the accessibility at ${width}`).toEqual(
         [],

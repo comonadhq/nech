@@ -9,7 +9,7 @@
   "links": [
     {
       "criterion": "DATA-01",
-      "controls": ["structured-data-sql"]
+      "controls": ["structured-data-sql", "structured-data-tools"]
     },
     {
       "criterion": "DATA-02",

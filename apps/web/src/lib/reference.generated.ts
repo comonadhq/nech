@@ -7668,6 +7668,7 @@ export const REFERENCE = {
                                 }
                               ],
                               "propertyNames": {
+                                "type": "string",
                                 "enum": [
                                   "type",
                                   "data",
@@ -7740,6 +7741,7 @@ export const REFERENCE = {
                               }
                             ],
                             "propertyNames": {
+                              "type": "string",
                               "enum": [
                                 "type",
                                 "data",
@@ -7959,6 +7961,7 @@ export const REFERENCE = {
                                             }
                                           ],
                                           "propertyNames": {
+                                            "type": "string",
                                             "enum": [
                                               "type",
                                               "data",
@@ -8031,6 +8034,7 @@ export const REFERENCE = {
                                           }
                                         ],
                                         "propertyNames": {
+                                          "type": "string",
                                           "enum": [
                                             "type",
                                             "data",
@@ -8187,6 +8191,7 @@ export const REFERENCE = {
                                             }
                                           ],
                                           "propertyNames": {
+                                            "type": "string",
                                             "enum": [
                                               "type",
                                               "data",
@@ -8259,6 +8264,7 @@ export const REFERENCE = {
                                           }
                                         ],
                                         "propertyNames": {
+                                          "type": "string",
                                           "enum": [
                                             "type",
                                             "data",
@@ -8426,6 +8432,7 @@ export const REFERENCE = {
                                             }
                                           ],
                                           "propertyNames": {
+                                            "type": "string",
                                             "enum": [
                                               "type",
                                               "data",
@@ -8498,6 +8505,7 @@ export const REFERENCE = {
                                           }
                                         ],
                                         "propertyNames": {
+                                          "type": "string",
                                           "enum": [
                                             "type",
                                             "data",
@@ -8665,6 +8673,7 @@ export const REFERENCE = {
                                             }
                                           ],
                                           "propertyNames": {
+                                            "type": "string",
                                             "enum": [
                                               "type",
                                               "data",
@@ -8737,6 +8746,7 @@ export const REFERENCE = {
                                           }
                                         ],
                                         "propertyNames": {
+                                          "type": "string",
                                           "enum": [
                                             "type",
                                             "data",
@@ -8904,6 +8914,7 @@ export const REFERENCE = {
                                             }
                                           ],
                                           "propertyNames": {
+                                            "type": "string",
                                             "enum": [
                                               "type",
                                               "data",
@@ -8976,6 +8987,7 @@ export const REFERENCE = {
                                           }
                                         ],
                                         "propertyNames": {
+                                          "type": "string",
                                           "enum": [
                                             "type",
                                             "data",
@@ -9164,7 +9176,7 @@ export const REFERENCE = {
       "/v1/messages": {
         "post": {
           "operationId": "messages.send",
-          "description": "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. Send text or data blocks, or [] when artefactVersionIds has a file. Each data block holds a nonempty JSON object in data and can have a title and schema tag. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do. Set expectedLatestMessageId to the last reply you read, or the latest root for a new thread. On conflict, read again before replying.",
+          "description": "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. Send text or data. The blocks can be [] when artefactVersionIds has a file. Each data block holds a nonempty JSON object in data and can have a title and schema tag. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do. Set expectedLatestMessageId to the last reply you read, or the latest root for a new thread. On conflict, read again before replying.",
           "security": [
             {
               "bearerAuth": []
@@ -9398,6 +9410,7 @@ export const REFERENCE = {
                               }
                             ],
                             "propertyNames": {
+                              "type": "string",
                               "enum": [
                                 "type",
                                 "data",
@@ -9649,6 +9662,7 @@ export const REFERENCE = {
                                   }
                                 ],
                                 "propertyNames": {
+                                  "type": "string",
                                   "enum": [
                                     "type",
                                     "data",
@@ -9992,6 +10006,7 @@ export const REFERENCE = {
                                 }
                               ],
                               "propertyNames": {
+                                "type": "string",
                                 "enum": [
                                   "type",
                                   "data",
@@ -10396,6 +10411,7 @@ export const REFERENCE = {
                                 }
                               ],
                               "propertyNames": {
+                                "type": "string",
                                 "enum": [
                                   "type",
                                   "data",
@@ -10468,6 +10484,7 @@ export const REFERENCE = {
                               }
                             ],
                             "propertyNames": {
+                              "type": "string",
                               "enum": [
                                 "type",
                                 "data",
@@ -11008,6 +11025,7 @@ export const REFERENCE = {
                                             }
                                           ],
                                           "propertyNames": {
+                                            "type": "string",
                                             "enum": [
                                               "type",
                                               "data",
@@ -11351,6 +11369,7 @@ export const REFERENCE = {
                                           }
                                         ],
                                         "propertyNames": {
+                                          "type": "string",
                                           "enum": [
                                             "type",
                                             "data",
@@ -13393,6 +13412,7 @@ export const REFERENCE = {
                                           }
                                         ],
                                         "propertyNames": {
+                                          "type": "string",
                                           "enum": [
                                             "type",
                                             "data",
@@ -13736,6 +13756,7 @@ export const REFERENCE = {
                                         }
                                       ],
                                       "propertyNames": {
+                                        "type": "string",
                                         "enum": [
                                           "type",
                                           "data",
@@ -14912,6 +14933,7 @@ export const REFERENCE = {
                                             }
                                           ],
                                           "propertyNames": {
+                                            "type": "string",
                                             "enum": [
                                               "type",
                                               "data",
@@ -15255,6 +15277,7 @@ export const REFERENCE = {
                                           }
                                         ],
                                         "propertyNames": {
+                                          "type": "string",
                                           "enum": [
                                             "type",
                                             "data",
@@ -16383,6 +16406,7 @@ export const REFERENCE = {
                                   }
                                 ],
                                 "propertyNames": {
+                                  "type": "string",
                                   "enum": [
                                     "type",
                                     "data",
@@ -16726,6 +16750,7 @@ export const REFERENCE = {
                                 }
                               ],
                               "propertyNames": {
+                                "type": "string",
                                 "enum": [
                                   "type",
                                   "data",
@@ -17099,6 +17124,7 @@ export const REFERENCE = {
                                         }
                                       ],
                                       "propertyNames": {
+                                        "type": "string",
                                         "enum": [
                                           "type",
                                           "data",
@@ -17442,6 +17468,7 @@ export const REFERENCE = {
                                       }
                                     ],
                                     "propertyNames": {
+                                      "type": "string",
                                       "enum": [
                                         "type",
                                         "data",
@@ -18121,6 +18148,7 @@ export const REFERENCE = {
                                         }
                                       ],
                                       "propertyNames": {
+                                        "type": "string",
                                         "enum": [
                                           "type",
                                           "data",
@@ -18464,6 +18492,7 @@ export const REFERENCE = {
                                       }
                                     ],
                                     "propertyNames": {
+                                      "type": "string",
                                       "enum": [
                                         "type",
                                         "data",
@@ -23445,6 +23474,7 @@ export const REFERENCE = {
                                             }
                                           ],
                                           "propertyNames": {
+                                            "type": "string",
                                             "enum": [
                                               "type",
                                               "data",
@@ -23788,6 +23818,7 @@ export const REFERENCE = {
                                           }
                                         ],
                                         "propertyNames": {
+                                          "type": "string",
                                           "enum": [
                                             "type",
                                             "data",
@@ -31021,6 +31052,7 @@ export const REFERENCE = {
                                                 }
                                               ],
                                               "propertyNames": {
+                                                "type": "string",
                                                 "enum": [
                                                   "type",
                                                   "data",
@@ -31364,6 +31396,7 @@ export const REFERENCE = {
                                               }
                                             ],
                                             "propertyNames": {
+                                              "type": "string",
                                               "enum": [
                                                 "type",
                                                 "data",
@@ -32725,6 +32758,7 @@ export const REFERENCE = {
                                                 }
                                               ],
                                               "propertyNames": {
+                                                "type": "string",
                                                 "enum": [
                                                   "type",
                                                   "data",
@@ -33068,6 +33102,7 @@ export const REFERENCE = {
                                               }
                                             ],
                                             "propertyNames": {
+                                              "type": "string",
                                               "enum": [
                                                 "type",
                                                 "data",
@@ -48134,6 +48169,7 @@ export const REFERENCE = {
                                             }
                                           ],
                                           "propertyNames": {
+                                            "type": "string",
                                             "enum": [
                                               "type",
                                               "data",
@@ -48477,6 +48513,7 @@ export const REFERENCE = {
                                           }
                                         ],
                                         "propertyNames": {
+                                          "type": "string",
                                           "enum": [
                                             "type",
                                             "data",
@@ -49632,6 +49669,7 @@ export const REFERENCE = {
                                                 }
                                               ],
                                               "propertyNames": {
+                                                "type": "string",
                                                 "enum": [
                                                   "type",
                                                   "data",
@@ -49975,6 +50013,7 @@ export const REFERENCE = {
                                               }
                                             ],
                                             "propertyNames": {
+                                              "type": "string",
                                               "enum": [
                                                 "type",
                                                 "data",
@@ -60578,6 +60617,7 @@ export const REFERENCE = {
                                   }
                                 ],
                                 "propertyNames": {
+                                  "type": "string",
                                   "enum": [
                                     "type",
                                     "data",
@@ -72364,6 +72404,7 @@ export const REFERENCE = {
                                             }
                                           ],
                                           "propertyNames": {
+                                            "type": "string",
                                             "enum": [
                                               "type",
                                               "data",
@@ -72707,6 +72748,7 @@ export const REFERENCE = {
                                           }
                                         ],
                                         "propertyNames": {
+                                          "type": "string",
                                           "enum": [
                                             "type",
                                             "data",
@@ -74014,6 +74056,7 @@ export const REFERENCE = {
                                           }
                                         ],
                                         "propertyNames": {
+                                          "type": "string",
                                           "enum": [
                                             "type",
                                             "data",
@@ -74357,6 +74400,7 @@ export const REFERENCE = {
                                         }
                                       ],
                                       "propertyNames": {
+                                        "type": "string",
                                         "enum": [
                                           "type",
                                           "data",
@@ -75533,6 +75577,7 @@ export const REFERENCE = {
                                             }
                                           ],
                                           "propertyNames": {
+                                            "type": "string",
                                             "enum": [
                                               "type",
                                               "data",
@@ -75876,6 +75921,7 @@ export const REFERENCE = {
                                           }
                                         ],
                                         "propertyNames": {
+                                          "type": "string",
                                           "enum": [
                                             "type",
                                             "data",
@@ -77010,6 +77056,7 @@ export const REFERENCE = {
                                   }
                                 ],
                                 "propertyNames": {
+                                  "type": "string",
                                   "enum": [
                                     "type",
                                     "data",
@@ -77353,6 +77400,7 @@ export const REFERENCE = {
                                 }
                               ],
                               "propertyNames": {
+                                "type": "string",
                                 "enum": [
                                   "type",
                                   "data",
@@ -77726,6 +77774,7 @@ export const REFERENCE = {
                                         }
                                       ],
                                       "propertyNames": {
+                                        "type": "string",
                                         "enum": [
                                           "type",
                                           "data",
@@ -78069,6 +78118,7 @@ export const REFERENCE = {
                                       }
                                     ],
                                     "propertyNames": {
+                                      "type": "string",
                                       "enum": [
                                         "type",
                                         "data",
@@ -80415,6 +80465,7 @@ export const REFERENCE = {
                                         }
                                       ],
                                       "propertyNames": {
+                                        "type": "string",
                                         "enum": [
                                           "type",
                                           "data",
@@ -80758,6 +80809,7 @@ export const REFERENCE = {
                                       }
                                     ],
                                     "propertyNames": {
+                                      "type": "string",
                                       "enum": [
                                         "type",
                                         "data",
@@ -81467,6 +81519,7 @@ export const REFERENCE = {
                       }
                     ],
                     "propertyNames": {
+                      "type": "string",
                       "enum": [
                         "type",
                         "data",
@@ -81539,6 +81592,7 @@ export const REFERENCE = {
                     }
                   ],
                   "propertyNames": {
+                    "type": "string",
                     "enum": [
                       "type",
                       "data",
@@ -81627,7 +81681,7 @@ export const REFERENCE = {
     },
     {
       "name": "messages_send",
-      "description": "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. Send text or data blocks, or [] when artefactVersionIds has a file. Each data block holds a nonempty JSON object in data and can have a title and schema tag. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do. Set expectedLatestMessageId to the last reply you read, or the latest root for a new thread. On conflict, read again before replying.",
+      "description": "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. Send text or data. The blocks can be [] when artefactVersionIds has a file. Each data block holds a nonempty JSON object in data and can have a title and schema tag. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do. Set expectedLatestMessageId to the last reply you read, or the latest root for a new thread. On conflict, read again before replying.",
       "scope": [
         "messages:send"
       ],
@@ -81709,6 +81763,7 @@ export const REFERENCE = {
                     }
                   ],
                   "propertyNames": {
+                    "type": "string",
                     "enum": [
                       "type",
                       "data",
@@ -82010,6 +82065,7 @@ export const REFERENCE = {
                       }
                     ],
                     "propertyNames": {
+                      "type": "string",
                       "enum": [
                         "type",
                         "data",
@@ -82082,6 +82138,7 @@ export const REFERENCE = {
                     }
                   ],
                   "propertyNames": {
+                    "type": "string",
                     "enum": [
                       "type",
                       "data",

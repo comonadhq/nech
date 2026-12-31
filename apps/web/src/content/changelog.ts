@@ -1215,6 +1215,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 180,
   },
   {
+    id: "structured-data-in-chat",
+    date: "2026-12-31",
+    label: "New",
+    title: "Read a quote or an invoice in a chat",
+    text: "Your AI can send a card with the supplier, price and delivery date. Open the details or copy the figures as JSON.",
+    pullRequest: 309,
+  },
+  {
     id: "tab-of-another-person",
     date: "2026-12-24",
     label: "Fixed",
