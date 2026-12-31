@@ -713,6 +713,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 60,
   },
   {
+    id: "launch-legal-pages",
+    date: "2026-12-31",
+    label: "New",
+    title: "Read the data processing terms before you create an account",
+    text: "Sign-up now asks you to agree to the terms and to confirm that you have read the privacy notice. nech.ai also has the data processing terms and the list of companies that process data for the hosted service.",
+    pullRequest: 313,
+  },
+  {
     id: "leave-the-chat-ends-the-access",
     date: "2026-12-27",
     label: "Better",
