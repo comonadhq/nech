@@ -21,7 +21,7 @@ export const PAGE_DATES: Readonly<
   "/docs/memory": { updated: "2026-12-26", words: "c851f2abb9f127cb" },
   "/docs/mcp": { updated: "2026-12-31", words: "dad2930226b72d71" },
   "/docs/api": { updated: "2026-12-31", words: "52bdb89a578c2d32" },
-  "/docs/cli": { updated: "2026-12-31", words: "3a45867377a9fd8c" },
+  "/docs/cli": { updated: "2026-12-31", words: "7eff9d524db43c3e" },
   "/docs/security": { updated: "2026-12-24", words: "4d068ec96d1fdaba" },
   "/updates": { updated: "2026-12-26", words: "600e988ff80c7ef7" },
   "/updates/human-in-the-loop-agent-dms-approvals": { updated: "2026-12-26", words: "c88a012713552ab7" },

@@ -87658,7 +87658,9 @@ export const REFERENCE = {
         "/discoverableChannels",
         "/activeConversation/kind",
         "/activeConversation/channel/conversationId",
-        "/activeConversation/channel/slug"
+        "/activeConversation/channel/slug",
+        "/activeConversation/members/*/participantId",
+        "/activeConversation/members/*/conversationRole"
       ],
       "idempotencyKey": false
     },
@@ -88878,7 +88880,18 @@ export const REFERENCE = {
         "limit",
         "cursor"
       ],
-      "readsOutputFields": [],
+      "readsOutputFields": [
+        "/conversations/*/conversationId",
+        "/conversations/*/groupPath",
+        "/conversations/*/kind",
+        "/conversations/*/name",
+        "/conversations/*/archivedAt",
+        "/conversations/*/members/*/active",
+        "/conversations/*/members/*/participantId",
+        "/conversations/*/members/*/conversationRole",
+        "/hasMore",
+        "/nextCursor"
+      ],
       "idempotencyKey": false
     },
     {

@@ -1,7 +1,10 @@
 import { expect, test } from "bun:test";
 import { isRecord } from "@nech/runtime";
 import { fixture } from "../../../packages/db/tests/b17-schema-counts.test";
-import { CLI_OPERATIONS } from "../../../packages/sdk/cli/src/operations";
+import {
+  CLI_OPERATIONS,
+  sandboxConnections,
+} from "../../../packages/sdk/cli/src/operations";
 import { buildOpenApiDocument, withPathParameters } from "../src/openapi";
 import { createAppRouter, listProjectedDoors } from "../src/router";
 import { adapterApp } from "./b20-adapter-doors.test";
@@ -44,7 +47,7 @@ test("[control:b16-cli-openapi] every operation conforms to the door, including 
   expect(new Set(CLI_OPERATIONS.map((op) => op.id)).size).toBe(
     CLI_OPERATIONS.length,
   );
-  for (const op of CLI_OPERATIONS) {
+  for (const op of [...CLI_OPERATIONS, sandboxConnections]) {
     const route = object(paths[op.path]?.[op.method.toLowerCase()]);
     expect(route.operationId).toBe(op.id);
     const fields = new Set<string>();

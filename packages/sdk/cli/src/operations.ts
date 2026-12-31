@@ -61,6 +61,20 @@ export function pathFields(op: CliOperation): readonly string[] {
         : [],
     );
 }
+export const sandboxConnections = door(
+  "connections.list",
+  "GET",
+  "/v1/connections",
+  [],
+  [],
+  [],
+  [
+    "/connections/*/connectionId",
+    "/connections/*/participantId",
+    "/connections/*/participantKind",
+  ],
+);
+
 export const CLI_OPERATIONS: readonly CliOperation[] = [
   door(
     "connections.createSandboxToken",
@@ -338,6 +352,8 @@ export const CLI_OPERATIONS: readonly CliOperation[] = [
       "/activeConversation/kind",
       "/activeConversation/channel/conversationId",
       "/activeConversation/channel/slug",
+      "/activeConversation/members/*/participantId",
+      "/activeConversation/members/*/conversationRole",
     ],
   ),
   door(
@@ -814,6 +830,18 @@ export const CLI_OPERATIONS: readonly CliOperation[] = [
       "includeMemberConversations",
       "limit",
       "cursor",
+    ],
+    [
+      "/conversations/*/conversationId",
+      "/conversations/*/groupPath",
+      "/conversations/*/kind",
+      "/conversations/*/name",
+      "/conversations/*/archivedAt",
+      "/conversations/*/members/*/active",
+      "/conversations/*/members/*/participantId",
+      "/conversations/*/members/*/conversationRole",
+      "/hasMore",
+      "/nextCursor",
     ],
   ),
   door(

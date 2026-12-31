@@ -21,6 +21,11 @@
       "controls": [
         "group-sql",
         "group-cli",
+        "group-cli-agent",
+        "group-cli-service",
+        "group-cli-machine",
+        "group-cli-missing",
+        "sandbox-group-mint",
         "sandbox-doors",
         "sandbox-cli",
         "sandbox-service",
