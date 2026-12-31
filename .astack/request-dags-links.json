@@ -13,7 +13,11 @@
     },
     {
       "criterion": "DAG-02",
-      "controls": ["request-ready", "work-dependencies"]
+      "controls": [
+        "request-ready",
+        "work-dependencies",
+        "work-dependency-retry"
+      ]
     },
     {
       "criterion": "DAG-03",

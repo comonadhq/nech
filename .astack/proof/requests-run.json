@@ -28,6 +28,10 @@
       "obligation": "DAG-02"
     },
     {
+      "path": "apps/app/src/components/people/profile-tasks.tsx",
+      "obligation": "DAG-02"
+    },
+    {
       "path": "apps/app/src/components/work/read-dependencies.ts",
       "obligation": "DAG-02"
     },
@@ -70,6 +74,10 @@
     {
       "path": "apps/app/src/lib/work-actions.ts",
       "obligation": "DAG-03"
+    },
+    {
+      "path": "apps/app/src/lib/work-address.ts",
+      "obligation": "DAG-02"
     },
     {
       "path": "apps/app/src/lib/work-content.ts",

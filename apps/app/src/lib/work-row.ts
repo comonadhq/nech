@@ -1,4 +1,8 @@
-import type { DependencyFact } from "./work-dependencies";
+import {
+  rowDependency,
+  type DependencyFact,
+  type WorkDependencies,
+} from "./work-dependencies";
 import { showHiddenCharacters } from "./approval-text";
 import { formatSenderName } from "./sender-person";
 import {
@@ -43,7 +47,7 @@ export interface WorkRowView {
 }
 
 export interface WorkRowReader {
-  readonly dependencies?: ReadonlyMap<string, DependencyFact> | undefined;
+  readonly dependencies: WorkDependencies;
   readonly participantId: string;
   readonly capabilities: readonly string[];
   readonly nowMs: number;
@@ -111,8 +115,11 @@ export function findWorkEnd(
   };
 }
 
-function findHint(row: WorkRowDto, reader: WorkRowReader): WorkHint | null {
-  const dependency = reader.dependencies?.get(row.itemId);
+function findHint(
+  row: WorkRowDto,
+  reader: WorkRowReader,
+  dependency: DependencyFact | null,
+): WorkHint | null {
   if (dependency)
     return { kind: "dependency", text: dependency.label, isUrgent: false };
   const closedWord = describeEnd(row.status);
@@ -156,6 +163,7 @@ export function describeWorkRow(
 ): WorkRowView {
   const { participantId, nowMs, formatChat } = reader;
   const turn = findTurn(row);
+  const dependency = rowDependency(row, reader.dependencies);
   const starter = {
     name: formatWorkParty(row.starter, participantId),
     mustAct: turn === "starter",
@@ -163,14 +171,14 @@ export function describeWorkRow(
   const holder = {
     name:
       row.holder === null
-        ? isFree(row) && !reader.dependencies?.get(row.itemId)?.wait
+        ? isFree(row) && !dependency?.wait
           ? "free to take"
           : "nobody"
         : formatWorkParty(row.holder, participantId),
     mustAct: turn === "holder",
   };
   const isForViewer = row.group === "needs_you";
-  const hint = findHint(row, reader);
+  const hint = findHint(row, reader, dependency);
   const waitsFor =
     turn === "starter" ? starter.name : turn === "holder" ? holder.name : null;
   return {

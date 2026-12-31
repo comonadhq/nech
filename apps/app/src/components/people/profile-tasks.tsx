@@ -6,6 +6,7 @@ import type { AiTasks } from "../../lib/ai-tasks";
 import { showStoredText } from "../../lib/approval-text";
 import { buildWorkHref } from "../../lib/old-work-addresses";
 import { NO_WORK_FILTERS } from "../../lib/work-address";
+import type { WorkDependencies } from "../../lib/work-dependencies";
 import { describeWorkRow } from "../../lib/work-row";
 import type {
   WorkGroupId,
@@ -52,8 +53,10 @@ export function describeTaskEnd(
   row: WorkRowDto,
   viewerId: string,
   nowMs: number,
+  dependencies: WorkDependencies,
 ): string {
   const { state, age } = describeWorkRow(row, {
+    dependencies,
     participantId: viewerId,
     capabilities: [],
     nowMs,
@@ -80,7 +83,7 @@ export function OpenTasks({
   readonly nowMs: number;
 }): React.JSX.Element {
   const workspaceSlug = view.workspace.slug;
-  const { page, error, refresh } = useWork(
+  const { page, error, refresh, dependencies } = useWork(
     workspaceSlug,
     { ...NO_WORK_FILTERS, holder: participantId },
     ROWS,
@@ -124,7 +127,12 @@ export function OpenTasks({
               key={row.itemId}
               lead={<StateMark state={WORK_MARKS[row.group]} />}
               title={showStoredText(row.title)}
-              end={describeTaskEnd(row, view.viewer.participantId, nowMs)}
+              end={describeTaskEnd(
+                row,
+                view.viewer.participantId,
+                nowMs,
+                dependencies,
+              )}
               href={buildWorkHref(workspaceSlug, {
                 holder: participantId,
                 [row.kind === "request" ? "requestId" : "handoffId"]:

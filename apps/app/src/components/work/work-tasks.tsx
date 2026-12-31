@@ -1,12 +1,16 @@
 "use client";
 
-import { ColumnHeads, ListPage } from "@nech/ui";
+import { Alert, ColumnHeads, CompactButton, ListPage } from "@nech/ui";
 import * as React from "react";
 import {
   describeWorkFilters,
   type WorkPlace,
   type WorkRows as Windows,
 } from "../../lib/work-address";
+import {
+  poolAvailability,
+  uncheckedDependency,
+} from "../../lib/work-dependencies";
 import { findWorkRow } from "../../lib/work-order";
 import type { WorkRowReader } from "../../lib/work-row";
 import type {
@@ -106,15 +110,25 @@ export function TasksPage({
   const askForWork = () => openForm({ open: null, form: "request" });
   const passWorkOn = () => openForm({ open: null, form: "handoff" });
 
-  const hasWaitingPoolTask =
-    page?.groups.some(({ rows }) =>
-      rows.some(
-        (row) =>
-          row.request?.isClaimable && work.dependencies?.get(row.itemId)?.wait,
-      ),
-    ) ?? false;
+  const pool = poolAvailability(page?.groups ?? [], work.dependencies);
+  const dependencyAlert =
+    work.dependencies.kind === "error" ? (
+      <Alert
+        tone="danger"
+        className="m-2 flex flex-wrap items-center justify-between gap-2"
+      >
+        <span>{work.dependencies.message}</span>
+        <CompactButton
+          variant="secondary"
+          size="form"
+          onClick={work.retryDependencies}
+        >
+          Try again
+        </CompactButton>
+      </Alert>
+    ) : null;
   const filterProps = {
-    hasWaitingPoolTask,
+    pool,
     filters,
     names,
     page,
@@ -161,6 +175,8 @@ export function TasksPage({
       <WorkItemPane
         key={openKey}
         open={openTask}
+        unchecked={uncheckedDependency(work.dependencies)}
+        note={isPhone ? dependencyAlert : null}
         groups={held.groups}
         row={findWorkRow(held.groups, openTask.itemId)}
         view={view}
@@ -192,7 +208,7 @@ export function TasksPage({
       }
       filterLine={
         <WorkFilterLine
-          chips={describeWorkFilters(filters, names)}
+          chips={describeWorkFilters(filters, names, pool)}
           filter={
             <FilterPopover onClear={address.clearFilters}>
               <TaskFilters {...filterProps} />
@@ -212,6 +228,7 @@ export function TasksPage({
       }
       notice={frame.notice}
     >
+      {dependencyAlert}
       <div ref={focus.listRef}>
         {page === undefined ? (
           work.error === "" ? (

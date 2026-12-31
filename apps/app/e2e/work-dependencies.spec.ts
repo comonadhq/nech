@@ -151,3 +151,81 @@ test("[control:work-edit-hold] the requester sees why the task paused before ans
     "Check the change before you answer.",
   );
 });
+
+for (const theme of ["light", "dark"] as const)
+  for (const width of [1440, 390])
+    test(`[control:work-dependency-retry] retry earlier tasks in ${theme} at ${width}`, async ({
+      page,
+      board,
+    }) => {
+      await trip(board);
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      await page.emulateMedia({ colorScheme: theme });
+      const retry = Promise.withResolvers<void>();
+      const isScan = (url: URL) =>
+        url.pathname.endsWith("/requests") &&
+        url.searchParams.get("role") === "any" &&
+        url.searchParams.get("status") === "open";
+      let unavailable = true;
+      await page.route(isScan, async (route) => {
+        if (unavailable)
+          return route.fulfill({
+            status: 503,
+            json: { error: { message: "Service unavailable" } },
+          });
+        await retry.promise;
+        await route.continue();
+      });
+      await board.alice.login(page, "work?show=open");
+      const taxi = row(page, "Book a taxi");
+      const table = row(page, "Reserve a table");
+      const list = page.locator("[data-slot=list-column]");
+      const alert = page
+        .getByRole("alert")
+        .filter({ hasText: "Nech could not check the earlier tasks." });
+      await expect(taxi).toBeVisible();
+      await page.route(
+        (url) =>
+          url.pathname.startsWith("/api/") && url.pathname.endsWith("/work"),
+        async (route) => {
+          await retry.promise;
+          await route.continue();
+        },
+      );
+      await expect(list).not.toContainText(/free to take/i);
+      await expect(alert).toBeVisible();
+      await expect(taxi).toContainText("State not known");
+      await expect(table).not.toContainText("Ready");
+      await check(page, "Earlier tasks not known");
+      if (process.env.NECH_WORK_DEPENDENCY_PICTURES)
+        await page.screenshot({
+          path: `${process.env.NECH_WORK_DEPENDENCY_PICTURES}/error-${width}-${theme}.png`,
+        });
+      await page.getByRole("button", { name: "Filter", exact: true }).click();
+      await expect(
+        page.getByRole("combobox", { name: "Assignment" }),
+      ).toContainText("Unassigned (2)");
+      await page.keyboard.press("Escape");
+      await table.getByTestId("work-row").click();
+      await expect(paneButton(page, "Take")).toBeDisabled();
+      await expect(pane(page)).not.toContainText("Ready");
+      await page.keyboard.press("Escape");
+      try {
+        unavailable = false;
+        await Promise.all([
+          page.waitForRequest((request) => isScan(new URL(request.url()))),
+          alert.getByRole("button", { name: "Try again" }).click(),
+        ]);
+        await expect(taxi).toContainText("Checking earlier tasks");
+        await expect(list).not.toContainText(/free to take/i);
+        await expect(alert).toHaveCount(0);
+        await check(page, "Checking earlier tasks");
+      } finally {
+        retry.resolve();
+      }
+      await expect(taxi).toContainText("Waiting on 1 task");
+      await expect(taxi).not.toContainText("free to take");
+      await expect(table).toContainText("Ready");
+      await expect(alert).toHaveCount(0);
+      await check(page, "Earlier tasks checked again");
+    });

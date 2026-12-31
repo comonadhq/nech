@@ -1,3 +1,4 @@
+import type { PoolAvailability } from "./work-dependencies";
 import { statuses, type ApprovalStatus } from "./approvals-model";
 import { UUID_PATTERN } from "./uuid-pattern";
 import {
@@ -233,6 +234,7 @@ const UNSEEN = "someone you cannot see";
 export function describeWorkFilters(
   filters: WorkFilters,
   names: WorkNames,
+  pool: PoolAvailability,
 ): readonly WorkChip[] {
   const { chat, holder, starter, state, kind, show, who } = filters;
   const nameOf = (id: string) =>
@@ -262,7 +264,7 @@ export function describeWorkFilters(
     chips.push({ label: WORK_KIND_WORDS[kind], removed: { kind: null } });
   if (show !== null)
     chips.push({
-      label: describeShow(show, who === null ? "" : nameOf(who)),
+      label: describeShow(show, who === null ? "" : nameOf(who), pool),
       removed: { show: null, who: null },
     });
   return chips;
@@ -271,10 +273,11 @@ export function describeWorkFilters(
 function describeShow(
   show: NonNullable<WorkFilters["show"]>,
   person: string,
+  pool: PoolAvailability,
 ): string {
   switch (show) {
     case "open":
-      return "Free to take";
+      return pool === "unknown" ? "Unassigned" : "Free to take";
     case "waiting":
       return `Waits for ${person}`;
     case "fits":

@@ -48,6 +48,10 @@ Request to see the earlier tasks in your list. **Accept work** and **Take**
 stay off until the last one finishes. Then Work shows **Ready**. A failed
 or cancelled task keeps the next one waiting.
 
+While Nech checks earlier tasks, **Take** and **Accept work** stay off.
+If the check fails, the list stays open and shows **State not known**.
+Select **Try again** to check the earlier tasks again.
+
 If someone else edits the message that started the work, the task pauses.
 The requester sees why above **Your answer**. Check the change and send
 an answer to resume, or cancel the task. An open task needs a fresh claim.

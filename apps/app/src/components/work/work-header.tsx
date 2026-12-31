@@ -104,7 +104,7 @@ export function WorkBar({
           [
             "open",
             page.numbers.openToClaim,
-            filter.hasWaitingPoolTask ? "open" : "free to take",
+            filter.pool === "free" ? "free to take" : "open",
           ],
         ] as const);
   return (

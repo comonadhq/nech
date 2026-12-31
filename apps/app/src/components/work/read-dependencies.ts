@@ -1,5 +1,6 @@
 import { parseListRequestsResponse } from "../../lib/m4-client-model";
 import {
+  DEPENDENCY_ERROR,
   describeDependencies,
   type DependencyFact,
 } from "../../lib/work-dependencies";
@@ -12,7 +13,7 @@ export async function readDependencies(
   signal: AbortSignal,
 ) {
   const remaining = new Set(ids);
-  const labels = new Map<string, DependencyFact>();
+  const labels = new Map<string, DependencyFact | null>();
   const query = new URLSearchParams({
     role: "any",
     status: "open",
@@ -26,17 +27,17 @@ export async function readDependencies(
       signal,
       path: "requests?" + query,
       parse: parseListRequestsResponse,
-      failure: "Nech could not check the earlier tasks.",
+      failure: DEPENDENCY_ERROR,
     });
     for (const request of page.requests) {
       if (!remaining.delete(request.id)) continue;
-      const dependency = describeDependencies(request);
-      if (dependency) labels.set(request.id, dependency);
+      labels.set(request.id, describeDependencies(request));
     }
     if (!page.hasMore || !page.nextCursor || cursors.has(page.nextCursor))
       break;
     cursors.add(page.nextCursor);
     query.set("cursor", page.nextCursor);
   }
+  if (remaining.size > 0) throw new Error(DEPENDENCY_ERROR);
   return labels;
 }

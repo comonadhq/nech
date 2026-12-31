@@ -10,6 +10,7 @@ import {
   writeWorkAddress,
   type WorkFilters,
 } from "../src/lib/work-address";
+import type { WorkDependencies } from "../src/lib/work-dependencies";
 import { describeWorkRow, findWorkEnd } from "../src/lib/work-row";
 import { KIND_WORDS, verbOf } from "../src/lib/waiting-item-view";
 import {
@@ -85,8 +86,15 @@ const requestFacts = (over: Partial<NonNullable<WorkRowDto["request"]>>) => ({
     ...over,
   },
 });
-const read = (item: WorkRowDto) =>
+const read = (
+  item: WorkRowDto,
+  dependencies: WorkDependencies = {
+    kind: "loaded",
+    byRequestId: new Map([[item.itemId, null]]),
+  },
+) =>
   describeWorkRow(item, {
+    dependencies,
     participantId: alice.participantId,
     capabilities: ["contracts"],
     nowMs: NOW_MS,
@@ -328,6 +336,33 @@ describe("a row of Work", () => {
     ]).toEqual(["ends in 7 d", null, null, null, null]);
   });
 
+  test.each([
+    [{ kind: "loading" }, "Checking earlier tasks"],
+    [
+      { kind: "error", message: "Nech could not check the earlier tasks." },
+      "State not known",
+    ],
+    [{ kind: "loaded", byRequestId: new Map() }, "State not known"],
+  ] as const)(
+    "a pool task without a verified state says %s",
+    (dependencies, hint) => {
+      const task = row({
+        status: "requested",
+        group: "not_started",
+        holder: null,
+        nextAction: "claim",
+        ...requestFacts({
+          isClaimable: true,
+          requiredCapabilities: ["contracts"],
+        }),
+      });
+      const view = read(task, dependencies);
+      expect(view.holder.name).toBe("nobody");
+      expect(view.hint?.text).toBe(hint);
+      expect(view.description).not.toMatch(/ready|free to take/i);
+    },
+  );
+
   test("a free request says so, and a request that ended with nobody says that", () => {
     const free = {
       status: "requested",
@@ -343,15 +378,18 @@ describe("a row of Work", () => {
         capabilities: [],
         nowMs: NOW_MS,
         formatChat: () => "#office",
-        dependencies: new Map([
-          [
-            waiting.itemId,
-            {
-              label: "Waiting on 1 task",
-              wait: "Wait for the earlier task to finish first.",
-            },
-          ],
-        ]),
+        dependencies: {
+          kind: "loaded",
+          byRequestId: new Map([
+            [
+              waiting.itemId,
+              {
+                label: "Waiting on 1 task",
+                wait: "Wait for the earlier task to finish first.",
+              },
+            ],
+          ]),
+        },
       }).holder.name,
     ).toBe("nobody");
     expect(read(row({ ...free, goneSide: "asker" })).holder.name).toBe(
@@ -564,9 +602,9 @@ describe("the address of Work", () => {
       chat: () => null,
     };
     const chipsOf = (filters: Partial<WorkFilters>) =>
-      describeWorkFilters({ ...NO_WORK_FILTERS, ...filters }, names);
+      describeWorkFilters({ ...NO_WORK_FILTERS, ...filters }, names, "free");
     expect(
-      describeWorkFilters(readWorkAddress(everyFilter), names).map(
+      describeWorkFilters(readWorkAddress(everyFilter), names, "free").map(
         ({ label }) => label,
       ),
     ).toEqual([
@@ -577,6 +615,13 @@ describe("the address of Work", () => {
       "Passed on",
       "Waits for someone you cannot see",
     ]);
+    expect(
+      describeWorkFilters(
+        { ...NO_WORK_FILTERS, show: "open" },
+        names,
+        "unknown",
+      )[0]?.label,
+    ).toBe("Unassigned");
     expect(chipsOf({ show: "hands", who: id(1) })).toEqual([
       { label: "In your hands", removed: { show: null, who: null } },
     ]);

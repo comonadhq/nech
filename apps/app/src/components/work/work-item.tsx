@@ -27,6 +27,7 @@ import {
   listWorkActions,
 } from "../../lib/work-actions";
 import type { OpenTask, WorkNames } from "../../lib/work-address";
+import type { DependencyFact } from "../../lib/work-dependencies";
 import type { NameOf } from "../../lib/work-content";
 import { findWorkEnd, formatWorkParty } from "../../lib/work-row";
 import { formatUtcDateTime } from "../../lib/shared";
@@ -57,6 +58,7 @@ export function WorkItemPane({
   open,
   row,
   groups = [],
+  unchecked = null,
   view,
   names,
   nowMs,
@@ -72,6 +74,7 @@ export function WorkItemPane({
   onChanged,
 }: {
   readonly open: OpenTask;
+  readonly unchecked?: DependencyFact | null;
   readonly groups?: readonly WorkGroupDto[];
   readonly row: WorkRowDto | undefined;
   readonly view: WorkspaceShellView;
@@ -109,7 +112,9 @@ export function WorkItemPane({
   const insideRef = React.useRef<HTMLDivElement>(null);
   useDecisionKeys(insideRef, mayUseKeys);
   const item = opened?.item ?? row;
-  const wait = content?.dependency?.wait ?? null;
+  const dependency =
+    item?.status === "requested" && unchecked ? unchecked : content?.dependency;
+  const wait = dependency?.wait ?? null;
   const earlier = groups.flatMap(({ rows }) =>
     rows
       .filter(
@@ -250,7 +255,7 @@ export function WorkItemPane({
       onClose={onClose}
       facts={
         <>
-          {content?.dependency ? <span>{content.dependency.label}</span> : null}
+          {dependency ? <span>{dependency.label}</span> : null}
           {item.holder === null ? (
             <span>{isClosed ? "Nobody took it" : "Nobody has it yet"}</span>
           ) : item.holder.participantId === viewerId ? (
