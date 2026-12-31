@@ -554,7 +554,8 @@ begin
   end if;
   update public.channel_sync_deliveries set status=case when sent then 'sent' when retry then 'pending' else 'dead_letter' end,
     last_failure_code=result->>'code',lease_token=null,lease_expires_at=null,
-    next_attempt_at=now()+make_interval(secs=>30*power(2,d.attempt-1)),
+    next_attempt_at=clock_timestamp()+make_interval(secs=>greatest(
+      30*power(2,d.attempt-1), (result->>'retryAfterSeconds')::integer)),
     dead_letter_reason=case when not sent and not coalesce(retry,false) then result->>'code' end,
     sent_at=case when sent then now() end,provider_message_id=result->>'id'
     where workspace_id=w and id=did and status='leased' and lease_token=token;

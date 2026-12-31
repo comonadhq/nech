@@ -235,17 +235,9 @@ export interface SyncJob {
 }
 type SyncVerdict =
   | { id: string; thread?: string | undefined }
-  | {
-      code:
-        | "unavailable"
-        | "empty"
-        | "waiting"
-        | "transport"
-        | "rejected"
-        | "temporary"
-        | "missing_key";
-      retry: boolean;
-    };
+  | { code: "unavailable" | "empty" | "rejected"; retry: false }
+  | { code: "waiting" | "transport" | "missing_key"; retry: true }
+  | { code: "temporary"; retry: true; retryAfterSeconds?: number };
 export async function dueChannelSyncDeliveries(db: RlsDb) {
   return client(db)<
     SyncJob[]

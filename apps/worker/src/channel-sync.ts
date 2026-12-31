@@ -12,9 +12,30 @@ import {
   createChannelSyncRuntime,
   type SyncJob,
   sendAdapterRequest,
+  type PinnedHttpResponse,
   type ProviderSend,
 } from "@nech/runtime";
 import { parseWorkerRuntimeEnv } from "./delivery";
+
+function githubRetryDelay(response: PinnedHttpResponse, now: number) {
+  const { status, headers, body } = response;
+  if (status !== 403 && status !== 429) return;
+  const retryAfter = headers["retry-after"];
+  if (
+    status === 403 &&
+    retryAfter === undefined &&
+    headers["x-ratelimit-remaining"] !== "0" &&
+    !/rate limit|abuse detection/i.test(body.toString())
+  )
+    return;
+
+  const reset = Number(headers["x-ratelimit-reset"]);
+  const delay =
+    retryAfter !== undefined && /^\d+$/.test(retryAfter)
+      ? Number(retryAfter)
+      : reset - Math.floor(now / 1000);
+  return delay > 0 ? Math.min(3600, Math.ceil(delay)) : 60;
+}
 
 export function channelSyncWorker(
   db: ReturnType<typeof createWorkerDb>,
@@ -66,8 +87,14 @@ export function channelSyncWorker(
         headers,
         body: JSON.stringify(request.body),
       });
-      if (response.status < 200 || response.status >= 300)
+      if (response.status < 200 || response.status >= 300) {
+        if (target.provider === "github") {
+          const retryAfterSeconds = githubRetryDelay(response, Date.now());
+          if (retryAfterSeconds !== undefined)
+            return { code: "temporary", retry: true, retryAfterSeconds };
+        }
         return failed(response.status);
+      }
       const receipt = channelSyncReceipt(target, response.body.toString());
       if (!receipt) return failed(400);
       return { id: receipt.id, thread: thread ?? receipt.thread };
