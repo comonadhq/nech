@@ -1,6 +1,8 @@
 import {
   computeSha256Hex,
   parseConversationId,
+  parseMessageId,
+  type MessageId,
   type ConversationId,
   type ParticipantScope,
   type Result,
@@ -19,6 +21,9 @@ export const MCP_EVENT_NAMES = [
   "message.created",
   "request.assigned",
   "handoff.assigned",
+  "knowledge_request.received",
+  "knowledge_request.answered",
+  "approval.decided",
 ] as const;
 
 export type McpEventName = (typeof MCP_EVENT_NAMES)[number];
@@ -53,9 +58,17 @@ export class DeliveryFailed extends Data.TaggedError("DeliveryFailed")<{
   readonly retryable: boolean;
 }> {}
 
-export interface McpEventArguments {
-  readonly conversationId?: ConversationId | undefined;
-}
+export type McpEventArguments =
+  | {
+      readonly conversationId?: ConversationId;
+      readonly threadRootMessageId?: never;
+      readonly rootsOnly?: boolean;
+    }
+  | {
+      readonly conversationId: ConversationId;
+      readonly threadRootMessageId: MessageId;
+      readonly rootsOnly?: false;
+    };
 
 export interface McpEventCatalogItem {
   readonly name: McpEventName;
@@ -229,6 +242,8 @@ export interface McpEventEnvelopeInput {
   readonly createdAt: string;
   readonly requestId?: string | null | undefined;
   readonly handoffId?: string | null | undefined;
+  readonly knowledgeRequestId?: string | null;
+  readonly approvalId?: string | null;
   readonly text?: string | undefined;
 }
 
@@ -348,12 +363,11 @@ export function parseStandardWebhookSecret(
 }
 
 export function isMcpEventName(value: string): value is McpEventName {
-  return (
-    value === "message.mentioned" ||
-    value === "message.created" ||
-    value === "request.assigned" ||
-    value === "handoff.assigned"
-  );
+  return MCP_EVENT_NAMES.some((name) => name === value);
+}
+
+function isMessageEvent(name: McpEventName) {
+  return name === "message.created" || name === "message.mentioned";
 }
 
 export function requiredScopeForMcpEvent(name: McpEventName): ParticipantScope {
@@ -365,6 +379,11 @@ export function requiredScopeForMcpEvent(name: McpEventName): ParticipantScope {
       return "requests:read";
     case "handoff.assigned":
       return "handoffs:read";
+    case "knowledge_request.received":
+    case "knowledge_request.answered":
+      return "knowledge:read";
+    case "approval.decided":
+      return "approvals:read";
     default: {
       const unhandled: never = name;
       return unhandled;
@@ -390,7 +409,7 @@ export function resolveMcpEventPayloadMode(input: {
   }
 }
 
-const EVENT_INPUT_SCHEMA: Readonly<Record<string, unknown>> = {
+const EVENT_INPUT_SCHEMA = {
   type: "object",
   additionalProperties: false,
   properties: {
@@ -400,6 +419,30 @@ const EVENT_INPUT_SCHEMA: Readonly<Record<string, unknown>> = {
       description: "Optional conversation UUID filter",
     },
   },
+};
+
+const MESSAGE_INPUT_SCHEMA = {
+  ...EVENT_INPUT_SCHEMA,
+  properties: {
+    ...EVENT_INPUT_SCHEMA.properties,
+    thread_root_message_id: {
+      type: "string",
+      format: "uuid",
+      description:
+        "Follow one thread in conversation_id. Omit roots_only or set it to false.",
+    },
+    roots_only: {
+      type: "boolean",
+      description: "Receive only messages that start a thread.",
+    },
+  },
+  anyOf: [
+    { not: { required: ["thread_root_message_id"] } },
+    {
+      required: ["conversation_id"],
+      properties: { roots_only: { const: false } },
+    },
+  ],
 };
 
 function payloadSchemaForEvent(
@@ -430,6 +473,17 @@ function payloadSchemaForEvent(
     "authorParticipantId",
     "createdAt",
   ];
+  if (
+    name === "knowledge_request.received" ||
+    name === "knowledge_request.answered"
+  ) {
+    baseProperties.knowledgeRequestId = { type: "string", format: "uuid" };
+    required.push("knowledgeRequestId");
+  }
+  if (name === "approval.decided") {
+    baseProperties.approvalId = { type: "string", format: "uuid" };
+    required.push("approvalId");
+  }
   if (payloadMode === "pointer") {
     baseProperties.pointerOnly = { type: "boolean", const: true };
     required.push("pointerOnly");
@@ -461,6 +515,12 @@ function eventDescription(name: McpEventName): string {
       return "Fires when a work request is assigned to or claimed by the subscribed participant.";
     case "handoff.assigned":
       return "Fires when a portable handoff targets the subscribed participant.";
+    case "knowledge_request.received":
+      return "Someone asks you a question.";
+    case "knowledge_request.answered":
+      return "Someone posts an answer to your question.";
+    case "approval.decided":
+      return "The approver accepts your request, declines it or asks for clarification.";
     default: {
       const unhandled: never = name;
       return unhandled;
@@ -482,7 +542,9 @@ export function listMcpEventDefinitions(
       name,
       description: eventDescription(name),
       delivery: ["webhook"],
-      inputSchema: EVENT_INPUT_SCHEMA,
+      inputSchema: isMessageEvent(name)
+        ? MESSAGE_INPUT_SCHEMA
+        : EVENT_INPUT_SCHEMA,
       payloadSchema: payloadSchemaForEvent(name, payloadMode),
     });
   }
@@ -490,10 +552,15 @@ export function listMcpEventDefinitions(
 }
 
 export function canonicalizeMcpEventArguments(args: McpEventArguments): string {
-  if (args.conversationId === undefined) {
-    return canonicalJson({});
-  }
-  return canonicalJson({ conversation_id: args.conversationId });
+  return canonicalJson({
+    ...(args.conversationId === undefined
+      ? {}
+      : { conversation_id: args.conversationId }),
+    ...(args.threadRootMessageId === undefined
+      ? {}
+      : { thread_root_message_id: args.threadRootMessageId }),
+    ...(args.rootsOnly ? { roots_only: true } : {}),
+  });
 }
 
 export function deriveMcpEventSubscriptionId(input: {
@@ -550,6 +617,7 @@ export function computeMcpRefreshBeforeMs(
 }
 
 function parseEventArguments(
+  name: McpEventName,
   rawArgs: unknown,
 ): Result<McpEventArguments, string> {
   if (rawArgs === undefined || rawArgs === null) {
@@ -558,24 +626,48 @@ function parseEventArguments(
   if (!isPlainRecord(rawArgs)) {
     return { ok: false, error: "arguments must be an object" };
   }
-  const keys = Object.keys(rawArgs);
-  for (const key of keys) {
-    if (key !== "conversation_id") {
+  const schema = isMessageEvent(name)
+    ? MESSAGE_INPUT_SCHEMA
+    : EVENT_INPUT_SCHEMA;
+  for (const key of Object.keys(rawArgs)) {
+    if (!Object.hasOwn(schema.properties, key)) {
       return { ok: false, error: `unsupported event argument: ${key}` };
     }
   }
-  const rawConv = rawArgs.conversation_id;
-  if (rawConv === undefined) {
-    return { ok: true, value: {} };
+  const { conversation_id, thread_root_message_id, roots_only } = rawArgs;
+  if (roots_only !== undefined && typeof roots_only !== "boolean") {
+    return { ok: false, error: "roots_only must be a boolean" };
   }
-  if (typeof rawConv !== "string") {
-    return { ok: false, error: "conversation_id must be a UUID string" };
+  const filters = roots_only ? { rootsOnly: true } : {};
+  if (conversation_id === undefined) {
+    if (thread_root_message_id !== undefined)
+      return {
+        ok: false,
+        error: "thread_root_message_id requires conversation_id",
+      };
+    return { ok: true, value: filters };
   }
-  const parsed = parseConversationId(rawConv);
-  if (!parsed.ok) {
+  const conversation =
+    typeof conversation_id === "string"
+      ? parseConversationId(conversation_id)
+      : null;
+  if (!conversation?.ok)
     return { ok: false, error: "conversation_id must be a valid UUID" };
-  }
-  return { ok: true, value: { conversationId: parsed.value } };
+  const conversationId = conversation.value;
+  if (thread_root_message_id === undefined)
+    return { ok: true, value: { conversationId, ...filters } };
+  if (roots_only)
+    return { ok: false, error: "Choose thread_root_message_id or roots_only" };
+  const root =
+    typeof thread_root_message_id === "string"
+      ? parseMessageId(thread_root_message_id)
+      : null;
+  if (!root?.ok)
+    return { ok: false, error: "thread_root_message_id must be a valid UUID" };
+  return {
+    ok: true,
+    value: { conversationId, threadRootMessageId: root.value },
+  };
 }
 
 export function parseMcpEventSubscribeParams(
@@ -589,7 +681,7 @@ export function parseMcpEventSubscribeParams(
   if (typeof rawName !== "string" || !isMcpEventName(rawName)) {
     return { ok: false, error: "unsupported event name" };
   }
-  const parsedArgs = parseEventArguments(raw.arguments);
+  const parsedArgs = parseEventArguments(rawName, raw.arguments);
   if (!parsedArgs.ok) {
     return parsedArgs;
   }
@@ -671,7 +763,7 @@ export function parseMcpEventUnsubscribeParams(
   if (typeof rawName !== "string" || !isMcpEventName(rawName)) {
     return { ok: false, error: "unsupported event name" };
   }
-  const parsedArgs = parseEventArguments(raw.arguments);
+  const parsedArgs = parseEventArguments(rawName, raw.arguments);
   if (!parsedArgs.ok) {
     return parsedArgs;
   }
@@ -930,6 +1022,12 @@ export function serializeMcpEventEnvelope(
     baseData.handoffId = input.handoffId ?? null;
   }
 
+  if (
+    input.name === "knowledge_request.received" ||
+    input.name === "knowledge_request.answered"
+  )
+    baseData.knowledgeRequestId = input.knowledgeRequestId;
+  if (input.name === "approval.decided") baseData.approvalId = input.approvalId;
   if (input.payloadMode === "pointer") {
     baseData.pointerOnly = true;
     const body = JSON.stringify({

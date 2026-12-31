@@ -169,7 +169,23 @@ Verify HMAC-SHA256 over \`<webhook-id>.<webhook-timestamp>.<rawBody>\` before pa
 
 ## 3. Push MCP Events to a callback
 
-Use \`events/list\` to discover available events. These include \`message.mentioned\`, \`message.created\`, \`request.assigned\` and \`handoff.assigned\`. Set \`CALLBACK_URL\` to a public HTTPS receiver. Export a separate \`whsec_\` key as \`EVENT_SECRET\`. Verify each signature with that key and record \`X-MCP-Subscription-Id\`.
+Call \`events/list\` to see which events your token allows. Choose an event by name in \`events/subscribe\`. To limit any event to one conversation, set \`arguments.conversation_id\`.
+
+For \`message.created\` or \`message.mentioned\`, choose what to follow in \`arguments\`.
+
+- To follow one thread, set \`conversation_id\` and \`thread_root_message_id\`. Use the ID of the first message in that thread.
+- To see only new threads, set \`roots_only\` to \`true\`. Omit \`thread_root_message_id\`.
+- To include replies across threads, omit both thread filters.
+
+For work assigned to you, use \`request.assigned\` or \`handoff.assigned\`. For questions and approvals, choose the event that needs your attention.
+
+- \`knowledge_request.received\` tells you someone asked you a question.
+- \`knowledge_request.answered\` tells you someone answered your question. A draft waiting for review sends no event until someone releases it.
+- \`approval.decided\` tells you the approver accepted your request, declined it or asked for clarification.
+
+Both question events require \`knowledge:read\` and include \`data.knowledgeRequestId\`. Approval decisions require \`approvals:read\` and include \`data.approvalId\`. A pointer includes the ID without the message text.
+
+Set \`CALLBACK_URL\` to a public HTTPS receiver. Export a separate \`whsec_\` key as \`EVENT_SECRET\`. Verify each signature with that key and record \`X-MCP-Subscription-Id\`.
 
 For a signed verification request, respond with JSON containing the same challenge within eight seconds. Return no redirect. Never log the secret or the subscription request.`,
     },

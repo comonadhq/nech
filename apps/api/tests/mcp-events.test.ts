@@ -459,7 +459,13 @@ describe("MCP Events /mcp API and imported outbound signing secrets", () => {
       workspaceId,
       {
         connectionId,
-        scopes: ["messages:read", "requests:read", "handoffs:read"],
+        scopes: [
+          "messages:read",
+          "requests:read",
+          "handoffs:read",
+          "knowledge:read",
+          "approvals:read",
+        ],
       },
     );
     expect(credFullRes.status).toBe(201);
@@ -569,6 +575,9 @@ describe("MCP Events /mcp API and imported outbound signing secrets", () => {
         "message.created",
         "request.assigned",
         "handoff.assigned",
+        "knowledge_request.received",
+        "knowledge_request.answered",
+        "approval.decided",
       ]);
       const firstFull = fullEvents[0];
       expect(isRecord(firstFull) ? firstFull.delivery : null).toEqual([
@@ -601,6 +610,25 @@ describe("MCP Events /mcp API and imported outbound signing secrets", () => {
       ]);
 
       const badPayloads = [
+        ...[
+          { thread_root_message_id: randomUUID() },
+          {
+            conversation_id: f.channelId,
+            thread_root_message_id: randomUUID(),
+            roots_only: true,
+          },
+        ].map((args) => ({
+          method: "events/subscribe",
+          params: {
+            name: "message.created",
+            arguments: args,
+            delivery: {
+              mode: "webhook",
+              url: "https://example.com/event",
+              secret: makeSecret("valid-32-byte-secret-aaaaaaaaaaa"),
+            },
+          },
+        })),
         { method: "events/list", params: { unknownKey: 1 } },
         { method: "events/subscribe", params: { name: "invalid.event" } },
         {
@@ -1021,6 +1049,71 @@ describe("MCP Events /mcp API and imported outbound signing secrets", () => {
     }
   });
 
+  test("[control:event-api-filters] both message filters persist and unsubscribe by identity", async () => {
+    const f = await createFixture();
+    callbackMode = { kind: "echo" };
+    const { json } = await restJson(
+      "POST",
+      "/v1/messages",
+      f.ownerJwt,
+      f.workspaceId,
+      {
+        conversationId: f.channelId,
+        idempotencyKey: randomUUID(),
+        blocks: [{ type: "text", text: "Travel dates" }],
+      },
+    );
+    if (!isRecord(json) || typeof json.id !== "string")
+      throw new Error("missing root");
+    const delivery = {
+      mode: "webhook",
+      url: `https://localhost:${callbackPort}/filters`,
+    };
+    for (const filter of [
+      { roots_only: true },
+      { thread_root_message_id: json.id },
+    ]) {
+      const identity = {
+        name: "message.created",
+        arguments: { conversation_id: f.channelId, ...filter },
+        delivery,
+      };
+      const result = await postMcp(appStateless, f.agentToken, f.workspaceId, {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "events/subscribe",
+        params: {
+          ...identity,
+          delivery: {
+            ...delivery,
+            secret: makeSecret("thread-subscription-0123456789012"),
+          },
+        },
+      });
+      expect(await result.json()).toMatchObject({
+        result: { id: expect.stringMatching(/^sub_/) },
+      });
+      const rows =
+        await admin`select thread_root_message_id,roots_only from private.mcp_event_subscriptions where workspace_id=${f.workspaceId} and revoked_at is null`;
+      expect([...rows]).toEqual([
+        {
+          thread_root_message_id: filter.thread_root_message_id ?? null,
+          roots_only: filter.roots_only ?? false,
+        },
+      ]);
+      const removed = await postMcp(appStateless, f.agentToken, f.workspaceId, {
+        jsonrpc: "2.0",
+        id: 2,
+        method: "events/unsubscribe",
+        params: identity,
+      });
+      expect(await removed.json()).toMatchObject({ result: {} });
+    }
+    expect(
+      await admin`select id from private.mcp_event_subscriptions where workspace_id=${f.workspaceId} and revoked_at is null`,
+    ).toHaveLength(0);
+  });
+
   test("[control:mcp-auth-api] [control:mcp-auth-adapter] [control:mcp-comp-readonly] hides missing vs unauthorized conversations uniformly, enforces scopes, rejects adapter and read-only subscribe, and allows read-only unsubscribe", async () => {
     const f = await createFixture();
     callbackMode = { kind: "echo" };
@@ -1061,25 +1154,50 @@ describe("MCP Events /mcp API and imported outbound signing secrets", () => {
     });
     expect(callbackHits).toBe(0);
 
-    const noScopeRes = await postMcp(
+    const missingThread = await postMcp(
       appStateless,
-      f.narrowToken,
+      f.agentToken,
       f.workspaceId,
       {
         jsonrpc: "2.0",
-        id: 41,
+        id: 40,
         method: "events/subscribe",
         params: {
-          name: "request.assigned",
+          name: "message.created",
+          arguments: {
+            conversation_id: f.channelId,
+            thread_root_message_id: randomUUID(),
+          },
           delivery: { mode: "webhook", url: cbUrl, secret: sec },
         },
       },
     );
-    expect(await noScopeRes.json()).toMatchObject({
-      error: { code: -32000, data: { code: "FORBIDDEN" } },
-    });
-    expect(callbackHits).toBe(0);
-
+    expect(await missingThread.json()).toEqual(missingJson);
+    for (const name of [
+      "request.assigned",
+      "knowledge_request.received",
+      "knowledge_request.answered",
+      "approval.decided",
+    ]) {
+      const noScopeRes = await postMcp(
+        appStateless,
+        f.narrowToken,
+        f.workspaceId,
+        {
+          jsonrpc: "2.0",
+          id: 41,
+          method: "events/subscribe",
+          params: {
+            name,
+            delivery: { mode: "webhook", url: cbUrl, secret: sec },
+          },
+        },
+      );
+      expect(await noScopeRes.json()).toMatchObject({
+        error: { code: -32000, data: { code: "FORBIDDEN" } },
+      });
+      expect(callbackHits).toBe(0);
+    }
     const created = await postMcp(appStateless, f.agentToken, f.workspaceId, {
       jsonrpc: "2.0",
       id: 42,

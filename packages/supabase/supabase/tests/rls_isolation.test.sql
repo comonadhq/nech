@@ -1,6 +1,6 @@
 begin;
 
-select plan(1291);
+select plan(1299);
 
 select is(
   (
@@ -7907,6 +7907,13 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     and p.proacl::text = (select array_agg(format('%s=X/%s',r,expected.owner_name))::text from unnest(expected.roles) r),
     'exact owner, execution rights and search path for ' || expected.signature::text)
   from (values
+    ('private.claim_mcp_event_delivery_in_tx_v2(uuid, integer, boolean)'::regprocedure, 'nech_mcp_events_writer', true, '{nech_mcp_events_writer,nech_worker}'::text[]),
+    ('private.commit_mcp_event_subscription_in_tx_v2(text, text, text[], text, text, uuid, text, text, text, text, text, bytea, bytea, bytea, boolean, text, text, bytea, bytea, bytea, timestamptz, timestamptz, timestamptz, uuid, boolean)'::regprocedure, 'nech_mcp_events_writer', true, '{nech_mcp_events_writer,nech_tenant}'::text[]),
+    ('private.prepare_mcp_event_subscription_in_tx_v2(text, text, text, uuid, text[], uuid, boolean)'::regprocedure, 'nech_mcp_events_writer', true, '{nech_mcp_events_writer,nech_tenant}'::text[]),
+    ('private.mcp_approval_event_target(uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_mcp_events_writer}'::text[]),
+    ('private.mcp_knowledge_event_target(uuid, uuid, uuid, text)'::regprocedure, 'nech_knowledge_writer', true, '{nech_knowledge_writer,nech_mcp_events_writer}'::text[]),
+    ('private.mcp_subscription_scopes(uuid, uuid, text[])'::regprocedure, 'nech_billing_writer', true, '{nech_billing_writer,nech_mcp_events_writer}'::text[]),
+    ('private.mcp_event_scope(text)'::regprocedure, 'nech_mcp_events_writer', false, '{nech_mcp_events_writer}'::text[]),
     ('private.adapter_binding_is_active(uuid,uuid)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_auth_helper}'::text[]),
     ('private.bind_adapter_email_in_tx(uuid,text)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_tenant}'::text[]),
     ('private.claim_adapter_delivery_in_tx(uuid)'::regprocedure, 'nech_adapter_writer', true, '{nech_adapter_writer,nech_worker}'::text[]),
@@ -8488,6 +8495,9 @@ select throws_ok(
   '42501',
   null,
   'direct read of private.mcp_event_subscriptions is denied for nech_tenant'
+);
+select throws_ok(
+  $$select * from private.mcp_event_deliveries$$, '42501', null, 'nech_tenant cannot read private.mcp_event_deliveries'
 );
 select throws_ok(
   $$select private.subscription_access_continues('10000000-0000-4000-8000-000000000001', gen_random_uuid())$$,

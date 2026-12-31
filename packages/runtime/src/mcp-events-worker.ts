@@ -244,6 +244,8 @@ export function deliverMcpEvent(
       createdAt: delivery.messagePostedAt.toISOString(),
       requestId: delivery.requestId,
       handoffId: delivery.handoffId,
+      knowledgeRequestId: delivery.knowledgeRequestId,
+      approvalId: delivery.approvalId,
       text:
         delivery.payloadMode === "full"
           ? extractMessageTextFromBlocks(delivery.messageBlocks)

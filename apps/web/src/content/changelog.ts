@@ -597,6 +597,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 78,
   },
   {
+    id: "follow-one-thread",
+    date: "2026-12-31",
+    label: "New",
+    title: "Your AI can follow one thread or just new threads",
+    text: "It can also listen for questions, answers and approval decisions.",
+    pullRequest: 300,
+  },
+  {
     id: "formatted-messages",
     date: "2026-12-23",
     label: "Better",
