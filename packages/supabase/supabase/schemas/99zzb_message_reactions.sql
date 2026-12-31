@@ -38,6 +38,10 @@ revoke all on table public.message_reactions from public, anon, authenticated, s
 grant select on table public.message_reactions to nech_tenant;
 grant select, insert, delete on table public.message_reactions to nech_message_writer;
 
+drop trigger if exists message_reactions_billing_guard on public.message_reactions;
+create trigger message_reactions_billing_guard after insert on public.message_reactions
+  for each row execute function private.billing_guard_write();
+
 grant execute on function private.is_version_in_member_window(uuid, uuid, uuid, uuid) to nech_message_writer;
 
 create or replace function private.reaction_files_visible(p_conversation_id uuid, p_message_id uuid)
@@ -234,5 +238,111 @@ revoke all on function private.append_guarded_message_in_tx(uuid,text,text,jsonb
 grant execute on function private.reaction_files_visible(uuid,uuid) to nech_tenant;
 grant execute on function private.change_message_reaction_in_tx(uuid,text,boolean) to nech_tenant;
 grant execute on function private.append_guarded_message_in_tx(uuid,text,text,jsonb,uuid,boolean,uuid[],text,uuid,text,uuid[],uuid,uuid,text,uuid) to nech_tenant;
+
+grant select, delete on table public.message_reactions to nech_compliance_writer;
+drop policy if exists message_reactions_compliance_writer on public.message_reactions;
+create policy message_reactions_compliance_writer on public.message_reactions
+  for all to nech_compliance_writer
+  using (workspace_id = (select private.current_workspace_id() as current_workspace_id))
+  with check (workspace_id = (select private.current_workspace_id() as current_workspace_id));
+
+create or replace function private.finalize_workspace_deletion_in_tx(p_workspace_id uuid)
+returns table (outcome text, deleted_rows bigint, finalized_at timestamptz)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_w public.workspaces%rowtype;
+  v_now timestamptz := pg_catalog.clock_timestamp();
+  v_total bigint := 0;
+  v_n bigint;
+  v_t regclass;
+  v_tables regclass[] := array[
+    'private.upload_addresses',
+    'private.pending_answers', 'private.answer_permissions', 'private.oversight_read_receipts',
+    'private.mcp_event_deliveries', 'private.mcp_event_subscriptions',
+    'private.ai_usage_events', 'public.handoff_memories', 'public.memory_conflicts', 'public.memory_versions',
+    'public.memory_records', 'public.knowledge_responses', 'private.adapter_delivery_attempts', 'private.adapter_replays',
+    'public.handoff_transitions', 'public.handoff_items', 'public.handoff_exports', 'private.adapter_link_codes',
+    'private.adapter_credentials', 'public.request_transitions', 'public.request_responses', 'public.usage_storage',
+    'public.usage_counters', 'public.usage_limits', 'private.oauth_refresh_tokens', 'public.billing_subscriptions',
+    'private.oauth_authorization_codes', 'private.connection_secrets', 'private.billing_retired_subscriptions',
+    'public.adapter_deliveries', 'private.billing_webhook_events', 'private.delivery_attempts', 'public.deliveries',
+    'public.adapter_bindings', 'private.stream_tickets', 'public.inbox_items', 'public.adapters', 'public.outbox_events',
+    'public.message_reactions', 'public.message_revisions', 'public.workspace_invites', 'public.channel_instruction_versions',
+    'public.message_mentions', 'private.webhook_replays', 'public.audit_events', 'public.approval_decisions',
+    'private.message_artefact_refs', 'private.contact_history_selections', 'public.conversation_members',
+    'private.policy_buckets', 'private.workflow_budgets', 'private.held_wakes',
+    'private.credentials', 'public.connections', 'private.contact_rate_limits', 'public.contacts', 'public.invitations',
+    'public.approvals', 'public.messages',
+    'public.handoffs', 'public.knowledge_requests', 'public.artefact_versions', 'public.artefacts',
+    'private.workspace_connect_limits', 'public.policies', 'public.channels', 'public.requests',
+    'public.workspace_exports', 'public.workspace_retention_settings', 'public.conversations', 'public.participants'
+  ]::regclass[];
+begin
+  select * into v_w from public.workspaces w where w.id = p_workspace_id for no key update;
+  if not found then
+    if exists (select 1 from private.workspace_deletion_receipts r where r.workspace_id = p_workspace_id) then
+      return query select 'already_deleted'::text, null::bigint, (select r.finalized_at
+        from private.workspace_deletion_receipts r where r.workspace_id = p_workspace_id);
+      return;
+    end if;
+    return query select 'not_found'::text, null::bigint, null::timestamptz;
+    return;
+  end if;
+  if v_w.deletion_due_at is null then
+    return query select 'not_scheduled'::text, null::bigint, null::timestamptz;
+    return;
+  end if;
+  if v_w.deletion_due_at > v_now then
+    return query select 'not_due'::text, null::bigint, null::timestamptz;
+    return;
+  end if;
+  if exists (
+    select 1
+      from public.workspace_exports x
+     where x.workspace_id = p_workspace_id
+       and x.status = 'exporting'
+       and x.lease_expires_at > v_now
+  ) or exists (
+    select 1
+      from public.handoff_exports he
+     where he.workspace_id = p_workspace_id
+       and he.status = 'exporting'
+       and he.lease_expires_at > v_now
+  ) then
+    return query select 'busy'::text, null::bigint, null::timestamptz;
+    return;
+  end if;
+  if v_w.deletion_storage_purged_at is null then
+    return query select 'storage_pending'::text, null::bigint, null::timestamptz;
+    return;
+  end if;
+
+  perform pg_catalog.set_config('nech.workspace_id', p_workspace_id::text, true);
+  foreach v_t in array v_tables loop
+    execute pg_catalog.format('select pg_catalog.count(*) from %s t where t.workspace_id = $1', v_t)
+      into v_n using p_workspace_id;
+    v_total := v_total + v_n;
+  end loop;
+
+  perform private.begin_compliance_op('finalize', p_workspace_id);
+  foreach v_t in array v_tables loop
+    execute pg_catalog.format('delete from %s t where t.workspace_id = $1', v_t) using p_workspace_id;
+  end loop;
+
+  perform private.end_compliance_op('finalize', p_workspace_id);
+  delete from public.workspaces w where w.id = p_workspace_id;
+  v_total := v_total + 1;
+
+  insert into private.workspace_deletion_receipts (
+    workspace_id, deletion_scheduled_at, deletion_due_at, storage_purged_at, finalized_at, deleted_rows
+  ) values (p_workspace_id, v_w.deletion_scheduled_at, v_w.deletion_due_at, v_w.deletion_storage_purged_at, v_now, v_total);
+  return query select 'finalized'::text, v_total, v_now;
+end;
+$$;
 
 reset lock_timeout;

@@ -8276,7 +8276,7 @@ from unnest(array['public.billing_subscriptions','public.usage_limits','public.u
 select ok(not has_table_privilege('nech_tenant',name,'select,insert,update,delete,truncate'),name || ' hides the ledger')
 from unnest(array['private.billing_webhook_events','private.billing_retired_subscriptions']) name;
 
-select is((select count(*)::int from pg_trigger where tgfoid='private.billing_guard_write()'::regprocedure and tgenabled='O'),27,'all billing guards are active');
+select is((select count(*)::int from pg_trigger where tgfoid='private.billing_guard_write()'::regprocedure and tgenabled='O'),28,'all billing guards are active');
 select is((select count(*)::int from private.billing_plan_catalog()),4,'catalog contains beta and three paid plans');
 
 select is((select has_function_privilege(actor,p.oid,'execute') from pg_proc p

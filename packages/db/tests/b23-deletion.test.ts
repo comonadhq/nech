@@ -36,6 +36,15 @@ test("[control:b23-deletion-finalize] the owner can cancel during grace and the 
       ),
     );
     expect(correlated.outcome).toBe("ok");
+    const message = await f.post();
+    expect(
+      first(
+        await f.tenant(
+          (tx) =>
+            tx`select outcome from private.change_message_reaction_in_tx(${message.id}, '👍', true)`,
+        ),
+      ).outcome,
+    ).toBe("ok");
     await f.admin`update public.participants set role='admin' where id=${f.owner}`;
     expect(first(await request()).outcome).toBe("forbidden");
     await f.admin`update public.participants set role='owner' where id=${f.owner}`;
@@ -64,6 +73,12 @@ test("[control:b23-deletion-finalize] the owner can cancel during grace and the 
     await expect(f.post()).rejects.toThrow(
       "workspace_read_only:deletion_scheduled",
     );
+    await expect(
+      f.tenant(
+        (tx) =>
+          tx`select outcome from private.change_message_reaction_in_tx(${message.id}, '👀', true)`,
+      ),
+    ).rejects.toThrow("workspace_read_only:deletion_scheduled");
     expect(
       first(
         await f.tenant(
