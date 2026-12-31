@@ -214,7 +214,7 @@ export function PendingAnswerCard({
         {(text === null || decision.isTextOfEarlierCard) &&
         words.text !== "" ? (
           <p
-            className={`border-l-2 border-accent bg-surface-subtle font-medium whitespace-pre-wrap ${isInPane ? "p-3 text-base" : "p-4 text-lg"}`}
+            className={`rounded-lg border border-edge bg-surface-subtle font-medium whitespace-pre-wrap ${isInPane ? "p-3 text-base" : "p-4 text-lg"}`}
           >
             {showHiddenCharacters(words.text)}
           </p>

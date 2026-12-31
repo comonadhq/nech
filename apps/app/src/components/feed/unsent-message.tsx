@@ -44,7 +44,7 @@ export function UnsentMessage({
       data-unsent-key={submission.idempotencyKey}
       className={
         isFailed
-          ? "rounded-lg border-l-2 border-l-danger bg-danger-subtle px-3 py-2"
+          ? "rounded-lg border border-danger/30 bg-danger-subtle px-3 py-2"
           : "rounded-lg px-3 py-2"
       }
     >
