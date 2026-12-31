@@ -177,7 +177,11 @@ language sql volatile security definer set search_path = '' as $$
       and (r.conversation_id in (select private.member_conversation_ids_without_window('requests:read'))
         or (private.is_request_visible_to_principal(r.workspace_id,r.conversation_id,r.id) and
             (private.has_scope('requests:read') or (private.has_scope('requests:write')
-              and private.current_participant_id() in (r.requester_participant_id,r.assignee_participant_id)))))
+              and (private.current_participant_id() in (r.requester_participant_id,r.assignee_participant_id)
+                or exists (select 1 from public.request_transitions t
+                  where t.workspace_id = r.workspace_id and t.request_id = r.id
+                    and t.actor_participant_id = private.current_participant_id()
+                    and t.action = 'claim'))))))
   ), edges as materialized (
     select d.request_id, p.id, p.status,
       private.has_scope('requests:read') and (private.current_principal_kind() <> 'external-contact'

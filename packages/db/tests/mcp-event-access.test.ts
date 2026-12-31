@@ -8,6 +8,7 @@ import {
   createSecretCipher,
   hashBearerToken,
   parseOutboxId,
+  parseIdempotencyKey,
   type ExternalContactPrincipal,
   type HumanPrincipal,
   type MachinePrincipal,
@@ -21,6 +22,10 @@ import {
   listPendingAnswersInTx,
   completeMcpEventDelivery,
   createConnection,
+  createRequest,
+  getRequestStatus,
+  listRequests,
+  transitionRequest,
   createPgCredentialLookupStore,
   createRlsDb,
   exchangeCode,
@@ -1133,4 +1138,108 @@ test("[control:event-decision-access] an old worker leaves a decision for the ne
       kind: "dead_lettered",
       reason: "unauthorized",
     });
+  }));
+
+test("[control:ready-access] hidden prerequisites still block work and ready deliveries recheck scopes, guest history and credentials", () =>
+  withEvents(async (e) => {
+    const { f } = e;
+    const key = () => must(parseIdempotencyKey(randomUUID()));
+    const agent = await e.token(await e.connection(), null, [
+      "requests:write",
+      "requests:read",
+    ]);
+    const other = await e.token(await e.connection("Second"), null, [
+      "requests:read",
+    ]);
+    const base = {
+      conversationId: f.conv,
+      title: "Trip",
+      body: "Check dates",
+      input: {},
+      requiresReview: false,
+      expiresInSeconds: 3600,
+      threadRootMessageId: null,
+      causationMessageId: null,
+    };
+    const firstStep = must(
+      await createRequest(f.db, agent, {
+        ...base,
+        assigneeParticipantId: f.owner,
+        idempotencyKey: key(),
+      }),
+    );
+    const { principal: guest } = await f.joinContact();
+    const later = async (target: Subscriber) => {
+      expect(
+        must(await e.subscribe(target, "ready", undefined, "request.ready"))
+          .kind,
+      ).toBe("ok");
+      return must(
+        await createRequest(f.db, f.human, {
+          ...base,
+          assigneeParticipantId: target.participantId,
+          dependsOnRequestIds: [firstStep.request.id],
+          idempotencyKey: key(),
+        }),
+      );
+    };
+    const visible = await later(guest);
+    await later(agent);
+    await later(other);
+    expect(
+      must(await getRequestStatus(f.db, guest, visible.request.id)).request,
+    ).toMatchObject({
+      ready: false,
+      dependsOnRequestIds: [],
+      waitingOnRequestIds: [],
+    });
+    expect(
+      must(
+        await listRequests(f.db, guest, {
+          role: "assignee",
+          readyOnly: true,
+          limit: 10,
+        }),
+      ).requests,
+    ).toEqual([]);
+    const done = must(
+      await transitionRequest(f.db, f.human, {
+        requestId: firstStep.request.id,
+        action: "respond",
+        responseText: "Tuesday",
+        responseData: {},
+        note: null,
+        expiresInSeconds: null,
+        idempotencyKey: key(),
+      }),
+    );
+    if (done._tag !== "Transitioned" || !done.value.outboxId)
+      throw new Error("missing completion");
+    const queued = await e.expand(done.value.outboxId);
+    expect(queued.count).toBe(2);
+    expect(await queued.claim(guest, "ready")).toMatchObject({
+      kind: "not expanded",
+    });
+    expect(
+      must(
+        await listRequests(f.db, guest, {
+          role: "assignee",
+          readyOnly: true,
+          limit: 10,
+        }),
+      ).requests,
+    ).toMatchObject([
+      { id: visible.request.id, ready: true, dependsOnRequestIds: [] },
+    ]);
+    await f.admin`update private.credentials set scopes=array['messages:read'] where id=${agent.credentialId}`;
+    expect(await queued.claim(agent, "ready")).toMatchObject({
+      kind: "dead_lettered",
+      reason: "unauthorized",
+    });
+    must(
+      await revokeCredential(f.db, f.human, {
+        credentialId: other.credentialId,
+      }),
+    );
+    expect(await queued.claim(other, "ready")).toMatchObject(ENDED);
   }));

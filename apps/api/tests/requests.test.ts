@@ -57,7 +57,7 @@ function parseJson(text: string): unknown {
   return JSON.parse(text);
 }
 
-describe("apps/api B11 Requests 13 doors, committed lazy expiry, 10 scopes, delivery notifications, and webhook payloads", () => {
+describe("apps/api Request operations, committed lazy expiry, scopes, delivery notifications, and webhook payloads", () => {
   const admin = postgres(ADMIN_URL, {
     max: 4,
     prepare: false,
@@ -246,7 +246,7 @@ describe("apps/api B11 Requests 13 doors, committed lazy expiry, 10 scopes, deli
     };
   }
 
-  test("[control:b11-doors-parity] [control:b11-read-compat] [control:b11-webhook-payload] exercises all 13 request doors across REST, tRPC, and real MCP SDK Client with immediate delivery notifications and webhook payload validation", async () => {
+  test("[control:b11-doors-parity] [control:b11-read-compat] [control:b11-webhook-payload] exercises request operations across REST, tRPC, and real MCP SDK Client with immediate delivery notifications and webhook payload validation", async () => {
     const createKey = `api-full-${randomUUID()}`;
     const createRes = await app.fetch(
       new Request("http://localhost/v1/requests", {
@@ -374,6 +374,7 @@ describe("apps/api B11 Requests 13 doors, committed lazy expiry, 10 scopes, deli
       const listed = await mcpClient.listTools();
       const toolNames = listed.tools.map((t) => t.name);
       expect(toolNames).toContain("send_request");
+      expect(toolNames).toContain("requests_create_batch");
       expect(toolNames).toContain("accept_request");
       expect(toolNames).toContain("respond_to_request");
       expect(toolNames).not.toContain("requests_admin_cancel");
@@ -539,6 +540,30 @@ describe("apps/api B11 Requests 13 doors, committed lazy expiry, 10 scopes, deli
           Array.isArray(threadBody.replies) &&
           threadBody.replies.length === 7,
       ).toBe(true);
+      const step = {
+        title: "Trip",
+        body: "Check dates",
+        assigneeParticipantId: assigneePartId,
+      };
+      const plan = {
+        name: "requests_create_batch",
+        arguments: {
+          conversationId: convMainId,
+          idempotencyKey: randomUUID(),
+          items: [
+            { ...step, stepKey: "send", dependsOnStepKeys: ["check"] },
+            { ...step, stepKey: "check" },
+          ],
+        },
+      };
+      for (const replayed of [false, true]) {
+        const reply = await mcpClient.callTool(plan);
+        expect(reply.isError).not.toBe(true);
+        expect(reply.structuredContent).toMatchObject({
+          replayed,
+          requests: [{ ready: false }, { ready: true }],
+        });
+      }
     } finally {
       await mcpClient.close();
       await server.stop(true);
@@ -634,7 +659,7 @@ describe("apps/api B11 Requests 13 doors, committed lazy expiry, 10 scopes, deli
       isRecord(privParsed) && isRecord(privParsed.request)
         ? String(privParsed.request.id)
         : "";
-    const noticesAfterReplay = await deliveryNotices.take(13);
+    const noticesAfterReplay = await deliveryNotices.take(15);
     expect<unknown>(noticesAfterReplay.at(-1)).toEqual(
       await newestNoticeOf(admin, isRecord(privParsed) && privParsed.messageId),
     );
@@ -1171,6 +1196,47 @@ describe("apps/api B11 Requests 13 doors, committed lazy expiry, 10 scopes, deli
     ).toBe(200);
   });
 
+  test("[control:request-release] a worker with only write access can release a claimed step without learning its prerequisites", async () => {
+    const base = { conversationId: convMainId, title: "Travel", body: "Dates" };
+    const first = await postRequest("", requesterJwt, {
+      ...base,
+      assigneeParticipantId: assigneePartId,
+    });
+    const data = parseJson(await first.text());
+    if (!isRecord(data) || !isRecord(data.request))
+      throw new Error("missing step");
+    const previous = data.request.id;
+    expect(
+      (
+        await postRequest("/respond", assigneeJwt, {
+          requestId: previous,
+          text: "Tuesday",
+        })
+      ).status,
+    ).toBe(201);
+    const next = await postRequest("", requesterJwt, {
+      ...base,
+      claimable: true,
+      dependsOnRequestIds: [previous],
+    });
+    const created = parseJson(await next.text());
+    if (!isRecord(created) || !isRecord(created.request))
+      throw new Error("missing linked step");
+    const requestId = created.request.id;
+    for (const action of ["claim", "release"]) {
+      const response = await postRequest("/" + action, writeOnlyToken, {
+        requestId,
+        ...(action === "release" ? { leaseToken: 1 } : {}),
+      });
+      const text = await response.text();
+      expect(response.status, action + text).toBe(200);
+      expect(text).not.toContain(String(previous));
+    }
+    expect(
+      (await postRequest("/cancel", requesterJwt, { requestId })).status,
+    ).toBe(200);
+  });
+
   test("[control:request-edit-hold] an edit releases the lease until the requester resumes work", async () => {
     const conversationId = convMainId;
     const message = (text: string) => ({
@@ -1197,13 +1263,15 @@ describe("apps/api B11 Requests 13 doors, committed lazy expiry, 10 scopes, deli
         headers: headers(ownerJwt),
         body: JSON.stringify({ ...message(text), messageId: root.id }),
       });
-    const send = async (token: string) => {
+    const send = async (token: string, review = false) => {
       const response = await postRequest("", token, {
         conversationId,
         title: "Book",
         body: "Train",
         threadRootMessageId: root.id,
-        claimable: true,
+        ...(review
+          ? { assigneeParticipantId: assigneePartId, requiresReview: true }
+          : { claimable: true }),
       });
       const data = parseJson(await response.text());
       if (
@@ -1216,12 +1284,41 @@ describe("apps/api B11 Requests 13 doors, committed lazy expiry, 10 scopes, deli
     };
     const requestId = await send(requesterJwt);
     const own = await send(ownerJwt);
+    const waiting = await send(requesterJwt);
+    const submitted = await send(requesterJwt, true);
+    expect(
+      (
+        await postRequest("/respond", assigneeJwt, {
+          requestId: submitted,
+          text: "Tuesday",
+        })
+      ).status,
+    ).toBe(201);
     expect(
       (await postRequest("/claim", assigneeJwt, { requestId })).status,
     ).toBe(200);
     const edited = await edit("Wednesday");
     expect(edited.status, await edited.text()).toBe(200);
     const status = async (id: string) => readWork("/status?requestId=" + id);
+    for (const id of [waiting, submitted]) {
+      expect(await status(id)).toMatchObject({
+        request: { status: "needs_input", awaiting: "requester" },
+      });
+      expect(
+        (
+          await postRequest("/provide-input", requesterJwt, {
+            requestId: id,
+            answer: "Wednesday is fine",
+          })
+        ).status,
+      ).toBe(200);
+      expect(await status(id)).toMatchObject({
+        request: { status: "requested", ready: true },
+      });
+      expect(
+        (await postRequest("/cancel", requesterJwt, { requestId: id })).status,
+      ).toBe(200);
+    }
     expect(await status(own)).toMatchObject({
       request: { status: "requested" },
     });
