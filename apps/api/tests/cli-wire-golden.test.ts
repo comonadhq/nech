@@ -5,6 +5,10 @@ import { join } from "node:path";
 import { Effect, Schema } from "effect";
 import {
   CreateSandboxTokenInputSchema,
+  ChannelSyncCreateInputSchema,
+  ChannelSyncUpdateInputSchema,
+  ChannelSyncSetCredentialsInputSchema,
+  ChannelSyncDecisionInputSchema,
   CreateChannelInputSchema,
   UpdateChannelInputSchema,
   ScheduleMessageInputSchema,
@@ -153,6 +157,20 @@ const decoders = new Map<string, (raw: unknown) => unknown>([
     (raw) => Effect.runPromise(revokeMyAdapterBindingContract.decodeInput(raw)),
   ],
   ["/v1/connection-credentials/sandbox", strict(CreateSandboxTokenInputSchema)],
+  ["/v1/channel-syncs", strict(ChannelSyncCreateInputSchema)],
+  ["/v1/channel-syncs/{syncId}", strict(ChannelSyncUpdateInputSchema)],
+  [
+    "/v1/channel-syncs/{syncId}/credentials",
+    strict(ChannelSyncSetCredentialsInputSchema),
+  ],
+  [
+    "/v1/channel-syncs/deliveries/{deliveryId}/approve",
+    strict(ChannelSyncDecisionInputSchema),
+  ],
+  [
+    "/v1/channel-syncs/deliveries/{deliveryId}/reject",
+    strict(ChannelSyncDecisionInputSchema),
+  ],
   ["/v1/messages/scheduled", strict(ScheduleMessageInputSchema)],
   ["/v1/messages", strict(SendMessageInputSchema)],
   ["/v1/inbox/snooze", strict(SnoozeThreadInputSchema)],
@@ -217,6 +235,14 @@ function write(args: string) {
   return args + " --idempotency-key cli-test-key";
 }
 const cases = [
+  write(`${send} --no-sync`),
+  `sync create ${conversation} --provider slack --target-ref C12345678 --display-name Sales`,
+  `sync list ${conversation}`,
+  `sync update ${id} --ai-sync-mode auto`,
+  `sync set-credentials ${id} --credential-kind api_token --secret-stdin`,
+  `sync deliveries --sync-id ${id} --status pending`,
+  `sync approve ${id}`,
+  `sync reject ${id}`,
   write(
     `messages send ${conversation} --data {"total":120} --data-schema invoice.summary`,
   ),

@@ -913,3 +913,4 @@ export {
   listSandboxTokensInTx,
   revokeSandboxTokenInTx,
 } from "./sandbox-tokens";
+export * from "./channel-sync";

@@ -11,6 +11,7 @@ export const SERVER_KEY_WORDS = [
   "request-transition",
   "scheduled",
   "share-notice",
+  "sync",
 ] as const;
 
 export const toServerKey = (

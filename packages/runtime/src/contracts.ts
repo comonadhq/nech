@@ -132,6 +132,15 @@ import {
   DisputeMemoryInputSchema,
   ThreadTargetSchema,
   SnoozeThreadInputSchema,
+  ChannelSyncCreateInputSchema,
+  ChannelSyncDecisionInputSchema,
+  ChannelSyncListDeliveriesInputSchema,
+  ChannelSyncListDeliveriesResponseSchema,
+  ChannelSyncListInputSchema,
+  ChannelSyncListResponseSchema,
+  ChannelSyncReceiptSchema,
+  ChannelSyncSetCredentialsInputSchema,
+  ChannelSyncUpdateInputSchema,
   ScheduleMessageInputSchema,
   ScheduleMessageResponseSchema,
   ListScheduledMessagesInputSchema,
@@ -1736,6 +1745,60 @@ export const sendMessageContract: ContractBridge<
   { input: "SendMessageInput", output: "SendMessageResponse" },
 );
 
+export const channelSyncCreateContract = createContractBridge(
+  "channelSync.create",
+  ChannelSyncCreateInputSchema,
+  ChannelSyncReceiptSchema,
+  { input: "ChannelSyncCreateInput", output: "ChannelSyncCreateResponse" },
+);
+export const channelSyncListContract = createContractBridge(
+  "channelSync.list",
+  ChannelSyncListInputSchema,
+  ChannelSyncListResponseSchema,
+  { input: "ChannelSyncListInput", output: "ChannelSyncListResponse" },
+);
+export const channelSyncUpdateContract = createContractBridge(
+  "channelSync.update",
+  ChannelSyncUpdateInputSchema,
+  ChannelSyncReceiptSchema,
+  { input: "ChannelSyncUpdateInput", output: "ChannelSyncUpdateResponse" },
+);
+export const channelSyncSetCredentialsContract = createContractBridge(
+  "channelSync.setCredentials",
+  ChannelSyncSetCredentialsInputSchema,
+  ChannelSyncReceiptSchema,
+  {
+    input: "ChannelSyncSetCredentialsInput",
+    output: "ChannelSyncSetCredentialsResponse",
+  },
+);
+export const channelSyncListDeliveriesContract = createContractBridge(
+  "channelSync.listDeliveries",
+  ChannelSyncListDeliveriesInputSchema,
+  ChannelSyncListDeliveriesResponseSchema,
+  {
+    input: "ChannelSyncListDeliveriesInput",
+    output: "ChannelSyncListDeliveriesResponse",
+  },
+);
+export const channelSyncApproveDeliveryContract = createContractBridge(
+  "channelSync.approveDelivery",
+  ChannelSyncDecisionInputSchema,
+  ChannelSyncReceiptSchema,
+  {
+    input: "ChannelSyncApproveDeliveryInput",
+    output: "ChannelSyncApproveDeliveryResponse",
+  },
+);
+export const channelSyncRejectDeliveryContract = createContractBridge(
+  "channelSync.rejectDelivery",
+  ChannelSyncDecisionInputSchema,
+  ChannelSyncReceiptSchema,
+  {
+    input: "ChannelSyncRejectDeliveryInput",
+    output: "ChannelSyncRejectDeliveryResponse",
+  },
+);
 export const scheduleMessageContract = createContractBridge(
   "messages.schedule",
   ScheduleMessageInputSchema,
@@ -6070,6 +6133,62 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "SendMessageResponseDto",
       sendMessageContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ChannelSyncCreateInputDto",
+      channelSyncCreateContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ChannelSyncCreateResponseDto",
+      channelSyncCreateContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ChannelSyncListInputDto",
+      channelSyncListContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ChannelSyncListResponseDto",
+      channelSyncListContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ChannelSyncUpdateInputDto",
+      channelSyncUpdateContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ChannelSyncUpdateResponseDto",
+      channelSyncUpdateContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ChannelSyncSetCredentialsInputDto",
+      channelSyncSetCredentialsContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ChannelSyncSetCredentialsResponseDto",
+      channelSyncSetCredentialsContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ChannelSyncListDeliveriesInputDto",
+      channelSyncListDeliveriesContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ChannelSyncListDeliveriesResponseDto",
+      channelSyncListDeliveriesContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ChannelSyncApproveDeliveryInputDto",
+      channelSyncApproveDeliveryContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ChannelSyncApproveDeliveryResponseDto",
+      channelSyncApproveDeliveryContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ChannelSyncRejectDeliveryInputDto",
+      channelSyncRejectDeliveryContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ChannelSyncRejectDeliveryResponseDto",
+      channelSyncRejectDeliveryContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "ScheduleMessageInputDto",

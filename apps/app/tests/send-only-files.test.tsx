@@ -797,6 +797,10 @@ describe("the route of the app", () => {
         },
         async () => {
           expect([
+            await post({
+              blocks: [{ type: "text", text: "Internal" }],
+              syncExternal: false,
+            }),
             await post({ blocks: [], artefactVersionIds: [VERSION] }),
             await post({ blocks: [] }),
             await post({ blocks: [], artefactVersionIds: [] }),
@@ -805,7 +809,7 @@ describe("the route of the app", () => {
               blocks: [{ type: "text", text: "" }],
               artefactVersionIds: [VERSION],
             }),
-          ]).toEqual([409, 400, 400, 400, 400]);
+          ]).toEqual([409, 409, 400, 400, 400, 400]);
         },
       );
     } finally {
@@ -815,6 +819,13 @@ describe("the route of the app", () => {
     expect(reached).toEqual([
       {
         conversationId: CHAT,
+        idempotencyKey: "key",
+        blocks: [{ type: "text", text: "Internal" }],
+        syncExternal: false,
+      },
+      {
+        conversationId: CHAT,
+        syncExternal: true,
         idempotencyKey: "key",
         blocks: [],
         artefactVersionIds: [VERSION],

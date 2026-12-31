@@ -100,6 +100,13 @@ import {
   deleteMessageContract,
   previewMessageDeletionContract,
   disputeMemoryContract,
+  channelSyncCreateContract,
+  channelSyncListContract,
+  channelSyncUpdateContract,
+  channelSyncSetCredentialsContract,
+  channelSyncListDeliveriesContract,
+  channelSyncApproveDeliveryContract,
+  channelSyncRejectDeliveryContract,
   scheduleMessageContract,
   listScheduledMessagesContract,
   cancelScheduledMessageContract,
@@ -941,6 +948,184 @@ export function createAppRouter() {
         ),
     }),
 
+    channelSync: t.router({
+      create: authorizedProcedure
+        .meta({
+          access: "human",
+          description:
+            "Connect a channel you manage to Slack, GitHub or Linear. AI messages wait for a person by default.",
+          rest: { method: "POST", path: "/v1/channel-syncs", status: 201 },
+          contract: {
+            inputJsonSchema: channelSyncCreateContract.inputJsonSchema,
+            outputJsonSchema: channelSyncCreateContract.outputJsonSchema,
+          },
+        })
+        .input(channelSyncCreateContract.inputStandardSchema)
+        .output(channelSyncCreateContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runChannelSyncCreate(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      list: authorizedProcedure
+        .meta({
+          access: "participant",
+          scope: "messages:read",
+          mcp: {
+            name: "channel_sync_list",
+            title: "List channel syncs",
+            description:
+              "List external destinations for your channels and see which AI messages need approval",
+          },
+          rest: { method: "GET", path: "/v1/channel-syncs", status: 200 },
+          contract: {
+            inputJsonSchema: channelSyncListContract.inputJsonSchema,
+            outputJsonSchema: channelSyncListContract.outputJsonSchema,
+          },
+        })
+        .input(channelSyncListContract.inputStandardSchema)
+        .output(channelSyncListContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runChannelSyncList(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      update: authorizedProcedure
+        .meta({
+          access: "human",
+          description: "Change or disable a sync for a channel you manage",
+          rest: {
+            method: "PATCH",
+            path: "/v1/channel-syncs/{syncId}",
+            status: 200,
+          },
+          contract: {
+            inputJsonSchema: channelSyncUpdateContract.inputJsonSchema,
+            outputJsonSchema: channelSyncUpdateContract.outputJsonSchema,
+          },
+        })
+        .input(channelSyncUpdateContract.inputStandardSchema)
+        .output(channelSyncUpdateContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runChannelSyncUpdate(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      setCredentials: authorizedProcedure
+        .meta({
+          access: "human",
+          description:
+            "Replace the API token or webhook secret for a channel you manage",
+          rest: {
+            method: "POST",
+            path: "/v1/channel-syncs/{syncId}/credentials",
+            status: 200,
+          },
+          contract: {
+            inputJsonSchema: channelSyncSetCredentialsContract.inputJsonSchema,
+            outputJsonSchema:
+              channelSyncSetCredentialsContract.outputJsonSchema,
+          },
+        })
+        .input(channelSyncSetCredentialsContract.inputStandardSchema)
+        .output(channelSyncSetCredentialsContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runChannelSyncSetCredentials(
+              ctx.principal,
+              input,
+              { signal: ctx.signal },
+            ),
+          ),
+        ),
+      listDeliveries: authorizedProcedure
+        .meta({
+          access: "human",
+          description:
+            "List up to 100 deliveries for channels you manage or your AI. Use offset for the next page.",
+          rest: {
+            method: "GET",
+            path: "/v1/channel-syncs/deliveries",
+            status: 200,
+          },
+          contract: {
+            inputJsonSchema: channelSyncListDeliveriesContract.inputJsonSchema,
+            outputJsonSchema:
+              channelSyncListDeliveriesContract.outputJsonSchema,
+          },
+        })
+        .input(channelSyncListDeliveriesContract.inputStandardSchema)
+        .output(channelSyncListDeliveriesContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runChannelSyncListDeliveries(
+              ctx.principal,
+              input,
+              { signal: ctx.signal },
+            ),
+          ),
+        ),
+      approveDelivery: authorizedProcedure
+        .meta({
+          access: "human",
+          description:
+            "Allow this message to leave Nech if you manage the channel or own the AI",
+          rest: {
+            method: "POST",
+            path: "/v1/channel-syncs/deliveries/{deliveryId}/approve",
+            status: 200,
+          },
+          contract: {
+            inputJsonSchema: channelSyncApproveDeliveryContract.inputJsonSchema,
+            outputJsonSchema:
+              channelSyncApproveDeliveryContract.outputJsonSchema,
+          },
+        })
+        .input(channelSyncApproveDeliveryContract.inputStandardSchema)
+        .output(channelSyncApproveDeliveryContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runChannelSyncApproveDelivery(
+              ctx.principal,
+              input,
+              { signal: ctx.signal },
+            ),
+          ),
+        ),
+      rejectDelivery: authorizedProcedure
+        .meta({
+          access: "human",
+          description:
+            "Keep this message in Nech if you manage the channel or own the AI",
+          rest: {
+            method: "POST",
+            path: "/v1/channel-syncs/deliveries/{deliveryId}/reject",
+            status: 200,
+          },
+          contract: {
+            inputJsonSchema: channelSyncRejectDeliveryContract.inputJsonSchema,
+            outputJsonSchema:
+              channelSyncRejectDeliveryContract.outputJsonSchema,
+          },
+        })
+        .input(channelSyncRejectDeliveryContract.inputStandardSchema)
+        .output(channelSyncRejectDeliveryContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runChannelSyncRejectDelivery(
+              ctx.principal,
+              input,
+              { signal: ctx.signal },
+            ),
+          ),
+        ),
+    }),
     messages: t.router({
       redactCorrelated: authorizedProcedure
         .meta({
@@ -1057,7 +1242,7 @@ export function createAppRouter() {
             title: "Send a message",
             writes: "adds",
             description:
-              "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. Send text or data. The blocks can be [] when artefactVersionIds has a file. Each data block holds a nonempty JSON object in data and can have a title and schema tag. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do. Set expectedLatestMessageId to the last reply you read, or the latest root for a new thread. On conflict, read again before replying.",
+              "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. Set syncExternal to false to keep the message inside Nech. Send text or data. The blocks can be [] when artefactVersionIds has a file. Each data block holds a nonempty JSON object in data and can have a title and schema tag. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do. Set expectedLatestMessageId to the last reply you read, or the latest root for a new thread. On conflict, read again before replying.",
           },
           scope: "messages:send",
           contract: {

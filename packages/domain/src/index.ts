@@ -1987,3 +1987,4 @@ export {
   parseChannelGroupPrefix,
   channelGroupMatchesPrefix,
 } from "./channel-group";
+export * from "./channel-sync";

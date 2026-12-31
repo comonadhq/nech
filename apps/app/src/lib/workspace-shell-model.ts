@@ -65,6 +65,7 @@ export type WebConversationMessage =
       readonly sequence: string;
       readonly postedAt: string;
       readonly threadRootMessageId: string | null;
+      readonly syncExternal?: boolean;
       readonly broadcastToChannel: boolean;
       readonly replyCount: number;
       readonly latestReplyAt: string | null;
@@ -96,6 +97,7 @@ export type WebConversationMessage =
       readonly sequence: string;
       readonly postedAt: string;
       readonly threadRootMessageId: string | null;
+      readonly syncExternal?: boolean;
       readonly broadcastToChannel: boolean;
       readonly replyCount: number;
       readonly latestReplyAt: string | null;
@@ -974,6 +976,9 @@ export function parseConversationMessage(
       sequence: value.sequence,
       postedAt: value.postedAt,
       threadRootMessageId: value.threadRootMessageId,
+      ...(typeof value.syncExternal === "boolean"
+        ? { syncExternal: value.syncExternal }
+        : {}),
       broadcastToChannel: value.broadcastToChannel,
       replyCount: value.replyCount,
       latestReplyAt: value.latestReplyAt,
@@ -1032,6 +1037,9 @@ export function parseConversationMessage(
       sequence: value.sequence,
       postedAt: value.postedAt,
       threadRootMessageId: value.threadRootMessageId,
+      ...(typeof value.syncExternal === "boolean"
+        ? { syncExternal: value.syncExternal }
+        : {}),
       broadcastToChannel: value.broadcastToChannel,
       replyCount: value.replyCount,
       latestReplyAt: value.latestReplyAt,
@@ -1255,6 +1263,7 @@ export function parseSendMessageResponse(
     inboxCount: raw.inboxCount,
     replayed: raw.replayed,
     threadRootMessageId: raw.threadRootMessageId,
+    syncExternal: raw.syncExternal !== false,
     broadcastToChannel: raw.broadcastToChannel,
     mentionParticipantIds: raw.mentionParticipantIds,
   };
@@ -1739,6 +1748,7 @@ export type ComposeMessageResult =
   | { readonly ok: false; readonly reason: string };
 
 export interface ComposeMessageOptions {
+  readonly syncExternal?: boolean;
   readonly conversationId?: string | undefined;
   readonly threadRootMessageId?: string | undefined;
   readonly broadcastToChannel?: boolean | undefined;
@@ -1821,6 +1831,7 @@ export function composeShellMessage(
       conversationId: targetConversationId,
       idempotencyKey: key,
       blocks: toTextBlocks(text),
+      ...(options?.syncExternal === false ? { syncExternal: false } : {}),
       ...(options?.threadRootMessageId !== undefined
         ? { threadRootMessageId: options.threadRootMessageId }
         : {}),

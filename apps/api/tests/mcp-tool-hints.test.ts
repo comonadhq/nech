@@ -240,6 +240,7 @@ async function fillWorkspace(
   const memoryId = field(memory, "id");
   return {
     messages_list: { conversationId },
+    channel_sync_list: { conversationId },
     messages_list_scheduled: { conversationId },
     connections_list_sandbox_tokens: {},
     messages_list_thread: { conversationId, threadRootMessageId: messageId },

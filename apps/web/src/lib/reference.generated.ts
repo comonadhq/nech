@@ -7292,6 +7292,935 @@ export const REFERENCE = {
           }
         }
       },
+      "/v1/channel-syncs": {
+        "post": {
+          "operationId": "channelSync.create",
+          "description": "Connect a channel you manage to Slack, GitHub or Linear. AI messages wait for a person by default.",
+          "security": [
+            {
+              "humanParticipantJwtAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-access": "human",
+          "responses": {
+            "201": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "ChannelSyncCreateResponse",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      }
+                    },
+                    "required": [
+                      "id"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "402": {
+              "description": "Workspace quota exceeded or read-only"
+            },
+            "403": {
+              "description": "Human participant session or scope authority required"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict, version conflict, or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          },
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "title": "ChannelSyncCreateInput",
+                  "type": "object",
+                  "properties": {
+                    "conversationId": {
+                      "type": "string",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                      "format": "uuid"
+                    },
+                    "provider": {
+                      "type": "string",
+                      "enum": [
+                        "slack",
+                        "github",
+                        "linear"
+                      ]
+                    },
+                    "displayName": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "targetRef": {
+                      "type": "string",
+                      "minLength": 2,
+                      "maxLength": 255
+                    },
+                    "team": {
+                      "type": "boolean"
+                    },
+                    "direction": {
+                      "type": "string",
+                      "enum": [
+                        "two_way",
+                        "outbound",
+                        "inbound"
+                      ]
+                    },
+                    "aiSyncMode": {
+                      "type": "string",
+                      "enum": [
+                        "hold",
+                        "auto",
+                        "skip"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "conversationId",
+                    "provider",
+                    "displayName",
+                    "targetRef"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "get": {
+          "operationId": "channelSync.list",
+          "description": "List external destinations for your channels and see which AI messages need approval",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "conversationId",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-scope": "messages:read",
+          "x-nech-mcp-tool": "channel_sync_list",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "ChannelSyncListResponse",
+                    "type": "object",
+                    "properties": {
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "conversationId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "provider": {
+                              "type": "string",
+                              "enum": [
+                                "slack",
+                                "github",
+                                "linear"
+                              ]
+                            },
+                            "displayName": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80
+                            },
+                            "targetRef": {
+                              "type": "string",
+                              "minLength": 2,
+                              "maxLength": 255
+                            },
+                            "team": {
+                              "type": "boolean"
+                            },
+                            "direction": {
+                              "type": "string",
+                              "enum": [
+                                "two_way",
+                                "outbound",
+                                "inbound"
+                              ]
+                            },
+                            "aiSyncMode": {
+                              "type": "string",
+                              "enum": [
+                                "hold",
+                                "auto",
+                                "skip"
+                              ]
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "active",
+                                "paused",
+                                "disabled"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "conversationId",
+                            "provider",
+                            "displayName",
+                            "targetRef",
+                            "team",
+                            "direction",
+                            "aiSyncMode",
+                            "status"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "items"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "403": {
+              "description": "Forbidden"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          }
+        }
+      },
+      "/v1/channel-syncs/{syncId}": {
+        "patch": {
+          "operationId": "channelSync.update",
+          "description": "Change or disable a sync for a channel you manage",
+          "security": [
+            {
+              "humanParticipantJwtAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "syncId",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-access": "human",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "ChannelSyncUpdateResponse",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      }
+                    },
+                    "required": [
+                      "id"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "402": {
+              "description": "Workspace quota exceeded or read-only"
+            },
+            "403": {
+              "description": "Human participant session or scope authority required"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict, version conflict, or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          },
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "title": "ChannelSyncUpdateInput",
+                  "type": "object",
+                  "properties": {
+                    "displayName": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "active",
+                        "paused",
+                        "disabled"
+                      ]
+                    },
+                    "direction": {
+                      "type": "string",
+                      "enum": [
+                        "two_way",
+                        "outbound",
+                        "inbound"
+                      ]
+                    },
+                    "aiSyncMode": {
+                      "type": "string",
+                      "enum": [
+                        "hold",
+                        "auto",
+                        "skip"
+                      ]
+                    }
+                  },
+                  "required": [],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "/v1/channel-syncs/{syncId}/credentials": {
+        "post": {
+          "operationId": "channelSync.setCredentials",
+          "description": "Replace the API token or webhook secret for a channel you manage",
+          "security": [
+            {
+              "humanParticipantJwtAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "syncId",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-access": "human",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "ChannelSyncSetCredentialsResponse",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      }
+                    },
+                    "required": [
+                      "id"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "402": {
+              "description": "Workspace quota exceeded or read-only"
+            },
+            "403": {
+              "description": "Human participant session or scope authority required"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict, version conflict, or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          },
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "title": "ChannelSyncSetCredentialsInput",
+                  "type": "object",
+                  "properties": {
+                    "credentialKind": {
+                      "type": "string",
+                      "enum": [
+                        "webhook_secret",
+                        "api_token"
+                      ]
+                    },
+                    "secret": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "credentialKind",
+                    "secret"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "/v1/channel-syncs/deliveries": {
+        "get": {
+          "operationId": "channelSync.listDeliveries",
+          "description": "List up to 100 deliveries for channels you manage or your AI. Use offset for the next page.",
+          "security": [
+            {
+              "humanParticipantJwtAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "offset",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              }
+            },
+            {
+              "name": "status",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "awaiting_approval",
+                  "pending",
+                  "leased",
+                  "sent",
+                  "skipped",
+                  "dead_letter"
+                ]
+              }
+            },
+            {
+              "name": "syncId",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-access": "human",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "ChannelSyncListDeliveriesResponse",
+                    "type": "object",
+                    "properties": {
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "conversationId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "syncId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "messageId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "senderParticipantId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "awaiting_approval",
+                                "pending",
+                                "leased",
+                                "sent",
+                                "skipped",
+                                "dead_letter"
+                              ]
+                            },
+                            "attempt": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "approvedByParticipantId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "rejectedByParticipantId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                  "format": "uuid"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "providerMessageId": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "lastFailureCode": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "createdAt": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "conversationId",
+                            "syncId",
+                            "messageId",
+                            "senderParticipantId",
+                            "status",
+                            "attempt",
+                            "approvedByParticipantId",
+                            "rejectedByParticipantId",
+                            "providerMessageId",
+                            "lastFailureCode",
+                            "createdAt"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "items"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "403": {
+              "description": "Human participant session or scope authority required"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict, version conflict, or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          }
+        }
+      },
+      "/v1/channel-syncs/deliveries/{deliveryId}/approve": {
+        "post": {
+          "operationId": "channelSync.approveDelivery",
+          "description": "Allow this message to leave Nech if you manage the channel or own the AI",
+          "security": [
+            {
+              "humanParticipantJwtAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "deliveryId",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-access": "human",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "ChannelSyncApproveDeliveryResponse",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      }
+                    },
+                    "required": [
+                      "id"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "402": {
+              "description": "Workspace quota exceeded or read-only"
+            },
+            "403": {
+              "description": "Human participant session or scope authority required"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict, version conflict, or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          },
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "title": "ChannelSyncApproveDeliveryInput",
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "/v1/channel-syncs/deliveries/{deliveryId}/reject": {
+        "post": {
+          "operationId": "channelSync.rejectDelivery",
+          "description": "Keep this message in Nech if you manage the channel or own the AI",
+          "security": [
+            {
+              "humanParticipantJwtAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "deliveryId",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-access": "human",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "ChannelSyncRejectDeliveryResponse",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      }
+                    },
+                    "required": [
+                      "id"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "402": {
+              "description": "Workspace quota exceeded or read-only"
+            },
+            "403": {
+              "description": "Human participant session or scope authority required"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict, version conflict, or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          },
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "title": "ChannelSyncRejectDeliveryInput",
+                  "type": "object",
+                  "properties": {},
+                  "required": [],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
       "/v1/messages/{messageId}/redact": {
         "post": {
           "operationId": "messages.redactCorrelated",
@@ -9176,7 +10105,7 @@ export const REFERENCE = {
       "/v1/messages": {
         "post": {
           "operationId": "messages.send",
-          "description": "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. Send text or data. The blocks can be [] when artefactVersionIds has a file. Each data block holds a nonempty JSON object in data and can have a title and schema tag. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do. Set expectedLatestMessageId to the last reply you read, or the latest root for a new thread. On conflict, read again before replying.",
+          "description": "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. Set syncExternal to false to keep the message inside Nech. Send text or data. The blocks can be [] when artefactVersionIds has a file. Each data block holds a nonempty JSON object in data and can have a title and schema tag. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do. Set expectedLatestMessageId to the last reply you read, or the latest root for a new thread. On conflict, read again before replying.",
           "security": [
             {
               "bearerAuth": []
@@ -9206,6 +10135,9 @@ export const REFERENCE = {
                     "title": "SendMessageResponse",
                     "type": "object",
                     "properties": {
+                      "syncExternal": {
+                        "type": "boolean"
+                      },
                       "id": {
                         "anyOf": [
                           {
@@ -9288,6 +10220,7 @@ export const REFERENCE = {
                       }
                     },
                     "required": [
+                      "syncExternal",
                       "id",
                       "conversationId",
                       "sequence",
@@ -9337,6 +10270,9 @@ export const REFERENCE = {
                   "title": "SendMessageInput",
                   "type": "object",
                   "properties": {
+                    "syncExternal": {
+                      "type": "boolean"
+                    },
                     "conversationId": {
                       "type": "string",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -11680,6 +12616,9 @@ export const REFERENCE = {
                                   },
                                   "maxItems": 50
                                 },
+                                "syncExternal": {
+                                  "type": "boolean"
+                                },
                                 "labels": {
                                   "type": "array",
                                   "items": {
@@ -11921,6 +12860,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "syncExternal",
                                 "labels",
                                 "senderHandle",
                                 "latestReply"
@@ -12045,6 +12985,9 @@ export const REFERENCE = {
                                   "type": "array",
                                   "items": false
                                 },
+                                "syncExternal": {
+                                  "type": "boolean"
+                                },
                                 "labels": {
                                   "type": "array",
                                   "items": {
@@ -12286,6 +13229,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "syncExternal",
                                 "labels",
                                 "senderHandle",
                                 "latestReply"
@@ -14067,6 +15011,9 @@ export const REFERENCE = {
                                 },
                                 "maxItems": 50
                               },
+                              "syncExternal": {
+                                "type": "boolean"
+                              },
                               "labels": {
                                 "type": "array",
                                 "items": {
@@ -14308,6 +15255,7 @@ export const REFERENCE = {
                               "deletedAt",
                               "blocks",
                               "mentions",
+                              "syncExternal",
                               "labels",
                               "senderHandle",
                               "latestReply"
@@ -14432,6 +15380,9 @@ export const REFERENCE = {
                                 "type": "array",
                                 "items": false
                               },
+                              "syncExternal": {
+                                "type": "boolean"
+                              },
                               "labels": {
                                 "type": "array",
                                 "items": {
@@ -14673,6 +15624,7 @@ export const REFERENCE = {
                               "deletedAt",
                               "blocks",
                               "mentions",
+                              "syncExternal",
                               "labels",
                               "senderHandle",
                               "latestReply"
@@ -15588,6 +16540,9 @@ export const REFERENCE = {
                                   },
                                   "maxItems": 50
                                 },
+                                "syncExternal": {
+                                  "type": "boolean"
+                                },
                                 "labels": {
                                   "type": "array",
                                   "items": {
@@ -15829,6 +16784,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "syncExternal",
                                 "labels",
                                 "senderHandle",
                                 "latestReply"
@@ -15953,6 +16909,9 @@ export const REFERENCE = {
                                   "type": "array",
                                   "items": false
                                 },
+                                "syncExternal": {
+                                  "type": "boolean"
+                                },
                                 "labels": {
                                   "type": "array",
                                   "items": {
@@ -16194,6 +17153,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "syncExternal",
                                 "labels",
                                 "senderHandle",
                                 "latestReply"
@@ -24189,6 +25149,9 @@ export const REFERENCE = {
                                   },
                                   "maxItems": 50
                                 },
+                                "syncExternal": {
+                                  "type": "boolean"
+                                },
                                 "labels": {
                                   "type": "array",
                                   "items": {
@@ -24430,6 +25393,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "syncExternal",
                                 "labels",
                                 "senderHandle",
                                 "latestReply"
@@ -24554,6 +25518,9 @@ export const REFERENCE = {
                                   "type": "array",
                                   "items": false
                                 },
+                                "syncExternal": {
+                                  "type": "boolean"
+                                },
                                 "labels": {
                                   "type": "array",
                                   "items": {
@@ -24795,6 +25762,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "syncExternal",
                                 "labels",
                                 "senderHandle",
                                 "latestReply"
@@ -31887,6 +32855,9 @@ export const REFERENCE = {
                                       },
                                       "maxItems": 50
                                     },
+                                    "syncExternal": {
+                                      "type": "boolean"
+                                    },
                                     "labels": {
                                       "type": "array",
                                       "items": {
@@ -32128,6 +33099,7 @@ export const REFERENCE = {
                                     "deletedAt",
                                     "blocks",
                                     "mentions",
+                                    "syncExternal",
                                     "labels",
                                     "senderHandle",
                                     "latestReply"
@@ -32252,6 +33224,9 @@ export const REFERENCE = {
                                       "type": "array",
                                       "items": false
                                     },
+                                    "syncExternal": {
+                                      "type": "boolean"
+                                    },
                                     "labels": {
                                       "type": "array",
                                       "items": {
@@ -32493,6 +33468,7 @@ export const REFERENCE = {
                                     "deletedAt",
                                     "blocks",
                                     "mentions",
+                                    "syncExternal",
                                     "labels",
                                     "senderHandle",
                                     "latestReply"
@@ -33601,6 +34577,9 @@ export const REFERENCE = {
                                       },
                                       "maxItems": 50
                                     },
+                                    "syncExternal": {
+                                      "type": "boolean"
+                                    },
                                     "labels": {
                                       "type": "array",
                                       "items": {
@@ -33842,6 +34821,7 @@ export const REFERENCE = {
                                     "deletedAt",
                                     "blocks",
                                     "mentions",
+                                    "syncExternal",
                                     "labels",
                                     "senderHandle",
                                     "latestReply"
@@ -33966,6 +34946,9 @@ export const REFERENCE = {
                                       "type": "array",
                                       "items": false
                                     },
+                                    "syncExternal": {
+                                      "type": "boolean"
+                                    },
                                     "labels": {
                                       "type": "array",
                                       "items": {
@@ -34207,6 +35190,7 @@ export const REFERENCE = {
                                     "deletedAt",
                                     "blocks",
                                     "mentions",
+                                    "syncExternal",
                                     "labels",
                                     "senderHandle",
                                     "latestReply"
@@ -73267,6 +74251,9 @@ export const REFERENCE = {
                                   },
                                   "maxItems": 50
                                 },
+                                "syncExternal": {
+                                  "type": "boolean"
+                                },
                                 "labels": {
                                   "type": "array",
                                   "items": {
@@ -73508,6 +74495,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "syncExternal",
                                 "labels",
                                 "senderHandle",
                                 "latestReply"
@@ -73632,6 +74620,9 @@ export const REFERENCE = {
                                   "type": "array",
                                   "items": false
                                 },
+                                "syncExternal": {
+                                  "type": "boolean"
+                                },
                                 "labels": {
                                   "type": "array",
                                   "items": {
@@ -73873,6 +74864,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "syncExternal",
                                 "labels",
                                 "senderHandle",
                                 "latestReply"
@@ -74919,6 +75911,9 @@ export const REFERENCE = {
                                 },
                                 "maxItems": 50
                               },
+                              "syncExternal": {
+                                "type": "boolean"
+                              },
                               "labels": {
                                 "type": "array",
                                 "items": {
@@ -75160,6 +76155,7 @@ export const REFERENCE = {
                               "deletedAt",
                               "blocks",
                               "mentions",
+                              "syncExternal",
                               "labels",
                               "senderHandle",
                               "latestReply"
@@ -75284,6 +76280,9 @@ export const REFERENCE = {
                                 "type": "array",
                                 "items": false
                               },
+                              "syncExternal": {
+                                "type": "boolean"
+                              },
                               "labels": {
                                 "type": "array",
                                 "items": {
@@ -75525,6 +76524,7 @@ export const REFERENCE = {
                               "deletedAt",
                               "blocks",
                               "mentions",
+                              "syncExternal",
                               "labels",
                               "senderHandle",
                               "latestReply"
@@ -76440,6 +77440,9 @@ export const REFERENCE = {
                                   },
                                   "maxItems": 50
                                 },
+                                "syncExternal": {
+                                  "type": "boolean"
+                                },
                                 "labels": {
                                   "type": "array",
                                   "items": {
@@ -76681,6 +77684,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "syncExternal",
                                 "labels",
                                 "senderHandle",
                                 "latestReply"
@@ -76805,6 +77809,9 @@ export const REFERENCE = {
                                   "type": "array",
                                   "items": false
                                 },
+                                "syncExternal": {
+                                  "type": "boolean"
+                                },
                                 "labels": {
                                   "type": "array",
                                   "items": {
@@ -77046,6 +78053,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "syncExternal",
                                 "labels",
                                 "senderHandle",
                                 "latestReply"
@@ -81619,6 +82627,26 @@ export const REFERENCE = {
       }
     },
     {
+      "name": "channel_sync_list",
+      "description": "List external destinations for your channels and see which AI messages need approval",
+      "scope": [
+        "messages:read"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "ChannelSyncListInput",
+        "properties": {
+          "conversationId": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "messages_schedule",
       "description": "Workspace members and connected AI agents can schedule text or data blocks in a message or thread reply 1 minute to 30 days ahead. External guests cannot schedule messages. Nech checks authority and human approval rules again at send time. Use UTC for sendAt.",
       "scope": [
@@ -81889,7 +82917,7 @@ export const REFERENCE = {
     },
     {
       "name": "messages_send",
-      "description": "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. Send text or data. The blocks can be [] when artefactVersionIds has a file. Each data block holds a nonempty JSON object in data and can have a title and schema tag. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do. Set expectedLatestMessageId to the last reply you read, or the latest root for a new thread. On conflict, read again before replying.",
+      "description": "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. Set syncExternal to false to keep the message inside Nech. Send text or data. The blocks can be [] when artefactVersionIds has a file. Each data block holds a nonempty JSON object in data and can have a title and schema tag. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do. Set expectedLatestMessageId to the last reply you read, or the latest root for a new thread. On conflict, read again before replying.",
       "scope": [
         "messages:send"
       ],
@@ -81898,6 +82926,9 @@ export const REFERENCE = {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "SendMessageInput",
         "properties": {
+          "syncExternal": {
+            "type": "boolean"
+          },
           "conversationId": {
             "type": "string",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -87707,6 +88738,121 @@ export const REFERENCE = {
       "idempotencyKey": false
     },
     {
+      "id": "channelSync.create",
+      "method": "POST",
+      "path": "/v1/channel-syncs",
+      "scopes": [],
+      "requiredInputFields": [
+        "conversationId",
+        "provider",
+        "displayName",
+        "targetRef"
+      ],
+      "inputFields": [
+        "conversationId",
+        "provider",
+        "displayName",
+        "targetRef",
+        "direction",
+        "aiSyncMode",
+        "team"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": false
+    },
+    {
+      "id": "channelSync.list",
+      "method": "GET",
+      "path": "/v1/channel-syncs",
+      "scopes": [
+        "messages:read"
+      ],
+      "requiredInputFields": [],
+      "inputFields": [
+        "conversationId"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": false
+    },
+    {
+      "id": "channelSync.update",
+      "method": "PATCH",
+      "path": "/v1/channel-syncs/{syncId}",
+      "scopes": [],
+      "requiredInputFields": [
+        "syncId"
+      ],
+      "inputFields": [
+        "syncId",
+        "direction",
+        "displayName",
+        "aiSyncMode",
+        "status"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": false
+    },
+    {
+      "id": "channelSync.setCredentials",
+      "method": "POST",
+      "path": "/v1/channel-syncs/{syncId}/credentials",
+      "scopes": [],
+      "requiredInputFields": [
+        "syncId",
+        "credentialKind",
+        "secret"
+      ],
+      "inputFields": [
+        "syncId",
+        "credentialKind",
+        "secret"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": false
+    },
+    {
+      "id": "channelSync.listDeliveries",
+      "method": "GET",
+      "path": "/v1/channel-syncs/deliveries",
+      "scopes": [],
+      "requiredInputFields": [],
+      "inputFields": [
+        "syncId",
+        "status",
+        "offset"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": false
+    },
+    {
+      "id": "channelSync.approveDelivery",
+      "method": "POST",
+      "path": "/v1/channel-syncs/deliveries/{deliveryId}/approve",
+      "scopes": [],
+      "requiredInputFields": [
+        "deliveryId"
+      ],
+      "inputFields": [
+        "deliveryId"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": false
+    },
+    {
+      "id": "channelSync.rejectDelivery",
+      "method": "POST",
+      "path": "/v1/channel-syncs/deliveries/{deliveryId}/reject",
+      "scopes": [],
+      "requiredInputFields": [
+        "deliveryId"
+      ],
+      "inputFields": [
+        "deliveryId"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": false
+    },
+    {
       "id": "messages.schedule",
       "method": "POST",
       "path": "/v1/messages/scheduled",
@@ -87804,6 +88950,7 @@ export const REFERENCE = {
         "blocks",
         "threadRootMessageId",
         "expectedLatestMessageId",
+        "syncExternal",
         "broadcastToChannel",
         "mentionParticipantIds",
         "senderHarness"

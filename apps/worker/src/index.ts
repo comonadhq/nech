@@ -73,3 +73,7 @@ export {
   createConfiguredScheduledMessageSweepRuntime,
   sweepScheduledMessagesTask,
 } from "./scheduled-messages";
+export {
+  deliverChannelSyncTask,
+  sweepChannelSyncDeliveriesTask,
+} from "./channel-sync";

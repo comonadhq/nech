@@ -29,3 +29,4 @@ export * from "./email";
 export * from "./resend-waitlist";
 export * from "./telegram";
 export * from "./stripe";
+export * from "./channel-sync";

@@ -79,7 +79,7 @@ export type AdapterSecretPurpose =
 export interface AdapterSecretAadContext {
   readonly workspaceId: WorkspaceId;
   readonly adapterId: AdapterId;
-  readonly purpose: AdapterSecretPurpose;
+  readonly purpose: AdapterSecretPurpose | "api_token" | "webhook_secret";
   readonly secretId: string;
   readonly keyId: string;
 }

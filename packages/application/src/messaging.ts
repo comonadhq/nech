@@ -43,6 +43,12 @@ import type {
   DeletedMessageSnapshot,
   DeleteMessageCommand,
   EditedMessageSnapshot,
+  ChannelSyncListResponse,
+  ChannelSyncListInput,
+  ChannelSyncListDeliveriesInput,
+  ChannelSyncListDeliveriesResponse,
+  ChannelSyncWrite,
+  ChannelSyncReceipt,
   ScheduleMessage,
   ScheduleMessageResponse,
   ListScheduledMessagesInput,
@@ -144,6 +150,18 @@ export type WorkReadFailure =
   Forbidden | RequestUnavailable | HandoffUnavailable | StorageUnavailable;
 
 export interface MessageReadScope {
+  readonly channelSyncListDeliveries: (
+    input: ChannelSyncListDeliveriesInput,
+  ) => Effect.Effect<
+    ChannelSyncListDeliveriesResponse,
+    MessageMutationFailure | StorageUnavailable
+  >;
+  readonly channelSyncList: (
+    input: ChannelSyncListInput,
+  ) => Effect.Effect<
+    ChannelSyncListResponse,
+    MessageMutationFailure | StorageUnavailable
+  >;
   readonly listScheduledMessages: (
     command: ListScheduledMessagesInput,
   ) => Effect.Effect<
@@ -212,6 +230,12 @@ export interface MessageReadScope {
 }
 
 export interface MessageTransactionScope extends MessageReadScope {
+  readonly writeChannelSync: (
+    input: ChannelSyncWrite,
+  ) => Effect.Effect<
+    ChannelSyncReceipt,
+    MessageMutationFailure | StorageUnavailable
+  >;
   readonly cancelScheduledMessage: (
     command: CancelScheduledMessageInput,
   ) => Effect.Effect<
@@ -596,6 +620,27 @@ export function pollInbox(
 }
 
 export interface MessagingServiceShape {
+  readonly writeChannelSync: (
+    input: ChannelSyncWrite,
+  ) => Effect.Effect<
+    ChannelSyncReceipt,
+    MessageMutationFailure | StorageUnavailable | Unauthenticated,
+    ParticipantInvocation
+  >;
+  readonly channelSyncListDeliveries: (
+    input: ChannelSyncListDeliveriesInput,
+  ) => Effect.Effect<
+    ChannelSyncListDeliveriesResponse,
+    MessageMutationFailure | StorageUnavailable | Unauthenticated,
+    ParticipantInvocation
+  >;
+  readonly channelSyncList: (
+    input: ChannelSyncListInput,
+  ) => Effect.Effect<
+    ChannelSyncListResponse,
+    MessageMutationFailure | StorageUnavailable | Unauthenticated,
+    ParticipantInvocation
+  >;
   readonly scheduleMessage: (
     command: ScheduleMessage,
   ) => Effect.Effect<
@@ -743,6 +788,30 @@ export const MessagingServiceLive: Layer.Layer<
         sendMessage(command).pipe(
           Effect.provideService(UnitOfWork, unitOfWork),
         ),
+      channelSyncList: (input) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          return yield* unitOfWork.readSnapshot(principal, (tx) =>
+            tx.channelSyncList(input),
+          );
+        }),
+      channelSyncListDeliveries: (input) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          return yield* unitOfWork.readSnapshot(principal, (tx) =>
+            tx.channelSyncListDeliveries(input),
+          );
+        }),
+      writeChannelSync: (input) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          return yield* unitOfWork.transaction(principal, (tx) =>
+            tx.writeChannelSync(input),
+          );
+        }),
       scheduleMessage: (command) =>
         Effect.gen(function* () {
           const invocation = yield* ParticipantInvocation;

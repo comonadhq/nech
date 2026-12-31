@@ -754,7 +754,7 @@ export async function sendMessage(
     path: "/v1/messages",
     accessToken,
     workspaceId,
-    body: input,
+    body: { ...input, syncExternal: input.syncExternal ?? true },
     parse: parseSendMessageResponse,
     malformedMessage: "malformed send message response",
     signal: options?.signal,

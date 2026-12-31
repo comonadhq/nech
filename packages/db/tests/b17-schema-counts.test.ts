@@ -57,10 +57,10 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
 (select count(distinct proowner)::int from pg_proc where pronamespace='private'::regnamespace and prosecdef) as owners,
 (select count(*)::int from supabase_migrations.schema_migrations) as migrations`;
     expect(counts).toEqual({
-      tables: 79,
+      tables: 84,
       roles: 25,
       owners: 21,
-      migrations: 87,
+      migrations: 89,
     });
     for (const table of [
       credentials,
@@ -76,7 +76,7 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
         columns.map((c) => [c.name, c.notNull]).sort(),
       );
     }
-    expect(Object.keys(publicSchema)).toHaveLength(49);
+    expect(Object.keys(publicSchema)).toHaveLength(52);
     const actions = Object.fromEntries(
       getTableConfig(publicSchema.invitations).foreignKeys.map((key) => [
         key.getName(),
@@ -91,6 +91,10 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       ["000100", ""],
       ["000200", "_validate"],
     ] as const) {
+      const syncName = "channel_sync" + suffix + ".sql";
+      expect(readFileSync(join(root, "schemas/99zzj_" + syncName))).toEqual(
+        readFileSync(join(root, "migrations/20270210" + step + "_" + syncName)),
+      );
       const name = "channel_group_paths" + suffix + ".sql";
       expect(readFileSync(join(root, "schemas/99zzi_" + name))).toEqual(
         readFileSync(join(root, "migrations/20270209" + step + "_" + name)),
@@ -110,7 +114,7 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       readdirSync(join(root, "migrations")).filter((name) =>
         name.endsWith(".sql"),
       ),
-    ).toHaveLength(87);
+    ).toHaveLength(89);
     expect(
       readFileSync(join(root, "schemas/99zzb_message_reactions.sql")),
     ).toEqual(

@@ -28,7 +28,7 @@ async function catalog(db: Sql) {
 
 test("[control:b24-rollout-rollback] the populated B22 database reaches the live B23 catalog and B24 needs no down migration", async () => {
   await withMigrationDatabase(async (db, _name, files, apply) => {
-    expect(files).toHaveLength(87);
+    expect(files).toHaveLength(89);
     const addMetadata = files.at(24);
     const validateMetadata = files.at(25);
     const addCimd = files.at(26);
@@ -310,6 +310,8 @@ test("[control:b24-rollout-rollback] the populated B22 database reaches the live
     await apply("20270208000200_structured_data_blocks_validate.sql");
     await apply("20270209000100_channel_group_paths.sql");
     await apply("20270209000200_channel_group_paths_validate.sql");
+    await apply("20270210000100_channel_sync.sql");
+    await apply("20270210000200_channel_sync_validate.sql");
 
     expect([
       ...(await db`select id,created_slug,created_name from public.workspaces where id=${workspaceId}`),

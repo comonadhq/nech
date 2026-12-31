@@ -778,6 +778,7 @@ export function parseMessageReaction(
 }
 
 const HYDRATED_MESSAGE_FIELDS = {
+  syncExternal: Schema.Boolean,
   labels: Schema.Array(ThreadLabelSchema),
   reactions: Schema.optionalKey(Schema.Array(ReactionSummarySchema)),
   senderHandle: Schema.NullOr(HandleSchema),
@@ -855,6 +856,7 @@ const withinBlockLimit = (input: {
 const BLOCK_LIMIT_RULE = "A message can have up to 64 blocks including files";
 
 export const SendMessageInputSchema = Schema.Struct({
+  syncExternal: Schema.optionalKey(Schema.Boolean),
   conversationId: UuidStringSchema,
   idempotencyKey: Schema.String.check(
     Schema.isMinCodePoints(1),
@@ -1026,6 +1028,7 @@ export type CancelScheduledMessageResponse = Schema.Schema.Type<
   typeof CancelScheduledMessageResponseSchema
 >;
 export const SendMessageResponseSchema = Schema.Struct({
+  syncExternal: Schema.Boolean,
   id: Schema.NullOr(UuidStringSchema),
   conversationId: UuidStringSchema,
   sequence: Schema.NullOr(SequenceStringSchema),
@@ -1546,6 +1549,7 @@ export interface ThreadReplyPreviewSnapshot {
 }
 
 interface HydratedMessageSnapshotFields {
+  readonly syncExternal?: boolean | undefined;
   readonly labels?: readonly ThreadLabel[];
   readonly reactions?: readonly ReactionSummary[];
   readonly senderHandle: string | null;
@@ -1589,6 +1593,7 @@ export interface SendMessage {
   readonly causationId?: MessageId | undefined;
   readonly correlationId?: MessageId | undefined;
   readonly threadRootMessageId?: MessageId | undefined;
+  readonly syncExternal?: boolean | undefined;
   readonly broadcastToChannel?: boolean | undefined;
   readonly mentionParticipantIds?: readonly ParticipantId[] | undefined;
   readonly artefactVersionIds?: readonly ArtefactVersionId[] | undefined;
@@ -1598,6 +1603,7 @@ export interface SendMessage {
 }
 
 export interface PostedMessage {
+  readonly syncExternal?: boolean | undefined;
   readonly id: MessageId;
   readonly conversationId: ConversationId;
   readonly sequence: bigint;
@@ -1614,6 +1620,7 @@ export interface PostedMessage {
 }
 
 export interface HeldMessage {
+  readonly syncExternal?: boolean | undefined;
   readonly waitsForPerson: true;
   readonly conversationId: ConversationId;
   readonly isNewerText: boolean;
@@ -1922,6 +1929,7 @@ export function parseSendMessageCommand(
       ? {}
       : { expectedLatestMessageId }),
     ...(parsedRoot !== undefined ? { threadRootMessageId: parsedRoot } : {}),
+    ...(input.syncExternal === false ? { syncExternal: false } : {}),
     ...(input.broadcastToChannel !== undefined
       ? { broadcastToChannel: input.broadcastToChannel }
       : {}),
@@ -2345,6 +2353,7 @@ export function toConversationMessageWireRecord(
 ): ConversationMessage {
   return {
     ...toDeliveryMessageWireRecord(message),
+    syncExternal: message.syncExternal ?? true,
     labels: message.labels ?? [],
     ...(message.reactions === undefined
       ? {}
@@ -2483,6 +2492,7 @@ export function toSendMessageWireRecord(
       inboxCount: 0,
       replayed: posted.replayed,
       threadRootMessageId: posted.threadRootMessageId,
+      syncExternal: posted.syncExternal ?? true,
       broadcastToChannel: posted.broadcastToChannel,
       mentionParticipantIds: [...posted.mentionParticipantIds],
       waitsForPerson: true,
@@ -2504,6 +2514,7 @@ export function toSendMessageWireRecord(
     inboxCount: posted.inboxCount,
     replayed: posted.replayed,
     threadRootMessageId: posted.threadRootMessageId,
+    syncExternal: posted.syncExternal ?? true,
     broadcastToChannel: posted.broadcastToChannel,
     mentionParticipantIds: [...posted.mentionParticipantIds],
     ...(posted.wasChangedByPerson === true

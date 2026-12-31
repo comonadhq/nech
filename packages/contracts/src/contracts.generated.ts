@@ -1620,6 +1620,7 @@ export type ConversationMessageDto = {
   readonly senderPrimaryProvider?: string | null;
   readonly sequence: string;
   readonly status: "live" | "redacted";
+  readonly syncExternal: boolean;
   readonly threadRootMessageId: string | null;
 } | {
   readonly blocks: readonly [];
@@ -1669,6 +1670,7 @@ export type ConversationMessageDto = {
   readonly senderPrimaryProvider?: string | null;
   readonly sequence: string;
   readonly status: "deleted";
+  readonly syncExternal: boolean;
   readonly threadRootMessageId: string | null;
 };
 
@@ -1691,6 +1693,7 @@ export interface SendMessageInputDto {
   readonly idempotencyKey: string;
   readonly mentionParticipantIds?: readonly (string)[];
   readonly senderHarness?: string;
+  readonly syncExternal?: boolean;
   readonly threadRootMessageId?: string;
 }
 
@@ -1704,8 +1707,102 @@ export interface SendMessageResponseDto {
   readonly postedAt: string | null;
   readonly replayed: boolean;
   readonly sequence: string | null;
+  readonly syncExternal: boolean;
   readonly threadRootMessageId: string | null;
   readonly waitsForPerson?: true;
+}
+
+export interface ChannelSyncCreateInputDto {
+  readonly aiSyncMode?: "hold" | "auto" | "skip";
+  readonly conversationId: string;
+  readonly direction?: "two_way" | "outbound" | "inbound";
+  readonly displayName: string;
+  readonly provider: "slack" | "github" | "linear";
+  readonly targetRef: string;
+  readonly team?: boolean;
+}
+
+export interface ChannelSyncCreateResponseDto {
+  readonly id: string;
+}
+
+export interface ChannelSyncListInputDto {
+  readonly conversationId?: string;
+}
+
+export interface ChannelSyncListResponseDto {
+  readonly items: readonly ({
+    readonly aiSyncMode: "hold" | "auto" | "skip";
+    readonly conversationId: string;
+    readonly direction: "two_way" | "outbound" | "inbound";
+    readonly displayName: string;
+    readonly id: string;
+    readonly provider: "slack" | "github" | "linear";
+    readonly status: "active" | "paused" | "disabled";
+    readonly targetRef: string;
+    readonly team: boolean;
+  })[];
+}
+
+export interface ChannelSyncUpdateInputDto {
+  readonly aiSyncMode?: "hold" | "auto" | "skip";
+  readonly direction?: "two_way" | "outbound" | "inbound";
+  readonly displayName?: string;
+  readonly status?: "active" | "paused" | "disabled";
+  readonly syncId: string;
+}
+
+export interface ChannelSyncUpdateResponseDto {
+  readonly id: string;
+}
+
+export interface ChannelSyncSetCredentialsInputDto {
+  readonly credentialKind: "webhook_secret" | "api_token";
+  readonly secret: string;
+  readonly syncId: string;
+}
+
+export interface ChannelSyncSetCredentialsResponseDto {
+  readonly id: string;
+}
+
+export interface ChannelSyncListDeliveriesInputDto {
+  readonly offset?: number;
+  readonly status?: "awaiting_approval" | "pending" | "leased" | "sent" | "skipped" | "dead_letter";
+  readonly syncId?: string;
+}
+
+export interface ChannelSyncListDeliveriesResponseDto {
+  readonly items: readonly ({
+    readonly approvedByParticipantId: string | null;
+    readonly attempt: number;
+    readonly conversationId: string;
+    readonly createdAt: string;
+    readonly id: string;
+    readonly lastFailureCode: string | null;
+    readonly messageId: string;
+    readonly providerMessageId: string | null;
+    readonly rejectedByParticipantId: string | null;
+    readonly senderParticipantId: string;
+    readonly status: "awaiting_approval" | "pending" | "leased" | "sent" | "skipped" | "dead_letter";
+    readonly syncId: string;
+  })[];
+}
+
+export interface ChannelSyncApproveDeliveryInputDto {
+  readonly deliveryId: string;
+}
+
+export interface ChannelSyncApproveDeliveryResponseDto {
+  readonly id: string;
+}
+
+export interface ChannelSyncRejectDeliveryInputDto {
+  readonly deliveryId: string;
+}
+
+export interface ChannelSyncRejectDeliveryResponseDto {
+  readonly id: string;
 }
 
 export interface ScheduleMessageInputDto {
@@ -2285,6 +2382,7 @@ export interface ListThreadMessagesResponseDto {
     readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "live" | "redacted";
+    readonly syncExternal: boolean;
     readonly threadRootMessageId: string | null;
   } | {
     readonly blocks: readonly [];
@@ -2334,6 +2432,7 @@ export interface ListThreadMessagesResponseDto {
     readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "deleted";
+    readonly syncExternal: boolean;
     readonly threadRootMessageId: string | null;
   })[];
   readonly root: {
@@ -2471,6 +2570,7 @@ export interface ListThreadMessagesResponseDto {
     readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "live" | "redacted";
+    readonly syncExternal: boolean;
     readonly threadRootMessageId: string | null;
   } | {
     readonly blocks: readonly [];
@@ -2520,6 +2620,7 @@ export interface ListThreadMessagesResponseDto {
     readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "deleted";
+    readonly syncExternal: boolean;
     readonly threadRootMessageId: string | null;
   };
   readonly threadPreference?: {
@@ -3109,6 +3210,7 @@ export interface ListMessagesResponseDto {
     readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "live" | "redacted";
+    readonly syncExternal: boolean;
     readonly threadRootMessageId: string | null;
   } | {
     readonly blocks: readonly [];
@@ -3158,6 +3260,7 @@ export interface ListMessagesResponseDto {
     readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "deleted";
+    readonly syncExternal: boolean;
     readonly threadRootMessageId: string | null;
   })[];
   readonly nextBeforeSequence: string | null;
@@ -4264,6 +4367,7 @@ export type WorkspaceShellMessageDto = {
   readonly senderPrimaryProvider?: string | null;
   readonly sequence: string;
   readonly status: "live" | "redacted";
+  readonly syncExternal: boolean;
   readonly threadRootMessageId: string | null;
 } | {
   readonly blocks: readonly [];
@@ -4313,6 +4417,7 @@ export type WorkspaceShellMessageDto = {
   readonly senderPrimaryProvider?: string | null;
   readonly sequence: string;
   readonly status: "deleted";
+  readonly syncExternal: boolean;
   readonly threadRootMessageId: string | null;
 };
 
@@ -4578,6 +4683,7 @@ export interface WorkspaceShellResponseDto {
     readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "live" | "redacted";
+    readonly syncExternal: boolean;
     readonly threadRootMessageId: string | null;
   } | {
     readonly blocks: readonly [];
@@ -4627,6 +4733,7 @@ export interface WorkspaceShellResponseDto {
     readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "deleted";
+    readonly syncExternal: boolean;
     readonly threadRootMessageId: string | null;
   })[];
   readonly nextBeforeSequence: string | null;
@@ -5198,6 +5305,7 @@ export interface InboxWaitResultDto {
       readonly senderPrimaryProvider?: string | null;
       readonly sequence: string;
       readonly status: "live" | "redacted";
+      readonly syncExternal: boolean;
       readonly threadRootMessageId: string | null;
     } | {
       readonly blocks: readonly [];
@@ -5247,6 +5355,7 @@ export interface InboxWaitResultDto {
       readonly senderPrimaryProvider?: string | null;
       readonly sequence: string;
       readonly status: "deleted";
+      readonly syncExternal: boolean;
       readonly threadRootMessageId: string | null;
     };
     readonly readAt: string | null;
@@ -5404,6 +5513,7 @@ export interface InboxItemDto {
     readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "live" | "redacted";
+    readonly syncExternal: boolean;
     readonly threadRootMessageId: string | null;
   } | {
     readonly blocks: readonly [];
@@ -5453,6 +5563,7 @@ export interface InboxItemDto {
     readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "deleted";
+    readonly syncExternal: boolean;
     readonly threadRootMessageId: string | null;
   };
   readonly readAt: string | null;
@@ -5600,6 +5711,7 @@ export interface InboxPollResponseDto {
       readonly senderPrimaryProvider?: string | null;
       readonly sequence: string;
       readonly status: "live" | "redacted";
+      readonly syncExternal: boolean;
       readonly threadRootMessageId: string | null;
     } | {
       readonly blocks: readonly [];
@@ -5649,6 +5761,7 @@ export interface InboxPollResponseDto {
       readonly senderPrimaryProvider?: string | null;
       readonly sequence: string;
       readonly status: "deleted";
+      readonly syncExternal: boolean;
       readonly threadRootMessageId: string | null;
     };
     readonly readAt: string | null;
@@ -9198,6 +9311,7 @@ export interface OversightListMessagesResponseDto {
     readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "live" | "redacted";
+    readonly syncExternal: boolean;
     readonly threadRootMessageId: string | null;
   } | {
     readonly blocks: readonly [];
@@ -9247,6 +9361,7 @@ export interface OversightListMessagesResponseDto {
     readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "deleted";
+    readonly syncExternal: boolean;
     readonly threadRootMessageId: string | null;
   })[];
   readonly nextBeforeSequence: string | null;
@@ -9399,6 +9514,7 @@ export interface OversightListThreadResponseDto {
     readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "live" | "redacted";
+    readonly syncExternal: boolean;
     readonly threadRootMessageId: string | null;
   } | {
     readonly blocks: readonly [];
@@ -9448,6 +9564,7 @@ export interface OversightListThreadResponseDto {
     readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "deleted";
+    readonly syncExternal: boolean;
     readonly threadRootMessageId: string | null;
   })[];
   readonly root: {
@@ -9585,6 +9702,7 @@ export interface OversightListThreadResponseDto {
     readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "live" | "redacted";
+    readonly syncExternal: boolean;
     readonly threadRootMessageId: string | null;
   } | {
     readonly blocks: readonly [];
@@ -9634,6 +9752,7 @@ export interface OversightListThreadResponseDto {
     readonly senderPrimaryProvider?: string | null;
     readonly sequence: string;
     readonly status: "deleted";
+    readonly syncExternal: boolean;
     readonly threadRootMessageId: string | null;
   };
 }
@@ -10368,6 +10487,9 @@ export const SEND_MESSAGE_INPUT_JSON_SCHEMA = {
       "minLength": 1,
       "type": "string"
     },
+    "syncExternal": {
+      "type": "boolean"
+    },
     "threadRootMessageId": {
       "format": "uuid",
       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -10449,6 +10571,9 @@ export const SEND_MESSAGE_RESPONSE_JSON_SCHEMA = {
         }
       ]
     },
+    "syncExternal": {
+      "type": "boolean"
+    },
     "threadRootMessageId": {
       "anyOf": [
         {
@@ -10469,6 +10594,7 @@ export const SEND_MESSAGE_RESPONSE_JSON_SCHEMA = {
     }
   },
   "required": [
+    "syncExternal",
     "id",
     "conversationId",
     "sequence",
@@ -12493,6 +12619,9 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                 ],
                 "type": "string"
               },
+              "syncExternal": {
+                "type": "boolean"
+              },
               "threadRootMessageId": {
                 "anyOf": [
                   {
@@ -12529,6 +12658,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "deletedAt",
               "blocks",
               "mentions",
+              "syncExternal",
               "labels",
               "senderHandle",
               "latestReply"
@@ -12858,6 +12988,9 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                 ],
                 "type": "string"
               },
+              "syncExternal": {
+                "type": "boolean"
+              },
               "threadRootMessageId": {
                 "anyOf": [
                   {
@@ -12894,6 +13027,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "deletedAt",
               "blocks",
               "mentions",
+              "syncExternal",
               "labels",
               "senderHandle",
               "latestReply"

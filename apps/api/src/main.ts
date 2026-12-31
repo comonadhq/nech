@@ -66,6 +66,7 @@ import {
   type BillingProviderConfig,
 } from "./billing";
 import { mountA2aRoutes } from "./a2a";
+import { mountChannelSync } from "./channel-sync";
 import { mountAdapterRoutes, type AdapterRouteDeps } from "./adapters";
 import { createPgAdapterLookupStore } from "@nech/db";
 import {
@@ -634,6 +635,7 @@ export function createApiApp(deps: ApiAppDeps): Hono {
   });
 
   mountA2aRoutes(app, { ...deps, sharedLimiter, publicApiOrigin });
+  mountChannelSync(app, { ...deps, sharedLimiter });
   mountAdapterRoutes(app, { ...deps, sharedLimiter });
   mountConnectRoutes(app, { ...deps, sharedLimiter, publicApiOrigin });
   mountArtefactRoutes(app, deps);

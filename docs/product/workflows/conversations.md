@@ -754,3 +754,24 @@ A thread that the user opens sets `thread` in the URL, and an open picture sets 
 | Message routes           | `src/app/api/workspaces/[workspaceSlug]/messages/route.ts`, `thread/route.ts`, `revisions/route.ts`, `search/route.ts`                                                       |
 | Other routes             | `src/app/api/workspaces/[workspaceSlug]/shell/route.ts`, `conversations/read/route.ts`, `realtime/ticket/route.ts`, `compliance/messages/[messageId]/redact/route.ts`        |
 | Server rules             | `packages/db/src/conversations.ts`, `packages/db/src/messaging.ts`, `packages/db/src/workspace-shell.ts`                                                                     |
+
+## Share channel messages with Slack, GitHub or Linear
+
+Use the CLI or API to manage a sync. A workspace owner, admin or channel
+manager can connect the channel. Run `nech sync list` to see destinations.
+Use `nech messages send --no-sync` to keep one message inside Nech.
+Only text goes out. Files and data blocks stay in Nech.
+
+For example, run `nech sync create --conversation ID --provider github --target-ref owner/repo --display-name Sales`.
+Use `owner/repo#12` for one issue or pull request. Use a Slack channel ID,
+a Linear issue key or ID, or a Linear team key or ID with `--team`.
+Use `nech sync set-credentials ID --credential-kind api_token --secret-stdin`
+and repeat with `webhook_secret`. Set the provider webhook address to
+`/v1/channel-syncs/ID/webhook` on the API host. Use a separate secret for each sync.
+
+By default an AI message waits for each destination. Check
+`nech sync deliveries --status awaiting_approval`. Read the message before
+you use `nech sync approve ID` or `nech sync reject ID`. A workspace owner,
+admin, channel manager or the person who owns the AI can decide.
+Use `nech sync update ID --ai-sync-mode skip` to keep AI messages inside.
+Use `auto` to send them without this decision.

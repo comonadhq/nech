@@ -710,13 +710,13 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
 
   test("[control:b02-sender-badges-api] member multi-transport agent joins #general, posts updates, manages secrets/deliveries/held wakes, blocks foreign pre-DNS, and projects deterministic senderPrimaryProvider without leaking destination_url", async () => {
     const doors = listProjectedDoors(createAppRouter());
-    expect(doors).toHaveLength(192);
-    expect(doors.filter((door) => "mcp" in door.meta)).toHaveLength(110);
+    expect(doors).toHaveLength(199);
+    expect(doors.filter((door) => "mcp" in door.meta)).toHaveLength(111);
     expect(
       doors.filter((door) => door.meta.access === "workspace-admin"),
     ).toHaveLength(27);
     expect(doors.filter((door) => door.meta.access === "human")).toHaveLength(
-      55,
+      61,
     );
 
     dnsCalls.length = 0;
@@ -919,6 +919,7 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
         body: JSON.stringify({
           conversationId: oversightPrivConvId,
           idempotencyKey: `priv-update-${randomUUID()}`,
+          syncExternal: false,
           blocks: [{ type: "text", text: "Private channel agent report" }],
         }),
       }),
@@ -941,6 +942,7 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
         ? oversightJson.messages
         : [];
     expect(oversightMsgs[0]).toMatchObject({
+      syncExternal: false,
       senderKind: "agent",
       senderPrimaryProvider: "claude",
     });
