@@ -312,6 +312,10 @@
       "obligation": "GROUP-01"
     },
     {
+      "path": "packages/db/tests/b07-realtime.test.ts",
+      "obligation": "GROUP-03"
+    },
+    {
       "path": "packages/db/tests/b08-connections.test.ts",
       "obligation": "GROUP-01"
     },
