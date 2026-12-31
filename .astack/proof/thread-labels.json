@@ -36,6 +36,10 @@
       "obligation": "LABEL-01"
     },
     {
+      "path": "apps/api/tests/b02-oversight.test.ts",
+      "obligation": "LABEL-01"
+    },
+    {
       "path": "apps/api/tests/b16-doors.test.ts",
       "obligation": "LABEL-01"
     },
@@ -156,6 +160,10 @@
       "obligation": "LABEL-02"
     },
     {
+      "path": "apps/web/tests/guides-and-references.test.ts",
+      "obligation": "LABEL-02"
+    },
+    {
       "path": "docs/adr/0081-thread-labels-with-atomic-cas.md",
       "obligation": "LABEL-01"
     },
@@ -201,6 +209,10 @@
     },
     {
       "path": "packages/db/src/messaging.ts",
+      "obligation": "LABEL-01"
+    },
+    {
+      "path": "packages/db/src/oversight.ts",
       "obligation": "LABEL-01"
     },
     {
