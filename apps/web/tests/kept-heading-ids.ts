@@ -41,8 +41,8 @@ export const KEPT_HEADING_IDS = {
     "delivery-and-billing": "Delivery and billing",
     "waiting-list": "Waiting list",
     "site-analytics": "Site analytics",
-    "internal-ai": "Internal AI",
-    "other-processors": "Other processors",
+    "startup-validation": "Internal AI",
+    "processor-endpoints": "Other processors",
   },
   "/privacy": {
     "who-is-responsible": "Who is responsible",

@@ -315,12 +315,16 @@ describe("[control:public-one-record] one record for each address", () => {
       return dead.flat();
     };
     const page = publicPage("/docs/security");
+    const { headingIds: _headingIds, ...document } = page.document;
     const markdown =
       "Read [one](/terms#11-our-liability), [two](/terms#no-such-section) and [three](/no-such-page#one).";
     expect(
       await deadLinksOf({
         ...page,
-        document: { ...page.document, blocks: [{ kind: "prose", markdown }] },
+        document: {
+          ...document,
+          blocks: [{ kind: "prose", markdown }],
+        },
       }),
     ).toEqual(["/terms#no-such-section", "/no-such-page#one"]);
     const dead = await Promise.all(

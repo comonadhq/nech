@@ -11,6 +11,10 @@ export const SECURITY: PublicDocument = {
     "See where Nech hosts workspace data, which processors receive which records, and how UK or EU residency is checked.",
   summary: SUMMARY,
   lead: SUMMARY,
+  headingIds: {
+    "Internal AI": "startup-validation",
+    "Other processors": "processor-endpoints",
+  },
   blocks: [
     {
       kind: "prose",
