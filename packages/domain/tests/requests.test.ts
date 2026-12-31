@@ -236,6 +236,7 @@ describe("B11 pure Request domain and correlated message contracts", () => {
     expect(Exit.isFailure(editWithRef)).toBe(true);
 
     const liveMsg = Schema.decodeUnknownSync(ConversationMessageSchema)({
+      labels: [],
       status: "live",
       id: msgId,
       conversationId: convId,

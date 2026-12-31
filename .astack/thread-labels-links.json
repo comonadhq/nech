@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/thread-labels.md"],
+  "tests": [
+    "apps/api/tests/thread-labels.test.ts",
+    "apps/app/e2e/thread-labels.spec.ts",
+    "packages/db/tests/thread-labels.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "LABEL-01",
+      "controls": ["label-cas"]
+    },
+    {
+      "criterion": "LABEL-02",
+      "controls": ["label-inbox", "thread-labels"]
+    },
+    {
+      "criterion": "LABEL-03",
+      "controls": ["label-access"]
+    }
+  ],
+  "exemptions": []
+}

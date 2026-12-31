@@ -9,11 +9,18 @@ const METHODS = {
   delete: "DELETE",
   get: "GET",
   patch: "PATCH",
+  put: "PUT",
   post: "POST",
 } as const;
 
 function methodOf(key: string) {
-  if (key === "delete" || key === "get" || key === "patch" || key === "post")
+  if (
+    key === "delete" ||
+    key === "get" ||
+    key === "patch" ||
+    key === "post" ||
+    key === "put"
+  )
     return METHODS[key];
   throw new Error(`The reference has no name for the method ${key}`);
 }

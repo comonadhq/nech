@@ -249,6 +249,7 @@ import {
   createWorkspaceWithGeneral,
   deleteMessageInTx,
   previewMessageDeletionInTx,
+  changeThreadLabelInTx,
   changeMessageReactionInTx,
   editMessageInTx,
   exchangeCode,
@@ -811,13 +812,7 @@ function createMessageReadScope(
                 query,
                 query.correlationId,
               )
-            : listConversationMessagesInTx(rlsTx, principal, {
-                conversationId: query.conversationId,
-                limit: query.limit,
-                ...(query.beforeSequence !== undefined
-                  ? { beforeSequence: query.beforeSequence }
-                  : {}),
-              }),
+            : listConversationMessagesInTx(rlsTx, principal, query),
         mapMessageQueryFailure,
       ),
 
@@ -942,6 +937,11 @@ function createMessageTransactionScope(
         mapDbFailure,
       ),
 
+    changeLabel: (command) =>
+      runDbCall(
+        () => changeThreadLabelInTx(rlsTx, principal, command),
+        mapMessageMutationFailure,
+      ),
     changeReaction: (command) =>
       runDbCall(
         () => changeMessageReactionInTx(rlsTx, principal, command),

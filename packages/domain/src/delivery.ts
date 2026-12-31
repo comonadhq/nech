@@ -16,6 +16,8 @@ import type { ConnectionUnavailable } from "./connections";
 import type { DestinationRejectionReason } from "./egress";
 import {
   Conflict,
+  parseLabelFilter,
+  type ThreadLabel,
   ConversationMessageSchema,
   DeliveryMessageSchema,
   Forbidden,
@@ -448,6 +450,7 @@ export function encodePointerBody(
 }
 
 export const InboxPollInputSchema = Schema.Struct({
+  label: Schema.optionalKey(Schema.String),
   afterCursor: Schema.optionalKey(NonNegativeSequenceStringSchema),
   limit: Schema.optionalKey(
     Schema.Int.check(
@@ -461,6 +464,7 @@ export const InboxPollInputSchema = Schema.Struct({
 export type InboxPollInput = Schema.Schema.Type<typeof InboxPollInputSchema>;
 
 export interface InboxPollQuery {
+  readonly label?: ThreadLabel;
   readonly wait?: {
     readonly startAtLatest: boolean;
     readonly conversationId?: ConversationId | undefined;
@@ -544,7 +548,10 @@ export function parseInboxPollQuery(
       }),
     );
   }
+  const label = parseLabelFilter(input.label);
+  if (label instanceof InvalidInput) return Effect.fail(label);
   return Effect.succeed({
+    ...(label ? { label } : {}),
     afterCursor,
     limit,
     unreadOnly: input.unreadOnly ?? false,

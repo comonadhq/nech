@@ -60,7 +60,7 @@ export interface RouteOperation {
 export interface ReferenceEntry {
   readonly id: string;
   readonly name: string;
-  readonly method?: "DELETE" | "GET" | "PATCH" | "POST";
+  readonly method?: "DELETE" | "GET" | "PATCH" | "POST" | "PUT";
   readonly access: string;
   readonly route?: string | undefined;
   readonly summary: string;

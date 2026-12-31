@@ -1549,6 +1549,10 @@ export type ConversationMessageDto = {
   readonly id: string;
   readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response" | "approval_request" | "approval_response";
   readonly knowledgeRequestId: string | null;
+  readonly labels: readonly ({
+    readonly key: string;
+    readonly value: string;
+  })[];
   readonly latestReply: {
     readonly messageId: string;
     readonly postedAt: string;
@@ -1599,6 +1603,10 @@ export type ConversationMessageDto = {
   readonly id: string;
   readonly kind: "message";
   readonly knowledgeRequestId: null;
+  readonly labels: readonly ({
+    readonly key: string;
+    readonly value: string;
+  })[];
   readonly latestReply: {
     readonly messageId: string;
     readonly postedAt: string;
@@ -1663,6 +1671,41 @@ export interface SendMessageResponseDto {
   readonly sequence: string | null;
   readonly threadRootMessageId: string | null;
   readonly waitsForPerson?: true;
+}
+
+export interface SetThreadLabelInputDto {
+  readonly expectedValue?: string;
+  readonly ifUnset?: boolean;
+  readonly key: string;
+  readonly messageId: string;
+  readonly value: string;
+}
+
+export interface SetThreadLabelResponseDto {
+  readonly changed: boolean;
+  readonly key: string;
+  readonly labels: readonly ({
+    readonly key: string;
+    readonly value: string;
+  })[];
+  readonly messageId: string;
+  readonly value: string;
+}
+
+export interface RemoveThreadLabelInputDto {
+  readonly expectedValue?: string;
+  readonly key: string;
+  readonly messageId: string;
+}
+
+export interface RemoveThreadLabelResponseDto {
+  readonly key: string;
+  readonly labels: readonly ({
+    readonly key: string;
+    readonly value: string;
+  })[];
+  readonly messageId: string;
+  readonly removed: boolean;
 }
 
 export interface MessageReactionInputDto {
@@ -1921,6 +1964,10 @@ export interface ListThreadMessagesResponseDto {
     readonly id: string;
     readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response" | "approval_request" | "approval_response";
     readonly knowledgeRequestId: string | null;
+    readonly labels: readonly ({
+      readonly key: string;
+      readonly value: string;
+    })[];
     readonly latestReply: {
       readonly messageId: string;
       readonly postedAt: string;
@@ -1971,6 +2018,10 @@ export interface ListThreadMessagesResponseDto {
     readonly id: string;
     readonly kind: "message";
     readonly knowledgeRequestId: null;
+    readonly labels: readonly ({
+      readonly key: string;
+      readonly value: string;
+    })[];
     readonly latestReply: {
       readonly messageId: string;
       readonly postedAt: string;
@@ -2089,6 +2140,10 @@ export interface ListThreadMessagesResponseDto {
     readonly id: string;
     readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response" | "approval_request" | "approval_response";
     readonly knowledgeRequestId: string | null;
+    readonly labels: readonly ({
+      readonly key: string;
+      readonly value: string;
+    })[];
     readonly latestReply: {
       readonly messageId: string;
       readonly postedAt: string;
@@ -2139,6 +2194,10 @@ export interface ListThreadMessagesResponseDto {
     readonly id: string;
     readonly kind: "message";
     readonly knowledgeRequestId: null;
+    readonly labels: readonly ({
+      readonly key: string;
+      readonly value: string;
+    })[];
     readonly latestReply: {
       readonly messageId: string;
       readonly postedAt: string;
@@ -2615,6 +2674,7 @@ export interface ListWorkChatsResponseDto {
 export interface ListMessagesInputDto {
   readonly beforeSequence?: string;
   readonly conversationId: string;
+  readonly label?: string;
   readonly limit?: number;
 }
 
@@ -2704,6 +2764,10 @@ export interface ListMessagesResponseDto {
     readonly id: string;
     readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response" | "approval_request" | "approval_response";
     readonly knowledgeRequestId: string | null;
+    readonly labels: readonly ({
+      readonly key: string;
+      readonly value: string;
+    })[];
     readonly latestReply: {
       readonly messageId: string;
       readonly postedAt: string;
@@ -2754,6 +2818,10 @@ export interface ListMessagesResponseDto {
     readonly id: string;
     readonly kind: "message";
     readonly knowledgeRequestId: null;
+    readonly labels: readonly ({
+      readonly key: string;
+      readonly value: string;
+    })[];
     readonly latestReply: {
       readonly messageId: string;
       readonly postedAt: string;
@@ -3783,6 +3851,10 @@ export type WorkspaceShellMessageDto = {
   readonly id: string;
   readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response" | "approval_request" | "approval_response";
   readonly knowledgeRequestId: string | null;
+  readonly labels: readonly ({
+    readonly key: string;
+    readonly value: string;
+  })[];
   readonly latestReply: {
     readonly messageId: string;
     readonly postedAt: string;
@@ -3833,6 +3905,10 @@ export type WorkspaceShellMessageDto = {
   readonly id: string;
   readonly kind: "message";
   readonly knowledgeRequestId: null;
+  readonly labels: readonly ({
+    readonly key: string;
+    readonly value: string;
+  })[];
   readonly latestReply: {
     readonly messageId: string;
     readonly postedAt: string;
@@ -4075,6 +4151,10 @@ export interface WorkspaceShellResponseDto {
     readonly id: string;
     readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response" | "approval_request" | "approval_response";
     readonly knowledgeRequestId: string | null;
+    readonly labels: readonly ({
+      readonly key: string;
+      readonly value: string;
+    })[];
     readonly latestReply: {
       readonly messageId: string;
       readonly postedAt: string;
@@ -4125,6 +4205,10 @@ export interface WorkspaceShellResponseDto {
     readonly id: string;
     readonly kind: "message";
     readonly knowledgeRequestId: null;
+    readonly labels: readonly ({
+      readonly key: string;
+      readonly value: string;
+    })[];
     readonly latestReply: {
       readonly messageId: string;
       readonly postedAt: string;
@@ -4528,6 +4612,7 @@ export interface ApproveOAuthResponseDto {
 export interface InboxWaitInputDto {
   readonly afterCursor?: string;
   readonly conversationId?: string;
+  readonly label?: string;
   readonly limit?: number;
   readonly threadRootMessageId?: string;
   readonly timeoutSeconds?: number;
@@ -4626,6 +4711,10 @@ export interface InboxWaitResultDto {
       readonly id: string;
       readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response" | "approval_request" | "approval_response";
       readonly knowledgeRequestId: string | null;
+      readonly labels: readonly ({
+        readonly key: string;
+        readonly value: string;
+      })[];
       readonly latestReply: {
         readonly messageId: string;
         readonly postedAt: string;
@@ -4676,6 +4765,10 @@ export interface InboxWaitResultDto {
       readonly id: string;
       readonly kind: "message";
       readonly knowledgeRequestId: null;
+      readonly labels: readonly ({
+        readonly key: string;
+        readonly value: string;
+      })[];
       readonly latestReply: {
         readonly messageId: string;
         readonly postedAt: string;
@@ -4718,6 +4811,7 @@ export interface InboxWaitResultDto {
 
 export interface InboxPollInputDto {
   readonly afterCursor?: string;
+  readonly label?: string;
   readonly limit?: number;
   readonly unreadOnly?: boolean;
 }
@@ -4811,6 +4905,10 @@ export interface InboxItemDto {
     readonly id: string;
     readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response" | "approval_request" | "approval_response";
     readonly knowledgeRequestId: string | null;
+    readonly labels: readonly ({
+      readonly key: string;
+      readonly value: string;
+    })[];
     readonly latestReply: {
       readonly messageId: string;
       readonly postedAt: string;
@@ -4861,6 +4959,10 @@ export interface InboxItemDto {
     readonly id: string;
     readonly kind: "message";
     readonly knowledgeRequestId: null;
+    readonly labels: readonly ({
+      readonly key: string;
+      readonly value: string;
+    })[];
     readonly latestReply: {
       readonly messageId: string;
       readonly postedAt: string;
@@ -4989,6 +5091,10 @@ export interface InboxPollResponseDto {
       readonly id: string;
       readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response" | "approval_request" | "approval_response";
       readonly knowledgeRequestId: string | null;
+      readonly labels: readonly ({
+        readonly key: string;
+        readonly value: string;
+      })[];
       readonly latestReply: {
         readonly messageId: string;
         readonly postedAt: string;
@@ -5039,6 +5145,10 @@ export interface InboxPollResponseDto {
       readonly id: string;
       readonly kind: "message";
       readonly knowledgeRequestId: null;
+      readonly labels: readonly ({
+        readonly key: string;
+        readonly value: string;
+      })[];
       readonly latestReply: {
         readonly messageId: string;
         readonly postedAt: string;
@@ -8450,6 +8560,10 @@ export interface OversightListMessagesResponseDto {
     readonly id: string;
     readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response" | "approval_request" | "approval_response";
     readonly knowledgeRequestId: string | null;
+    readonly labels: readonly ({
+      readonly key: string;
+      readonly value: string;
+    })[];
     readonly latestReply: {
       readonly messageId: string;
       readonly postedAt: string;
@@ -8500,6 +8614,10 @@ export interface OversightListMessagesResponseDto {
     readonly id: string;
     readonly kind: "message";
     readonly knowledgeRequestId: null;
+    readonly labels: readonly ({
+      readonly key: string;
+      readonly value: string;
+    })[];
     readonly latestReply: {
       readonly messageId: string;
       readonly postedAt: string;
@@ -8633,6 +8751,10 @@ export interface OversightListThreadResponseDto {
     readonly id: string;
     readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response" | "approval_request" | "approval_response";
     readonly knowledgeRequestId: string | null;
+    readonly labels: readonly ({
+      readonly key: string;
+      readonly value: string;
+    })[];
     readonly latestReply: {
       readonly messageId: string;
       readonly postedAt: string;
@@ -8683,6 +8805,10 @@ export interface OversightListThreadResponseDto {
     readonly id: string;
     readonly kind: "message";
     readonly knowledgeRequestId: null;
+    readonly labels: readonly ({
+      readonly key: string;
+      readonly value: string;
+    })[];
     readonly latestReply: {
       readonly messageId: string;
       readonly postedAt: string;
@@ -8801,6 +8927,10 @@ export interface OversightListThreadResponseDto {
     readonly id: string;
     readonly kind: "message" | "request" | "response" | "event" | "handoff" | "knowledge_request" | "knowledge_response" | "approval_request" | "approval_response";
     readonly knowledgeRequestId: string | null;
+    readonly labels: readonly ({
+      readonly key: string;
+      readonly value: string;
+    })[];
     readonly latestReply: {
       readonly messageId: string;
       readonly postedAt: string;
@@ -8851,6 +8981,10 @@ export interface OversightListThreadResponseDto {
     readonly id: string;
     readonly kind: "message";
     readonly knowledgeRequestId: null;
+    readonly labels: readonly ({
+      readonly key: string;
+      readonly value: string;
+    })[];
     readonly latestReply: {
       readonly messageId: string;
       readonly postedAt: string;
@@ -11189,6 +11323,29 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                   }
                 ]
               },
+              "labels": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "key": {
+                      "pattern": "^(?!nech\\.)[a-z0-9][a-z0-9._-]{0,31}$",
+                      "type": "string"
+                    },
+                    "value": {
+                      "maxLength": 64,
+                      "minLength": 1,
+                      "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
               "latestReply": {
                 "anyOf": [
                   {
@@ -11526,6 +11683,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "deletedAt",
               "blocks",
               "mentions",
+              "labels",
               "senderHandle",
               "latestReply"
             ],
@@ -11583,6 +11741,29 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               },
               "knowledgeRequestId": {
                 "type": "null"
+              },
+              "labels": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "key": {
+                      "pattern": "^(?!nech\\.)[a-z0-9][a-z0-9._-]{0,31}$",
+                      "type": "string"
+                    },
+                    "value": {
+                      "maxLength": 64,
+                      "minLength": 1,
+                      "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
               },
               "latestReply": {
                 "anyOf": [
@@ -11867,6 +12048,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "deletedAt",
               "blocks",
               "mentions",
+              "labels",
               "senderHandle",
               "latestReply"
             ],

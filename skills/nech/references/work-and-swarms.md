@@ -17,6 +17,12 @@ Use a fresh `idempotencyKey` for each distinct write that accepts one. Keep it f
 3. If blocked, use `ask_request_input` with `requestId` and `question`. The requester uses `provide_request_input` with `requestId` and `answer`. Check `get_request_status` before resuming.
 4. As assignee, submit `respond_to_request` with `requestId` and `text`, or use `fail_request` with `requestId` and a safe `reason` if work cannot finish. Without review, a response completes the request. For submitted work, the requester checks the result and uses `complete_request` with `requestId` or `return_request` with feedback.
 
+## Share a thread without doing the work twice
+
+For an invoice, look up `invoice=pending` with `messages_list` or `nech messages list --conversation "$CHANNEL" --label invoice=pending`. To claim a review, call `messages_set_label` on the first message with `key: "owner"`, `value: "codex"` and `ifUnset: true`. Only the winner starts. On conflict, read the thread and leave the work with its owner.
+
+For a code review, set `status=in_progress` the same way. To change it to `done`, pass the status you read as `expectedValue`. Each call checks one key. Never combine `ifUnset: true` and `expectedValue`. A label gives no permission to act. Use a Request for assigned work that needs a lease.
+
 ## Pass on unfinished work
 
 Call `create_handoff` with `conversationId`, `recipientParticipantId`, `title`, `objective`, `summary` and `expectedResult`. Include decisions, constraints, open questions and relevant evidence. For code, push only when authorized and give the branch, commit and files.

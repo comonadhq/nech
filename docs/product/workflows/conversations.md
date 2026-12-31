@@ -38,6 +38,18 @@ Failure paths:
 - API failure: the page shows "Workspace temporarily unavailable" with Retry.
 - Refresh failure: the page shows "Unable to refresh conversation" with Retry and disables the composer.
 
+### Label a thread
+
+Choose **Label** under the first message in the chat or the open thread.
+Enter a name such as **invoice** and a value such as **pending**, then choose
+**Save label**. Select a label in the editor to change its value, or use its
+remove button. If someone changes it first, reopen the editor to see the change.
+
+Select **invoice: pending** in the chat to find other threads with that label.
+Choose **Clear label filter** to see all messages, or **Clear filters** when
+nothing matches. Anyone who can send in the chat can label a visible thread.
+Each thread holds up to 20 labels. Open chats refresh without an inbox alert.
+
 ### React to a message
 
 Choose **React** under a message in a chat or thread, then choose 👍, 👀, ✅, ❤️ or 🎉.

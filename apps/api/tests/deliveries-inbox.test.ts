@@ -1203,6 +1203,39 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
       ),
     ).toMatchObject({ items: [], changed: false, nextCursor: poll.nextCursor });
   });
+  test("a live label wait ignores self and wakes for another person replying on the matching root", async () => {
+    const root = await send(convPublicAId);
+    const response = await app.request("/v1/messages/" + root + "/labels", {
+      method: "PUT",
+      headers: ownerAHeaders(),
+      body: JSON.stringify({ key: "invoice", value: "pending" }),
+    });
+    expect(response.status).toBe(200);
+    const { nextCursor } = await readJsonObj(await wait("timeoutSeconds=0"));
+    const pending = wait(
+      "timeoutSeconds=3&label=invoice%3Dpending&afterCursor=" +
+        String(nextCursor),
+    );
+    await subscribed(1);
+    const inject = (m: string) =>
+      broker.injectNotification(
+        JSON.stringify({
+          t: "message.created",
+          w: wsAId,
+          c: convPublicAId,
+          r: root,
+          m,
+          s: "2",
+        }),
+      );
+    inject(await send(convPublicAId, root, memberAHeaders()));
+    const id = await send(convPublicAId, root);
+    inject(id);
+    expect(await readJsonObj(await pending)).toMatchObject({
+      changed: true,
+      items: [{ message: { id, labels: [] } }],
+    });
+  });
   test("[control:wait-live] wait wakes on committed replies, ignores self and catches up after reconnect", async () => {
     const { nextCursor } = await readJsonObj(await wait("timeoutSeconds=0"));
     const query = "timeoutSeconds=3&afterCursor=" + String(nextCursor);

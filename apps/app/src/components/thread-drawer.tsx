@@ -164,6 +164,7 @@ interface ThreadDrawerProps {
   readonly members: readonly ActiveMemberOption[];
   readonly onClose: () => void;
   readonly onOpenRevisions: (messageId: string) => void;
+  readonly onFilterLabel?: ((label: string) => void) | undefined;
   readonly onMutated: () => Promise<void>;
 }
 
@@ -188,6 +189,7 @@ export function ThreadDrawer({
   members,
   onClose,
   onOpenRevisions,
+  onFilterLabel,
   onMutated,
 }: ThreadDrawerProps): React.JSX.Element {
   const queryClient = useQueryClient();
@@ -1034,6 +1036,7 @@ export function ThreadDrawer({
                   <MessageCard
                     workspaceSlug={workspaceSlug}
                     view={view}
+                    onFilterLabel={onFilterLabel}
                     message={thread.root}
                     members={members}
                     inThreadView

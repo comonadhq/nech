@@ -734,6 +734,8 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
     expect(Array.isArray(msgsBody.messages)).toBe(true);
     if (Array.isArray(msgsBody.messages)) {
       const ids = msgsBody.messages.map((m) => strField(m, "id"));
+      for (const message of msgsBody.messages)
+        expect(asObj(message).labels).toEqual([]);
       expect(ids).toContain(rootMsgId);
       expect(ids).toContain(deletedMsgId);
       expect(ids).toContain(redactedMsgId);
@@ -748,10 +750,13 @@ describe("apps/api B02 Agent Oversight, member MCP OAuth, artefact download, and
     expect(threadRes.status).toBe(200);
     const threadBody = asObj(await threadRes.json());
     expect(asObj(threadBody.root).id).toBe(rootMsgId);
+    expect(asObj(threadBody.root).labels).toEqual([]);
     expect(
-      Array.isArray(threadBody.replies) &&
-        asObj(threadBody.replies[0]).id === replyMsgId,
-    ).toBe(true);
+      Array.isArray(threadBody.replies) && threadBody.replies[0],
+    ).toMatchObject({
+      id: replyMsgId,
+      labels: [],
+    });
 
     const revRes = await app.fetch(
       new Request(

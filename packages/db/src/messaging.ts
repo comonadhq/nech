@@ -36,6 +36,9 @@ import {
   type PictureShape,
   type ChangeMessageReaction,
   type ReactionChange,
+  type ThreadLabel,
+  type LabelChange,
+  type ChangeThreadLabel,
   type ReactionSummary,
   type InboxPollQuery,
   type SharedFileState,
@@ -69,6 +72,7 @@ import {
   connections,
   conversations,
   inboxItems,
+  threadLabels,
   messageReactions,
   messageMentions,
   messageRevisions,
@@ -296,6 +300,7 @@ function isMessageSenderKind(value: unknown): value is MessageSenderKind {
 }
 
 interface HydratedMessageRecordFields {
+  readonly labels?: readonly ThreadLabel[];
   readonly reactions?: readonly ReactionSummary[];
   readonly senderHandle: string | null;
   readonly senderKind?: MessageSenderKind | undefined;
@@ -321,6 +326,7 @@ export interface ConversationFeedRecord {
 }
 
 export interface ListConversationMessagesQuery {
+  readonly label?: ThreadLabel;
   readonly conversationId: ConversationId;
   readonly beforeSequence?: bigint | undefined;
   readonly limit: number;
@@ -1682,6 +1688,118 @@ function describeSharedFiles(
   return { ...record, blocks: [describe(first), ...rest.map(describe)] };
 }
 
+function matchesLabel(label: ThreadLabel | undefined, inbox = false) {
+  if (!label) return undefined;
+  const root = inbox
+    ? sql`coalesce(${messages.threadRootMessageId}, ${messages.id})`
+    : messages.id;
+  return sql`exists (select 1 from ${threadLabels}
+    where ${threadLabels.workspaceId} = ${messages.workspaceId}
+      and ${threadLabels.conversationId} = ${messages.conversationId}
+      and ${threadLabels.threadRootMessageId} = ${root}
+      and ${threadLabels.labelKey} = ${label.key}
+      and ${threadLabels.labelValue} = ${label.value})`;
+}
+
+async function readLabels(
+  tx: RlsTx,
+  workspaceId: WorkspaceId,
+  ids: readonly string[],
+) {
+  const byRoot = new Map<string, ThreadLabel[]>();
+  if (!ids.length) return byRoot;
+  const {
+    threadRootMessageId: root,
+    labelKey: key,
+    labelValue: value,
+  } = threadLabels;
+  const rows = await tx
+    .select({ root, key, value })
+    .from(threadLabels)
+    .where(and(eq(threadLabels.workspaceId, workspaceId), inArray(root, ids)))
+    .orderBy(root, sql`${key} collate "C"`);
+  for (const row of rows) {
+    const list = byRoot.get(row.root) ?? [];
+    list.push({ key: row.key, value: row.value });
+    byRoot.set(row.root, list);
+  }
+  return byRoot;
+}
+
+export async function changeThreadLabelInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  command: ChangeThreadLabel,
+): Promise<Result<LabelChange, MessageMutationFailure | StorageFailure>> {
+  await tx.execute(sql`set local lock_timeout = '2s'`);
+  await tx.execute(sql`set local statement_timeout = '5s'`);
+  const [row] = await tx.execute(
+    command.action === "set"
+      ? sql`select outcome,changed from private.set_thread_label_in_tx(${command.messageId}::uuid,${command.key}::text,${command.value}::text,${command.expectedValue ?? null}::text,${command.ifUnset}::boolean)`
+      : sql`select outcome,removed as changed from private.remove_thread_label_in_tx(${command.messageId}::uuid,${command.key}::text,${command.expectedValue ?? null}::text)`,
+  );
+  if (isRecord(row)) {
+    switch (row.outcome) {
+      case "ok":
+        if (typeof row.changed === "boolean") {
+          const labels = await readLabels(tx, principal.workspaceId, [
+            command.messageId,
+          ]);
+          return {
+            ok: true,
+            value: {
+              changed: row.changed,
+              labels: labels.get(command.messageId) ?? [],
+            },
+          };
+        }
+        break;
+      case "limit":
+        return {
+          ok: false,
+          error: {
+            _tag: "Conflict",
+            reason: "A thread can have up to 20 labels. Remove one first.",
+          },
+        };
+      case "conflict":
+        return {
+          ok: false,
+          error: {
+            _tag: "Conflict",
+            reason:
+              "The label changed. Read the thread again before trying again.",
+          },
+        };
+      case "forbidden":
+        return {
+          ok: false,
+          error: { _tag: "Forbidden", reason: "You cannot label this thread." },
+        };
+      case "invalid_target":
+        return {
+          ok: false,
+          error: {
+            _tag: "InvalidInput",
+            reason: "Choose the first message in the thread.",
+          },
+        };
+      case "invalid_input":
+        return {
+          ok: false,
+          error: {
+            _tag: "InvalidInput",
+            reason: "Check the label name and value.",
+          },
+        };
+    }
+  }
+  return {
+    ok: false,
+    error: { _tag: "StorageUnavailable", reason: "Invalid label receipt" },
+  };
+}
+
 async function readReactions(
   tx: RlsTx,
   workspaceId: WorkspaceId,
@@ -1884,6 +2002,7 @@ export async function hydrateConversationMessagesInTx(
   );
   if (!sharedFilesResult.ok) return sharedFilesResult;
 
+  const labels = await readLabels(tx, workspaceId, rootIds);
   const reactions = await readReactions(tx, workspaceId, liveIds);
   const authCheck = await assertMessageReadActiveInTx(tx);
   if (!authCheck.ok) return authCheck;
@@ -1912,9 +2031,11 @@ export async function hydrateConversationMessagesInTx(
       mentionsResult.value,
     ).map((message) => {
       const summary = reactions.get(message.id);
-      return summary === undefined
-        ? message
-        : { ...message, reactions: summary };
+      return {
+        ...message,
+        labels: labels.get(message.id) ?? [],
+        ...(summary ? { reactions: summary } : {}),
+      };
     }),
   };
 }
@@ -1985,6 +2106,7 @@ export async function listChannelFeedInTx(
           isNull(messages.threadRootMessageId),
           eq(messages.broadcastToChannel, true),
         ),
+        matchesLabel(query.label),
         ...(query.beforeSequence !== undefined
           ? [lt(messages.sequence, query.beforeSequence)]
           : []),
@@ -4103,6 +4225,7 @@ export async function pollInboxInTx(
     .where(
       and(
         recipient,
+        matchesLabel(query.label, true),
         gt(inboxItems.inboxCursor, query.afterCursor),
         wait
           ? sql`${messages.senderParticipantId} <> ${principal.participantId}`

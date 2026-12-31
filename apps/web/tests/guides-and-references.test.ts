@@ -546,6 +546,7 @@ describe("[control:public-api-index] the API index and its group pages", () => {
       "x-nech-workspace-id Header, required, UUID Target Workspace UUID for tenant authorization",
       "conversationId Query, required, UUID",
       "beforeSequence Query, optional, whole number as a string",
+      "label Query, optional, string",
       "limit Query, optional, integer from 1 to 100",
     ]);
   });

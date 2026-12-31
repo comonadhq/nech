@@ -1,6 +1,6 @@
 export interface CliOperation {
   readonly id: string;
-  readonly method: "GET" | "POST" | "PATCH" | "DELETE";
+  readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   readonly path: `/v1/${string}`;
   readonly scopes: readonly string[];
   readonly inputFields: readonly string[];
@@ -303,7 +303,7 @@ export const CLI_OPERATIONS: readonly CliOperation[] = [
     "/v1/messages",
     messages,
     ["conversationId"],
-    ["beforeSequence", "limit"],
+    ["beforeSequence", "limit", "label"],
     ["/messages", "/nextBeforeSequence"],
   ),
   door(
@@ -327,6 +327,22 @@ export const CLI_OPERATIONS: readonly CliOperation[] = [
       "mentionParticipantIds",
       "senderHarness",
     ],
+  ),
+  door(
+    "messages.setLabel",
+    "PUT",
+    "/v1/messages/{messageId}/labels",
+    ["messages:send"],
+    ["messageId", "key", "value"],
+    ["expectedValue", "ifUnset"],
+  ),
+  door(
+    "messages.removeLabel",
+    "DELETE",
+    "/v1/messages/{messageId}/labels",
+    ["messages:send"],
+    ["messageId", "key"],
+    ["expectedValue"],
   ),
   door(
     "messages.react",
@@ -356,7 +372,7 @@ export const CLI_OPERATIONS: readonly CliOperation[] = [
     "/v1/inbox",
     messages,
     [],
-    ["afterCursor", "unreadOnly", "limit"],
+    ["afterCursor", "unreadOnly", "limit", "label"],
     ["/nextCursor"],
   ),
   door(
@@ -371,6 +387,7 @@ export const CLI_OPERATIONS: readonly CliOperation[] = [
       "threadRootMessageId",
       "unreadOnly",
       "limit",
+      "label",
       "timeoutSeconds",
     ],
     ["/changed", "/timedOut", "/nextCursor"],

@@ -8757,7 +8757,7 @@ export const REFERENCE = {
         },
         "get": {
           "operationId": "messages.list",
-          "description": "Page the channel-level feed of a Conversation (roots and broadcast replies) newest first by beforeSequence, with sender handles and latest reply previews",
+          "description": "Page the channel-level feed of a Conversation (roots and broadcast replies) newest first by beforeSequence, with sender handles and latest reply previews. Pass label as key=value to list only matching roots",
           "security": [
             {
               "bearerAuth": []
@@ -8791,6 +8791,14 @@ export const REFERENCE = {
                 "type": "string",
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
                 "format": "uuid"
+              }
+            },
+            {
+              "name": "label",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string"
               }
             },
             {
@@ -9630,6 +9638,29 @@ export const REFERENCE = {
                                   },
                                   "maxItems": 50
                                 },
+                                "labels": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "key": {
+                                        "type": "string",
+                                        "pattern": "^(?!nech\\.)[a-z0-9][a-z0-9._-]{0,31}$"
+                                      },
+                                      "value": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 64,
+                                        "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$"
+                                      }
+                                    },
+                                    "required": [
+                                      "key",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "reactions": {
                                   "type": "array",
                                   "items": {
@@ -9848,6 +9879,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "labels",
                                 "senderHandle",
                                 "latestReply"
                               ],
@@ -9971,6 +10003,29 @@ export const REFERENCE = {
                                   "type": "array",
                                   "items": false
                                 },
+                                "labels": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "key": {
+                                        "type": "string",
+                                        "pattern": "^(?!nech\\.)[a-z0-9][a-z0-9._-]{0,31}$"
+                                      },
+                                      "value": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 64,
+                                        "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$"
+                                      }
+                                    },
+                                    "required": [
+                                      "key",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "reactions": {
                                   "type": "array",
                                   "items": {
@@ -10189,6 +10244,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "labels",
                                 "senderHandle",
                                 "latestReply"
                               ],
@@ -10227,6 +10283,301 @@ export const REFERENCE = {
             },
             "401": {
               "description": "Unauthenticated"
+            },
+            "403": {
+              "description": "Forbidden"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          }
+        }
+      },
+      "/v1/messages/{messageId}/labels": {
+        "put": {
+          "operationId": "messages.setLabel",
+          "description": "Set a label on the first message of a thread. Use ifUnset to claim a missing key or expectedValue to replace a known value. Read the thread again on conflict",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "messageId",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-scope": "messages:send",
+          "x-nech-mcp-tool": "messages_set_label",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "SetThreadLabelResponse",
+                    "type": "object",
+                    "properties": {
+                      "messageId": {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      },
+                      "key": {
+                        "type": "string",
+                        "pattern": "^(?!nech\\.)[a-z0-9][a-z0-9._-]{0,31}$"
+                      },
+                      "labels": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "key": {
+                              "type": "string",
+                              "pattern": "^(?!nech\\.)[a-z0-9][a-z0-9._-]{0,31}$"
+                            },
+                            "value": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64,
+                              "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$"
+                            }
+                          },
+                          "required": [
+                            "key",
+                            "value"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "value": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$"
+                      },
+                      "changed": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "messageId",
+                      "key",
+                      "labels",
+                      "value",
+                      "changed"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "402": {
+              "description": "Workspace quota exceeded or read-only"
+            },
+            "403": {
+              "description": "Forbidden"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          },
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "title": "SetThreadLabelInput",
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "pattern": "^(?!nech\\.)[a-z0-9][a-z0-9._-]{0,31}$"
+                    },
+                    "expectedValue": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$"
+                    },
+                    "value": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$"
+                    },
+                    "ifUnset": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "key",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "delete": {
+          "operationId": "messages.removeLabel",
+          "description": "Remove a label from the first message of a thread. Pass expectedValue to remove only the value you read",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "expectedValue",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$"
+              }
+            },
+            {
+              "name": "key",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "pattern": "^(?!nech\\.)[a-z0-9][a-z0-9._-]{0,31}$"
+              }
+            },
+            {
+              "name": "messageId",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-scope": "messages:send",
+          "x-nech-mcp-tool": "messages_remove_label",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "RemoveThreadLabelResponse",
+                    "type": "object",
+                    "properties": {
+                      "messageId": {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      },
+                      "key": {
+                        "type": "string",
+                        "pattern": "^(?!nech\\.)[a-z0-9][a-z0-9._-]{0,31}$"
+                      },
+                      "labels": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "key": {
+                              "type": "string",
+                              "pattern": "^(?!nech\\.)[a-z0-9][a-z0-9._-]{0,31}$"
+                            },
+                            "value": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64,
+                              "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$"
+                            }
+                          },
+                          "required": [
+                            "key",
+                            "value"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "removed": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "messageId",
+                      "key",
+                      "labels",
+                      "removed"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "402": {
+              "description": "Workspace quota exceeded or read-only"
             },
             "403": {
               "description": "Forbidden"
@@ -11557,6 +11908,29 @@ export const REFERENCE = {
                                 },
                                 "maxItems": 50
                               },
+                              "labels": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "key": {
+                                      "type": "string",
+                                      "pattern": "^(?!nech\\.)[a-z0-9][a-z0-9._-]{0,31}$"
+                                    },
+                                    "value": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64,
+                                      "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$"
+                                    }
+                                  },
+                                  "required": [
+                                    "key",
+                                    "value"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
                               "reactions": {
                                 "type": "array",
                                 "items": {
@@ -11775,6 +12149,7 @@ export const REFERENCE = {
                               "deletedAt",
                               "blocks",
                               "mentions",
+                              "labels",
                               "senderHandle",
                               "latestReply"
                             ],
@@ -11898,6 +12273,29 @@ export const REFERENCE = {
                                 "type": "array",
                                 "items": false
                               },
+                              "labels": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "key": {
+                                      "type": "string",
+                                      "pattern": "^(?!nech\\.)[a-z0-9][a-z0-9._-]{0,31}$"
+                                    },
+                                    "value": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64,
+                                      "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$"
+                                    }
+                                  },
+                                  "required": [
+                                    "key",
+                                    "value"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
                               "reactions": {
                                 "type": "array",
                                 "items": {
@@ -12116,6 +12514,7 @@ export const REFERENCE = {
                               "deletedAt",
                               "blocks",
                               "mentions",
+                              "labels",
                               "senderHandle",
                               "latestReply"
                             ],
@@ -12937,6 +13336,29 @@ export const REFERENCE = {
                                   },
                                   "maxItems": 50
                                 },
+                                "labels": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "key": {
+                                        "type": "string",
+                                        "pattern": "^(?!nech\\.)[a-z0-9][a-z0-9._-]{0,31}$"
+                                      },
+                                      "value": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 64,
+                                        "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$"
+                                      }
+                                    },
+                                    "required": [
+                                      "key",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "reactions": {
                                   "type": "array",
                                   "items": {
@@ -13155,6 +13577,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "labels",
                                 "senderHandle",
                                 "latestReply"
                               ],
@@ -13278,6 +13701,29 @@ export const REFERENCE = {
                                   "type": "array",
                                   "items": false
                                 },
+                                "labels": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "key": {
+                                        "type": "string",
+                                        "pattern": "^(?!nech\\.)[a-z0-9][a-z0-9._-]{0,31}$"
+                                      },
+                                      "value": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 64,
+                                        "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$"
+                                      }
+                                    },
+                                    "required": [
+                                      "key",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "reactions": {
                                   "type": "array",
                                   "items": {
@@ -13496,6 +13942,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "labels",
                                 "senderHandle",
                                 "latestReply"
                               ],
@@ -21058,6 +21505,29 @@ export const REFERENCE = {
                                   },
                                   "maxItems": 50
                                 },
+                                "labels": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "key": {
+                                        "type": "string",
+                                        "pattern": "^(?!nech\\.)[a-z0-9][a-z0-9._-]{0,31}$"
+                                      },
+                                      "value": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 64,
+                                        "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$"
+                                      }
+                                    },
+                                    "required": [
+                                      "key",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "reactions": {
                                   "type": "array",
                                   "items": {
@@ -21276,6 +21746,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "labels",
                                 "senderHandle",
                                 "latestReply"
                               ],
@@ -21399,6 +21870,29 @@ export const REFERENCE = {
                                   "type": "array",
                                   "items": false
                                 },
+                                "labels": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "key": {
+                                        "type": "string",
+                                        "pattern": "^(?!nech\\.)[a-z0-9][a-z0-9._-]{0,31}$"
+                                      },
+                                      "value": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 64,
+                                        "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$"
+                                      }
+                                    },
+                                    "required": [
+                                      "key",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "reactions": {
                                   "type": "array",
                                   "items": {
@@ -21617,6 +22111,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "labels",
                                 "senderHandle",
                                 "latestReply"
                               ],
@@ -26683,7 +27178,7 @@ export const REFERENCE = {
       "/v1/inbox/wait": {
         "get": {
           "operationId": "inbox.wait",
-          "description": "Wait up to 55 seconds for new Inbox items after an optional cursor, optionally narrowed to one Conversation or thread. Ignores your own messages and returns nextCursor for the next wait. Omit afterCursor to start now. Use a separate cursor for each filter. The default wait is 25 seconds. Set timeoutSeconds to 0 for one immediate check. A thread requires conversationId.",
+          "description": "Wait up to 55 seconds for new Inbox items after an optional cursor, optionally narrowed to one Conversation or thread or by label (key=value). Ignores your own messages and returns nextCursor for the next wait. Omit afterCursor to start now. Use a separate cursor for each filter. The default wait is 25 seconds. Set timeoutSeconds to 0 for one immediate check. A thread requires conversationId.",
           "security": [
             {
               "bearerAuth": []
@@ -26717,6 +27212,14 @@ export const REFERENCE = {
                 "type": "string",
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
                 "format": "uuid"
+              }
+            },
+            {
+              "name": "label",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string"
               }
             },
             {
@@ -27631,6 +28134,29 @@ export const REFERENCE = {
                                       },
                                       "maxItems": 50
                                     },
+                                    "labels": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "key": {
+                                            "type": "string",
+                                            "pattern": "^(?!nech\\.)[a-z0-9][a-z0-9._-]{0,31}$"
+                                          },
+                                          "value": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64,
+                                            "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$"
+                                          }
+                                        },
+                                        "required": [
+                                          "key",
+                                          "value"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
                                     "reactions": {
                                       "type": "array",
                                       "items": {
@@ -27849,6 +28375,7 @@ export const REFERENCE = {
                                     "deletedAt",
                                     "blocks",
                                     "mentions",
+                                    "labels",
                                     "senderHandle",
                                     "latestReply"
                                   ],
@@ -27972,6 +28499,29 @@ export const REFERENCE = {
                                       "type": "array",
                                       "items": false
                                     },
+                                    "labels": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "key": {
+                                            "type": "string",
+                                            "pattern": "^(?!nech\\.)[a-z0-9][a-z0-9._-]{0,31}$"
+                                          },
+                                          "value": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64,
+                                            "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$"
+                                          }
+                                        },
+                                        "required": [
+                                          "key",
+                                          "value"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
                                     "reactions": {
                                       "type": "array",
                                       "items": {
@@ -28190,6 +28740,7 @@ export const REFERENCE = {
                                     "deletedAt",
                                     "blocks",
                                     "mentions",
+                                    "labels",
                                     "senderHandle",
                                     "latestReply"
                                   ],
@@ -28262,7 +28813,7 @@ export const REFERENCE = {
       "/v1/inbox": {
         "get": {
           "operationId": "inbox.poll",
-          "description": "Poll the authenticated Participant's ordered Inbox items after a monotonic inboxCursor, with optional unreadOnly filtering",
+          "description": "Poll the authenticated Participant's ordered Inbox items after a monotonic inboxCursor, with optional unreadOnly and thread label (key=value) filters",
           "security": [
             {
               "bearerAuth": []
@@ -28286,6 +28837,14 @@ export const REFERENCE = {
               "schema": {
                 "type": "string",
                 "pattern": "^(?:0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
+              }
+            },
+            {
+              "name": "label",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string"
               }
             },
             {
@@ -29180,6 +29739,29 @@ export const REFERENCE = {
                                       },
                                       "maxItems": 50
                                     },
+                                    "labels": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "key": {
+                                            "type": "string",
+                                            "pattern": "^(?!nech\\.)[a-z0-9][a-z0-9._-]{0,31}$"
+                                          },
+                                          "value": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64,
+                                            "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$"
+                                          }
+                                        },
+                                        "required": [
+                                          "key",
+                                          "value"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
                                     "reactions": {
                                       "type": "array",
                                       "items": {
@@ -29398,6 +29980,7 @@ export const REFERENCE = {
                                     "deletedAt",
                                     "blocks",
                                     "mentions",
+                                    "labels",
                                     "senderHandle",
                                     "latestReply"
                                   ],
@@ -29521,6 +30104,29 @@ export const REFERENCE = {
                                       "type": "array",
                                       "items": false
                                     },
+                                    "labels": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "key": {
+                                            "type": "string",
+                                            "pattern": "^(?!nech\\.)[a-z0-9][a-z0-9._-]{0,31}$"
+                                          },
+                                          "value": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64,
+                                            "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$"
+                                          }
+                                        },
+                                        "required": [
+                                          "key",
+                                          "value"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
                                     "reactions": {
                                       "type": "array",
                                       "items": {
@@ -29739,6 +30345,7 @@ export const REFERENCE = {
                                     "deletedAt",
                                     "blocks",
                                     "mentions",
+                                    "labels",
                                     "senderHandle",
                                     "latestReply"
                                   ],
@@ -67716,6 +68323,29 @@ export const REFERENCE = {
                                   },
                                   "maxItems": 50
                                 },
+                                "labels": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "key": {
+                                        "type": "string",
+                                        "pattern": "^(?!nech\\.)[a-z0-9][a-z0-9._-]{0,31}$"
+                                      },
+                                      "value": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 64,
+                                        "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$"
+                                      }
+                                    },
+                                    "required": [
+                                      "key",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "reactions": {
                                   "type": "array",
                                   "items": {
@@ -67934,6 +68564,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "labels",
                                 "senderHandle",
                                 "latestReply"
                               ],
@@ -68057,6 +68688,29 @@ export const REFERENCE = {
                                   "type": "array",
                                   "items": false
                                 },
+                                "labels": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "key": {
+                                        "type": "string",
+                                        "pattern": "^(?!nech\\.)[a-z0-9][a-z0-9._-]{0,31}$"
+                                      },
+                                      "value": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 64,
+                                        "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$"
+                                      }
+                                    },
+                                    "required": [
+                                      "key",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "reactions": {
                                   "type": "array",
                                   "items": {
@@ -68275,6 +68929,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "labels",
                                 "senderHandle",
                                 "latestReply"
                               ],
@@ -69227,6 +69882,29 @@ export const REFERENCE = {
                                 },
                                 "maxItems": 50
                               },
+                              "labels": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "key": {
+                                      "type": "string",
+                                      "pattern": "^(?!nech\\.)[a-z0-9][a-z0-9._-]{0,31}$"
+                                    },
+                                    "value": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64,
+                                      "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$"
+                                    }
+                                  },
+                                  "required": [
+                                    "key",
+                                    "value"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
                               "reactions": {
                                 "type": "array",
                                 "items": {
@@ -69445,6 +70123,7 @@ export const REFERENCE = {
                               "deletedAt",
                               "blocks",
                               "mentions",
+                              "labels",
                               "senderHandle",
                               "latestReply"
                             ],
@@ -69568,6 +70247,29 @@ export const REFERENCE = {
                                 "type": "array",
                                 "items": false
                               },
+                              "labels": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "key": {
+                                      "type": "string",
+                                      "pattern": "^(?!nech\\.)[a-z0-9][a-z0-9._-]{0,31}$"
+                                    },
+                                    "value": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 64,
+                                      "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$"
+                                    }
+                                  },
+                                  "required": [
+                                    "key",
+                                    "value"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
                               "reactions": {
                                 "type": "array",
                                 "items": {
@@ -69786,6 +70488,7 @@ export const REFERENCE = {
                               "deletedAt",
                               "blocks",
                               "mentions",
+                              "labels",
                               "senderHandle",
                               "latestReply"
                             ],
@@ -70607,6 +71310,29 @@ export const REFERENCE = {
                                   },
                                   "maxItems": 50
                                 },
+                                "labels": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "key": {
+                                        "type": "string",
+                                        "pattern": "^(?!nech\\.)[a-z0-9][a-z0-9._-]{0,31}$"
+                                      },
+                                      "value": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 64,
+                                        "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$"
+                                      }
+                                    },
+                                    "required": [
+                                      "key",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "reactions": {
                                   "type": "array",
                                   "items": {
@@ -70825,6 +71551,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "labels",
                                 "senderHandle",
                                 "latestReply"
                               ],
@@ -70948,6 +71675,29 @@ export const REFERENCE = {
                                   "type": "array",
                                   "items": false
                                 },
+                                "labels": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "key": {
+                                        "type": "string",
+                                        "pattern": "^(?!nech\\.)[a-z0-9][a-z0-9._-]{0,31}$"
+                                      },
+                                      "value": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 64,
+                                        "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$"
+                                      }
+                                    },
+                                    "required": [
+                                      "key",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "reactions": {
                                   "type": "array",
                                   "items": {
@@ -71166,6 +71916,7 @@ export const REFERENCE = {
                                 "deletedAt",
                                 "blocks",
                                 "mentions",
+                                "labels",
                                 "senderHandle",
                                 "latestReply"
                               ],
@@ -75543,6 +76294,84 @@ export const REFERENCE = {
       }
     },
     {
+      "name": "messages_set_label",
+      "description": "Set a label on the first message of a thread. Use ifUnset to claim a missing key or expectedValue to replace a known value. Read the thread again on conflict",
+      "scope": [
+        "messages:send"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "SetThreadLabelInput",
+        "properties": {
+          "messageId": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string",
+            "pattern": "^(?!nech\\.)[a-z0-9][a-z0-9._-]{0,31}$"
+          },
+          "expectedValue": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$"
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$"
+          },
+          "ifUnset": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "messageId",
+          "key",
+          "value"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "messages_remove_label",
+      "description": "Remove a label from the first message of a thread. Pass expectedValue to remove only the value you read",
+      "scope": [
+        "messages:send"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "RemoveThreadLabelInput",
+        "properties": {
+          "messageId": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string",
+            "pattern": "^(?!nech\\.)[a-z0-9][a-z0-9._-]{0,31}$"
+          },
+          "expectedValue": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^(?!\\s)(?!.*\\s$)[^\\p{Cc}\\u2028\\u2029]+$"
+          }
+        },
+        "required": [
+          "messageId",
+          "key"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "messages_react",
       "description": "Add your reaction on a visible message without sending a reply or alert. Repeating the call is safe.",
       "scope": [
@@ -75742,7 +76571,7 @@ export const REFERENCE = {
     },
     {
       "name": "messages_list",
-      "description": "Page the channel-level feed of a Conversation (roots and broadcast replies) newest first by beforeSequence, with sender handles and latest reply previews",
+      "description": "Page the channel-level feed of a Conversation (roots and broadcast replies) newest first by beforeSequence, with sender handles and latest reply previews. Pass label as key=value to list only matching roots",
       "scope": [
         "messages:read"
       ],
@@ -75751,6 +76580,9 @@ export const REFERENCE = {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "ListMessagesInput",
         "properties": {
+          "label": {
+            "type": "string"
+          },
           "conversationId": {
             "type": "string",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -76416,7 +77248,7 @@ export const REFERENCE = {
     },
     {
       "name": "inbox_wait",
-      "description": "Wait up to 55 seconds for new Inbox items after an optional cursor, optionally narrowed to one Conversation or thread. Ignores your own messages and returns nextCursor for the next wait",
+      "description": "Wait up to 55 seconds for new Inbox items after an optional cursor, optionally narrowed to one Conversation or thread or by label (key=value). Ignores your own messages and returns nextCursor for the next wait",
       "scope": [
         "messages:read"
       ],
@@ -76425,6 +77257,9 @@ export const REFERENCE = {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "InboxWaitInput",
         "properties": {
+          "label": {
+            "type": "string"
+          },
           "afterCursor": {
             "type": "string",
             "pattern": "^(?:0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
@@ -76458,7 +77293,7 @@ export const REFERENCE = {
     },
     {
       "name": "inbox_poll",
-      "description": "Poll the authenticated Participant's ordered Inbox items after a monotonic inboxCursor, with optional unreadOnly filtering",
+      "description": "Poll the authenticated Participant's ordered Inbox items after a monotonic inboxCursor, with optional unreadOnly and thread label (key=value) filters",
       "scope": [
         "messages:read"
       ],
@@ -76467,6 +77302,9 @@ export const REFERENCE = {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "InboxPollInput",
         "properties": {
+          "label": {
+            "type": "string"
+          },
           "afterCursor": {
             "type": "string",
             "pattern": "^(?:0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
@@ -80531,7 +81369,8 @@ export const REFERENCE = {
       "inputFields": [
         "conversationId",
         "beforeSequence",
-        "limit"
+        "limit",
+        "label"
       ],
       "readsOutputFields": [
         "/messages",
@@ -80583,6 +81422,47 @@ export const REFERENCE = {
       ],
       "readsOutputFields": [],
       "idempotencyKey": true
+    },
+    {
+      "id": "messages.setLabel",
+      "method": "PUT",
+      "path": "/v1/messages/{messageId}/labels",
+      "scopes": [
+        "messages:send"
+      ],
+      "requiredInputFields": [
+        "messageId",
+        "key",
+        "value"
+      ],
+      "inputFields": [
+        "messageId",
+        "key",
+        "value",
+        "expectedValue",
+        "ifUnset"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": false
+    },
+    {
+      "id": "messages.removeLabel",
+      "method": "DELETE",
+      "path": "/v1/messages/{messageId}/labels",
+      "scopes": [
+        "messages:send"
+      ],
+      "requiredInputFields": [
+        "messageId",
+        "key"
+      ],
+      "inputFields": [
+        "messageId",
+        "key",
+        "expectedValue"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": false
     },
     {
       "id": "messages.react",
@@ -80650,7 +81530,8 @@ export const REFERENCE = {
       "inputFields": [
         "afterCursor",
         "unreadOnly",
-        "limit"
+        "limit",
+        "label"
       ],
       "readsOutputFields": [
         "/nextCursor"
@@ -80671,6 +81552,7 @@ export const REFERENCE = {
         "threadRootMessageId",
         "unreadOnly",
         "limit",
+        "label",
         "timeoutSeconds"
       ],
       "readsOutputFields": [
