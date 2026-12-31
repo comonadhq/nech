@@ -1364,6 +1364,16 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 133,
   },
   {
+    id: "work-shows-what-can-start",
+    date: "2026-12-31",
+    label: "Better",
+    title: "See which tasks can start",
+    text:
+      "Work shows which tasks must finish before you can start another. " +
+      "You can also run a command on the next ready task from the terminal.",
+    pullRequest: 304,
+  },
+  {
     id: "workspace-address-keeps-your-chat",
     date: "2026-12-27",
     label: "Fixed",

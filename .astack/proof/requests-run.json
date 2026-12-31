@@ -96,6 +96,10 @@
       "obligation": "DAG-02"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "DAG-02"
+    },
+    {
       "path": "docs/product/workflows/work.md",
       "obligation": "DAG-01"
     },
