@@ -91,6 +91,9 @@ import {
   type RenameWorkspaceResponseDto,
   type DeclineHandoffInputDto,
   type DeclineRequestInputDto,
+  type MessageReactionInputDto,
+  type ReactToMessageResponseDto,
+  type UnreactToMessageResponseDto,
   type EditMessageInputDto,
   type EditMessageResponseDto,
   type ExportHandoffInputDto,
@@ -216,6 +219,7 @@ import {
 import { getAccessToken } from "./supabase-server";
 import {
   parseDeleteMessageResponse,
+  isReactionList,
   parseEditMessageResponse,
   parseHumanWorkspacesResponse,
   parseInviteSummary,
@@ -737,6 +741,55 @@ export async function sendMessage(
   });
 }
 
+function reactionRequest(
+  accessToken: string,
+  workspaceId: string,
+  input: MessageReactionInputDto,
+  method: "POST" | "DELETE",
+  signal: AbortSignal,
+) {
+  return callApi<ReactToMessageResponseDto | UnreactToMessageResponseDto>({
+    method,
+    accessToken,
+    workspaceId,
+    signal,
+    path: `/v1/messages/${encodeURIComponent(input.messageId)}/reactions`,
+    ...(method === "POST"
+      ? { body: { reaction: input.reaction } }
+      : { query: { reaction: input.reaction } }),
+    parse: (raw) => {
+      if (
+        !isRecord(raw) ||
+        raw.messageId !== input.messageId ||
+        raw.reaction !== input.reaction ||
+        !isReactionList(raw.reactions)
+      )
+        return undefined;
+      if (method === "POST" && typeof raw.added === "boolean")
+        return { ...input, added: raw.added, reactions: raw.reactions };
+      if (method === "DELETE" && typeof raw.removed === "boolean")
+        return { ...input, removed: raw.removed, reactions: raw.reactions };
+      return undefined;
+    },
+    malformedMessage: "Invalid reaction response",
+  });
+}
+export function reactToMessage(
+  accessToken: string,
+  workspaceId: string,
+  input: MessageReactionInputDto,
+  signal: AbortSignal,
+) {
+  return reactionRequest(accessToken, workspaceId, input, "POST", signal);
+}
+export function unreactToMessage(
+  accessToken: string,
+  workspaceId: string,
+  input: MessageReactionInputDto,
+  signal: AbortSignal,
+) {
+  return reactionRequest(accessToken, workspaceId, input, "DELETE", signal);
+}
 export async function editMessage(
   accessToken: string,
   workspaceId: string,

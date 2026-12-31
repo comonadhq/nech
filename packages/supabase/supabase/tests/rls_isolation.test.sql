@@ -1,6 +1,6 @@
 begin;
 
-select plan(1299);
+select plan(1308);
 
 select is(
   (
@@ -12,8 +12,8 @@ select is(
       and c.relrowsecurity = true
       and c.relforcerowsecurity = true
   ),
-  74,
-  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] [control:b15-sql-roles] all 71 tables enable and force RLS'
+  75,
+  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] [control:b15-sql-roles] all 75 tables enable and force RLS'
 );
 
 select is(
@@ -7907,6 +7907,10 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     and p.proacl::text = (select array_agg(format('%s=X/%s',r,expected.owner_name))::text from unnest(expected.roles) r),
     'exact owner, execution rights and search path for ' || expected.signature::text)
   from (values
+    ('private.guard_latest_message()'::regprocedure, 'nech_message_writer', true, '{nech_message_writer}'::text[]),
+    ('private.change_message_reaction_in_tx(uuid,text,boolean)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.reaction_files_visible(uuid,uuid)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
+    ('private.append_guarded_message_in_tx(uuid,text,text,jsonb,uuid,boolean,uuid[],text,uuid,text,uuid[],uuid,uuid,text,uuid)'::regprocedure, 'nech_message_writer', false, '{nech_message_writer,nech_tenant}'::text[]),
     ('private.claim_mcp_event_delivery_in_tx_v2(uuid, integer, boolean)'::regprocedure, 'nech_mcp_events_writer', true, '{nech_mcp_events_writer,nech_worker}'::text[]),
     ('private.commit_mcp_event_subscription_in_tx_v2(text, text, text[], text, text, uuid, text, text, text, text, text, bytea, bytea, bytea, boolean, text, text, bytea, bytea, bytea, timestamptz, timestamptz, timestamptz, uuid, boolean)'::regprocedure, 'nech_mcp_events_writer', true, '{nech_mcp_events_writer,nech_tenant}'::text[]),
     ('private.prepare_mcp_event_subscription_in_tx_v2(text, text, text, uuid, text[], uuid, boolean)'::regprocedure, 'nech_mcp_events_writer', true, '{nech_mcp_events_writer,nech_tenant}'::text[]),
@@ -7964,7 +7968,7 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.is_guest_of_chat(uuid, uuid, uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer}'::text[]),
     ('private.is_open_to_member(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer}'::text[]),
     ('private.is_file_in_member_window(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_governance_writer}'::text[]),
-    ('private.is_version_in_member_window(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_handoff_writer}'::text[]),
+    ('private.is_version_in_member_window(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_handoff_writer,nech_message_writer}'::text[]),
     ('private.is_file_named_to_member(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_handoff_writer}'::text[]),
     ('private.is_version_visible_to_principal(uuid, uuid, uuid)'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant,nech_governance_writer}'::text[]),
     ('private.versions_shown_to_guest()'::regprocedure, 'nech_artefact_writer', true, '{nech_artefact_writer,nech_tenant}'::text[]),
@@ -8272,7 +8276,7 @@ from unnest(array['public.billing_subscriptions','public.usage_limits','public.u
 select ok(not has_table_privilege('nech_tenant',name,'select,insert,update,delete,truncate'),name || ' hides the ledger')
 from unnest(array['private.billing_webhook_events','private.billing_retired_subscriptions']) name;
 
-select is((select count(*)::int from pg_trigger where tgfoid='private.billing_guard_write()'::regprocedure and tgenabled='O'),27,'all billing guards are active');
+select is((select count(*)::int from pg_trigger where tgfoid='private.billing_guard_write()'::regprocedure and tgenabled='O'),28,'all billing guards are active');
 select is((select count(*)::int from private.billing_plan_catalog()),4,'catalog contains beta and three paid plans');
 
 select is((select has_function_privilege(actor,p.oid,'execute') from pg_proc p
@@ -11131,6 +11135,10 @@ insert into private.message_artefact_refs (workspace_id, conversation_id, messag
 update public.conversation_members set revoked_at = now(), removal_reason = 'voluntary_leave'
  where conversation_id = '70000000-0000-4000-8000-0000000000f1' and participant_id = '20000000-0000-4000-8000-0000000000f2';
 
+insert into public.message_reactions(workspace_id, conversation_id, message_id, participant_id, reaction)
+select workspace_id, conversation_id, id, sender_participant_id, '👍' from public.messages
+where conversation_id = '70000000-0000-4000-8000-0000000000f1';
+
 select set_config('nech.workspace_id', '10000000-0000-4000-8000-0000000000f2', true);
 select set_config('nech.participant_id', '20000000-0000-4000-8000-0000000000f4', true);
 select set_config('nech.principal_kind', 'human', true);
@@ -11140,6 +11148,8 @@ select set_config('nech.connection_id', '', true);
 select set_config('nech.contact_id', '', true);
 select set_config('nech.auth_mode', 'supabase-jwt', true);
 set local role nech_tenant;
+select is((select count(*)::integer from public.message_reactions), 0,
+  'Reactions respect the visibility of another Workspace');
 select is(
   (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1', true, null))
     || ':' || (select count(*) from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f1')),
@@ -11160,6 +11170,8 @@ reset role;
 select set_config('nech.participant_id', '20000000-0000-4000-8000-0000000000f2', true);
 select set_config('nech.user_id', '30000000-0000-4000-8000-0000000000f2', true);
 set local role nech_tenant;
+select is((select count(*)::integer from public.message_reactions), 0,
+  'Reactions respect the visibility of a former member');
 select is(
   (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f2', true, null))
     || ':' || (select count(*) from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f2')),
@@ -11175,6 +11187,12 @@ select set_config('nech.credential_id', '60000000-0000-4000-8000-0000000000f1', 
 select set_config('nech.contact_id', '50000000-0000-4000-8000-0000000000f1', true);
 select set_config('nech.auth_mode', 'external-contact-token', true);
 set local role nech_tenant;
+select is((select count(*)::integer from public.message_reactions), 2,
+  'Reactions respect the visibility of a guest');
+select is((select outcome from private.change_message_reaction_in_tx('80000000-0000-4000-8000-0000000000f1','👀',true)),
+  'forbidden', 'A guest cannot react before the history window');
+select is((select outcome from private.change_message_reaction_in_tx('80000000-0000-4000-8000-0000000000f2','👀',true)),
+  'ok', 'A guest can react inside the history window');
 select is(
   (select outcome from private.delete_message_with_files_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f2', true, null))
     || ':' || (select count(*) from private.preview_message_deletion_in_tx('70000000-0000-4000-8000-0000000000f1', '80000000-0000-4000-8000-0000000000f2')),

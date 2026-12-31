@@ -28,6 +28,8 @@ const WRITES_WITHOUT_A_TAB_PERSON = [
   "POST /api/connect/[token]/redeem",
   "POST /api/guest/artefacts",
   "POST /api/guest/knowledge",
+  "DELETE /api/guest/messages/reactions",
+  "POST /api/guest/messages/reactions",
   "POST /api/guest/messages",
   "POST /api/guest/session/leave",
   "DELETE /api/guest/session",

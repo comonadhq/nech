@@ -136,6 +136,7 @@ export const say = (
   options: {
     readonly text?: string | null;
     readonly thread?: MessageId;
+    readonly expectedLatestMessageId?: MessageId;
     readonly cause?: MessageId;
     readonly mentions?: readonly ParticipantId[];
     readonly idempotencyKey?: IdempotencyKey;
@@ -146,6 +147,9 @@ export const say = (
     appendOrHoldMessageInTx(tx, by.principal, {
       conversationId,
       idempotencyKey: options.idempotencyKey ?? key(),
+      ...(options.expectedLatestMessageId === undefined
+        ? {}
+        : { expectedLatestMessageId: options.expectedLatestMessageId }),
       blocks:
         options.text === null
           ? []

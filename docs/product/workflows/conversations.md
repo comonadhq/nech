@@ -38,6 +38,14 @@ Failure paths:
 - API failure: the page shows "Workspace temporarily unavailable" with Retry.
 - Refresh failure: the page shows "Unable to refresh conversation" with Retry and disables the composer.
 
+### React to a message
+
+Choose **React** under a message in a chat or thread, then choose 👍, 👀, ✅, ❤️ or 🎉.
+The count beside each reaction includes you when the button is selected.
+Press a reaction to add yours or press it again to remove it. Guests who can send
+messages can react to messages they can see. Each person can use up to 20 different
+reactions on one message. Open chats update without a new message or inbox alert.
+
 ### Browse and join a public channel
 
 Trigger: the sidebar shows "Browse public channels", and Chats shows "Channels that you are not in", when the user is not a member of all public channels.

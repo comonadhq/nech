@@ -56,10 +56,10 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
 (select count(distinct proowner)::int from pg_proc where pronamespace='private'::regnamespace and prosecdef) as owners,
 (select count(*)::int from supabase_migrations.schema_migrations) as migrations`;
     expect(counts).toEqual({
-      tables: 74,
+      tables: 75,
       roles: 25,
       owners: 21,
-      migrations: 75,
+      migrations: 76,
     });
     for (const table of [mcpEventSubscriptions, mcpEventDeliveries]) {
       const { schema, name, columns } = getTableConfig(table);
@@ -71,7 +71,7 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
         columns.map((c) => [c.name, c.notNull]).sort(),
       );
     }
-    expect(Object.keys(publicSchema)).toHaveLength(44);
+    expect(Object.keys(publicSchema)).toHaveLength(45);
     const actions = Object.fromEntries(
       getTableConfig(publicSchema.invitations).foreignKeys.map((key) => [
         key.getName(),
@@ -96,7 +96,14 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       readdirSync(join(root, "migrations")).filter((name) =>
         name.endsWith(".sql"),
       ),
-    ).toHaveLength(75);
+    ).toHaveLength(76);
+    expect(
+      readFileSync(join(root, "schemas/99zzb_message_reactions.sql")),
+    ).toEqual(
+      readFileSync(
+        join(root, "migrations/20270202000100_message_reactions.sql"),
+      ),
+    );
     expect(
       readFileSync(join(root, "schemas/99zz_mcp_event_filters.sql")),
     ).toEqual(

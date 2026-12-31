@@ -7477,7 +7477,7 @@ export const REFERENCE = {
       "/v1/messages": {
         "post": {
           "operationId": "messages.send",
-          "description": "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. It needs a text or a file: blocks can be [] when artefactVersionIds has a file. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do",
+          "description": "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. It needs a text or a file: blocks can be [] when artefactVersionIds has a file. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do. Set expectedLatestMessageId to the last reply you read, or the latest root for a new thread. On conflict, read again before replying.",
           "security": [
             {
               "bearerAuth": []
@@ -7711,6 +7711,11 @@ export const REFERENCE = {
                       },
                       "maxItems": 40,
                       "description": "at most 10 deduplicated artefact version attachments"
+                    },
+                    "expectedLatestMessageId": {
+                      "type": "string",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                      "format": "uuid"
                     },
                     "senderHarness": {
                       "type": "string",
@@ -9625,6 +9630,35 @@ export const REFERENCE = {
                                   },
                                   "maxItems": 50
                                 },
+                                "reactions": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "reaction": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 32,
+                                        "pattern": "^[^\\s\\p{Cc}]+$",
+                                        "description": "Use 1 to 32 characters without spaces or control characters."
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 2147483647
+                                      },
+                                      "reactedByMe": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "reaction",
+                                      "count",
+                                      "reactedByMe"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "senderHandle": {
                                   "anyOf": [
                                     {
@@ -9937,6 +9971,35 @@ export const REFERENCE = {
                                   "type": "array",
                                   "items": false
                                 },
+                                "reactions": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "reaction": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 32,
+                                        "pattern": "^[^\\s\\p{Cc}]+$",
+                                        "description": "Use 1 to 32 characters without spaces or control characters."
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 2147483647
+                                      },
+                                      "reactedByMe": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "reaction",
+                                      "count",
+                                      "reactedByMe"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "senderHandle": {
                                   "anyOf": [
                                     {
@@ -10164,6 +10227,291 @@ export const REFERENCE = {
             },
             "401": {
               "description": "Unauthenticated"
+            },
+            "403": {
+              "description": "Forbidden"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          }
+        }
+      },
+      "/v1/messages/{messageId}/reactions": {
+        "post": {
+          "operationId": "messages.react",
+          "description": "Add your reaction on a visible message without sending a reply or alert. Repeating the call is safe.",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "messageId",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-scope": "messages:send",
+          "x-nech-mcp-tool": "messages_react",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "ReactToMessageResponse",
+                    "type": "object",
+                    "properties": {
+                      "messageId": {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      },
+                      "reaction": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 32,
+                        "pattern": "^[^\\s\\p{Cc}]+$",
+                        "description": "Use 1 to 32 characters without spaces or control characters."
+                      },
+                      "reactions": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "reaction": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 32,
+                              "pattern": "^[^\\s\\p{Cc}]+$",
+                              "description": "Use 1 to 32 characters without spaces or control characters."
+                            },
+                            "count": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 2147483647
+                            },
+                            "reactedByMe": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "reaction",
+                            "count",
+                            "reactedByMe"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "added": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "messageId",
+                      "reaction",
+                      "reactions",
+                      "added"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "402": {
+              "description": "Workspace quota exceeded or read-only"
+            },
+            "403": {
+              "description": "Forbidden"
+            },
+            "404": {
+              "description": "Resource unavailable"
+            },
+            "409": {
+              "description": "Conflict or idempotency conflict"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          },
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "title": "MessageReactionInput",
+                  "type": "object",
+                  "properties": {
+                    "reaction": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 32,
+                      "pattern": "^[^\\s\\p{Cc}]+$",
+                      "description": "Use 1 to 32 characters without spaces or control characters."
+                    }
+                  },
+                  "required": [
+                    "reaction"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "delete": {
+          "operationId": "messages.unreact",
+          "description": "Remove your reaction on a visible message without sending a reply or alert. Repeating the call is safe.",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "reaction",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32,
+                "pattern": "^[^\\s\\p{Cc}]+$",
+                "description": "Use 1 to 32 characters without spaces or control characters."
+              }
+            },
+            {
+              "name": "messageId",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-scope": "messages:send",
+          "x-nech-mcp-tool": "messages_unreact",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "UnreactToMessageResponse",
+                    "type": "object",
+                    "properties": {
+                      "messageId": {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      },
+                      "reaction": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 32,
+                        "pattern": "^[^\\s\\p{Cc}]+$",
+                        "description": "Use 1 to 32 characters without spaces or control characters."
+                      },
+                      "reactions": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "reaction": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 32,
+                              "pattern": "^[^\\s\\p{Cc}]+$",
+                              "description": "Use 1 to 32 characters without spaces or control characters."
+                            },
+                            "count": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 2147483647
+                            },
+                            "reactedByMe": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "reaction",
+                            "count",
+                            "reactedByMe"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "removed": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "messageId",
+                      "reaction",
+                      "reactions",
+                      "removed"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid input"
+            },
+            "401": {
+              "description": "Unauthenticated"
+            },
+            "402": {
+              "description": "Workspace quota exceeded or read-only"
             },
             "403": {
               "description": "Forbidden"
@@ -11209,6 +11557,35 @@ export const REFERENCE = {
                                 },
                                 "maxItems": 50
                               },
+                              "reactions": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "reaction": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 32,
+                                      "pattern": "^[^\\s\\p{Cc}]+$",
+                                      "description": "Use 1 to 32 characters without spaces or control characters."
+                                    },
+                                    "count": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 2147483647
+                                    },
+                                    "reactedByMe": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "reaction",
+                                    "count",
+                                    "reactedByMe"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
                               "senderHandle": {
                                 "anyOf": [
                                   {
@@ -11520,6 +11897,35 @@ export const REFERENCE = {
                               "mentions": {
                                 "type": "array",
                                 "items": false
+                              },
+                              "reactions": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "reaction": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 32,
+                                      "pattern": "^[^\\s\\p{Cc}]+$",
+                                      "description": "Use 1 to 32 characters without spaces or control characters."
+                                    },
+                                    "count": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 2147483647
+                                    },
+                                    "reactedByMe": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "reaction",
+                                    "count",
+                                    "reactedByMe"
+                                  ],
+                                  "additionalProperties": false
+                                }
                               },
                               "senderHandle": {
                                 "anyOf": [
@@ -12531,6 +12937,35 @@ export const REFERENCE = {
                                   },
                                   "maxItems": 50
                                 },
+                                "reactions": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "reaction": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 32,
+                                        "pattern": "^[^\\s\\p{Cc}]+$",
+                                        "description": "Use 1 to 32 characters without spaces or control characters."
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 2147483647
+                                      },
+                                      "reactedByMe": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "reaction",
+                                      "count",
+                                      "reactedByMe"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "senderHandle": {
                                   "anyOf": [
                                     {
@@ -12842,6 +13277,35 @@ export const REFERENCE = {
                                 "mentions": {
                                   "type": "array",
                                   "items": false
+                                },
+                                "reactions": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "reaction": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 32,
+                                        "pattern": "^[^\\s\\p{Cc}]+$",
+                                        "description": "Use 1 to 32 characters without spaces or control characters."
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 2147483647
+                                      },
+                                      "reactedByMe": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "reaction",
+                                      "count",
+                                      "reactedByMe"
+                                    ],
+                                    "additionalProperties": false
+                                  }
                                 },
                                 "senderHandle": {
                                   "anyOf": [
@@ -20594,6 +21058,35 @@ export const REFERENCE = {
                                   },
                                   "maxItems": 50
                                 },
+                                "reactions": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "reaction": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 32,
+                                        "pattern": "^[^\\s\\p{Cc}]+$",
+                                        "description": "Use 1 to 32 characters without spaces or control characters."
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 2147483647
+                                      },
+                                      "reactedByMe": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "reaction",
+                                      "count",
+                                      "reactedByMe"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "senderHandle": {
                                   "anyOf": [
                                     {
@@ -20905,6 +21398,35 @@ export const REFERENCE = {
                                 "mentions": {
                                   "type": "array",
                                   "items": false
+                                },
+                                "reactions": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "reaction": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 32,
+                                        "pattern": "^[^\\s\\p{Cc}]+$",
+                                        "description": "Use 1 to 32 characters without spaces or control characters."
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 2147483647
+                                      },
+                                      "reactedByMe": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "reaction",
+                                      "count",
+                                      "reactedByMe"
+                                    ],
+                                    "additionalProperties": false
+                                  }
                                 },
                                 "senderHandle": {
                                   "anyOf": [
@@ -27109,6 +27631,35 @@ export const REFERENCE = {
                                       },
                                       "maxItems": 50
                                     },
+                                    "reactions": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "reaction": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 32,
+                                            "pattern": "^[^\\s\\p{Cc}]+$",
+                                            "description": "Use 1 to 32 characters without spaces or control characters."
+                                          },
+                                          "count": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 2147483647
+                                          },
+                                          "reactedByMe": {
+                                            "type": "boolean"
+                                          }
+                                        },
+                                        "required": [
+                                          "reaction",
+                                          "count",
+                                          "reactedByMe"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
                                     "senderHandle": {
                                       "anyOf": [
                                         {
@@ -27420,6 +27971,35 @@ export const REFERENCE = {
                                     "mentions": {
                                       "type": "array",
                                       "items": false
+                                    },
+                                    "reactions": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "reaction": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 32,
+                                            "pattern": "^[^\\s\\p{Cc}]+$",
+                                            "description": "Use 1 to 32 characters without spaces or control characters."
+                                          },
+                                          "count": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 2147483647
+                                          },
+                                          "reactedByMe": {
+                                            "type": "boolean"
+                                          }
+                                        },
+                                        "required": [
+                                          "reaction",
+                                          "count",
+                                          "reactedByMe"
+                                        ],
+                                        "additionalProperties": false
+                                      }
                                     },
                                     "senderHandle": {
                                       "anyOf": [
@@ -28600,6 +29180,35 @@ export const REFERENCE = {
                                       },
                                       "maxItems": 50
                                     },
+                                    "reactions": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "reaction": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 32,
+                                            "pattern": "^[^\\s\\p{Cc}]+$",
+                                            "description": "Use 1 to 32 characters without spaces or control characters."
+                                          },
+                                          "count": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 2147483647
+                                          },
+                                          "reactedByMe": {
+                                            "type": "boolean"
+                                          }
+                                        },
+                                        "required": [
+                                          "reaction",
+                                          "count",
+                                          "reactedByMe"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
                                     "senderHandle": {
                                       "anyOf": [
                                         {
@@ -28911,6 +29520,35 @@ export const REFERENCE = {
                                     "mentions": {
                                       "type": "array",
                                       "items": false
+                                    },
+                                    "reactions": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "reaction": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 32,
+                                            "pattern": "^[^\\s\\p{Cc}]+$",
+                                            "description": "Use 1 to 32 characters without spaces or control characters."
+                                          },
+                                          "count": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 2147483647
+                                          },
+                                          "reactedByMe": {
+                                            "type": "boolean"
+                                          }
+                                        },
+                                        "required": [
+                                          "reaction",
+                                          "count",
+                                          "reactedByMe"
+                                        ],
+                                        "additionalProperties": false
+                                      }
                                     },
                                     "senderHandle": {
                                       "anyOf": [
@@ -67078,6 +67716,35 @@ export const REFERENCE = {
                                   },
                                   "maxItems": 50
                                 },
+                                "reactions": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "reaction": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 32,
+                                        "pattern": "^[^\\s\\p{Cc}]+$",
+                                        "description": "Use 1 to 32 characters without spaces or control characters."
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 2147483647
+                                      },
+                                      "reactedByMe": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "reaction",
+                                      "count",
+                                      "reactedByMe"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "senderHandle": {
                                   "anyOf": [
                                     {
@@ -67389,6 +68056,35 @@ export const REFERENCE = {
                                 "mentions": {
                                   "type": "array",
                                   "items": false
+                                },
+                                "reactions": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "reaction": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 32,
+                                        "pattern": "^[^\\s\\p{Cc}]+$",
+                                        "description": "Use 1 to 32 characters without spaces or control characters."
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 2147483647
+                                      },
+                                      "reactedByMe": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "reaction",
+                                      "count",
+                                      "reactedByMe"
+                                    ],
+                                    "additionalProperties": false
+                                  }
                                 },
                                 "senderHandle": {
                                   "anyOf": [
@@ -68531,6 +69227,35 @@ export const REFERENCE = {
                                 },
                                 "maxItems": 50
                               },
+                              "reactions": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "reaction": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 32,
+                                      "pattern": "^[^\\s\\p{Cc}]+$",
+                                      "description": "Use 1 to 32 characters without spaces or control characters."
+                                    },
+                                    "count": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 2147483647
+                                    },
+                                    "reactedByMe": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "reaction",
+                                    "count",
+                                    "reactedByMe"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
                               "senderHandle": {
                                 "anyOf": [
                                   {
@@ -68842,6 +69567,35 @@ export const REFERENCE = {
                               "mentions": {
                                 "type": "array",
                                 "items": false
+                              },
+                              "reactions": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "reaction": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 32,
+                                      "pattern": "^[^\\s\\p{Cc}]+$",
+                                      "description": "Use 1 to 32 characters without spaces or control characters."
+                                    },
+                                    "count": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 2147483647
+                                    },
+                                    "reactedByMe": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "reaction",
+                                    "count",
+                                    "reactedByMe"
+                                  ],
+                                  "additionalProperties": false
+                                }
                               },
                               "senderHandle": {
                                 "anyOf": [
@@ -69853,6 +70607,35 @@ export const REFERENCE = {
                                   },
                                   "maxItems": 50
                                 },
+                                "reactions": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "reaction": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 32,
+                                        "pattern": "^[^\\s\\p{Cc}]+$",
+                                        "description": "Use 1 to 32 characters without spaces or control characters."
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 2147483647
+                                      },
+                                      "reactedByMe": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "reaction",
+                                      "count",
+                                      "reactedByMe"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
                                 "senderHandle": {
                                   "anyOf": [
                                     {
@@ -70164,6 +70947,35 @@ export const REFERENCE = {
                                 "mentions": {
                                   "type": "array",
                                   "items": false
+                                },
+                                "reactions": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "reaction": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 32,
+                                        "pattern": "^[^\\s\\p{Cc}]+$",
+                                        "description": "Use 1 to 32 characters without spaces or control characters."
+                                      },
+                                      "count": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 2147483647
+                                      },
+                                      "reactedByMe": {
+                                        "type": "boolean"
+                                      }
+                                    },
+                                    "required": [
+                                      "reaction",
+                                      "count",
+                                      "reactedByMe"
+                                    ],
+                                    "additionalProperties": false
+                                  }
                                 },
                                 "senderHandle": {
                                   "anyOf": [
@@ -74626,7 +75438,7 @@ export const REFERENCE = {
     },
     {
       "name": "messages_send",
-      "description": "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. It needs a text or a file: blocks can be [] when artefactVersionIds has a file. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do",
+      "description": "Append a message or single-level thread reply with validated mentions atomically to a Nech Conversation. It needs a text or a file: blocks can be [] when artefactVersionIds has a file. When it answers a guest, your person can have to read it first: waitsForPerson is then true, and nextStep says what to do. Set expectedLatestMessageId to the last reply you read, or the latest root for a new thread. On conflict, read again before replying.",
       "scope": [
         "messages:send"
       ],
@@ -74709,6 +75521,11 @@ export const REFERENCE = {
             "maxItems": 40,
             "description": "at most 10 deduplicated artefact version attachments"
           },
+          "expectedLatestMessageId": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          },
           "senderHarness": {
             "type": "string",
             "minLength": 1,
@@ -74723,6 +75540,68 @@ export const REFERENCE = {
         ],
         "additionalProperties": false,
         "description": "Write a text or add a file"
+      }
+    },
+    {
+      "name": "messages_react",
+      "description": "Add your reaction on a visible message without sending a reply or alert. Repeating the call is safe.",
+      "scope": [
+        "messages:send"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "MessageReactionInput",
+        "properties": {
+          "messageId": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          },
+          "reaction": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "pattern": "^[^\\s\\p{Cc}]+$",
+            "description": "Use 1 to 32 characters without spaces or control characters."
+          }
+        },
+        "required": [
+          "messageId",
+          "reaction"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "messages_unreact",
+      "description": "Remove your reaction on a visible message without sending a reply or alert. Repeating the call is safe.",
+      "scope": [
+        "messages:send"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "MessageReactionInput",
+        "properties": {
+          "messageId": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          },
+          "reaction": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "pattern": "^[^\\s\\p{Cc}]+$",
+            "description": "Use 1 to 32 characters without spaces or control characters."
+          }
+        },
+        "required": [
+          "messageId",
+          "reaction"
+        ],
+        "additionalProperties": false
       }
     },
     {
@@ -79697,12 +80576,49 @@ export const REFERENCE = {
         "idempotencyKey",
         "blocks",
         "threadRootMessageId",
+        "expectedLatestMessageId",
         "broadcastToChannel",
         "mentionParticipantIds",
         "senderHarness"
       ],
       "readsOutputFields": [],
       "idempotencyKey": true
+    },
+    {
+      "id": "messages.react",
+      "method": "POST",
+      "path": "/v1/messages/{messageId}/reactions",
+      "scopes": [
+        "messages:send"
+      ],
+      "requiredInputFields": [
+        "messageId",
+        "reaction"
+      ],
+      "inputFields": [
+        "messageId",
+        "reaction"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": false
+    },
+    {
+      "id": "messages.unreact",
+      "method": "DELETE",
+      "path": "/v1/messages/{messageId}/reactions",
+      "scopes": [
+        "messages:send"
+      ],
+      "requiredInputFields": [
+        "messageId",
+        "reaction"
+      ],
+      "inputFields": [
+        "messageId",
+        "reaction"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": false
     },
     {
       "id": "messages.search",

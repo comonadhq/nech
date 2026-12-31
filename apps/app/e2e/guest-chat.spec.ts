@@ -204,7 +204,9 @@ test("[control:guest-drafts] main and two threads keep their text through a send
     const open = async (id: string) =>
       tab
         .getByTestId("guest-message-" + id)
-        .getByRole("button")
+        .getByRole("button", {
+          name: /^(Reply in thread|Open thread \(\d+\))$/,
+        })
         .click();
     const back = async () =>
       tab.getByRole("button", { name: "Back to all messages" }).click();

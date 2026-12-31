@@ -1,0 +1,475 @@
+{
+  "version": 1,
+  "change": "message-reactions",
+  "base": "25f11f83e79a3220242df1744adfceed2b659244",
+  "scope": [
+    {
+      "path": ".astack/archive/mcp-event-filters.json",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": ".astack/message-reactions-links.json",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": ".astack/proof/mcp-event-filters.json",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": ".astack/proof/message-reactions.json",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/api/src/parity.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/api/tests/b02-member-onboarding.test.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/api/tests/b16-doors.test.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/api/tests/b17-acceptance.test.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/api/tests/b17-contact-doors.test.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/api/tests/b21-doors.test.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/api/tests/cli-openapi-conformance.test.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/api/tests/cli-wire-golden.test.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/api/tests/deliveries-inbox.test.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/api/tests/doors.test.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/api/tests/fixtures/cli-wire-golden.v1.json",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/api/tests/mcp-tool-hints.test.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/api/tests/message-reactions.test.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/app/e2e/guest-chat.spec.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/app/e2e/reactions.spec.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/app/src/app/api/guest/messages/reactions/route.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/messages/reactions/route.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/messages/route.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-card.tsx",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-reactions.tsx",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-feed.tsx",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-messages-panel.tsx",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/app/src/components/guest/guest-web-view.tsx",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/app/src/lib/api-client.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell-model.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/app/tests/guest-keeps-messages.test.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/app/tests/shareable-webmcp-s2.test.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/app/tests/tab-person.test.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "apps/web/tests/b24-web.test.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "docs/adr/0080-guarded-replies-and-reactions.md",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "docs/plans/message-reactions.md",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "formal/MessageReactions.cfg",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "formal/MessageReactions.tla",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "packages/application/src/messaging.ts",
+      "obligation": "REACT-01"
+    },
+    {
+      "path": "packages/application/tests/messaging.test.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "packages/db/src/index.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "packages/db/src/messaging.ts",
+      "obligation": "REACT-01"
+    },
+    {
+      "path": "packages/db/src/schema/workspaces.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "packages/db/tests/b02-member-onboarding.test.ts",
+      "obligation": "REACT-03"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "REACT-03"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "REACT-03"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "REACT-03"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "REACT-03"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "REACT-03"
+    },
+    {
+      "path": "packages/db/tests/b23-deletion.test.ts",
+      "obligation": "REACT-03"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "REACT-03"
+    },
+    {
+      "path": "packages/db/tests/message-reactions.test.ts",
+      "obligation": "REACT-03"
+    },
+    {
+      "path": "packages/db/tests/pending-messages-fixture.ts",
+      "obligation": "REACT-03"
+    },
+    {
+      "path": "packages/db/tests/pending-messages-ways.test.ts",
+      "obligation": "REACT-03"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "REACT-03"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "REACT-01"
+    },
+    {
+      "path": "packages/domain/src/messaging.ts",
+      "obligation": "REACT-01"
+    },
+    {
+      "path": "packages/domain/tests/inbox-wait.test.ts",
+      "obligation": "REACT-01"
+    },
+    {
+      "path": "packages/domain/tests/messaging.test.ts",
+      "obligation": "REACT-01"
+    },
+    {
+      "path": "packages/runtime/src/contracts.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "packages/runtime/src/index.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "packages/runtime/src/runtime.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "packages/sdk/cli/src/cli.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "packages/sdk/cli/src/operations.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270202000100_message_reactions.sql",
+      "obligation": "REACT-03"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zzb_message_reactions.sql",
+      "obligation": "REACT-03"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "REACT-03"
+    },
+    {
+      "path": "skills/nech/references/cli.md",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "skills/nech/references/personal-agents.md",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "skills/nech/references/read-and-write.md",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "tests/b21-cli-boundary.test.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "tests/b24-docs-reference.test.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "tests/schema-drift.test.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "tooling/parity-doors.ts",
+      "obligation": "REACT-02"
+    },
+    {
+      "path": "tooling/sdk-pack-smoke.ts",
+      "obligation": "REACT-02"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/message-reactions.md#domain-and-effects",
+    "aggregate": {
+      "path": "packages/domain/src/messaging.ts",
+      "symbol": "SendMessage"
+    },
+    "terms": ["Message", "Thread", "Participant", "Conversation"],
+    "invariants": [
+      {
+        "name": "A new guarded reply checks the latest visible Message before posting or holding.",
+        "modelRef": "Fresh"
+      },
+      {
+        "name": "A repeated key retains its receipt despite a later Message.",
+        "modelRef": "Retry"
+      },
+      {
+        "name": "A reaction cannot create inbox items, outbox events, agent wakes or Message revisions.",
+        "modelRef": "Silent"
+      },
+      {
+        "name": "Membership and Message visibility hold when the reaction changes.",
+        "modelRef": "VisibleOnly"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0080-guarded-replies-and-reactions.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0080-guarded-replies-and-reactions.md",
+        "decision": "D2"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/message-reactions-links.json",
+      "criteria": ["REACT-01", "REACT-02", "REACT-03"]
+    }
+  },
+  "abstraction": {
+    "hides": "The insert checks the expectation under the Conversation lock after replay. Reactions use a separate set and a browser notification.",
+    "callersKnow": [
+      "Name the last Message read, reuse the key for an identical retry and read again on conflict."
+    ],
+    "deletionTest": "Without the insert guard two replies can publish against the same stale read.",
+    "alternatives": [
+      {
+        "name": "Check in the app",
+        "rejectedBecause": "A Message can arrive between that read and the insert."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "appendOrHoldMessageInTx"
+        },
+        "modelAction": "Send"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "changeMessageReactionInTx"
+        },
+        "modelAction": "React"
+      }
+    ],
+    "omitted": ["Database tests check the 20 reaction limit and guest history."]
+  },
+  "model": {
+    "module": "formal/MessageReactions.tla",
+    "config": "formal/MessageReactions.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One caller with a key, one concurrent sender, one Message and two reaction tokens."
+    ],
+    "fairness": [],
+    "invariants": ["TypeOK", "Fresh", "Retry", "Silent", "VisibleOnly"],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/MessageReactions.tla",
+      "action": "Send",
+      "original": "/\\ head = \"original\"",
+      "replacement": "/\\ TRUE",
+      "defect": "N01: Skip the expected Message check.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Fresh"
+      }
+    },
+    {
+      "file": "formal/MessageReactions.tla",
+      "action": "Replay",
+      "original": "/\\ outcome' = outcome",
+      "replacement": "/\\ outcome' = \"conflict\"",
+      "defect": "N02: Reject a replay after the first call.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Retry"
+      }
+    },
+    {
+      "file": "formal/MessageReactions.tla",
+      "action": "React",
+      "original": "/\\ noise' = noise",
+      "replacement": "/\\ noise' = {\"inbox\"}",
+      "defect": "N03: Notify the inbox on reaction.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Silent"
+      }
+    },
+    {
+      "file": "formal/MessageReactions.tla",
+      "action": "React",
+      "original": "/\\ visible",
+      "replacement": "/\\ TRUE",
+      "defect": "N04: Allow a reaction after revocation.",
+      "expect": {
+        "kind": "invariant",
+        "name": "VisibleOnly"
+      }
+    }
+  ],
+  "limits": [
+    "Visibility represents the current scope, membership and history window. Network timing and cache refresh are covered by browser tests."
+  ]
+}

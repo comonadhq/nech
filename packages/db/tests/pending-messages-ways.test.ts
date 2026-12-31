@@ -386,3 +386,34 @@ test("[control:pending-message-own-declined] after I do not know to an own AI, a
     expect(await below(declined.originMessageId)).toBe("sent");
     expect(await below(held.originMessageId)).toBe("waits");
   }));
+
+test("[control:guard-held-reply] a stale reply never reaches Needs you and the same key replays a held reply", () =>
+  fixture(async (f) => {
+    const { alice, ai, chat, guest } = await office(f);
+    const writer = await ai(alice);
+    const room = await chat(alice, writer);
+    const visitor = await guest(room);
+    const root = await idOf(say(f, visitor, room, { text: "Who is coming?" }));
+    const latest = await idOf(
+      say(f, visitor, room, { text: "And when?", thread: root }),
+    );
+    const idempotencyKey = key();
+    const reply = (expectedLatestMessageId: MessageId) =>
+      say(f, writer, room, {
+        thread: root,
+        idempotencyKey,
+        expectedLatestMessageId,
+      });
+    expect(await fateOf(reply(root))).toBe("Conflict");
+    expect(
+      await f.admin`select id from private.pending_answers where workspace_id=${f.ws}`,
+    ).toHaveLength(0);
+    expect(await fateOf(reply(latest))).toBe("waits");
+    await idOf(
+      say(f, visitor, room, { text: "I have to leave soon.", thread: root }),
+    );
+    expect(await fateOf(reply(latest))).toBe("waits");
+    expect(
+      await f.admin`select id from private.pending_answers where workspace_id=${f.ws}`,
+    ).toHaveLength(1);
+  }));

@@ -987,6 +987,18 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 73,
   },
   {
+    id: "react-to-a-message",
+    date: "2026-12-31",
+    label: "New",
+    title: "Give a thumbs up without sending a reply",
+    text: "Choose React under a message. Tap your reaction again to remove it.",
+    points: [
+      "A reaction leaves the inbox quiet.",
+      "Your AI can check for new replies before it sends its own.",
+    ],
+    pullRequest: 301,
+  },
+  {
     id: "reading-sending-and-deciding-are-faster",
     date: "2026-12-25",
     label: "Better",

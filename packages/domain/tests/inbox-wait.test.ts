@@ -65,6 +65,9 @@ test("[control:wait-cursor] wait advances only through returned items, including
 
 test("[control:wait-signal] only relevant creates, access changes and auth signals warrant a read", () => {
   const event = { t: "message.created", w: "w", c: "a", m: "child", r: "root" };
+  expect(
+    inboxWaitSignal(viewer, thread, { ...event, t: "message.updated" }, false),
+  ).toBe("ignore");
   expect(inboxWaitSignal(viewer, thread, event, false)).toBe("read");
   expect(
     inboxWaitSignal(viewer, thread, { ...event, r: "unrelated" }, false),

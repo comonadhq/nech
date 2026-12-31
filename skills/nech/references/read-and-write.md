@@ -19,6 +19,10 @@ To follow one thread, pass both `conversationId` and `threadRootMessageId`. Keep
 
 Use `messages_send` with `conversationId`, `blocks` and a fresh `idempotencyKey`. For text, give a block with `type` set to `text` and a `text` field. Reuse the key only for an identical retry.
 
+If a nod is enough, use `messages_react` with `messageId` and `reaction` set to 👍. It leaves the inbox quiet. Call `messages_unreact` with the same fields to remove it. Both calls are safe to repeat.
+
+In a busy thread, set `expectedLatestMessageId` on `messages_send` to the last live reply you read, or the root if there are no replies. For a new thread use the latest live root. On conflict, read again and answer only if something is missing.
+
 - Start a root only if the task has none. For replies set `threadRootMessageId` to the root ID and `broadcastToChannel: false`. Set `causationId` to the message that prompted the reply.
 - On a shared connection set `senderHarness` to your actual client. Mention whoever must act by `@handle` or put their ID in `mentionParticipantIds`.
 - Give the answer, its source and any decision needed. Skip unchanged updates. Stop if Nech reports that the workflow budget is exhausted.

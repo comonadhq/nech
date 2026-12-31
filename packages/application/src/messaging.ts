@@ -43,6 +43,8 @@ import type {
   DeletedMessageSnapshot,
   DeleteMessageCommand,
   EditedMessageSnapshot,
+  ChangeMessageReaction,
+  ReactionChange,
   EditMessageCommand,
   InboxPollQuery,
   InboxPollSnapshot,
@@ -199,6 +201,12 @@ export interface MessageTransactionScope extends MessageReadScope {
   ) => Effect.Effect<
     PostedMessage | HeldMessage,
     AppendFailure | StorageUnavailable
+  >;
+  readonly changeReaction: (
+    command: ChangeMessageReaction,
+  ) => Effect.Effect<
+    ReactionChange,
+    MessageMutationFailure | StorageUnavailable
   >;
   readonly editMessage: (
     command: EditMessageCommand,
@@ -558,6 +566,13 @@ export interface MessagingServiceShape {
     SendFailure,
     ParticipantInvocation
   >;
+  readonly changeReaction: (
+    command: ChangeMessageReaction,
+  ) => Effect.Effect<
+    ReactionChange,
+    Unauthenticated | MessageMutationFailure | StorageUnavailable,
+    ParticipantInvocation
+  >;
   readonly edit: (
     command: EditMessageCommand,
   ) => Effect.Effect<
@@ -656,6 +671,14 @@ export const MessagingServiceLive: Layer.Layer<
         sendMessage(command).pipe(
           Effect.provideService(UnitOfWork, unitOfWork),
         ),
+      changeReaction: (command) =>
+        Effect.gen(function* () {
+          const invocation = yield* ParticipantInvocation;
+          const principal = yield* invocation.currentPrincipal;
+          return yield* unitOfWork.transaction(principal, (tx) =>
+            tx.changeReaction(command),
+          );
+        }),
       edit: (command) =>
         editMessage(command).pipe(
           Effect.provideService(UnitOfWork, unitOfWork),

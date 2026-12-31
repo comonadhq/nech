@@ -34,6 +34,9 @@ import {
   type DeletedFileResult,
   type FileStaysBecause,
   type PictureShape,
+  type ChangeMessageReaction,
+  type ReactionChange,
+  type ReactionSummary,
   type InboxPollQuery,
   type SharedFileState,
 } from "@nech/domain";
@@ -66,6 +69,7 @@ import {
   connections,
   conversations,
   inboxItems,
+  messageReactions,
   messageMentions,
   messageRevisions,
   messages,
@@ -292,6 +296,7 @@ function isMessageSenderKind(value: unknown): value is MessageSenderKind {
 }
 
 interface HydratedMessageRecordFields {
+  readonly reactions?: readonly ReactionSummary[];
   readonly senderHandle: string | null;
   readonly senderKind?: MessageSenderKind | undefined;
   readonly senderPrimaryProvider?: string | null | undefined;
@@ -328,6 +333,7 @@ export interface WebhookEventToClaim {
 }
 
 export interface MessageToAppend {
+  readonly expectedLatestMessageId?: MessageId;
   readonly conversationId: ConversationId;
   readonly idempotencyKey: IdempotencyKey;
   readonly blocks: readonly TextBlock[];
@@ -370,6 +376,7 @@ export interface HeldMessage {
 }
 
 export type AppendFailure =
+  | { readonly _tag: "Conflict"; readonly reason: string }
   | PolicyBudgetDbFailure
   | { readonly _tag: "InvalidInput"; readonly reason: string }
   | { readonly _tag: "Forbidden"; readonly reason: string }
@@ -1675,6 +1682,102 @@ function describeSharedFiles(
   return { ...record, blocks: [describe(first), ...rest.map(describe)] };
 }
 
+async function readReactions(
+  tx: RlsTx,
+  workspaceId: WorkspaceId,
+  ids: readonly string[],
+) {
+  const byMessage = new Map<string, ReactionSummary[]>();
+  if (ids.length === 0) return byMessage;
+  const { messageId, reaction, participantId } = messageReactions;
+  const rows = await tx
+    .select({
+      messageId,
+      reaction,
+      count: sql<number>`count(*)::integer`,
+      reactedByMe: sql<boolean>`bool_or(${participantId} = (select private.current_participant_id()))`,
+    })
+    .from(messageReactions)
+    .where(
+      and(
+        eq(messageReactions.workspaceId, workspaceId),
+        inArray(messageId, ids),
+      ),
+    )
+    .groupBy(messageId, reaction)
+    .orderBy(messageId, sql`min(${messageReactions.createdAt})`, reaction);
+  for (const row of rows) {
+    const list = byMessage.get(row.messageId) ?? [];
+    list.push({
+      reaction: row.reaction,
+      count: row.count,
+      reactedByMe: row.reactedByMe,
+    });
+    byMessage.set(row.messageId, list);
+  }
+  return byMessage;
+}
+
+export async function changeMessageReactionInTx(
+  tx: RlsTx,
+  principal: ParticipantPrincipal,
+  command: ChangeMessageReaction,
+): Promise<Result<ReactionChange, MessageMutationFailure | StorageFailure>> {
+  await tx.execute(sql`set local lock_timeout = '2s'`);
+  await tx.execute(sql`set local statement_timeout = '5s'`);
+  const [row] = await tx.execute(
+    sql`select outcome,changed from private.change_message_reaction_in_tx(${command.messageId}::uuid,${command.reaction}::text,${command.action === "add"}::boolean)`,
+  );
+  if (isRecord(row)) {
+    switch (row.outcome) {
+      case "ok":
+        if (typeof row.changed === "boolean") {
+          const summaries = await readReactions(tx, principal.workspaceId, [
+            command.messageId,
+          ]);
+          return {
+            ok: true,
+            value: {
+              changed: row.changed,
+              reactions: summaries.get(command.messageId) ?? [],
+            },
+          };
+        }
+        break;
+      case "limit":
+        return {
+          ok: false,
+          error: {
+            _tag: "Conflict",
+            reason:
+              "You can use up to 20 reactions on one message. Remove one before adding another.",
+          },
+        };
+      case "forbidden":
+        return {
+          ok: false,
+          error: {
+            _tag: "Forbidden",
+            reason: "You cannot react to this message.",
+          },
+        };
+      case "invalid_input":
+        return {
+          ok: false,
+          error: {
+            _tag: "InvalidInput",
+            reason:
+              "Use 1 to 32 characters without spaces or control characters.",
+          },
+        };
+    }
+  }
+  return {
+    ok: false,
+    error: { _tag: "StorageUnavailable", reason: "Invalid reaction receipt" },
+  };
+}
+
 export async function hydrateConversationMessagesInTx(
   tx: RlsTx,
   workspaceId: WorkspaceId,
@@ -1781,6 +1884,7 @@ export async function hydrateConversationMessagesInTx(
   );
   if (!sharedFilesResult.ok) return sharedFilesResult;
 
+  const reactions = await readReactions(tx, workspaceId, liveIds);
   const authCheck = await assertMessageReadActiveInTx(tx);
   if (!authCheck.ok) return authCheck;
 
@@ -1806,7 +1910,12 @@ export async function hydrateConversationMessagesInTx(
       latestResult.value,
       senderHarnessesResult.value,
       mentionsResult.value,
-    ),
+    ).map((message) => {
+      const summary = reactions.get(message.id);
+      return summary === undefined
+        ? message
+        : { ...message, reactions: summary };
+    }),
   };
 }
 
@@ -2156,7 +2265,7 @@ async function runAppendInTx(
         broadcast_to_channel,
         mention_participant_ids,
         private.did_replace_reply(${input.threadRootMessageId ?? null}::uuid) as did_replace_reply
-      from ${append}(
+      from ${input.expectedLatestMessageId === undefined ? append : sql`private.append_guarded_message_in_tx`}(
         ${input.conversationId}::uuid,
         ${input.idempotencyKey}::text,
         ${payloadHash}::text,
@@ -2170,7 +2279,7 @@ async function runAppendInTx(
         ${artefactVersionLiteral}::uuid[],
         ${input.causationId ?? null}::uuid,
         ${input.correlationId ?? null}::uuid,
-        ${normalizedSenderHarness ?? null}::text
+        ${normalizedSenderHarness ?? null}::text${input.expectedLatestMessageId === undefined ? sql`` : sql`, ${input.expectedLatestMessageId}::uuid`}
       )`,
     );
   } catch (error) {
@@ -2196,6 +2305,21 @@ async function runAppendInTx(
     case "ok":
     case "person_changed":
       break;
+    case "latest_changed": {
+      const where = input.threadRootMessageId ? "thread" : "conversation";
+      const latest =
+        typeof row.message_id === "string"
+          ? `The latest message is ${row.message_id}.`
+          : "There is no visible message.";
+      return {
+        ok: false,
+        error: {
+          _tag: "Conflict",
+          reason: `This ${where} changed. ${latest} Read it again before replying.`,
+        },
+      };
+    }
+
     case "waits_for_person":
     case "message_already_waits":
       return {

@@ -18,6 +18,10 @@ import {
   POST as guestMessagesPost,
 } from "../src/app/api/guest/messages/route";
 import {
+  POST as guestReact,
+  DELETE as guestUnreact,
+} from "../src/app/api/guest/messages/reactions/route";
+import {
   DELETE as guestSessionDelete,
   GET as guestSessionGet,
 } from "../src/app/api/guest/session/route";
@@ -980,6 +984,27 @@ describe("shareable-webmcp-links S2", () => {
       expect(replacedRes.status).toBe(409);
       expect(calls).toHaveLength(0);
       assertSixPrivacyHeaders(replacedRes);
+
+      for (const [method, change] of [
+        ["POST", guestReact],
+        ["DELETE", guestUnreact],
+      ] as const) {
+        const replaced = await change(
+          new NextRequest(`${ORIGIN}/api/guest/messages/reactions`, {
+            method,
+            headers: {
+              origin: ORIGIN,
+              cookie: cookieHeader,
+              [GUEST_CONTACT_HEADER]: OTHER_CONTACT_ID,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ messageId: OTHER_ROOT_ID, reaction: "👍" }),
+          }),
+        );
+        expect(replaced.status).toBe(409);
+        assertSixPrivacyHeaders(replaced);
+        expect(calls).toHaveLength(0);
+      }
 
       const wrongThreadWrite = await guestMessagesPost(
         new NextRequest(`${ORIGIN}/api/guest/messages`, {
@@ -2104,6 +2129,7 @@ describe("shareable-webmcp-links S2", () => {
         attachableArtefacts: [],
         onDraftChange: () => undefined,
         onSelectThread: () => undefined,
+        onReaction: () => {},
         onSendMessage: async () => ({ ok: true }) as const,
       }),
     );
@@ -2873,6 +2899,7 @@ describe("shareable-webmcp-links S2", () => {
         attachableArtefacts: [],
         onDraftChange: () => undefined,
         onSelectThread: () => undefined,
+        onReaction: () => {},
         onSendMessage: async () => ({ ok: true }) as const,
       }),
     );
@@ -2948,6 +2975,7 @@ describe("shareable-webmcp-links S2", () => {
         attachableArtefacts: [],
         onDraftChange: () => undefined,
         onSelectThread: () => undefined,
+        onReaction: () => {},
         onSendMessage: async () => ({ ok: true }) as const,
       }),
     );

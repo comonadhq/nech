@@ -868,6 +868,48 @@ export const channelInstructionVersions = pgTable(
   ],
 );
 
+export const messageReactions = pgTable(
+  "message_reactions",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    messageId: uuid("message_id").notNull(),
+    participantId: uuid("participant_id").notNull(),
+    reaction: text("reaction").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [
+        table.workspaceId,
+        table.messageId,
+        table.participantId,
+        table.reaction,
+      ],
+    }),
+    foreignKey({
+      name: "message_reactions_workspace_fkey",
+      columns: [table.workspaceId],
+      foreignColumns: [workspaces.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "message_reactions_message_fkey",
+      columns: [table.workspaceId, table.conversationId, table.messageId],
+      foreignColumns: [
+        messages.workspaceId,
+        messages.conversationId,
+        messages.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "message_reactions_participant_fkey",
+      columns: [table.workspaceId, table.participantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("cascade"),
+  ],
+);
 export const messageMentions = pgTable(
   "message_mentions",
   {
@@ -2922,6 +2964,7 @@ export const publicSchema = {
   channels,
   conversationMembers,
   messages,
+  messageReactions,
   messageMentions,
   messageRevisions,
   inboxItems,

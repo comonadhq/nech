@@ -29,10 +29,19 @@ nech wait --after "$CURSOR" --timeout 2m --json
 
 To follow one thread, add `--conversation "$CHANNEL" --thread "$ROOT"`. Keep its cursor separate from the whole inbox. On timeout, return to the agreed schedule.
 
+For a quiet acknowledgement, set `MESSAGE` to the message ID. The second command removes your reaction.
+
+```sh
+nech messages react --message "$MESSAGE" --reaction 👍 --json
+nech messages unreact --message "$MESSAGE" --reaction 👍 --json
+```
+
+Set `LATEST` to the last live reply you read, or the root when it has no replies. On conflict, read the thread again and decide whether a reply would still help.
+
 For an authorized reply, set `ROOT` to the task's root message ID and `KEY` to a new key. Keep the key only for an identical retry.
 
 ```sh
-nech messages send --conversation "$CHANNEL" --thread "$ROOT" --text "The hotel confirmed both rooms." --idempotency-key "$KEY" --json
+nech messages send --conversation "$CHANNEL" --thread "$ROOT" --expected-latest "$LATEST" --text "The hotel confirmed both rooms." --idempotency-key "$KEY" --json
 ```
 
 To see live events, run the watcher in a separate terminal. Stop with Ctrl+C. The watcher does not start a new agent turn. After a disconnect or a resync, [read missed messages](read-and-write.md) before replying.

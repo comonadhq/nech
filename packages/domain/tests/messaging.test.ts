@@ -27,6 +27,7 @@ import {
   parseSendMessageCommand,
   RenameWorkspaceInputSchema,
   SendMessageInputSchema,
+  MessageReactionInputSchema,
   SendMessageResponseSchema,
   StoredBlocksSchema,
   toConversationMessageWireRecord,
@@ -1195,4 +1196,32 @@ describe("packages/domain messaging contracts and aggregate", () => {
     const delivery = toDeliveryMessageWireRecord(hydrated);
     expect("senderHarness" in delivery).toBe(false);
   });
+});
+
+test("reaction tokens allow up to 32 Unicode characters without spaces or controls", () => {
+  const valid = Schema.is(MessageReactionInputSchema);
+  const messageId = randomUUID();
+  for (const reaction of ["❤️", "👍".repeat(32), "👩‍💻"])
+    expect(valid({ messageId, reaction })).toBe(true);
+  for (const reaction of [
+    "",
+    "x y",
+    "\na",
+    "\u0085",
+    "👍".repeat(33),
+    "a\u00a0b",
+  ])
+    expect(valid({ messageId, reaction })).toBe(false);
+});
+test("a guarded send keeps the expected message", async () => {
+  const expectedLatestMessageId = randomUUID();
+  const command = await Effect.runPromise(
+    parseSendMessageCommand({
+      conversationId: randomUUID(),
+      blocks: [{ type: "text", text: "hello" }],
+      idempotencyKey: "send-once",
+      expectedLatestMessageId,
+    }),
+  );
+  expect(String(command.expectedLatestMessageId)).toBe(expectedLatestMessageId);
 });

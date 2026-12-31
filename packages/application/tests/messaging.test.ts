@@ -125,6 +125,7 @@ describe("packages/application MessagingService and UnitOfWork seam", () => {
         Effect.fail(new Forbidden({ reason: "not used in send test" }));
       return {
         appendMessage: () => appendResult,
+        changeReaction: notUsed,
         editMessage: notUsed,
         deleteMessage: notUsed,
         previewMessageDeletion: notUsed,
@@ -231,6 +232,7 @@ describe("packages/application MessagingService and UnitOfWork seam", () => {
       const deny = () => Effect.fail(new Forbidden({ reason: "not a member" }));
       return {
         appendMessage: deny,
+        changeReaction: deny,
         editMessage: deny,
         deleteMessage: deny,
         previewMessageDeletion: deny,

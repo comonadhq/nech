@@ -21,6 +21,7 @@ import {
   type BlockBesideFiles,
 } from "../../lib/rich-message";
 import type { FileSurface } from "../../lib/shared-files";
+import { MessageReactions } from "../feed/message-reactions";
 import { SenderBadge } from "../feed/sender-badge";
 import { MessageFiles } from "../files/message-files";
 import { PictureGallery } from "../files/picture-gallery";
@@ -99,6 +100,7 @@ export function GuestFeed({
   loading,
   sending,
   error,
+  onReaction,
   onSelectThread,
   history,
 }: GuestMessagesPanelProps): React.JSX.Element {
@@ -337,6 +339,18 @@ export function GuestFeed({
                           }
                         })
                       )}
+                      {msg.status === "live" &&
+                      msg.blocks[0].type !== "redacted" ? (
+                        <MessageReactions
+                          message={msg}
+                          canSend={session.scopes.includes("messages:send")}
+                          target={{
+                            kind: "guest",
+                            contactId: session.contactId,
+                          }}
+                          onMutated={onReaction}
+                        />
+                      ) : null}
                     </div>
                   </li>
                 );

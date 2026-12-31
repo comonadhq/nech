@@ -254,6 +254,8 @@ const wireFlags = new Map(
     afterSequence: "after",
     afterCursor: "after",
     timeoutSeconds: "timeout",
+    expectedLatestMessageId: "expected-latest",
+    messageId: "message",
     threadRootMessageId: "thread",
     broadcastToChannel: "broadcast",
     mentionParticipantIds: "mention",

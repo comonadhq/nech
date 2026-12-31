@@ -11,6 +11,7 @@ import type {
   ListMessageRevisionsResponseDto,
   MarkConversationReadResponseDto,
   MessageKindDto,
+  ReactToMessageResponseDto,
   MessageMentionDto,
   MessageRevisionDto,
   RequestRefBlockDto,
@@ -51,6 +52,7 @@ export type WebThreadReplyPreview = NonNullable<
 
 export type WebConversationMessage =
   | {
+      readonly reactions?: ReactToMessageResponseDto["reactions"];
       readonly status: "live" | "redacted";
       readonly id: string;
       readonly conversationId: string;
@@ -836,6 +838,21 @@ function parseActiveConversation(
   return { ok: false };
 }
 
+export function isReactionList(
+  value: unknown,
+): value is ReactToMessageResponseDto["reactions"] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (item) =>
+        isRecord(item) &&
+        typeof item.reaction === "string" &&
+        isNonNegativeInt(item.count) &&
+        item.count > 0 &&
+        typeof item.reactedByMe === "boolean",
+    )
+  );
+}
 export function parseConversationMessage(
   value: unknown,
 ): WebConversationMessage | undefined {
@@ -899,11 +916,13 @@ export function parseConversationMessage(
     if (
       value.deletedAt !== null ||
       blocks === undefined ||
+      (value.reactions !== undefined && !isReactionList(value.reactions)) ||
       mentions === undefined
     ) {
       return undefined;
     }
     return {
+      ...(value.reactions === undefined ? {} : { reactions: value.reactions }),
       status: value.status,
       id: value.id,
       conversationId: value.conversationId,

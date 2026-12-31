@@ -3656,7 +3656,13 @@ export async function* runDoorParitySections(
           buildAuthHeaders(fixture.sendOnlyToken, fixture.workspaceId),
           rawTexts,
         )
-      : ["messages_send", "messages_edit", "messages_delete"];
+      : [
+          "messages_send",
+          "messages_react",
+          "messages_unreact",
+          "messages_edit",
+          "messages_delete",
+        ];
   const preB11ToolNames =
     fixture.preB11AgentToken !== undefined
       ? await listMcpToolNames(
@@ -3757,6 +3763,8 @@ export async function* runDoorParitySections(
     readOnlyToolNames.includes("inbox_wait") &&
     readOnlyToolNames.includes("inbox_poll") &&
     !readOnlyToolNames.includes("messages_send") &&
+    !readOnlyToolNames.includes("messages_react") &&
+    !readOnlyToolNames.includes("messages_unreact") &&
     !readOnlyToolNames.includes("messages_edit") &&
     !readOnlyToolNames.includes("messages_delete") &&
     !readOnlyToolNames.includes("channels_create") &&
@@ -3767,6 +3775,8 @@ export async function* runDoorParitySections(
     allKnowledgeMcpTools.every((tool) => !readOnlyToolNames.includes(tool)) &&
     allMemoryMcpTools.every((tool) => !readOnlyToolNames.includes(tool)) &&
     sendOnlyToolNames.includes("messages_send") &&
+    sendOnlyToolNames.includes("messages_react") &&
+    sendOnlyToolNames.includes("messages_unreact") &&
     sendOnlyToolNames.includes("messages_edit") &&
     sendOnlyToolNames.includes("messages_delete") &&
     !sendOnlyToolNames.includes("workspaces_shell") &&
@@ -4284,6 +4294,57 @@ export async function* runDoorParitySections(
         ? "all 3 doors converged on monotonic read cursor with 0 unread"
         : "mismatch across doors on conversations.markRead",
     });
+
+    for (const [method, operation, result] of [
+      ["POST", "react", "added"],
+      ["DELETE", "unreact", "removed"],
+    ] as const) {
+      const input = { messageId: b06RootId, reaction: "👍" };
+      const outcomes = {
+        trpc: await callGenericTrpcDoor(
+          app,
+          "mutation",
+          `messages.${operation}`,
+          humanHeaders,
+          input,
+        ),
+        rest: await callGenericRestDoor(
+          app,
+          method,
+          `/v1/messages/${b06RootId}/reactions`,
+          humanHeaders,
+          { reaction: input.reaction },
+        ),
+        mcp: await callGenericMcpDoor(
+          app,
+          `messages_${operation}`,
+          humanHeaders,
+          input,
+        ),
+      };
+      rawTexts.push(
+        outcomes.trpc.rawText,
+        outcomes.rest.rawText,
+        outcomes.mcp.rawText,
+      );
+      const matched = Object.entries(outcomes).every(
+        ([door, outcome]) =>
+          outcome.ok &&
+          isRecord(outcome.body) &&
+          outcome.body[result] === (door === "trpc") &&
+          outcome.body.messageId === b06RootId &&
+          Array.isArray(outcome.body.reactions) &&
+          outcome.body.reactions.length === (operation === "react" ? 1 : 0),
+      );
+      cases.push({
+        name: `messages-${operation}-parity`,
+        matched,
+        outcomes,
+        detail: matched
+          ? "All three calls returned the same reaction counts after one change"
+          : `Mismatch on messages.${operation}`,
+      });
+    }
 
     const deleteOutcomes = {
       trpc: await callGenericTrpcDoor(

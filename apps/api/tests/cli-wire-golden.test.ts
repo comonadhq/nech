@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { Effect, Schema } from "effect";
 import {
   SendMessageInputSchema,
+  MessageReactionInputSchema,
   CreateRequestInputSchema,
   AcceptRequestInputSchema,
   DeclineRequestInputSchema,
@@ -143,6 +144,7 @@ const decoders = new Map<string, (raw: unknown) => unknown>([
     (raw) => Effect.runPromise(revokeMyAdapterBindingContract.decodeInput(raw)),
   ],
   ["/v1/messages", strict(SendMessageInputSchema)],
+  ["/v1/messages/{messageId}/reactions", strict(MessageReactionInputSchema)],
   ["/v1/requests", strict(CreateRequestInputSchema)],
   ["/v1/requests/accept", strict(AcceptRequestInputSchema)],
   ["/v1/requests/decline", strict(DeclineRequestInputSchema)],
@@ -242,8 +244,10 @@ const cases = [
   `messages list ${conversation}`,
   `messages thread ${id} ${conversation} --after 1 --limit 3`,
   write(
-    `${send} --thread ${id} --broadcast --mention ${id} --mention ${second} --sender-harness claude-code`,
+    `${send} --thread ${id} --expected-latest ${second} --broadcast --mention ${id} --mention ${second} --sender-harness claude-code`,
   ),
+  `messages react --message ${id} --reaction 👍`,
+  `messages unreact --message ${id} --reaction 👍`,
   write("messages send --conversation #general --text-stdin --mention @Alex"),
   `messages search plan ${conversation} --sender @Alex --limit 10`,
   "inbox poll --after 22 --unread-only --limit 5",

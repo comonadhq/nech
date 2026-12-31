@@ -243,6 +243,9 @@ import {
   type PreviewMessageDeletionResponse,
   type DeliveryAdminDomainFailure,
   type DestinationPolicyOptions,
+  type ReactToMessageResponse,
+  type UnreactToMessageResponse,
+  parseMessageReaction,
   type EditMessageResponse,
   type ExportHandoffResponse,
   type ExtractMemoriesResponse,
@@ -433,6 +436,8 @@ import {
   decodeDeleteMessageInput,
   decodePreviewMessageDeletionInput,
   decodeDisputeMemoryInput,
+  reactToMessageContract,
+  unreactToMessageContract,
   decodeEditMessageInput,
   decodeExportHandoffInput,
   decodeExtractMemoriesInput,
@@ -1661,6 +1666,16 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunPostMessageOptions,
   ) => Promise<Result<SendMessageResponse, PostMessageFailure>>;
+  readonly runReactToMessage: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ReactToMessageResponse, MessageOperationFailure>>;
+  readonly runUnreactToMessage: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<UnreactToMessageResponse, MessageOperationFailure>>;
   readonly runEditMessage: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -3552,6 +3567,42 @@ export function createProcessRuntime(
       );
     },
 
+    runReactToMessage: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const input = yield* reactToMessageContract.decodeInput(rawInput);
+          const command = yield* parseMessageReaction(input, "add");
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.changeReaction(command);
+          return yield* reactToMessageContract.encodeOutput({
+            messageId: command.messageId,
+            reaction: command.reaction,
+            added: result.changed,
+            reactions: result.reactions,
+          });
+        }),
+        "reaction add interrupted or failed",
+        options,
+      ),
+    runUnreactToMessage: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const input = yield* unreactToMessageContract.decodeInput(rawInput);
+          const command = yield* parseMessageReaction(input, "remove");
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.changeReaction(command);
+          return yield* unreactToMessageContract.encodeOutput({
+            messageId: command.messageId,
+            reaction: command.reaction,
+            removed: result.changed,
+            reactions: result.reactions,
+          });
+        }),
+        "reaction remove interrupted or failed",
+        options,
+      ),
     runEditMessage: (principal, rawInput, options) => {
       const program = decodeEditMessageInput(rawInput).pipe(
         Effect.flatMap((command) =>

@@ -322,10 +322,25 @@ export const CLI_OPERATIONS: readonly CliOperation[] = [
     ["conversationId", "idempotencyKey", "blocks"],
     [
       "threadRootMessageId",
+      "expectedLatestMessageId",
       "broadcastToChannel",
       "mentionParticipantIds",
       "senderHarness",
     ],
+  ),
+  door(
+    "messages.react",
+    "POST",
+    "/v1/messages/{messageId}/reactions",
+    ["messages:send"],
+    ["messageId", "reaction"],
+  ),
+  door(
+    "messages.unreact",
+    "DELETE",
+    "/v1/messages/{messageId}/reactions",
+    ["messages:send"],
+    ["messageId", "reaction"],
   ),
   door(
     "messages.search",

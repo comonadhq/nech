@@ -30,6 +30,7 @@ import {
 } from "./message-card-actions";
 import { submitMessageEdit } from "./message-card-api";
 import { MessageCardGutter, MessageCardHeader } from "./message-card-header";
+import { MessageReactions } from "./message-reactions";
 import { MessageEditForm } from "./message-edit-form";
 import { useMessageDeletion } from "./use-message-deletion";
 import { useMessageRedaction } from "./use-message-redaction";
@@ -311,6 +312,18 @@ export function MessageCard({
             />
           )}
 
+          {edit === null && message.status === "live" && !isRedacted ? (
+            <MessageReactions
+              message={message}
+              canSend={!isArchived && view.viewer.canSend}
+              target={{
+                kind: "workspace",
+                workspaceSlug,
+                workspaceId: view.workspace.id,
+              }}
+              onMutated={onMutated}
+            />
+          ) : null}
           <MessageCardLatestReply
             inThreadView={inThreadView}
             latestReply={message.latestReply}
