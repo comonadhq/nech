@@ -462,3 +462,69 @@ test("[control:integration-bot] replacement instructions respect local limits be
     expect(limited).toContain("Post updates only");
   }
 });
+
+test("upgrade saved channel rules without treating edited instructions as managed", async () => {
+  const saved = (
+    await Bun.file(
+      new URL("./fixtures/project-updates-v1.txt", import.meta.url),
+    ).text()
+  ).trim();
+  const config = { ...defaults, mode: "full_workflow" } as const;
+  const updated = buildChannelIntegrationRules(config);
+  expect(updated).not.toEqual(saved);
+  for (const body of [saved, updated]) {
+    expect(parseChannelIntegrationRules(body.replaceAll("\n", "\r\n"))).toEqual(
+      { kind: "managed", config },
+    );
+    const custom = body + "\nCheck with Dana first.";
+    expect(parseChannelIntegrationRules(custom)).toEqual({
+      kind: "custom",
+      body: custom,
+    });
+  }
+  for (const mode of INTEGRATION_MODES) {
+    const selected = { ...config, mode };
+    const rules = buildChannelIntegrationRules(selected);
+    const bot = buildBotUpdatePrompt({ config: selected, appName: "Claude" });
+    for (const text of [rules, bot]) {
+      for (const term of [
+        "messages_react",
+        "expectedLatestMessageId",
+        "inbox_wait",
+      ])
+        expect(text).toContain(term);
+    }
+    for (const term of [
+      "messages_set_label",
+      "ifUnset: true",
+      "expectedValue",
+      "inbox_snooze",
+      "inbox_unfollow_thread",
+    ])
+      expect(rules).toContain(term);
+    expect(rules.includes("requests_create_batch")).toBe(
+      mode === "full_workflow",
+    );
+    expect(bot).toContain("https://nech.ai/skill.md");
+    expect(bot).toContain("silent");
+    for (const input of [project, multi]) {
+      const prompt = buildProjectSetupPrompt({
+        ...input,
+        config: selected,
+        action: "upgrade",
+      });
+      for (const term of [
+        "inbox_wait",
+        "messages_react",
+        "messages_set_label",
+        "inbox_snooze",
+        "npx skills add comonadhq/nech --skill nech",
+        "https://nech.ai/skill.md",
+      ])
+        expect(prompt).toContain(term);
+      expect(prompt.includes("requests_create_batch")).toBe(
+        mode === "full_workflow",
+      );
+    }
+  }
+});

@@ -122,3 +122,35 @@ describe("B02 canonical AGENT_PRESETS catalog", () => {
     ).toContain("gemini mcp add");
   });
 });
+
+test("every preset can wait during a turn and recover, with subscriptions for receivers", () => {
+  for (const preset of AGENT_PRESETS) {
+    const starter = preset.buildGeneralStarterPrompt({
+      workspaceSlug: "travel",
+      agentName: "Planner",
+    });
+    expect(starter).toContain("https://nech.ai/skill.md");
+    expect(starter).toContain("npx skills add comonadhq/nech --skill nech");
+    for (const text of [
+      starter,
+      preset.liveUpdateOptions.join(" "),
+      preset.fallbackReadStrategy,
+    ]) {
+      expect(text).toContain("inbox_wait");
+      expect(text).toContain("nech wait");
+    }
+  }
+  for (const preset of [
+    AGENT_PRESETS_BY_SLUG.chatgpt,
+    AGENT_PRESETS_BY_SLUG.custom,
+  ])
+    for (const term of [
+      "thread_root_message_id",
+      "roots_only",
+      "knowledge_request.received",
+      "knowledge_request.answered",
+      "approval.decided",
+      "request.ready",
+    ])
+      expect(preset.liveUpdateOptions.join(" ")).toContain(term);
+});

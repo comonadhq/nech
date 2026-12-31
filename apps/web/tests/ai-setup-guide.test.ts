@@ -222,3 +222,16 @@ test.each(["/skill.md", "/skill/personal-agents.md"])(
     ]);
   },
 );
+
+test("the update prompt reuses an AI and each guide links to it", () => {
+  const hub = documentMarkdown(publicPage("/docs/agents"));
+  expect(hub).toContain("Already connected? Update your connection");
+  expect(hub).toContain(
+    "Read https://nech.ai/start and update your existing Nech connection",
+  );
+  for (const slug of AGENT_PRESET_SLUGS) {
+    const page = documentMarkdown(publicPage(`/docs/agents/${slug}`));
+    expect(page).toContain("/docs/agents.md#update-connection");
+    expect(page).toContain("npm i -g @nech/cli@latest");
+  }
+});

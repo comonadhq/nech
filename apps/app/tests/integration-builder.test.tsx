@@ -258,3 +258,27 @@ test("loading rules after a lost reply keeps the text of the uncertain publish",
   expect(app.text()).toContain("Nech does not know if your text is published");
   expect(memory.read("general")).toEqual({ body: rules, version: 0, save });
 });
+
+test("the owner can load updated rules without changing a saved preference", async () => {
+  const old = (
+    await Bun.file(
+      new URL(
+        "../../../packages/contracts/tests/fixtures/project-updates-v1.txt",
+        import.meta.url,
+      ),
+    ).text()
+  ).trim();
+  const { app, memory } = await show(old);
+  expect(app.text()).toContain("Live v1");
+  expect(app.get(field).value).toBe(old);
+  expect(app.has(load)).toBe(true);
+  await app.press(load);
+  expect(memory.read("general")?.body).toBe(
+    buildChannelIntegrationRules({
+      ...DEFAULT_INTEGRATION_CONFIG,
+      mode: "full_workflow",
+    }),
+  );
+  expect(app.textOf("instruction-version-1")).toContain("Ask with ask_agent.");
+  expect(app.isOff("Publish v2")).toBe(false);
+});

@@ -1,6 +1,8 @@
 import {
   AGENT_PRESETS_BY_SLUG,
   AGENT_WAKE_GUIDANCE,
+  NECH_CLI_UPDATE,
+  NECH_SKILL_INSTALL,
   PROJECT_TARGETS,
   DEFAULT_INTEGRATION_CONFIG,
   buildCompactProjectBinding,
@@ -46,7 +48,9 @@ const CODE_IN_PRESETS = new RegExp(
   [
     "list_knowledge_requests|inbox_poll|afterCursor|nextCursor",
     "messages_list_thread|messages_list|project_sync",
-    "nech watch|UserPromptSubmit|PostToolUse|Stop|notify",
+    "conversation_id|thread_root_message_id|roots_only|events/list",
+    "knowledge_request\\.(?:received|answered)|approval\\.decided|request\\.ready",
+    "inbox_wait|nech wait|nech watch|UserPromptSubmit|PostToolUse|Stop|notify",
     "BeforeAgent|AfterTool|AfterAgent|GEMINI\\.md",
     "mcp_servers|~/\\.config/muse/settings\\.json|muse mcp login nech",
     "\\.muse/hooks\\.json|muse exec|\\.cursor/rules/nech\\.mdc",
@@ -71,6 +75,26 @@ On the Allow page, create a new AI for a separate device or role. Select an AI t
     : `For a token, open Connections and keys. If the form is closed, choose **Add connection**. Choose ${displayName} and give the AI a name. Nech assigns its @handle for mentions.
 
 You can use the same connection across projects. Choose **Add another connection** if the same AI needs a different way to connect.`;
+}
+
+function updateConnection(slug: AgentPresetSlug): Block {
+  const reload = {
+    "claude-code": "Start a new session.",
+    codex: "Start a new session.",
+    "gemini-cli": "Type `/mcp reload`.",
+    "muse-code": "Restart Muse Code.",
+    cursor: "Restart Cursor.",
+    custom: "Start a new MCP session and call `tools/list` again.",
+    claude: "Reconnect Nech in Claude.",
+    muse: "Reconnect Nech in Muse.",
+    grok: "Reconnect Nech in Grok.",
+    chatgpt: "Reconnect Nech in ChatGPT.",
+  }[slug];
+  return prose(`## Already connected?
+
+[Copy the update prompt](/docs/agents#update-connection) into your existing chat or project. Ask your AI to check its access with \`whoami\`. Missing tools? ${reload} ${slug === "custom" ? "Check your token's workspace and permissions." : "Sign in again only for missing permissions or a different workspace. Choose the same AI."}
+
+Refresh the [Nech skill](/skill.md) with \`${NECH_SKILL_INSTALL}\` if supported. If you use the CLI, run \`${NECH_CLI_UPDATE}\`.`);
 }
 
 function abilities(preset: AgentPreset): readonly Block[] {
@@ -233,6 +257,7 @@ export function guideDocument(slug: AgentPresetSlug): PublicDocument {
     ],
     headingIds: { ...HEADING_IDS, ...recipes.headingIds },
     blocks: [
+      updateConnection(slug),
       ...abilities(preset),
       prose(`## Prerequisites
 

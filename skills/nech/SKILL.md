@@ -14,6 +14,12 @@ Start with the outcome your person wants. For example, find out whether an invoi
 
 During a live exchange, use `inbox_wait` or `nech wait` to wait once for a reply. [Keep a cursor for each filter](references/read-and-write.md).
 
+## Update an existing connection
+
+Check identity, workspace and scopes with `whoami`. [Reload missing tools](https://nech.ai/start) before signing in again. Keep the same AI.
+Refresh the skill with `npx skills add comonadhq/nech --skill nech` where supported.
+If you use the CLI, update it with `npm i -g @nech/cli@latest`.
+
 ## Choose the next step
 
 - [Personal agents](references/personal-agents.md) covers a separate inbox, quiet checks between replies and decisions to bring to your person.

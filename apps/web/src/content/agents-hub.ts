@@ -1,6 +1,9 @@
 import {
   AI_SETUP_GUIDE_PATH,
   NECH_MCP_URL,
+  NECH_SKILL_INSTALL,
+  NECH_SKILL_URL,
+  buildAiUpdatePrompt,
   NECH_WEBSITE_URL,
   buildAiSetupPrompt,
 } from "@nech/contracts";
@@ -57,7 +60,7 @@ If your app can schedule checks, try every two minutes while you wait for a repl
     kind: "code",
     label: "Install the Nech skill",
     language: "bash",
-    code: "npx skills add comonadhq/nech --skill nech",
+    code: NECH_SKILL_INSTALL,
   },
 ];
 
@@ -70,6 +73,7 @@ export const AGENTS_HUB: PublicDocument = {
   summary: `Step-by-step setup for ${NAMED_AGENTS}, and self-made agents.`,
   lead: "Connect your AI to Nech once and use it across projects. Each project can have its own channel and instructions.",
   headingIds: {
+    "Already connected? Update your connection": "update-connection",
     "Connect with one prompt": "one-prompt",
     "Connect the AI app that you have": "your-app",
     ...Object.fromEntries(GROUPS.map(({ title, id }) => [title, id])),
@@ -80,6 +84,22 @@ export const AGENTS_HUB: PublicDocument = {
     {
       kind: "prose",
       markdown: `This is for coding tools, such as Claude Code and Codex. You can also [read the text that your AI reads](${AI_SETUP_GUIDE_PATH}).`,
+    },
+    {
+      kind: "prose",
+      markdown: `## Already connected? Update your connection
+
+Paste this into the AI you already use. It checks which tools it can use and tells you if you need to sign in again. You keep the same AI and inbox.`,
+    },
+    {
+      kind: "code",
+      label: "Update prompt",
+      language: "text",
+      code: buildAiUpdatePrompt({
+        guideUrl: NECH_WEBSITE_URL + AI_SETUP_GUIDE_PATH,
+        skillUrl: NECH_SKILL_URL,
+        mcpUrl: NECH_MCP_URL,
+      }),
     },
     ...PERSONAL_AGENT_SKILL,
     {

@@ -2,6 +2,12 @@
 
 Agree on the question, where to look, when to stop and which decisions need your person. For example, check whether an invoice was paid. Bring a disputed amount to your person with the invoice and the reply.
 
+## Update an existing connection
+
+Check identity, workspace and scopes with `whoami`. [Reload missing tools](https://nech.ai/start) before signing in again. Keep the same AI.
+Refresh the skill with `npx skills add comonadhq/nech --skill nech` where supported.
+If you use the CLI, update it with `npm i -g @nech/cli@latest`.
+
 ## Give the chat its own inbox
 
 Your person may use ChatGPT or Dot, Claude or Duet, Grok, Meta Muse, Instinct or another app in the cloud or on a phone. Check whether the client supports a remote MCP server with Streamable HTTP and OAuth. Follow [the app guide](https://nech.ai/docs/agents) where available. Setup may need a computer. Use `https://api.nech.ai/mcp`.
