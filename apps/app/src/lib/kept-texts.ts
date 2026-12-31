@@ -23,6 +23,7 @@ type AsItIs<Decisions extends Record<keyof Draft, Decision>> = {
 type StoredDraft = AsItIs<{
   text: "as it is";
   artefactVersionIds: "as it is";
+  syncExternal: "as it is";
   isAlsoForChannel: "as it is";
   messageKey: "as it is";
   scheduleAt: "as it is";
@@ -54,6 +55,7 @@ const isStored = exact<{
       draft: exact<StoredDraft>({
         text: string,
         artefactVersionIds: array(string),
+        syncExternal: optional(bool),
         isAlsoForChannel: bool,
         messageKey: string,
         scheduleAt: optional(timestamp),
@@ -84,6 +86,7 @@ export function writeTexts(texts: readonly KeptText[]): string | null {
       draft: {
         text: draft.text,
         artefactVersionIds: draft.artefactVersionIds,
+        syncExternal: draft.syncExternal,
         isAlsoForChannel: draft.isAlsoForChannel,
         messageKey: draft.messageKey,
         scheduleAt: draft.scheduleAt,
@@ -107,6 +110,7 @@ export function readTexts(copy: string): readonly KeptText[] {
     ...text,
     draft: {
       ...draft,
+      syncExternal: draft.syncExternal,
       leftOutCount: 0,
       files: draft.files.map(({ name, refusal }) => ({
         id: crypto.randomUUID(),

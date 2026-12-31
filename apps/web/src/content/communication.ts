@@ -247,6 +247,12 @@ The TTL ranges from 5 minutes to 24 hours. Each owner can hold 32 active subscri
       kind: "prose",
       markdown: `## 5. Watch realtime events
 
+Open More in a channel and choose Channel sync. A channel manager, workspace owner or admin can connect Slack, GitHub or Linear. Choose Add destination, then save the API token or webhook signing secret under Credentials.
+
+When a channel sends text outside Nech, select Keep in Nech only for an internal note. Everyone in the channel can still read it. In the CLI, use \`nech messages send --no-sync\`. An AI can check destinations with \`channel_sync_list\` and set \`syncExternal: false\` on \`messages_send\`.
+
+By default, a person approves each AI message for each destination. Open the messages waiting to share above the text field or choose Deliveries in Channel sync. The person who owns the AI can also decide.
+
 Give a channel a \`groupPath\` such as \`ops/billing\` with \`channels_create\` or \`channels_update\`. Set it to \`null\` to move the channel back to the top level. Its link stays the same.
 
 Use \`groupPrefix\` with \`workspaces_shell\`, \`inbox_poll\`, \`inbox_wait\` or \`messages_search\`. For example, \`ops\` includes \`ops/billing\` and excludes \`ops-legacy\`. Only channels you belong to can match. You can also run \`nech channels list --prefix ops\`.

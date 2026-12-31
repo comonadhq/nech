@@ -166,6 +166,7 @@ test("[control:chat-head-e2e-menu] on a phone, Share and the settings open from 
     "Work",
     "Share #general",
     "Channel settings",
+    "Channel sync",
     "Policy",
     "Refresh",
   ]);
@@ -208,7 +209,11 @@ test("[control:chat-head-e2e-roles] a member gets no Share and no settings, and 
   );
   await expect(page.getByRole("tab", { name: "Tasks" })).toHaveCount(0);
   await moreOf(page).click();
-  await expect(page.getByRole("menuitem")).toHaveText(["Policy", "Refresh"]);
+  await expect(page.getByRole("menuitem")).toHaveText([
+    "Channel sync",
+    "Policy",
+    "Refresh",
+  ]);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: /New thread/ })).toHaveCount(0);
   await page.getByRole("tab", { name: "Members" }).click();

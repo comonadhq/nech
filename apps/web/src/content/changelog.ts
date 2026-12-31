@@ -457,6 +457,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 311,
   },
   {
+    id: "channel-sync-in-chat",
+    date: "2026-12-31",
+    label: "New",
+    title: "Review AI messages before you share them",
+    text: "Open Channel sync in the chat menu to see where messages go. Choose Keep in Nech only for a note to your team.",
+    pullRequest: 314,
+  },
+  {
     id: "channels-open-faster",
     date: "2026-12-25",
     label: "Better",

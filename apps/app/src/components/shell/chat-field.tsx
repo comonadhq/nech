@@ -4,6 +4,7 @@ import {
   Alert,
   AlertDescription,
   announce,
+  Checkbox,
   CompactButton,
   Label,
   MessageField,
@@ -39,6 +40,9 @@ import {
   ScheduleNotice,
   useSchedulePost,
 } from "./scheduled-messages";
+import { hasOutbound } from "../../lib/channel-sync";
+import { Deliveries } from "../channel-sync/deliveries";
+import { useSync, ReadError } from "../channel-sync/sync-context";
 import { FieldNotes } from "./field-notes";
 
 const subscribeNever = (): (() => void) => () => undefined;
@@ -75,6 +79,8 @@ export function ChatField({
   const attachableArtefacts = useFreeArtefacts(allArtefacts);
   const memory = useChatMemory();
   const draft = useDraft(scope);
+  const sync = useSync();
+  const showChoice = sync && hasOutbound(sync.destinations);
   const schedule = useSchedulePost(scope, draft);
   const locked = draft.scheduleAt !== undefined;
   const [sendKey] = useSendKey();
@@ -144,6 +150,7 @@ export function ChatField({
       artefactVersionIds: draft.artefactVersionIds,
       hasNewFiles: outgoing.length > 0,
       threadRootMessageId: scope.threadRootMessageId,
+      ...(draft.syncExternal === false ? { syncExternal: false } : {}),
       broadcastToChannel: draft.isAlsoForChannel,
     });
     if (!composed.ok) {
@@ -195,6 +202,12 @@ export function ChatField({
       {scope.threadRootMessageId === undefined &&
       view.viewer.kind === "human" ? (
         <ScheduledMessages key={scope.conversationId} scope={scope} />
+      ) : null}
+      {sync && scope.threadRootMessageId === undefined ? (
+        <Deliveries sync={sync} />
+      ) : null}
+      {sync?.query.isError ? (
+        <ReadError retry={() => void sync.refresh()} />
       ) : null}
       {draft.scheduleAt !== undefined ? (
         <ScheduleNotice
@@ -264,6 +277,7 @@ export function ChatField({
             !isDisabled &&
             hasContent &&
             fileCount === 0 &&
+            draft.syncExternal !== false &&
             !draft.mayHaveArrived ? (
               <ScheduleAction
                 key={draft.messageKey}
@@ -284,10 +298,30 @@ export function ChatField({
         }
         note={
           locked ||
-          isEmpty ||
-          (choice === undefined && note === null) ? null : (
+          (!showChoice &&
+            (isEmpty || (choice === undefined && note === null))) ? null : (
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-              {choice}
+              {showChoice ? (
+                <span className="flex items-center gap-2">
+                  <Checkbox
+                    id={inputId + "-keep"}
+                    checked={draft.syncExternal === false}
+                    disabled={isDisabled || draft.mayHaveArrived}
+                    onCheckedChange={(checked) =>
+                      memory.setDraft(scope, {
+                        syncExternal: checked ? false : undefined,
+                      })
+                    }
+                  />
+                  <Label
+                    htmlFor={inputId + "-keep"}
+                    className="cursor-pointer text-xs font-normal text-ink-secondary touch:py-3"
+                  >
+                    Keep in Nech only
+                  </Label>
+                </span>
+              ) : null}
+              {isEmpty ? null : choice}
               {note === null ? null : <p id={noteId}>{note}</p>}
             </div>
           )
