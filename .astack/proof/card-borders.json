@@ -40,6 +40,10 @@
       "obligation": "CARD-01"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "CARD-01"
+    },
+    {
       "path": "docs/plans/card-borders.md",
       "obligation": "CARD-01"
     },
