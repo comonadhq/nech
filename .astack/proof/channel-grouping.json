@@ -404,6 +404,10 @@
       "obligation": "GROUP-02"
     },
     {
+      "path": "packages/sdk/cli/tests/cli.test.ts",
+      "obligation": "GROUP-03"
+    },
+    {
       "path": "packages/sdk/cli/tests/sandbox-tokens.test.ts",
       "obligation": "GROUP-02"
     },

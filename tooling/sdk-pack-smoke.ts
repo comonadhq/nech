@@ -113,6 +113,8 @@ try {
     process.env.HOME=process.cwd();
     globalThis.fetch=async(url,init)=>{
       const expected="/v1/connection-credentials/sandbox";
+      if((url.pathname==="/v1/inbox"||url.pathname==="/v1/inbox/wait")&&url.searchParams.get("groupPrefix")==="ops")
+        return Response.json({changed:false,timedOut:true,items:[],hasMore:false,nextCursor:"9"});
   if(url.pathname==="/v1/workspace-shell"&&url.searchParams.get("groupPrefix")==="ops")return Response.json({channels:[{conversationId:"${sandboxId}",groupPath:"ops/billing",archivedAt:null}]});
  if(url.pathname==="/v1/channels"&&JSON.parse(init.body).groupPath==="ops/billing")return Response.json({groupPath:"ops/billing"},{status:201});
       if(url.pathname===expected&&init.method==="POST")return Response.json({token:"${sample}"},{status:201});
@@ -130,6 +132,15 @@ try {
         main,
         ...args,
       ]);
+    for (const args of [
+      ["wait", "--timeout", "0"],
+      ["inbox", "poll"],
+    ]) {
+      match(
+        cli(...args, "--prefix", "ops"),
+        /Next: nech wait --after 9 --prefix ops$/,
+      );
+    }
     const sandbox = (...args: string[]) => cli("sandbox", ...args);
     deepStrictEqual(
       JSON.parse(

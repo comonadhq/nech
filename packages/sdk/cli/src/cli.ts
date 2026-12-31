@@ -1249,6 +1249,12 @@ export function printLinkCode(
       : "code: " + code + "\nexpiresAt: " + expiresAt) + "\n",
   );
 }
+function shellArgument(value: string): string {
+  return /^[a-zA-Z0-9_./-]+$/.test(value)
+    ? value
+    : "'" + value.replaceAll("'", "'\\''") + "'";
+}
+
 function printInbox(
   session: CliSession,
   value: unknown,
@@ -1263,11 +1269,13 @@ function printInbox(
   )
     return;
   const flags = ["--after", value.nextCursor];
-  if (query.conversationId) flags.push("--conversation", query.conversationId);
+  if (query.conversationId)
+    flags.push("--conversation", shellArgument(query.conversationId));
   if (query.threadRootMessageId)
-    flags.push("--thread", query.threadRootMessageId);
-  if (query.label)
-    flags.push("--label", "'" + query.label.replaceAll("'", "'\\''") + "'");
+    flags.push("--thread", shellArgument(query.threadRootMessageId));
+  if (query.label) flags.push("--label", shellArgument(query.label));
+  if (query.groupPrefix)
+    flags.push("--prefix", shellArgument(query.groupPrefix));
   if (query.unreadOnly === "true") flags.push("--unread-only");
   session.io.stdout("Next: nech wait " + flags.join(" ") + "\n");
 }
