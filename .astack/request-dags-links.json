@@ -8,7 +8,7 @@
   "links": [
     {
       "criterion": "DAG-01",
-      "controls": ["request-plan"]
+      "controls": ["request-plan", "request-release"]
     },
     {
       "criterion": "DAG-02",

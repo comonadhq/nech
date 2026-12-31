@@ -112,6 +112,10 @@
       "obligation": "DAG-01"
     },
     {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "DAG-01"
+    },
+    {
       "path": "apps/web/src/content/communication.ts",
       "obligation": "DAG-01"
     },
@@ -216,6 +220,10 @@
       "obligation": "DAG-01"
     },
     {
+      "path": "packages/db/tests/mcp-event-access.test.ts",
+      "obligation": "DAG-02"
+    },
+    {
       "path": "packages/db/tests/mcp-events.test.ts",
       "obligation": "DAG-02"
     },
@@ -238,6 +246,10 @@
     {
       "path": "packages/domain/tests/mcp-events.test.ts",
       "obligation": "DAG-02"
+    },
+    {
+      "path": "packages/domain/tests/messaging.test.ts",
+      "obligation": "DAG-01"
     },
     {
       "path": "packages/domain/tests/request-dag.test.ts",
