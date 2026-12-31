@@ -1,0 +1,332 @@
+{
+  "version": 1,
+  "change": "requests-run",
+  "base": "11ff2ce8d7b82a9310c104101666047040c7f996",
+  "scope": [
+    {
+      "path": ".astack/archive/request-dags.json",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": ".astack/proof/request-dags.json",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": ".astack/proof/requests-run.json",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": ".astack/request-dags-links.json",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "apps/api/tests/fixtures/cli-wire-golden.v1.json",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "apps/app/e2e/work-dependencies.spec.ts",
+      "obligation": "DAG-02"
+    },
+    {
+      "path": "apps/app/src/components/people/profile-tasks.tsx",
+      "obligation": "DAG-02"
+    },
+    {
+      "path": "apps/app/src/components/work/read-dependencies.ts",
+      "obligation": "DAG-02"
+    },
+    {
+      "path": "apps/app/src/components/work/use-work.ts",
+      "obligation": "DAG-02"
+    },
+    {
+      "path": "apps/app/src/components/work/work-board.tsx",
+      "obligation": "DAG-02"
+    },
+    {
+      "path": "apps/app/src/components/work/work-filters.tsx",
+      "obligation": "DAG-02"
+    },
+    {
+      "path": "apps/app/src/components/work/work-header.tsx",
+      "obligation": "DAG-02"
+    },
+    {
+      "path": "apps/app/src/components/work/work-item-foot.tsx",
+      "obligation": "DAG-03"
+    },
+    {
+      "path": "apps/app/src/components/work/work-item.tsx",
+      "obligation": "DAG-02"
+    },
+    {
+      "path": "apps/app/src/components/work/work-row-parts.tsx",
+      "obligation": "DAG-02"
+    },
+    {
+      "path": "apps/app/src/components/work/work-rows.tsx",
+      "obligation": "DAG-02"
+    },
+    {
+      "path": "apps/app/src/components/work/work-tasks.tsx",
+      "obligation": "DAG-02"
+    },
+    {
+      "path": "apps/app/src/lib/work-actions.ts",
+      "obligation": "DAG-03"
+    },
+    {
+      "path": "apps/app/src/lib/work-address.ts",
+      "obligation": "DAG-02"
+    },
+    {
+      "path": "apps/app/src/lib/work-content.ts",
+      "obligation": "DAG-03"
+    },
+    {
+      "path": "apps/app/src/lib/work-dependencies.ts",
+      "obligation": "DAG-02"
+    },
+    {
+      "path": "apps/app/src/lib/work-row.ts",
+      "obligation": "DAG-02"
+    },
+    {
+      "path": "apps/app/tests/work-actions.test.ts",
+      "obligation": "DAG-03"
+    },
+    {
+      "path": "apps/app/tests/work-dependencies.test.ts",
+      "obligation": "DAG-02"
+    },
+    {
+      "path": "apps/app/tests/work-page-model.test.ts",
+      "obligation": "DAG-02"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "DAG-02"
+    },
+    {
+      "path": "docs/product/workflows/work.md",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/sdk/cli/README.md",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/sdk/cli/src/claims.ts",
+      "obligation": "DAG-03"
+    },
+    {
+      "path": "packages/sdk/cli/src/cli.ts",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "packages/sdk/cli/src/config.ts",
+      "obligation": "DAG-03"
+    },
+    {
+      "path": "packages/sdk/cli/src/nech.ts",
+      "obligation": "DAG-03"
+    },
+    {
+      "path": "packages/sdk/cli/src/requests-run.ts",
+      "obligation": "DAG-03"
+    },
+    {
+      "path": "packages/sdk/cli/tests/cli.test.ts",
+      "obligation": "DAG-03"
+    },
+    {
+      "path": "skills/nech/references/cli.md",
+      "obligation": "DAG-01"
+    },
+    {
+      "path": "skills/nech/references/work-and-swarms.md",
+      "obligation": "DAG-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/request-dags.md#domain-and-effects",
+    "aggregate": {
+      "path": "packages/domain/src/requests.ts",
+      "symbol": "RequestPlanStep"
+    },
+    "terms": ["Request", "Participant", "Conversation", "Message"],
+    "invariants": [
+      {
+        "name": "Each step names only existing prerequisites.",
+        "modelRef": "Acyclic"
+      },
+      {
+        "name": "Work can start only after all prerequisites complete.",
+        "modelRef": "Gated"
+      },
+      {
+        "name": "The last completion makes a waiting step ready once.",
+        "modelRef": "Once"
+      },
+      {
+        "name": "A hold leaves no usable old lease.",
+        "modelRef": "Fenced"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0082-request-dags-edit-hold-and-ready-events.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0082-request-dags-edit-hold-and-ready-events.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0082-request-dags-edit-hold-and-ready-events.md",
+        "decision": "D3"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/request-dags-links.json",
+      "criteria": ["DAG-01", "DAG-02", "DAG-03"]
+    }
+  },
+  "abstraction": {
+    "hides": "The CLI keeps the claim receipt and renews it until the command stops. Work reads prerequisite state from Request summaries and checks the open Request before enabling an action.",
+    "callersKnow": [
+      "Run one trusted command for one Request. Its output goes to the requester.",
+      "Only the requester can resume work after another Participant edits the Message."
+    ],
+    "deletionTest": "Without the lease check a worker could send an answer after another Participant edited the task. Without the readiness check Work offers a start that the server refuses.",
+    "alternatives": [
+      {
+        "name": "Fetch a new lease token from the status view",
+        "rejectedBecause": "A later claim by the same Participant could belong to a different worker."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/requests.ts",
+          "symbol": "createRequestBatchInTx"
+        },
+        "modelAction": "Create"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/requests.ts",
+          "symbol": "transitionRequestInTx"
+        },
+        "modelAction": "Start"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/requests.ts",
+          "symbol": "transitionRequestInTx"
+        },
+        "modelAction": "Complete"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "editMessageInTx"
+        },
+        "modelAction": "Edit"
+      },
+      {
+        "concrete": {
+          "path": "packages/sdk/cli/src/requests-run.ts",
+          "symbol": "runRequest"
+        },
+        "modelAction": "Start"
+      },
+      {
+        "concrete": {
+          "path": "packages/sdk/cli/src/requests-run.ts",
+          "symbol": "runClaimed"
+        },
+        "modelAction": "Complete"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/work-dependencies.ts",
+          "symbol": "describeDependencies"
+        },
+        "modelAction": "Start"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/work-actions.ts",
+          "symbol": "actionsDuringEditHold"
+        },
+        "modelAction": "Resume"
+      }
+    ],
+    "omitted": [
+      "The CLI and browser tests exercise signal handling, private files, output bounds, visible controls and refreshes."
+    ]
+  },
+  "model": {
+    "module": "formal/RequestDag.tla",
+    "config": "formal/RequestDag.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Three Requests with up to two claims each and all possible earlier prerequisites."
+    ],
+    "fairness": [],
+    "invariants": ["TypeOK", "Acyclic", "Gated", "Once", "Fenced"],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/RequestDag.tla",
+      "action": "Create",
+      "original": "deps' = [deps EXCEPT ![i] = parents]",
+      "replacement": "deps' = [deps EXCEPT ![i] = {i}]",
+      "defect": "N01: Let a step name itself.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Acyclic"
+      }
+    },
+    {
+      "file": "formal/RequestDag.tla",
+      "action": "Start",
+      "original": "/\\ deps[i] \\subseteq Done",
+      "replacement": "/\\ TRUE",
+      "defect": "N02: Allow a premature start.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Gated"
+      }
+    },
+    {
+      "file": "formal/RequestDag.tla",
+      "action": "Complete",
+      "original": "THEN count[j] + 1 ELSE count[j]",
+      "replacement": "THEN count[j] ELSE count[j]",
+      "defect": "N03: Omit the ready event.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Once"
+      }
+    },
+    {
+      "file": "formal/RequestDag.tla",
+      "action": "Edit",
+      "original": "lease' = [lease EXCEPT ![i] = 0]\n    /\\ UNCHANGED <<deps, token, count, due>>",
+      "replacement": "lease' = lease\n    /\\ UNCHANGED <<deps, token, count, due>>",
+      "defect": "N04: Keep the old lease active.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Fenced"
+      }
+    }
+  ],
+  "limits": [
+    "The finite model checks prerequisite order and lease invalidation. It combines accepted and submitted work. It does not model the clock, child processes or network failures."
+  ]
+}

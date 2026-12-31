@@ -1,3 +1,8 @@
+import {
+  rowDependency,
+  type DependencyFact,
+  type WorkDependencies,
+} from "./work-dependencies";
 import { showHiddenCharacters } from "./approval-text";
 import { formatSenderName } from "./sender-person";
 import {
@@ -23,7 +28,8 @@ export interface WorkPersonView {
 }
 
 export interface WorkHint {
-  readonly kind: "ends" | "passed_on" | "fits" | "closed" | "stuck";
+  readonly kind:
+    "dependency" | "ends" | "passed_on" | "fits" | "closed" | "stuck";
   readonly text: string;
   readonly isUrgent: boolean;
 }
@@ -41,6 +47,7 @@ export interface WorkRowView {
 }
 
 export interface WorkRowReader {
+  readonly dependencies: WorkDependencies;
   readonly participantId: string;
   readonly capabilities: readonly string[];
   readonly nowMs: number;
@@ -108,7 +115,13 @@ export function findWorkEnd(
   };
 }
 
-function findHint(row: WorkRowDto, reader: WorkRowReader): WorkHint | null {
+function findHint(
+  row: WorkRowDto,
+  reader: WorkRowReader,
+  dependency: DependencyFact | null,
+): WorkHint | null {
+  if (dependency)
+    return { kind: "dependency", text: dependency.label, isUrgent: false };
   const closedWord = describeEnd(row.status);
   if (closedWord !== null)
     return { kind: "closed", text: closedWord, isUrgent: false };
@@ -150,6 +163,7 @@ export function describeWorkRow(
 ): WorkRowView {
   const { participantId, nowMs, formatChat } = reader;
   const turn = findTurn(row);
+  const dependency = rowDependency(row, reader.dependencies);
   const starter = {
     name: formatWorkParty(row.starter, participantId),
     mustAct: turn === "starter",
@@ -157,14 +171,14 @@ export function describeWorkRow(
   const holder = {
     name:
       row.holder === null
-        ? isFree(row)
+        ? isFree(row) && !dependency?.wait
           ? "free to take"
           : "nobody"
         : formatWorkParty(row.holder, participantId),
     mustAct: turn === "holder",
   };
   const isForViewer = row.group === "needs_you";
-  const hint = findHint(row, reader);
+  const hint = findHint(row, reader, dependency);
   const waitsFor =
     turn === "starter" ? starter.name : turn === "holder" ? holder.name : null;
   return {

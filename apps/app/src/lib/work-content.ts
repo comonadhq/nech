@@ -1,3 +1,4 @@
+import { describeDependencies } from "./work-dependencies";
 import type {
   GetHandoffResponseDto,
   GetRequestStatusResponseDto,
@@ -17,6 +18,9 @@ export interface WorkStep {
 }
 
 export interface WorkContent {
+  readonly dependency: ReturnType<typeof describeDependencies>;
+  readonly waiting: readonly string[];
+  readonly editHeld: boolean;
   readonly version: string;
   readonly leaseToken: number | null;
   readonly deadlineMs: number | null;
@@ -32,6 +36,7 @@ export type NameOf = (participantId: string | null) => string;
 type RequestStep = GetRequestStatusResponseDto["transitions"][number];
 type HandoffStep = GetHandoffResponseDto["transitions"][number];
 
+const EDIT_HOLD = "Held because another participant edited the task message.";
 function describeRequestStep(step: RequestStep, nameOf: NameOf): string {
   const actor = nameOf(step.actorParticipantId);
   switch (step.action) {
@@ -46,7 +51,9 @@ function describeRequestStep(step: RequestStep, nameOf: NameOf): string {
     case "lease_expire":
       return "The time to do it ended, and it was free again";
     case "ask_input":
-      return `${actor} asked a question`;
+      return step.note === EDIT_HOLD
+        ? `${actor} edited the message`
+        : `${actor} asked a question`;
     case "provide_input":
       return `${actor} answered`;
     case "respond":
@@ -121,12 +128,15 @@ const findNote =
 function writeAnswer(steps: readonly StoredStep[]): readonly ItemSection[] {
   const newest = steps.at(-1);
   const question = ANSWERS[newest?.action ?? ""];
-  return question === undefined
-    ? []
-    : [
-        ...writeText("Question", findNote(steps)(question)),
-        ...writeText("Answer", newest?.note),
-      ];
+  if (question === undefined) return [];
+  const note = findNote(steps)(question);
+  return [
+    ...writeText(
+      "Question",
+      question === "ask_input" && note === EDIT_HOLD ? null : note,
+    ),
+    ...writeText("Answer", newest?.note),
+  ];
 }
 
 const readOtherNote = (
@@ -155,7 +165,13 @@ export function readRequestContent(
   const results = responses.toSorted((a, b) => a.attempt - b.attempt);
   const result = results.at(-1);
   const isClosed = request.terminalAt !== null;
-  const hasQuestion = request.awaiting === "requester";
+  const latest = steps.at(-1);
+  const editHeld =
+    request.status === "needs_input" &&
+    request.awaiting === "requester" &&
+    latest?.action === "ask_input" &&
+    latest.note === EDIT_HOLD;
+  const hasQuestion = request.awaiting === "requester" && !editHeld;
   const hasChanges = request.awaiting === "assignee";
   const newest: readonly ItemSection[] = [
     ...(result === undefined
@@ -170,6 +186,9 @@ export function readRequestContent(
     ...writeText("Reason", isClosed ? lastNote(...REASON_ACTIONS) : null),
   ];
   return {
+    editHeld,
+    dependency: describeDependencies(request),
+    waiting: request.waitingOnRequestIds,
     version: `${request.status}.${request.awaiting}.${request.transitionCount}`,
     leaseToken: request.lease?.token ?? null,
     deadlineMs: Date.parse(request.expiresAt),
@@ -188,7 +207,10 @@ export function readRequestContent(
       id: step.id,
       at: step.occurredAt,
       text: describeRequestStep(step, nameOf),
-      note: readOtherNote(step, newest),
+      note:
+        step.action === "ask_input" && step.note === EDIT_HOLD
+          ? null
+          : readOtherNote(step, newest),
     })),
     isHistoryCut: historyTruncated,
   };
@@ -219,6 +241,9 @@ export function readHandoffContent(
     ),
   ];
   return {
+    editHeld: false,
+    dependency: null,
+    waiting: [],
     version: `${handoff.status}.${handoff.updatedAt}`,
     leaseToken: null,
     deadlineMs: null,

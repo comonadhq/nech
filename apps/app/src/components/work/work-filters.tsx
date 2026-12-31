@@ -1,5 +1,6 @@
 "use client";
 
+import type { PoolAvailability } from "../../lib/work-dependencies";
 import type * as React from "react";
 import {
   WORK_KINDS,
@@ -18,6 +19,7 @@ export const EVERY = "every";
 export const readChoice = (value: string) => (value === EVERY ? null : value);
 
 export interface WorkFilterProps {
+  readonly pool: PoolAvailability;
   readonly filters: WorkFilters;
   readonly names: WorkNames;
   readonly page: WorkPageDto | undefined;
@@ -60,11 +62,13 @@ export const nameChat = (names: WorkNames) => (id: string) =>
   names.chat(id) ?? "A chat you cannot see";
 
 export function TaskFilters({
+  pool,
   filters,
   names,
   page,
   onChange,
 }: Omit<WorkFilterProps, "onClear">): React.JSX.Element {
+  const unknown = pool === "unknown";
   const counts = page?.openCounts ?? null;
   const numbers = page?.numbers ?? { openToClaim: 0, fits: 0 };
   const personOf = namePerson(names);
@@ -73,12 +77,21 @@ export function TaskFilters({
   return (
     <>
       <Choice
-        label="Free tasks"
+        label={unknown ? "Assignment" : "Free tasks"}
         value={fitsViewer ? "fits" : filters.show === "open" ? "open" : EVERY}
         options={[
-          { id: EVERY, label: "Every task, free or not" },
-          { id: "open", label: `Free to take (${numbers.openToClaim})` },
-          { id: "fits", label: `Free, and it fits you (${numbers.fits})` },
+          {
+            id: EVERY,
+            label: unknown ? "Every task" : "Every task, free or not",
+          },
+          {
+            id: "open",
+            label: `${pool === "free" ? "Free to take" : "Unassigned"} (${numbers.openToClaim})`,
+          },
+          {
+            id: "fits",
+            label: `${unknown ? "Fits you" : "Free, and it fits you"} (${numbers.fits})`,
+          },
         ]}
         onChange={(value) =>
           onChange(

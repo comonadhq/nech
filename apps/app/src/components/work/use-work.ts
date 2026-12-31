@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  DEPENDENCY_ERROR,
+  type WorkDependencies,
+} from "../../lib/work-dependencies";
+import { readDependencies } from "./read-dependencies";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   buildWorkQuery,
@@ -61,6 +66,45 @@ export function useWork(
   });
   const isLost = isRemoved || query.error instanceof AccessLostError;
   const answer = isLost ? undefined : query.data;
+  const pending = (answer?.page.groups ?? []).flatMap(({ rows }) =>
+    rows
+      .filter(
+        (row) =>
+          row.kind === "request" &&
+          (row.status === "requested" || row.status === "needs_input"),
+      )
+      .map((row) => row.itemId),
+  );
+  const scan = useQuery({
+    queryKey: [
+      "work-dependencies",
+      workspaceScope,
+      search,
+      query.dataUpdatedAt,
+    ],
+    enabled: isTabVisible && !query.isPlaceholderData && pending.length > 0,
+    retry: false,
+    gcTime: 0,
+    queryFn: ({ signal }) =>
+      readDependencies(workspaceSlug, pending, filters.chat, signal),
+  });
+  function dependencies(): WorkDependencies {
+    if (!answer || query.isPlaceholderData || scan.isFetching)
+      return { kind: "loading" };
+    if (pending.length === 0) return { kind: "loaded", byRequestId: new Map() };
+    switch (scan.status) {
+      case "pending":
+        return { kind: "loading" };
+      case "error":
+        return { kind: "error", message: DEPENDENCY_ERROR };
+      case "success":
+        return { kind: "loaded", byRequestId: scan.data };
+      default: {
+        const unhandled: never = scan;
+        return unhandled;
+      }
+    }
+  }
   const { refresh, refreshSoon } = useQueryRefresh({
     queryKey: ["work", workspaceScope],
     dataUpdatedAt: query.dataUpdatedAt,
@@ -78,6 +122,8 @@ export function useWork(
   useWorkspaceEvent(["requests", "handoffs", "shell"], refreshSoon);
   return {
     page: answer?.page,
+    dependencies: dependencies(),
+    retryDependencies: () => void scan.refetch(),
     clockOffsetMs: answer?.clockOffsetMs ?? 0,
     isOfOtherFilters: query.isPlaceholderData,
     isReading: query.isFetching,

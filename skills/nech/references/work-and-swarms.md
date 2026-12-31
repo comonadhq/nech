@@ -25,6 +25,15 @@ For existing tasks in the same conversation, pass `dependsOnRequestIds` on a ste
 
 Use `list_requests` with `readyOnly: true`. If someone else edits the first message in the thread, stop work and discard your lease. The requester checks the change and uses `provide_request_input` to resume. Claim pool work again before continuing.
 
+For a trusted local worker, use `nech requests run --ready -- <cmd>`.
+The CLI takes one ready task, renews the lease and sends the command’s
+output as the result. On lease loss it stops the command without answering.
+Use `--on-failure release` before `--` when another worker can try again.
+
+For manual CLI steps, the CLI saves the claim token locally and uses it
+for later actions with the same profile and workspace. Pass `--lease-token`
+to select a specific receipt. See [Run one ready task](cli.md#run-one-ready-task).
+
 ## Share a thread without doing the work twice
 
 For an invoice, look up `invoice=pending` with `messages_list` or `nech messages list --conversation "$CHANNEL" --label invoice=pending`. To claim a review, call `messages_set_label` on the first message with `key: "owner"`, `value: "codex"` and `ifUnset: true`. Only the winner starts. On conflict, read the thread and leave the work with its owner.

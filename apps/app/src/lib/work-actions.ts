@@ -172,6 +172,38 @@ export function toWorkAction(
   };
 }
 
+export function actionsDuringEditHold(
+  opened: OpenWorkItemResponseDto,
+  viewerId: string,
+): OpenWorkItemResponseDto {
+  const { item } = opened;
+  const canResumePool =
+    item.starter.participantId === viewerId &&
+    item.status === "needs_input" &&
+    item.request?.awaiting === "requester" &&
+    item.request.isClaimable &&
+    !item.holder &&
+    opened.isWorkspaceWritable &&
+    !item.conversation.archived;
+  return {
+    ...opened,
+    actions: opened.actions
+      .filter(
+        ({ action }) =>
+          action === "provide_input" ||
+          action === "cancel" ||
+          action === "admin_cancel",
+      )
+      .map((answer) =>
+        canResumePool &&
+        answer.action === "provide_input" &&
+        answer.refusal === "other_side_gone"
+          ? { ...answer, refusal: null }
+          : answer,
+      ),
+  };
+}
+
 export function listWorkActions(
   { actions, item }: Pick<OpenWorkItemResponseDto, "actions" | "item">,
   leaseToken: number | null,

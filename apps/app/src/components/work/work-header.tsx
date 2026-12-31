@@ -101,7 +101,11 @@ export function WorkBar({
             page.numbers.waiting === 1 ? "needs you" : "need you",
           ],
           ["hands", page.numbers.inHands, "in your hands"],
-          ["open", page.numbers.openToClaim, "free to take"],
+          [
+            "open",
+            page.numbers.openToClaim,
+            filter.pool === "free" ? "free to take" : "open",
+          ],
         ] as const);
   return (
     <FramePageBar
