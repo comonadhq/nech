@@ -6,6 +6,7 @@ import type {
 import { findTextProblem } from "../src/lib/item-actions";
 import {
   buildWorkActionBody,
+  actionsDuringEditHold,
   describeNeeds,
   describePassOn,
   describeReview,
@@ -309,6 +310,25 @@ test("[control:b06-item-content] the newest result or question stands last, dire
     ["Claude sent a result", null],
     ["You sent it back", null],
   ]);
+  const hold = "Held because another participant edited the task message.";
+  const paused = (note: string) =>
+    readRequestContent(
+      {
+        ...task,
+        request: { ...task.request, awaiting: "requester" },
+        transitions: [
+          {
+            ...step(4, "ask_input", "claude", note),
+            toStatus: "needs_input",
+            awaitingAfter: "requester",
+          },
+        ],
+      },
+      nameOf,
+    );
+  expect(paused(hold).editHeld).toBe(true);
+  expect(paused("How much?").editHeld).toBe(false);
+  expect(show(paused(hold).newest)).toEqual([["Result", "Northgate"]]);
   const answered = readRequestContent(
     {
       ...task,
@@ -397,4 +417,42 @@ test("[control:b06-direct-end] each reader of an open request knows who checks i
     read(true, { status: "completed", group: "finished" }),
     read(false, { kind: "handoff", request: null }),
   ]).toEqual([null, null, null]);
+});
+
+test("a pool edit ends the assignment, so only the requester can answer without a holder", () => {
+  const task = opened(
+    [
+      { action: "provide_input", refusal: "other_side_gone" },
+      ...allow("respond", "fail", "cancel"),
+    ],
+    { status: "needs_input" },
+  );
+  const held = {
+    ...task,
+    item: {
+      ...task.item,
+      request: {
+        isClaimable: true,
+        awaiting: "requester" as const,
+        requiredCapabilities: [],
+        expiresAt: AT,
+        leaseExpiresAt: null,
+      },
+    },
+  };
+  expect(labels(actionsDuringEditHold(held, "Priya Shah"))).toEqual([
+    "Send answer",
+    "Cancel it",
+  ]);
+  expect(labels(actionsDuringEditHold(held, "somebody"))).toEqual([
+    "Cancel it",
+  ]);
+  expect(
+    labels(
+      actionsDuringEditHold(
+        { ...held, isWorkspaceWritable: false },
+        "Priya Shah",
+      ),
+    ),
+  ).toEqual(["Cancel it"]);
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { readDependencies } from "./read-dependencies";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   buildWorkQuery,
@@ -61,6 +62,28 @@ export function useWork(
   });
   const isLost = isRemoved || query.error instanceof AccessLostError;
   const answer = isLost ? undefined : query.data;
+  const pending = (answer?.page.groups ?? []).flatMap(({ rows }) =>
+    rows
+      .filter(
+        (row) =>
+          row.kind === "request" &&
+          (row.status === "requested" || row.status === "needs_input"),
+      )
+      .map((row) => row.itemId),
+  );
+  const dependencies = useQuery({
+    queryKey: [
+      "work-dependencies",
+      workspaceScope,
+      search,
+      query.dataUpdatedAt,
+    ],
+    enabled: isTabVisible && !query.isPlaceholderData && pending.length > 0,
+    retry: false,
+    gcTime: 0,
+    queryFn: ({ signal }) =>
+      readDependencies(workspaceSlug, pending, filters.chat, signal),
+  });
   const { refresh, refreshSoon } = useQueryRefresh({
     queryKey: ["work", workspaceScope],
     dataUpdatedAt: query.dataUpdatedAt,
@@ -78,6 +101,7 @@ export function useWork(
   useWorkspaceEvent(["requests", "handoffs", "shell"], refreshSoon);
   return {
     page: answer?.page,
+    dependencies: dependencies.data,
     clockOffsetMs: answer?.clockOffsetMs ?? 0,
     isOfOtherFilters: query.isPlaceholderData,
     isReading: query.isFetching,

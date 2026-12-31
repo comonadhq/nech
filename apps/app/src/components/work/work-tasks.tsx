@@ -79,6 +79,7 @@ export function TasksPage({
   const ownNowMs = useNow();
   const observedAtMs = page === undefined ? 0 : Date.parse(page.observedAt);
   const reader: WorkRowReader = {
+    dependencies: work.dependencies,
     participantId: view.viewer.participantId,
     capabilities: view.viewer.capabilities,
     nowMs: ownNowMs === null ? observedAtMs : ownNowMs + work.clockOffsetMs,
@@ -105,7 +106,15 @@ export function TasksPage({
   const askForWork = () => openForm({ open: null, form: "request" });
   const passWorkOn = () => openForm({ open: null, form: "handoff" });
 
+  const hasWaitingPoolTask =
+    page?.groups.some(({ rows }) =>
+      rows.some(
+        (row) =>
+          row.request?.isClaimable && work.dependencies?.get(row.itemId)?.wait,
+      ),
+    ) ?? false;
   const filterProps = {
+    hasWaitingPoolTask,
     filters,
     names,
     page,
@@ -152,6 +161,7 @@ export function TasksPage({
       <WorkItemPane
         key={openKey}
         open={openTask}
+        groups={held.groups}
         row={findWorkRow(held.groups, openTask.itemId)}
         view={view}
         names={names}

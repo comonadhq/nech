@@ -35,6 +35,8 @@ import {
   operation,
   type CliOperation,
 } from "./operations";
+import { claimStore, leaseEnded, readLease, type ClaimStore } from "./claims";
+import { runRequest } from "./requests-run";
 import { watchEvents } from "./sse";
 
 export interface CliIo {
@@ -57,15 +59,12 @@ export interface CliSession {
   readonly now: () => Date;
   readonly beforeUnlink?: (() => Promise<void>) | undefined;
 }
-export type CliDeps = Partial<
+export type ClaimSession = CliSession & { readonly claims: ClaimStore };
+export type CliDeps = {
+  readonly renewAfterMs?: (remainingMs: number) => number;
+} & Partial<
   Pick<CliSession, "fetch" | "sleep" | "signal" | "now" | "beforeUnlink">
 >;
-export function resolveLeaseToken(
-  flagValue: number | undefined,
-): number | undefined {
-  return flagValue;
-}
-
 function missing(message: string): never {
   throw new CommandFailure({
     kind: "api",
@@ -134,6 +133,7 @@ for (const op of CLI_OPERATIONS) {
     commands.set("contact domain clear", { op, fixed: { domain: null } });
 }
 const specialCommands = new Set([
+  "requests run",
   "auth login",
   "auth status",
   "auth logout",
@@ -165,6 +165,7 @@ const switches = new Set([
   "body-stdin",
   "items-stdin",
   "ready-only",
+  "ready",
   "all",
   "broadcast",
   "unread-only",
@@ -423,7 +424,8 @@ function help() {
     "Memory lists and searches give active and disputed records by default. --replace-all requires --title. It clears omitted summary, body, tags and domains. Omit --source to keep all sources.",
     "Source scopes for knowledge answer and memories create, update and resolve:",
     "msg:UUID messages:read | art:UUID artefacts:read | kr:UUID knowledge:read (memories only) | url:https://... no extra scope.",
-    "Use --lease-token from the claim receipt for claimant actions.",
+    "requests run --ready|--request UUID [--conversation UUID|#slug] [--lease-seconds 60..3600] [--match-capabilities] [--on-failure fail|release] [--json] -- <command> [args...]",
+    "With no request ID, --ready is the default. Use --lease-token to override the saved claim for this profile and workspace.",
   ].join("\n");
 }
 
@@ -498,7 +500,7 @@ function scalar(op: CliOperation, field: string, value: string): unknown {
     case "auditRetentionDays":
       return integer(value, 1, 2555);
     case "leaseToken":
-      return resolveLeaseToken(integer(value, 1, 2147483647));
+      return integer(value, 1, 2147483647);
     case "leaseSeconds":
       return integer(value, 60, 3600);
     case "parameters":
@@ -702,7 +704,7 @@ async function inputs(
   { op, fixed }: Command,
   args: string[],
   flags: Flags,
-  session: CliSession,
+  session: ClaimSession,
 ) {
   flags.allow(allowed(op));
   const position = fixed ? undefined : positional(op);
@@ -776,6 +778,19 @@ async function inputs(
         choice === "body-file"
           ? fileInput(value, false)
           : scalar(op, field, value);
+  }
+  if (
+    typeof fields.requestId === "string" &&
+    (op.id === "requests.claim" || op.inputFields.includes("leaseToken"))
+  ) {
+    if (!isUuid(fields.requestId)) usage("Expected a request UUID");
+    if (
+      op.inputFields.includes("leaseToken") &&
+      fields.leaseToken === undefined
+    ) {
+      const saved = session.claims.read(fields.requestId);
+      if (saved) fields.leaseToken = saved.leaseToken;
+    }
   }
   validate(op, fields, flags);
   return fields;
@@ -1037,7 +1052,7 @@ async function execute(
   command: Command,
   args: string[],
   flags: Flags,
-  session: CliSession,
+  session: ClaimSession,
 ): Promise<ExitCode> {
   const { op } = command;
   const fields = await inputs(command, args, flags, session);
@@ -1063,7 +1078,28 @@ async function execute(
     );
   if (op.method === "POST" || op.method === "PUT" || op.method === "PATCH") {
     if (merge) await mergeMemory(fields, session);
-    const result = unwrap(await sendWithRetry(op, fields, session));
+    const sent = await sendWithRetry(op, fields, session);
+    const { requestId, leaseToken } = fields;
+    if (typeof requestId === "string") {
+      if (
+        sent.ok &&
+        (op.id === "requests.claim" || op.id === "requests.renewLease")
+      ) {
+        const lease = readLease(sent.value);
+        if (lease) session.claims.save(requestId, lease);
+      }
+      if (
+        typeof leaseToken === "number" &&
+        (sent.ok
+          ? ["requests.release", "requests.respond", "requests.fail"].includes(
+              op.id,
+            )
+          : leaseEnded(sent.error))
+      )
+        session.claims.remove(requestId, leaseToken);
+    }
+    if (!sent.ok) throw new CommandFailure(sent.error);
+    const result = sent.value;
     if (op.id === "adapters.createLinkCode") {
       const receipt = object(result);
       if (
@@ -1141,7 +1177,9 @@ export async function runCli(
   io: CliIo,
   deps: CliDeps = {},
 ): Promise<ExitCode> {
-  const json = argv.includes("--json");
+  const separator = argv.indexOf("--");
+  const options = separator < 0 ? argv : argv.slice(0, separator);
+  const json = options.includes("--json");
   let watching = false;
   let secret = env.NECH_TOKEN;
   const secrets = new Set(linkCodes);
@@ -1162,7 +1200,7 @@ export async function runCli(
   };
   const signal = deps.signal ?? new AbortController().signal;
   try {
-    const flags = new Flags(argv);
+    const flags = new Flags(options);
     if (flags.has("version") || flags.has("help") || !argv.length) {
       const text = flags.has("version") ? "0.1.0" : help();
       output.stdout((json ? JSON.stringify(text) : text) + "\n");
@@ -1171,6 +1209,7 @@ export async function runCli(
     const [group, action] = flags.words;
     watching = group === "watch";
     const { name, command, args } = matchCommand(flags.words);
+    if (separator >= 0 && name !== "requests run") usage("Unexpected --");
     if (name === "connect inspect" || name === "connect redeem") {
       if (args.length || flags.has("url") || flags.has("invitation"))
         usage(invitationHint);
@@ -1180,7 +1219,8 @@ export async function runCli(
         signal,
       });
     }
-    if (!command) flags.allow(name === "auth login" ? ["token-stdin"] : []);
+    if (!command && name !== "requests run")
+      flags.allow(name === "auth login" ? ["token-stdin"] : []);
     if (group === "auth" && args.length) usage("Unexpected argument");
     if (group === "replay" && (args.length !== 1 || !args[0]))
       usage("Pass one idempotency key");
@@ -1221,8 +1261,9 @@ export async function runCli(
       ),
     );
     secret = auth.token;
-    const session: CliSession = {
+    const session: ClaimSession = {
       auth,
+      claims: claimStore(path, profile, auth),
       adapterSecret: env.NECH_ADAPTER_SECRET,
       secrets,
       io: output,
@@ -1242,6 +1283,46 @@ export async function runCli(
     };
     if (signal.aborted && group !== "watch")
       throw new CommandFailure({ kind: "interrupted", idempotencyKey: null });
+    if (name === "requests run") {
+      flags.allow([
+        "request",
+        "ready",
+        "conversation",
+        "lease-seconds",
+        "match-capabilities",
+        "on-failure",
+      ]);
+      const [program, ...childArgs] = argv.slice(separator + 1);
+      if (args.length || separator < 0 || !program?.trim())
+        usage("Pass -- followed by a command.");
+      const requestId = flags.one("request")?.toLowerCase();
+      if (requestId !== undefined && (!isUuid(requestId) || flags.has("ready")))
+        usage("Choose --ready or --request with a request UUID.");
+      const onFailure = flags.one("on-failure") ?? "fail";
+      if (onFailure !== "fail" && onFailure !== "release")
+        usage("Choose --on-failure fail or release.");
+      const seconds = flags.one("lease-seconds");
+      const channel = flags.one("conversation");
+      if (
+        requestId &&
+        (channel !== undefined || flags.has("match-capabilities"))
+      )
+        usage("Use conversation and capability filters with --ready.");
+      return await runRequest(session, {
+        command: program,
+        args: childArgs,
+        requestId,
+        onFailure,
+        leaseSeconds:
+          seconds === undefined ? undefined : integer(seconds, 60, 3600),
+        matchCapabilities: flags.has("match-capabilities"),
+        conversationId:
+          channel === undefined
+            ? undefined
+            : await conversation(channel, session),
+        renewAfterMs: deps.renewAfterMs ?? ((left) => Math.max(1, left / 2)),
+      });
+    }
     if (command) return await execute(io, command, args, flags, session);
     if (group === "replay") {
       print(session, unwrap(await replay(session, action === "drop")));

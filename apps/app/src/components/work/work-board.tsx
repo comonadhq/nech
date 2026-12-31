@@ -52,7 +52,9 @@ function WorkCard({
             {reader.formatChat(row.conversation)}
           </span>
           <span className="min-w-0 truncate [unicode-bidi:plaintext]">
-            {quietText}
+            {hint?.kind === "dependency" && button !== null
+              ? hint.text
+              : quietText}
           </span>
         </>
       }

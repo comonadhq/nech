@@ -3,7 +3,8 @@
   "specs": ["docs/plans/request-dags.md"],
   "tests": [
     "apps/api/tests/requests.test.ts",
-    "packages/db/tests/mcp-events.test.ts"
+    "packages/db/tests/mcp-events.test.ts",
+    "apps/app/e2e/work-dependencies.spec.ts"
   ],
   "links": [
     {
@@ -12,11 +13,11 @@
     },
     {
       "criterion": "DAG-02",
-      "controls": ["request-ready"]
+      "controls": ["request-ready", "work-dependencies"]
     },
     {
       "criterion": "DAG-03",
-      "controls": ["request-edit-hold"]
+      "controls": ["request-edit-hold", "work-edit-hold"]
     }
   ],
   "exemptions": [

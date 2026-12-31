@@ -1,3 +1,4 @@
+import type { DependencyFact } from "./work-dependencies";
 import { showHiddenCharacters } from "./approval-text";
 import { formatSenderName } from "./sender-person";
 import {
@@ -23,7 +24,8 @@ export interface WorkPersonView {
 }
 
 export interface WorkHint {
-  readonly kind: "ends" | "passed_on" | "fits" | "closed" | "stuck";
+  readonly kind:
+    "dependency" | "ends" | "passed_on" | "fits" | "closed" | "stuck";
   readonly text: string;
   readonly isUrgent: boolean;
 }
@@ -41,6 +43,7 @@ export interface WorkRowView {
 }
 
 export interface WorkRowReader {
+  readonly dependencies?: ReadonlyMap<string, DependencyFact> | undefined;
   readonly participantId: string;
   readonly capabilities: readonly string[];
   readonly nowMs: number;
@@ -109,6 +112,9 @@ export function findWorkEnd(
 }
 
 function findHint(row: WorkRowDto, reader: WorkRowReader): WorkHint | null {
+  const dependency = reader.dependencies?.get(row.itemId);
+  if (dependency)
+    return { kind: "dependency", text: dependency.label, isUrgent: false };
   const closedWord = describeEnd(row.status);
   if (closedWord !== null)
     return { kind: "closed", text: closedWord, isUrgent: false };
@@ -157,7 +163,7 @@ export function describeWorkRow(
   const holder = {
     name:
       row.holder === null
-        ? isFree(row)
+        ? isFree(row) && !reader.dependencies?.get(row.itemId)?.wait
           ? "free to take"
           : "nobody"
         : formatWorkParty(row.holder, participantId),

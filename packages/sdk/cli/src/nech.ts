@@ -4,8 +4,8 @@ import { text } from "node:stream/consumers";
 import { runCli } from "./cli";
 
 const controller = new AbortController();
-function stop() {
-  controller.abort();
+function stop(signal: NodeJS.Signals) {
+  controller.abort(signal);
   stdin.destroy();
 }
 process.once("SIGINT", stop);

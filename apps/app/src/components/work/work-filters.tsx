@@ -18,6 +18,7 @@ export const EVERY = "every";
 export const readChoice = (value: string) => (value === EVERY ? null : value);
 
 export interface WorkFilterProps {
+  readonly hasWaitingPoolTask?: boolean;
   readonly filters: WorkFilters;
   readonly names: WorkNames;
   readonly page: WorkPageDto | undefined;
@@ -60,6 +61,7 @@ export const nameChat = (names: WorkNames) => (id: string) =>
   names.chat(id) ?? "A chat you cannot see";
 
 export function TaskFilters({
+  hasWaitingPoolTask,
   filters,
   names,
   page,
@@ -77,7 +79,10 @@ export function TaskFilters({
         value={fitsViewer ? "fits" : filters.show === "open" ? "open" : EVERY}
         options={[
           { id: EVERY, label: "Every task, free or not" },
-          { id: "open", label: `Free to take (${numbers.openToClaim})` },
+          {
+            id: "open",
+            label: `${hasWaitingPoolTask ? "Unassigned" : "Free to take"} (${numbers.openToClaim})`,
+          },
           { id: "fits", label: `Free, and it fits you (${numbers.fits})` },
         ]}
         onChange={(value) =>

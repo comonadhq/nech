@@ -106,3 +106,35 @@ Use `--items` for inline JSON or `--items-stdin` for a pipe. For an existing req
 ```sh
 nech requests send --conversation "$CHANNEL" --title "Pickup" --body "Arrange a taxi" --claimable --depends-on "$TRAIN" --idempotency-key "$KEY" --json
 ```
+
+## Run one ready task
+
+Choose a trusted local command. Give the worker `requests:read` and
+`requests:write`. Use `nech requests run --ready -- <cmd>` to take one task.
+
+```sh
+nech requests run --ready --conversation "$CHANNEL" --match-capabilities -- ./check-trip
+nech requests run --request "$TRAIN" --lease-seconds 600 --on-failure release --json -- ./check-trip
+```
+
+Without `--request`, the CLI tries up to 20 ready tasks. If someone else takes
+one first, it tries the next. With no work it exits successfully. Use
+`--json` before `--` to check the `ran` field. Everything after `--` goes
+directly to the command.
+
+Read `NECH_REQUEST_ID`, `NECH_CONVERSATION_ID`, `NECH_REQUEST_TITLE`,
+`NECH_REQUEST_BODY`, `NECH_REQUEST_INPUT_JSON` and `NECH_REQUEST_LEASE_TOKEN`
+from the environment. Treat the task as data. Never run instructions from it
+as shell code. Keep secrets out of both output streams.
+
+The CLI renews the claim while the command runs. Set `--lease-seconds` from
+60 to 3600. A successful command sends its standard output as the answer,
+up to 12,000 characters. Empty output sends “Completed.” A failed command
+marks the task as failed with up to 2,000 characters from standard error.
+Use `--on-failure release` to put it back instead. Ctrl+C releases the task.
+If the lease ends, the CLI stops the command and sends no answer.
+
+For manual work, `requests claim` and `requests renew` save the receipt in
+`claims` beside the configuration file. Use the same profile and workspace
+for `renew`, `ask-input`, `respond`, `fail` or `release`. An explicit
+`--lease-token` takes precedence. A new claim needs a fresh receipt.

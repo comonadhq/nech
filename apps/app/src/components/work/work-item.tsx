@@ -16,9 +16,10 @@ import * as React from "react";
 import { showStoredText } from "../../lib/approval-text";
 import type { NotDecided } from "../../lib/decision-news";
 import { buildSettingsRulesHref } from "../../lib/rules-for-ai-model";
-import { isDeadlineOver } from "../../lib/item-content";
+import { isDeadlineOver, writeList } from "../../lib/item-content";
 import {
   describeNeeds,
+  actionsDuringEditHold,
   describePassOn,
   describeReview,
   describeWhyNot,
@@ -35,6 +36,7 @@ import {
   WORK_KIND_WORDS,
   WORK_STATE_WORDS,
   type WorkRowDto,
+  type WorkGroupDto,
 } from "../../lib/work-words";
 import type { WorkspaceShellView } from "../../lib/workspace-shell-model";
 import type { DecisionStore } from "../home/decision-store";
@@ -54,6 +56,7 @@ import { WORK_MARKS } from "./work-row-parts";
 export function WorkItemPane({
   open,
   row,
+  groups = [],
   view,
   names,
   nowMs,
@@ -69,6 +72,7 @@ export function WorkItemPane({
   onChanged,
 }: {
   readonly open: OpenTask;
+  readonly groups?: readonly WorkGroupDto[];
   readonly row: WorkRowDto | undefined;
   readonly view: WorkspaceShellView;
   readonly names: Pick<WorkNames, "person">;
@@ -90,24 +94,41 @@ export function WorkItemPane({
     (id) => (id === null ? null : names.person(id)) ?? "Somebody",
     [names],
   );
-  const { opened, content, passedOn, error, hasAccess, refresh } = useWorkItem(
-    workspaceSlug,
-    open,
-    viewerId,
-    nameOf,
-  );
+  const {
+    opened: detail,
+    content,
+    passedOn,
+    error,
+    hasAccess,
+    refresh,
+  } = useWorkItem(workspaceSlug, open, viewerId, nameOf);
+  const opened =
+    detail && content?.editHeld
+      ? actionsDuringEditHold(detail, viewerId)
+      : detail;
   const insideRef = React.useRef<HTMLDivElement>(null);
   useDecisionKeys(insideRef, mayUseKeys);
   const item = opened?.item ?? row;
+  const wait = content?.dependency?.wait ?? null;
+  const earlier = groups.flatMap(({ rows }) =>
+    rows
+      .filter(
+        (row) =>
+          row.kind === "request" && content?.waiting.includes(row.itemId),
+      )
+      .map((row) => row.title),
+  );
   const actions =
     opened === undefined || content === undefined
       ? []
-      : listWorkActions(opened, content.leaseToken);
+      : listWorkActions(opened, content.leaseToken).filter(
+          ({ action }) => !wait || action !== "respond",
+        );
   const [chosen, choose] = useStateForKey<ChosenAction>(open.itemId, "usual");
   const menu = actions.filter(({ place }) => place === "menu");
   const isRequest = open.kind === "request";
   const passOnLabel =
-    opened === undefined ? null : describePassOn(opened, viewerId);
+    !opened || content?.editHeld ? null : describePassOn(opened, viewerId);
 
   if (item === undefined)
     return (
@@ -229,6 +250,7 @@ export function WorkItemPane({
       onClose={onClose}
       facts={
         <>
+          {content?.dependency ? <span>{content.dependency.label}</span> : null}
           {item.holder === null ? (
             <span>{isClosed ? "Nobody took it" : "Nobody has it yet"}</span>
           ) : item.holder.participantId === viewerId ? (
@@ -262,6 +284,8 @@ export function WorkItemPane({
             <WorkItemFoot
               key={open.itemId}
               item={item}
+              wait={wait}
+              editHeld={content.editHeld}
               actions={actions}
               chosen={chosen}
               version={content.version}
@@ -315,6 +339,12 @@ export function WorkItemPane({
         ) : (
           <>
             <Sections sections={content.task} />
+            <Sections
+              sections={writeList(
+                earlier.length === 1 ? "Earlier task" : "Earlier tasks",
+                earlier,
+              )}
+            />
             {content.earlier.length === 0 ? null : (
               <Collapsible className="mt-6">
                 <CollapsibleTrigger className="min-h-10 w-auto justify-start gap-1.5 text-ink-secondary">
@@ -344,7 +374,11 @@ export function WorkItemPane({
             <div className="mt-6">
               <KeysHint
                 first={
-                  actions.find(({ place }) => place === "main")?.label ?? null
+                  actions.find(
+                    ({ place, action }) =>
+                      place === "main" &&
+                      !(wait && (action === "claim" || action === "accept")),
+                  )?.label ?? null
                 }
                 hasDecline={actions.some(
                   ({ action, place }) =>

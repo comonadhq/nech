@@ -62,7 +62,12 @@ function WorkListRow({
       quietText={quietText}
       aside={hint === null ? undefined : <Hint hint={hint} />}
       narrowNote={
-        (isForViewer || hasUnknownResult) && quietText !== null ? (
+        hint?.kind === "dependency" ? (
+          <>
+            <Hint hint={hint} />
+            {needMark}
+          </>
+        ) : (isForViewer || hasUnknownResult) && quietText !== null ? (
           <>
             <span className="min-w-0 flex-1 truncate [unicode-bidi:plaintext]">
               {quietText}

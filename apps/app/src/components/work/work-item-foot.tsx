@@ -102,6 +102,8 @@ function sendAction(
 export function WorkItemFoot({
   item,
   actions,
+  wait,
+  editHeld,
   chosen,
   version,
   leaseToken,
@@ -115,6 +117,8 @@ export function WorkItemFoot({
   onChanged,
 }: {
   readonly item: Pick<WorkRowDto, "kind" | "itemId" | "title">;
+  readonly wait: string | null;
+  readonly editHeld: boolean;
   readonly actions: readonly WorkAction[];
   readonly chosen: ChosenAction;
   readonly version: string;
@@ -174,6 +178,9 @@ export function WorkItemFoot({
   const textRef = React.useRef<HTMLTextAreaElement>(null);
   const textId = React.useId();
   const readinessId = React.useId();
+  const waitId = React.useId();
+  const blocked = ({ action }: WorkAction) =>
+    wait !== null && (action === "accept" || action === "claim");
   const buttons =
     active === null
       ? actions.filter(({ place }) => place !== "menu")
@@ -263,6 +270,17 @@ export function WorkItemFoot({
   return (
     <div className="min-w-0 basis-full">
       <div className="relative flex flex-col gap-2">
+        {buttons.some(blocked) ? (
+          <p id={waitId} className="text-sm text-ink-secondary">
+            {wait}
+          </p>
+        ) : null}
+        {editHeld && active?.action === "provide_input" ? (
+          <p className="text-sm text-ink-secondary">
+            Someone edited the message for this task. Check the change before
+            you answer.
+          </p>
+        ) : null}
         {field === null ? null : (
           <div className="space-y-1">
             <Label htmlFor={textId}>{field.label}</Label>
@@ -302,7 +320,7 @@ export function WorkItemFoot({
                 size="lg"
                 variant={index === 0 ? "primary" : "secondary"}
                 className={BUTTON_CLASS}
-                aria-describedby={readinessId}
+                aria-describedby={blocked(action) ? waitId : readinessId}
                 data-decision={
                   action.action === "decline"
                     ? "decline"
@@ -310,7 +328,7 @@ export function WorkItemFoot({
                       ? "approve"
                       : undefined
                 }
-                disabled={!canPress}
+                disabled={!canPress || blocked(action)}
                 onClick={(event) => choose(event, action)}
               >
                 {action.label}

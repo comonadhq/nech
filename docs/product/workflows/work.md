@@ -42,7 +42,21 @@ The list keeps its order while an item is open or a row has the focus. A line th
 
 ### Wait for earlier work
 
-The API can link requests in one chat. A request waits until every prerequisite is complete, including any review. A failed or cancelled prerequisite keeps the next step on hold. Only the requester can resume work after someone else edits the first message in its thread. Check the new text before providing input. A pool task needs a fresh claim.
+A Request can depend on earlier tasks in the same chat. **Waiting on 1 task**
+means that one task still needs to finish, including any review. Open the
+Request to see the earlier tasks in your list. **Accept work** and **Take**
+stay off until the last one finishes. Then Work shows **Ready**. A failed
+or cancelled task keeps the next one waiting.
+
+If someone else edits the message that started the work, the task pauses.
+The requester sees why above **Your answer**. Check the change and send
+an answer to resume, or cancel the task. An open task needs a fresh claim.
+
+A trusted local command can take one ready task with
+`nech requests run --ready -- <cmd>`. The CLI renews the lease and sends the
+result. It stops the command if the lease ends. For manual steps the CLI
+saves the claim token locally for the same profile and workspace.
+See [Run one ready task](../../../skills/nech/references/cli.md#run-one-ready-task).
 
 ### Ask a person or an AI for something
 
@@ -382,7 +396,8 @@ Keys on Work: `J` and `K` move the focus in the list, and `Enter` opens the item
 | `accepted`                             | respond                            | Assignee                | `submitted` or `completed`           |
 | `accepted`                             | fail                               | Assignee                | `failed`                             |
 | `accepted`                             | release or lease_expire, pool only | Claimant or system      | `requested`                          |
-| `needs_input`, awaiting requester      | provide_input                      | Requester               | `accepted`                           |
+| `needs_input`, after an edit           | provide_input                      | Requester               | `requested`                          |
+| `needs_input`, after a question        | provide_input                      | Requester               | `accepted`                           |
 | `needs_input`, awaiting requester      | respond or fail, directed only     | Assignee                | `submitted`, `completed` or `failed` |
 | `needs_input`, awaiting assignee       | respond or fail                    | Assignee                | `submitted`, `completed` or `failed` |
 | `needs_input`, awaiting assignee       | release or lease_expire, pool only | Claimant or system      | `requested`                          |

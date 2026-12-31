@@ -20,6 +20,7 @@ export const WORK_MARKS: Readonly<Record<WorkGroupId, StateMarkState>> = {
 export const UNKNOWN_RESULT = "The result is unknown. Open it, and try again.";
 
 const HINT_ICONS = {
+  dependency: null,
   ends: Clock,
   passed_on: Redo2,
   fits: Check,
@@ -28,7 +29,9 @@ const HINT_ICONS = {
 } as const;
 
 export const isReason = (hint: WorkHint | null): hint is WorkHint =>
-  hint?.kind === "ends" || hint?.kind === "stuck";
+  hint?.kind === "dependency" ||
+  hint?.kind === "ends" ||
+  hint?.kind === "stuck";
 
 export function Hint({ hint }: { readonly hint: WorkHint }): React.JSX.Element {
   const Icon = HINT_ICONS[hint.kind];

@@ -336,6 +336,24 @@ describe("a row of Work", () => {
       ...requestFacts({ isClaimable: true }),
     } as const;
     expect(read(row(free)).holder.name).toBe("free to take");
+    const waiting = row(free);
+    expect(
+      describeWorkRow(waiting, {
+        participantId: alice.participantId,
+        capabilities: [],
+        nowMs: NOW_MS,
+        formatChat: () => "#office",
+        dependencies: new Map([
+          [
+            waiting.itemId,
+            {
+              label: "Waiting on 1 task",
+              wait: "Wait for the earlier task to finish first.",
+            },
+          ],
+        ]),
+      }).holder.name,
+    ).toBe("nobody");
     expect(read(row({ ...free, goneSide: "asker" })).holder.name).toBe(
       "nobody",
     );
