@@ -63,6 +63,30 @@ export function pathFields(op: CliOperation): readonly string[] {
 }
 export const CLI_OPERATIONS: readonly CliOperation[] = [
   door(
+    "connections.createSandboxToken",
+    "POST",
+    "/v1/connection-credentials/sandbox",
+    [],
+    ["allowedConversationIds", "scopes"],
+    ["connectionId", "ttlSeconds", "label"],
+    ["/token"],
+  ),
+  door(
+    "connections.listSandboxTokens",
+    "GET",
+    "/v1/connection-credentials/sandbox",
+    [],
+    [],
+    ["connectionId", "includeInactive"],
+  ),
+  door(
+    "connections.revokeSandboxToken",
+    "DELETE",
+    "/v1/connection-credentials/sandbox/{credentialId}",
+    [],
+    ["credentialId"],
+  ),
+  door(
     "audit.list",
     "GET",
     "/v1/audit",

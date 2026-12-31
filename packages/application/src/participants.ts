@@ -101,6 +101,7 @@ export function toSelfProfileSnapshot(
       return {
         ...base,
         principalKind: "machine",
+        ...(principal.sandbox ? { sandbox: principal.sandbox } : {}),
         credentialExpiresAt: principal.credentialExpiresAt,
       };
     case "external-contact":

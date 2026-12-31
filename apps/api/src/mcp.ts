@@ -379,6 +379,13 @@ async function readResource(
     principal,
     procedureContext: { runtime, signal },
   } = context;
+  if (
+    subscribe &&
+    principal.kind === "machine" &&
+    principal.sandbox &&
+    plan.door === "inbox.poll"
+  )
+    throw rpcError(-32002, "Choose a conversation resource");
   const input = subscribe ? { ...plan.input, limit: 1 } : plan.input;
   const result = await (() => {
     switch (plan.door) {
@@ -499,7 +506,11 @@ function registerNechMcpHandlers(
     const visibleDoors = mcpDoors.filter(({ meta }) => {
       switch (meta.access) {
         case "self":
-          return true;
+          return (
+            meta.mcp.name === "whoami" ||
+            principal.kind === "human" ||
+            (principal.kind === "machine" && !principal.sandbox)
+          );
         case "contact":
           return principal.kind === "external-contact";
         case "participant":

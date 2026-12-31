@@ -129,6 +129,9 @@ import {
   inboxWaitContract,
   inboxPollContract,
   isRecord,
+  createSandboxTokenContract,
+  listSandboxTokensContract,
+  revokeSandboxTokenContract,
   issueCredentialContract,
   issueWorkspaceInviteContract,
   joinChannelContract,
@@ -295,6 +298,7 @@ export interface HumanProcedureMeta {
 
 export type SelfProcedureMeta = McpDoorMeta & {
   readonly access: "self";
+  readonly secretResponse?: true;
   readonly contract: ProcedureContractMeta;
 };
 
@@ -2128,6 +2132,95 @@ export function createAppRouter() {
           ),
         ),
 
+      createSandboxToken: authorizedProcedure
+        .meta({
+          access: "self",
+          rest: {
+            method: "POST",
+            path: "/v1/connection-credentials/sandbox",
+            status: 201,
+          },
+          secretResponse: true,
+          mcp: {
+            name: "connections_create_sandbox_token",
+            title: "Create a sandbox token",
+            description:
+              "Give one sandbox access to selected conversations for 5 minutes to 24 hours. Keep the one-time token secret. An agent can use only its own connection and permissions.",
+            writes: "changes",
+          },
+          contract: {
+            inputJsonSchema: createSandboxTokenContract.inputJsonSchema,
+            outputJsonSchema: createSandboxTokenContract.outputJsonSchema,
+          },
+        })
+        .input(createSandboxTokenContract.inputStandardSchema)
+        .output(createSandboxTokenContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runCreateSandboxToken(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      listSandboxTokens: authorizedProcedure
+        .meta({
+          access: "self",
+          rest: {
+            method: "GET",
+            path: "/v1/connection-credentials/sandbox",
+            status: 200,
+          },
+
+          mcp: {
+            name: "connections_list_sandbox_tokens",
+            title: "List sandbox tokens",
+            description:
+              "List sandbox tokens for your own connection without their secrets. Set includeInactive to include expired and revoked tokens.",
+          },
+          contract: {
+            inputJsonSchema: listSandboxTokensContract.inputJsonSchema,
+            outputJsonSchema: listSandboxTokensContract.outputJsonSchema,
+          },
+        })
+        .input(listSandboxTokensContract.inputStandardSchema)
+        .output(listSandboxTokensContract.outputStandardSchema)
+        .query(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runListSandboxTokens(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
+      revokeSandboxToken: authorizedProcedure
+        .meta({
+          access: "self",
+          rest: {
+            method: "DELETE",
+            path: "/v1/connection-credentials/sandbox/{credentialId}",
+            status: 200,
+          },
+
+          mcp: {
+            name: "connections_revoke_sandbox_token",
+            title: "Revoke a sandbox token",
+            description:
+              "Stop access for a sandbox token on your own connection. Repeating this has the same effect.",
+            writes: "changes",
+          },
+          contract: {
+            inputJsonSchema: revokeSandboxTokenContract.inputJsonSchema,
+            outputJsonSchema: revokeSandboxTokenContract.outputJsonSchema,
+          },
+        })
+        .input(revokeSandboxTokenContract.inputStandardSchema)
+        .output(revokeSandboxTokenContract.outputStandardSchema)
+        .mutation(async ({ ctx, input }) =>
+          unwrapResult(
+            await ctx.runtime.runRevokeSandboxToken(ctx.principal, input, {
+              signal: ctx.signal,
+            }),
+          ),
+        ),
       issueCredential: authorizedProcedure
         .meta({
           access: "human",
@@ -5492,9 +5585,7 @@ function isProcedureMeta(value: unknown): value is ProcedureMeta {
   }
   if (value.access === "self" || value.access === "contact") {
     return (
-      (value.access === "self" ||
-        value.secretResponse === undefined ||
-        value.secretResponse === true) &&
+      (value.secretResponse === undefined || value.secretResponse === true) &&
       isMcpDoorMeta(value)
     );
   }

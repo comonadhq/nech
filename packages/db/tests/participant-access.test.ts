@@ -48,7 +48,10 @@ test("[control:access-functions-call-the-rule] each function that a person can c
     { readonly name: string; readonly calls_the_rule: boolean }[]
   >`
     select p.proname as name,
-           p.prosrc like '%private.may_act_as_participant(%' as calls_the_rule
+           p.prosrc like '%private.may_act_as_participant(%'
+           or (p.prosrc like '%private.can_manage_sandbox(%' and
+             pg_get_functiondef('private.can_manage_sandbox(uuid)'::regprocedure)
+               like '%private.may_act_as_participant(%') as calls_the_rule
       from pg_proc p
      where p.pronamespace = 'private'::regnamespace
        and has_function_privilege('nech_tenant', p.oid, 'execute')
@@ -61,9 +64,11 @@ test("[control:access-functions-call-the-rule] each function that a person can c
   expect({ rule: names(true), otherRule: names(false) }).toEqual({
     rule: [
       "create_connection_in_tx",
+      "create_sandbox_token",
       "issue_credential_in_tx",
       "issue_oauth_authorization_code_in_tx",
       "redrive_deliveries_in_tx",
+      "revoke_sandbox_token",
       "rotate_credential_in_tx",
       "set_connection_payload_mode_in_tx",
       "set_connection_secret_in_tx",

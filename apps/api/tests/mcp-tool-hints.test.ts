@@ -141,6 +141,8 @@ test("[control:mcp-tool-hints] a person, an AI and a guest get a title and three
     const person = await listTools(f, f.human);
 
     expect(guest.has("get_contact")).toBe(true);
+    expect(guest.has("connections_create_sandbox_token")).toBe(false);
+    expect(agent.has("connections_create_sandbox_token")).toBe(true);
     expect(agent.has("get_contact")).toBe(false);
     for (const listed of [agent, guest, person]) {
       const doors = TOOL_DOORS.filter(({ mcp }) => listed.has(mcp.name));
@@ -239,6 +241,7 @@ async function fillWorkspace(
   return {
     messages_list: { conversationId },
     messages_list_scheduled: { conversationId },
+    connections_list_sandbox_tokens: {},
     messages_list_thread: { conversationId, threadRootMessageId: messageId },
     messages_list_revisions: { conversationId, messageId },
     messages_search: { query: "export" },
@@ -346,3 +349,47 @@ test(
     }),
   30_000,
 );
+
+test("[control:sandbox-mcp] a machine can delegate once and revoke through MCP", () =>
+  withConnect(async (f) => {
+    const agent = await joinAgent(f);
+    const input = {
+      allowedConversationIds: [f.channel],
+      scopes: ["messages:read"],
+    };
+    const created = await callTool(
+      f,
+      agent.token,
+      "connections_create_sandbox_token",
+      input,
+    );
+    const token = field(created, "token");
+    const credentialId = field(created, "credentialId");
+    const listed = await callTool(
+      f,
+      agent.token,
+      "connections_list_sandbox_tokens",
+    );
+    expect(JSON.stringify(listed).includes(token)).toBe(false);
+    expect(listed.items).toMatchObject([{ credentialId, active: true }]);
+    const tools = await listTools(f, token);
+    expect(tools.has("connections_create_sandbox_token")).toBe(false);
+    expect(tools.has("messages_send")).toBe(false);
+    expect(await callTool(f, token, "whoami")).toMatchObject({
+      sandbox: { allowedConversationIds: [f.channel] },
+    });
+    const refusal = await mcp(f, token, "tools/call", {
+      name: "connections_create_sandbox_token",
+      arguments: input,
+    });
+    expect(refusal.isError).toBe(true);
+    expect(JSON.stringify(refusal).includes("FORBIDDEN")).toBe(true);
+    expect(
+      await callTool(f, agent.token, "connections_revoke_sandbox_token", {
+        credentialId,
+      }),
+    ).toEqual({ credentialId });
+    expect(
+      await callTool(f, agent.token, "connections_list_sandbox_tokens"),
+    ).toEqual({ items: [] });
+  }));

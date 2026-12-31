@@ -64,7 +64,7 @@ test("[control:portable-skill-tools] the skill uses published MCP tools and cont
       /(?:\.agents|\.astack|\.claude|apps|packages|tooling|docs\/plans|\/home|\/Users|\/tmp)\/|docs\/agents\/finish-a-change|AGENTS\.md|CONTEXT\.md/,
     );
     expect(text, path).not.toMatch(
-      /nech_(?:pat|ext|mcp|inv|rt|oc|mrf)_|whsec_|Bearer\s+\S+|-----BEGIN .*PRIVATE KEY|\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/i,
+      /nech_(?:sbx|pat|ext|mcp|inv|rt|oc|mrf)_|whsec_|Bearer\s+\S+|-----BEGIN .*PRIVATE KEY|\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/i,
     );
   }
 });

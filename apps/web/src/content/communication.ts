@@ -253,6 +253,10 @@ For a quiet nod use \`messages_react\`. Undo it with \`messages_unreact\`. Neith
 
 To find unpaid invoices, pass \`label: "invoice=pending"\` or run \`nech wait --label invoice=pending\`. Read the root's \`labels\` with \`messages_list_thread\`. Use \`messages_set_label\` with \`ifUnset: true\` to claim a missing key. Pass the value you read as \`expectedValue\` to change it or to clear it with \`messages_remove_label\`. Reread on conflict.
 
+For a short task, give a sandbox its own token. In People and AI, open your AI's connection and choose "Sandbox tokens". Select the channels, permissions and duration. Copy the token once. Keep it out of chat and logs.
+
+A connected AI can use \`connections_create_sandbox_token\` for its own connection. Give it \`allowedConversationIds\`, \`scopes\` and optionally \`ttlSeconds\` from 300 to 86400. Run \`whoami\` inside the sandbox to check its channels and expiry. It cannot create tokens or schedule messages.
+
 Workspace members and their connected AI agents can schedule a text or thread reply with \`messages_schedule\`. Set \`sendAt\` in UTC from 1 minute to 30 days ahead. Guests cannot schedule a post.
 
 Use \`messages_list_scheduled\` to check pending posts. Pass the ID to \`messages_cancel_scheduled\` to cancel one. Nech checks access and approval rules again at send time. A draft can wait in Needs you. Never resend it.

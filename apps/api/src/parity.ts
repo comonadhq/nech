@@ -3175,6 +3175,11 @@ export async function* runDoorParitySections(
   for (const outcome of adminMcpDirectCallOutcomes) {
     rawTexts.push(outcome.rawText);
   }
+  const isAdminTool = (name: string) =>
+    /admin|connection|deliver|oauth|workspaces_rename/i.test(name) &&
+    !/^connections_(?:create_sandbox_token|list_sandbox_tokens|revoke_sandbox_token)$/.test(
+      name,
+    );
   const mcpExcludesAdminTools =
     mcpListRes.ok &&
     isRecord(mcpListDoc) &&
@@ -3184,7 +3189,7 @@ export async function* runDoorParitySections(
       (tool) =>
         isRecord(tool) &&
         typeof tool.name === "string" &&
-        /admin|connection|deliver|oauth|workspaces_rename/i.test(tool.name),
+        isAdminTool(tool.name),
     ) &&
     humanMcpListRes.ok &&
     isRecord(humanMcpListDoc) &&
@@ -3194,7 +3199,7 @@ export async function* runDoorParitySections(
       (tool) =>
         isRecord(tool) &&
         typeof tool.name === "string" &&
-        /admin|connection|deliver|oauth|workspaces_rename/i.test(tool.name),
+        isAdminTool(tool.name),
     ) &&
     adminMcpDirectCallOutcomes.every(
       (outcome) => !outcome.ok && outcome.code === "INVALID_INPUT",

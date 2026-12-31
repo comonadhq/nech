@@ -896,6 +896,9 @@ export function buildOpenApiDocument(
           security: [{ bearerAuth: [] }],
           parameters,
           "x-nech-access": "self",
+          ...(door.meta.secretResponse
+            ? { "x-nech-secret-response": true }
+            : {}),
           "x-nech-mcp-tool": door.meta.mcp.name,
           responses: {
             [String(door.meta.rest.status)]: {
@@ -906,6 +909,11 @@ export function buildOpenApiDocument(
                 },
               },
             },
+            ...(door.meta.rest.method === "POST"
+              ? {
+                  "409": apiErrorResponse("Sandbox token limit reached", false),
+                }
+              : {}),
             "400": apiErrorResponse("Unknown query parameter", false),
             "401": apiErrorResponse(
               "Unknown, expired, or malformed credential",

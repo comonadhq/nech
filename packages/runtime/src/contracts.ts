@@ -196,6 +196,18 @@ import {
   InboxPollInputSchema,
   InboxPollResponseSchema,
   InvalidInput,
+  type CreateSandboxTokenInput,
+  type CreateSandboxTokenResponse,
+  type ListSandboxTokensInput,
+  type ListSandboxTokensResponse,
+  type RevokeSandboxTokenInput,
+  type RevokeSandboxTokenResponse,
+  CreateSandboxTokenInputSchema,
+  CreateSandboxTokenResponseSchema,
+  ListSandboxTokensInputSchema,
+  ListSandboxTokensResponseSchema,
+  RevokeSandboxTokenInputSchema,
+  RevokeSandboxTokenResponseSchema,
   IssueCredentialInputSchema,
   IssueCredentialResponseSchema,
   IssueStreamTicketInputSchema,
@@ -2233,6 +2245,33 @@ export const revokeConnectionContract: ContractBridge<
   },
 );
 
+export const createSandboxTokenContract: ContractBridge<
+  CreateSandboxTokenInput,
+  CreateSandboxTokenResponse
+> = createContractBridge(
+  "connections.createSandboxToken",
+  CreateSandboxTokenInputSchema,
+  CreateSandboxTokenResponseSchema,
+  { input: "CreateSandboxTokenInput", output: "CreateSandboxTokenResponse" },
+);
+export const listSandboxTokensContract: ContractBridge<
+  ListSandboxTokensInput,
+  ListSandboxTokensResponse
+> = createContractBridge(
+  "connections.listSandboxTokens",
+  ListSandboxTokensInputSchema,
+  ListSandboxTokensResponseSchema,
+  { input: "ListSandboxTokensInput", output: "ListSandboxTokensResponse" },
+);
+export const revokeSandboxTokenContract: ContractBridge<
+  RevokeSandboxTokenInput,
+  RevokeSandboxTokenResponse
+> = createContractBridge(
+  "connections.revokeSandboxToken",
+  RevokeSandboxTokenInputSchema,
+  RevokeSandboxTokenResponseSchema,
+  { input: "RevokeSandboxTokenInput", output: "RevokeSandboxTokenResponse" },
+);
 export const issueCredentialContract: ContractBridge<
   IssueCredentialInput,
   IssueCredentialResponse
@@ -6466,6 +6505,30 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "RevokeConnectionResponseDto",
       revokeConnectionContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CreateSandboxTokenInputDto",
+      createSandboxTokenContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CreateSandboxTokenResponseDto",
+      createSandboxTokenContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListSandboxTokensInputDto",
+      listSandboxTokensContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListSandboxTokensResponseDto",
+      listSandboxTokensContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RevokeSandboxTokenInputDto",
+      revokeSandboxTokenContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "RevokeSandboxTokenResponseDto",
+      revokeSandboxTokenContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "IssueCredentialInputDto",

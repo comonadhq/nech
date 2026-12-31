@@ -1597,6 +1597,17 @@ export function createRealtimeBroker(
         );
       }
       principal = auth.value;
+      if (
+        principal.kind === "machine" &&
+        principal.sandbox &&
+        parsedQueryConv.value === null
+      )
+        return jsonErrorResponse(
+          403,
+          "FORBIDDEN",
+          "Choose a sandbox conversation",
+          corsHeaders(),
+        );
       effectiveConversationId = parsedQueryConv.value;
       const maxExpiryMs = nowFn().getTime() + maxStreamLifetimeMs;
       if (

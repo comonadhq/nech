@@ -254,6 +254,13 @@ export const GetSelfProfileResponseSchema = Schema.Struct({
   participant: ParticipantProfileSchema,
   principalKind: PrincipalKindSchema,
   scopes: Schema.Array(ParticipantScopeSchema),
+  sandbox: Schema.optionalKey(
+    Schema.Struct({
+      label: Schema.NullOr(Schema.String),
+      allowedConversationIds: Schema.Array(UuidStringSchema),
+      expiresAt: IsoUtcTimestampSchema,
+    }),
+  ),
   credentialExpiresAt: Schema.NullOr(IsoUtcTimestampSchema),
 });
 
@@ -601,6 +608,7 @@ export interface SelfProfileSnapshot {
   readonly participant: ParticipantProfileSnapshot;
   readonly principalKind: PrincipalKind;
   readonly scopes: readonly ParticipantScope[];
+  readonly sandbox?: NonNullable<GetSelfProfileResponse["sandbox"]>;
   readonly credentialExpiresAt: Date | null;
 }
 
@@ -953,6 +961,7 @@ export function toGetSelfProfileWireRecord(
     participant: toParticipantProfileWireRecord(snapshot.participant),
     principalKind: snapshot.principalKind,
     scopes: [...snapshot.scopes],
+    ...(snapshot.sandbox ? { sandbox: snapshot.sandbox } : {}),
     credentialExpiresAt:
       snapshot.credentialExpiresAt === null
         ? null

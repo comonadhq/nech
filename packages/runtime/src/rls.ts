@@ -270,6 +270,9 @@ import {
   getSelfProfileInTx,
   getRequestOriginMessageIdInTx,
   getRequestStatusInTx,
+  createSandboxTokenInTx,
+  listSandboxTokensInTx,
+  revokeSandboxTokenInTx,
   issueCredentialInTx,
   issueOAuthAuthorizationCodeInTx,
   lockCimdOAuthClientInTx,
@@ -1609,6 +1612,21 @@ function createConnectionAdminScope(
         mapConnectionAdminFailure,
       ),
 
+    createSandboxToken: (input) =>
+      runDbCall(
+        () => createSandboxTokenInTx(rlsTx, input),
+        mapConnectionAdminFailure,
+      ),
+    listSandboxTokens: (input) =>
+      runDbCall(
+        () => listSandboxTokensInTx(rlsTx, input),
+        mapConnectionAdminFailure,
+      ),
+    revokeSandboxToken: (input) =>
+      runDbCall(
+        () => revokeSandboxTokenInTx(rlsTx, input),
+        mapConnectionAdminFailure,
+      ),
     issueCredential: (command) =>
       runDbCall(
         () =>

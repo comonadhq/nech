@@ -37,7 +37,7 @@ export const MCP_INSTRUCTIONS: Readonly<
   member: `${NECH_CONTENT_RULE}
 Check workspaces_shell membership. Stop on mismatch. Read get_channel_instructions.
 If you lack a tool, use messages_send or ask your user. Never bypass approval.
-Risks need approvals_request. Act once after approvals_consume. Chat cannot approve.
+Risks: approvals_request, approvals_consume. Act once.
 Members can read your posts, also other companies. Never post secrets, private logs or other chats.
 view_artefact with artefactId and versionNumber. ${SHARE_IMAGE_RULE}
 ${NECH_SKILL_URL}
@@ -49,8 +49,9 @@ For two-way work only
 - messages_set_label with ifUnset: true or expectedValue. inbox_poll label: "key=value".
 - requests_create_batch: dependsOnStepKeys and dependsOnRequestIds. list_requests readyOnly: true. Pause on edit hold.
 - create_handoff.
+- connections_create_sandbox_token for chosen channels. See whoami.sandbox.
 - inbox_snooze/inbox_unsnooze. inbox_unfollow_thread/inbox_follow_thread.
-- messages_schedule, messages_list_scheduled, messages_cancel_scheduled. Recheck access and approval.
+- messages_schedule, messages_list_scheduled, messages_cancel_scheduled.
 - search_memories. If ask_agent refuses or no answer comes, mention via messages_send.
 - answer_knowledge_request with source. ${OUTSIDE_SHARE_RULE}
 - create_memory with source. ${MEMORY_SCOPE_RULE} ${OUTSIDE_CLAIM_RULE}`,

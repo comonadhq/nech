@@ -311,6 +311,13 @@ export const parseGetSelfProfileResponse = parser(
     principalKind: oneOf("human", "machine", "external-contact"),
     scopes: array(isParticipantScopeDto),
     credentialExpiresAt: nullable(timestamp),
+    sandbox: optional(
+      exact<NonNullable<Dto.GetSelfProfileResponseDto["sandbox"]>>({
+        label: nullable(string),
+        allowedConversationIds: array(id),
+        expiresAt: timestamp,
+      }),
+    ),
   }),
 );
 

@@ -1108,12 +1108,24 @@ describe("B08 connections, credential rotation, encrypted secrets, cursor narrow
       upgRlsDb = createRlsDb({ connectionString: upgRuntimeUrl, max: 4 });
       const upgStore = createPgCredentialLookupStore(upgRlsDb);
 
-      const legacyAuth = await authenticateBearerToken(
-        upgStore,
-        uRawLegacy,
-        uWsId,
-      );
-      expect(legacyAuth.ok).toBe(true);
+      const legacyRuntime = postgres(upgRuntimeUrl, { max: 1 });
+      try {
+        const legacyAuth = await legacyRuntime`
+          select credential_id, workspace_id, participant_id, connection_id, scopes
+            from private.lookup_credential(${hashBearerToken(uRawLegacy)})
+        `;
+        expect([...legacyAuth]).toEqual([
+          {
+            credential_id: uCredId,
+            workspace_id: uWsId,
+            participant_id: uAgentId,
+            connection_id: uConnId,
+            scopes: ["messages:read"],
+          },
+        ]);
+      } finally {
+        await legacyRuntime.end();
+      }
 
       const upgOwner = await authenticateHumanJwt(
         jwtVerifier,

@@ -331,7 +331,14 @@ interface HumanPrincipalBase extends ParticipantAuthority {
   readonly jwtExpiresAt?: Date;
 }
 
+interface SandboxAccess {
+  readonly label: string | null;
+  readonly allowedConversationIds: readonly string[];
+  readonly expiresAt: string;
+}
+
 export interface MachinePrincipal extends ParticipantAuthority {
+  readonly sandbox?: SandboxAccess;
   readonly kind: "machine";
   readonly connectionId: ConnectionId;
   readonly credentialId: CredentialId;
@@ -422,6 +429,7 @@ export type AuthFailure =
   | { readonly _tag: "AuthUnavailable"; readonly reason: string };
 
 export interface CredentialLookupRow {
+  readonly sandbox?: SandboxAccess;
   readonly contactStatus: ContactLookupStatus | null;
   readonly credentialId: string;
   readonly workspaceId: string;
@@ -954,6 +962,9 @@ export function generateExternalContactToken(): GeneratedToken {
     EXTERNAL_CONTACT_TOKEN_PATTERN,
   );
 }
+export function generateSandboxToken(): GeneratedToken {
+  return generateToken("nech_sbx_", /^nech_sbx_[A-Za-z0-9_-]{43}$/);
+}
 export function generateParticipantToken(): GeneratedParticipantToken {
   return generateToken(PARTICIPANT_TOKEN_PREFIX, PARTICIPANT_TOKEN_PATTERN);
 }
@@ -1234,6 +1245,7 @@ export async function authenticateBearerToken(
           participantId: parsedParticipant.value,
           connectionId: parsedConnection.value,
           credentialId: parsedCredential.value,
+          ...(row.sandbox ? { sandbox: row.sandbox } : {}),
           credentialExpiresAt: row.expiresAt,
           scopes: parsedScopes.value,
         }),

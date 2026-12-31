@@ -129,7 +129,7 @@ function binding(p: ParticipantPrincipal) {
     case "external-contact":
       return prefix + p.contactId + ":" + p.credentialId;
     case "machine":
-      return prefix + p.connectionId;
+      return prefix + p.connectionId + (p.sandbox ? ":" + p.credentialId : "");
     default:
       return p satisfies never;
   }

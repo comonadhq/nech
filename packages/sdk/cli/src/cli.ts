@@ -90,6 +90,9 @@ const commandNames = new Map(
     "adapters.bindEmail": "adapters bind-email",
     "adapters.createLinkCode": "adapters link-code",
     "adapters.revokeMine": "adapters revoke-mine",
+    "connections.createSandboxToken": "sandbox mint",
+    "connections.listSandboxTokens": "sandbox list",
+    "connections.revokeSandboxToken": "sandbox revoke",
     "participants.me": "whoami",
     "workspaces.shell": "channels list",
     "messages.listScheduled": "messages scheduled",
@@ -200,6 +203,8 @@ const globalFlags = [
   "version",
 ];
 const listFlags = new Set([
+  "conversation",
+  "scope",
   "mention",
   "require-capability",
   "depends-on",
@@ -265,6 +270,10 @@ const wireFlags = new Map(
     sendAt: "at",
     conversationId: "conversation",
     beforeSequence: "before",
+    allowedConversationIds: "conversation",
+    scopes: "scope",
+    ttlSeconds: "ttl",
+    includeInactive: "all",
     beforeVersion: "before",
     afterSequence: "after",
     afterCursor: "after",
@@ -320,6 +329,8 @@ const clearFlags = new Map(
   }),
 );
 const arrays = new Set([
+  "allowedConversationIds",
+  "scopes",
   "mentionParticipantIds",
   "requiredCapabilities",
   "dependsOnRequestIds",
@@ -346,6 +357,7 @@ function positional(op: CliOperation) {
     op.id === "approvals.request"
   )
     return undefined;
+  if (op.id === "connections.revokeSandboxToken") return "credentialId";
   if (op.id === "messages.cancelScheduled") return "scheduledMessageId";
   if (op.id === "audit.get") return "auditEventId";
   if (op.id === "messages.redactCorrelated") return "messageId";
@@ -380,6 +392,7 @@ function mergeCommand(op: CliOperation) {
 }
 function allowed(op: CliOperation) {
   const names: string[] = [];
+  if (op.id === "connections.createSandboxToken") names.push("format");
   if (op.id === "policies.set")
     names.push("scope", "conversation-id", "participant-id", "request-id");
   if (op.id === "adapters.setCredential") names.push("secret-stdin");
@@ -392,7 +405,10 @@ function allowed(op: CliOperation) {
       field === "channelSlug"
     )
       continue;
-    const name = flag(field);
+    const name =
+      field === "connectionId" && op.id.startsWith("connections.")
+        ? "connection"
+        : flag(field);
     names.push(name);
     if (field === "sendAt") names.push("in");
     if (field === "items") names.push("items-file", "items-stdin");
@@ -483,6 +499,18 @@ function scalar(
   now: CliSession["now"],
 ): unknown {
   switch (field) {
+    case "ttlSeconds": {
+      const duration = /^(\d+)([mh]?)$/.exec(value);
+      if (!duration?.[1]) usage("Use seconds or a duration such as 15m or 1h.");
+      return integer(
+        String(
+          Number(duration[1]) *
+            (duration[2] === "h" ? 3600 : duration[2] === "m" ? 60 : 1),
+        ),
+        300,
+        86400,
+      );
+    }
     case "sendAt":
     case "until": {
       const maxMinutes = 30 * 24 * 60;
@@ -581,6 +609,16 @@ function list(op: CliOperation, field: string, values: string[]) {
       values.some((v) => !isUuid(v)))
   )
     usage("Pass 1 to 50 unique message UUIDs");
+  if (
+    field === "allowedConversationIds" &&
+    (values.length > 20 || values.some((id) => !isUuid(id)))
+  )
+    usage("Choose up to 20 conversation IDs.");
+  if (
+    (field === "allowedConversationIds" || field === "scopes") &&
+    new Set(values).size !== values.length
+  )
+    usage("Choose each channel and permission once.");
   if (field === "sources") {
     if (values.length > 20) usage("Pass at most 20 sources");
     return values.map((v) => source(v, op.id === "knowledge.answer"));
@@ -598,6 +636,11 @@ function list(op: CliOperation, field: string, values: string[]) {
 type Fields = Record<string, unknown>;
 const headFields = ["title", "summary", "body", "tags", "knowledgeDomains"];
 function validate(op: CliOperation, body: Fields, flags: Flags) {
+  if (
+    op.id === "connections.createSandboxToken" &&
+    !["env", "json"].includes(flags.one("format") ?? "json")
+  )
+    usage("Choose --format json or env.");
   if (op.id === "messages.schedule" && !body.sendAt)
     usage("Choose --in or --at.");
   if (
@@ -782,7 +825,10 @@ async function inputs(
       (fixed && Object.hasOwn(fixed, field))
     )
       continue;
-    const name = flag(field);
+    const name =
+      field === "connectionId" && op.id.startsWith("connections.")
+        ? "connection"
+        : flag(field);
     const clear = clearFlags.get(field);
     const choices = [
       name,
@@ -1170,6 +1216,21 @@ async function execute(
     }
     if (!sent.ok) throw new CommandFailure(sent.error);
     const result = sent.value;
+    if (op.id === "connections.createSandboxToken") {
+      const receipt = object(result);
+      if (flags.one("format") === "env") {
+        if (
+          typeof receipt.token !== "string" ||
+          !/^nech_sbx_[A-Za-z0-9_-]{43}$/.test(receipt.token) ||
+          receipt.token === session.auth.token
+        )
+          throw Error("Invalid sandbox token");
+        session.io.stdout(
+          `NECH_URL=${session.auth.apiUrl.origin}\nNECH_TOKEN=${receipt.token}\n`,
+        );
+      } else session.io.stdout(JSON.stringify(receipt) + "\n");
+      return 0;
+    }
     if (op.id === "adapters.createLinkCode") {
       const receipt = object(result);
       if (
@@ -1430,7 +1491,8 @@ export async function runCli(
       tokenPrefix:
         tokenKind(auth.token) === "jwt"
           ? "jwt"
-          : (auth.token.match(/^nech_(?:pat|rt|mcp|mrf|oc|ext)_/)?.[0] ?? ""),
+          : (auth.token.match(/^nech_(?:sbx|pat|rt|mcp|mrf|oc|ext)_/)?.[0] ??
+            ""),
       ...(name === "auth status" && auth.token.startsWith("nech_ext_")
         ? { hint: "Run nech whoami to see the contact status." }
         : {}),
