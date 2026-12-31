@@ -80,6 +80,10 @@
       "obligation": "REACT-02"
     },
     {
+      "path": "apps/app/e2e/guest-chat.spec.ts",
+      "obligation": "REACT-02"
+    },
+    {
       "path": "apps/app/e2e/reactions.spec.ts",
       "obligation": "REACT-02"
     },
