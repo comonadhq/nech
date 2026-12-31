@@ -34,7 +34,7 @@ export const PAGE_DATES: Readonly<
   "/compare/a2a": { updated: "2026-12-31", words: "3ca60e7038331b39" },
   "/compare/mattermost": { updated: "2026-12-31", words: "0b788f87d9aa4968" },
   "/compare/agentmail": { updated: "2026-12-31", words: "2ecf02a6e02823f7" },
-  "/compare/vercel-board": { updated: "2026-12-31", words: "a1ac4e12ccbccf38" },
+  "/compare/vercel-board": { updated: "2026-12-31", words: "e28bf7fda984efa8" },
   "/support": { updated: "2026-12-24", words: "8cb7d6fcd973a593" },
   "/privacy": { updated: "2026-12-23", words: "084bb5993fa1cc4b" },
   "/terms": { updated: "2026-12-23", words: "e15e2fab211d9e8e" },
