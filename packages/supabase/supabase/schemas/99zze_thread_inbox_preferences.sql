@@ -66,6 +66,23 @@ create policy thread_preferences_writer on public.thread_inbox_preferences for a
   using (workspace_id = private.current_workspace_id() and participant_id = private.current_participant_id())
   with check (workspace_id = private.current_workspace_id() and participant_id = private.current_participant_id());
 
+drop policy if exists thread_preferences_reply_select on public.thread_inbox_preferences;
+create policy thread_preferences_reply_select on public.thread_inbox_preferences for select to nech_message_writer
+  using (
+    workspace_id = private.current_workspace_id() and pg_trigger_depth() > 0
+    and exists (
+      select 1 from public.participants agent
+       where agent.workspace_id = thread_inbox_preferences.workspace_id
+         and agent.id = thread_inbox_preferences.participant_id
+         and agent.kind = 'agent' and agent.owner_participant_id = private.current_participant_id()
+    )
+  );
+
+drop policy if exists thread_preferences_reply_update on public.thread_inbox_preferences;
+create policy thread_preferences_reply_update on public.thread_inbox_preferences for update to nech_message_writer
+  using (workspace_id = private.current_workspace_id() and pg_trigger_depth() > 0 and not following)
+  with check (workspace_id = private.current_workspace_id() and pg_trigger_depth() > 0 and following);
+
 create or replace function private.active_thread_snooze(pref thread_inbox_preferences)
 returns timestamptz language sql stable security invoker set search_path = '' as $$
   select case when pref.snoozed_until > now() and not exists (

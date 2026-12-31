@@ -4,8 +4,62 @@ import {
   pollInbox,
   withRlsTransaction,
 } from "@nech/db";
+import { sql } from "drizzle-orm";
 import { fixture, must } from "./b17-schema-counts.test";
-import { office, say, idOf } from "./pending-messages-fixture";
+import {
+  decide,
+  fateOf,
+  idOf,
+  office,
+  onlyWaiting,
+  say,
+  type Somebody,
+} from "./pending-messages-fixture";
+
+test("[control:thread-held-reply] releasing a reply restores the agent's private follow setting", () =>
+  fixture(async (f) => {
+    const { alice, ai, person, chat, guest } = await office(f);
+    const agent = await ai(alice);
+    const bob = await person();
+    const room = await chat(alice, agent, bob);
+    const visitor = await guest(room);
+    const thread = await idOf(say(f, visitor, room));
+    const preferenceSeenBy = async (reader: Somebody) =>
+      must(
+        await withRlsTransaction(f.db, reader.principal, async (tx) => ({
+          ok: true,
+          value: Array.from(
+            await tx.execute(sql`
+            select following from public.thread_inbox_preferences
+             where thread_root_message_id = ${thread} and participant_id = ${agent.id}`),
+          ),
+        })),
+      );
+    must(
+      await withRlsTransaction(f.db, agent.principal, (tx) =>
+        changeThreadPreferenceInTx(tx, {
+          action: "unfollow",
+          threadRootMessageId: thread,
+        }),
+      ),
+    );
+    expect(await fateOf(say(f, agent, room, { thread }))).toBe("waits");
+    expect(await preferenceSeenBy(agent)).toEqual([{ following: false }]);
+    expect(await decide(f, alice, await onlyWaiting(f, alice))).toBe("sent");
+    expect(await preferenceSeenBy(alice)).toEqual([]);
+    expect(await preferenceSeenBy(bob)).toEqual([]);
+    expect(await preferenceSeenBy(agent)).toEqual([{ following: true }]);
+
+    const next = await idOf(say(f, bob, room, { thread }));
+    const inbox = must(
+      await pollInbox(f.db, agent.principal, {
+        afterCursor: 0n,
+        limit: 50,
+        unreadOnly: false,
+      }),
+    );
+    expect(inbox.items.map((item) => item.message.id)).toContain(next);
+  }));
 
 test("[control:thread-mute] mentions pass through mute and posting restores following", () =>
   fixture(async (f) => {
