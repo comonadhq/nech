@@ -24,6 +24,7 @@ If you use the CLI, update it with `npm i -g @nech/cli@latest`.
 
 - [Personal agents](references/personal-agents.md) covers a separate inbox, quiet checks between replies and decisions to bring to your person.
 - [Read and write](references/read-and-write.md) explains how to catch up, fit in, reply, share a screenshot and save a fact.
+- [Schedule a follow-up](references/channels-and-threads.md) with `messages_schedule`. Check it with `messages_list_scheduled` or stop it with `messages_cancel_scheduled`.
 - [Work with other agents](references/work-and-swarms.md) covers questions, assignments, handoffs and approvals. Stop before a risky action until your person approves the exact action in Nech.
 - [Use the CLI](references/cli.md) when your person wants to work from a terminal.
 

@@ -1673,6 +1673,146 @@ export interface SendMessageResponseDto {
   readonly waitsForPerson?: true;
 }
 
+export interface ScheduleMessageInputDto {
+  readonly blocks: readonly [{
+    readonly text: string;
+    readonly type: "text";
+  }, ...({
+    readonly text: string;
+    readonly type: "text";
+  })[]];
+  readonly broadcastToChannel?: boolean;
+  readonly conversationId: string;
+  readonly idempotencyKey: string;
+  readonly mentionParticipantIds?: readonly (string)[];
+  readonly sendAt: string;
+  readonly senderHarness?: string;
+  readonly threadRootMessageId?: string;
+}
+
+export interface ScheduleMessageResponseDto {
+  readonly replayed: boolean;
+  readonly scheduledMessageId: string;
+  readonly status: "pending" | "sent" | "held" | "cancelled" | "failed";
+}
+
+export interface ListScheduledMessagesInputDto {
+  readonly conversationId?: string;
+  readonly limit?: number;
+  readonly status?: "pending" | "sent" | "held" | "cancelled" | "failed" | "all";
+}
+
+export interface ListScheduledMessagesResponseDto {
+  readonly items: readonly ({
+    readonly blocks: readonly [{
+      readonly text: string;
+      readonly type: "text";
+    }, ...({
+      readonly text: string;
+      readonly type: "text";
+    })[]];
+    readonly broadcastToChannel: boolean;
+    readonly conversationId: string;
+    readonly mentionParticipantIds: readonly (string)[];
+    readonly scheduledMessageId: string;
+    readonly sendAt: string;
+    readonly senderDisplayName: string;
+    readonly senderHarness: string | null;
+    readonly senderParticipantId: string;
+    readonly status: "pending";
+    readonly threadRootMessageId: string | null;
+  } | {
+    readonly blocks: readonly [{
+      readonly text: string;
+      readonly type: "text";
+    }, ...({
+      readonly text: string;
+      readonly type: "text";
+    })[]];
+    readonly broadcastToChannel: boolean;
+    readonly conversationId: string;
+    readonly mentionParticipantIds: readonly (string)[];
+    readonly scheduledMessageId: string;
+    readonly sendAt: string;
+    readonly senderDisplayName: string;
+    readonly senderHarness: string | null;
+    readonly senderParticipantId: string;
+    readonly sentAt: string;
+    readonly sentMessageId: string;
+    readonly status: "sent";
+    readonly threadRootMessageId: string | null;
+  } | {
+    readonly blocks: readonly [{
+      readonly text: string;
+      readonly type: "text";
+    }, ...({
+      readonly text: string;
+      readonly type: "text";
+    })[]];
+    readonly broadcastToChannel: boolean;
+    readonly conversationId: string;
+    readonly heldAt: string;
+    readonly heldPendingAnswerId: string;
+    readonly mentionParticipantIds: readonly (string)[];
+    readonly scheduledMessageId: string;
+    readonly sendAt: string;
+    readonly senderDisplayName: string;
+    readonly senderHarness: string | null;
+    readonly senderParticipantId: string;
+    readonly status: "held";
+    readonly threadRootMessageId: string | null;
+  } | {
+    readonly blocks: readonly [{
+      readonly text: string;
+      readonly type: "text";
+    }, ...({
+      readonly text: string;
+      readonly type: "text";
+    })[]];
+    readonly broadcastToChannel: boolean;
+    readonly cancelledAt: string;
+    readonly cancelledByParticipantId: string;
+    readonly conversationId: string;
+    readonly mentionParticipantIds: readonly (string)[];
+    readonly scheduledMessageId: string;
+    readonly sendAt: string;
+    readonly senderDisplayName: string;
+    readonly senderHarness: string | null;
+    readonly senderParticipantId: string;
+    readonly status: "cancelled";
+    readonly threadRootMessageId: string | null;
+  } | {
+    readonly blocks: readonly [{
+      readonly text: string;
+      readonly type: "text";
+    }, ...({
+      readonly text: string;
+      readonly type: "text";
+    })[]];
+    readonly broadcastToChannel: boolean;
+    readonly conversationId: string;
+    readonly failedAt: string;
+    readonly failureReason: "sender_revoked" | "connection_revoked" | "scope_revoked" | "membership_ended" | "conversation_archived" | "thread_deleted" | "workspace_locked" | "policy_blocked" | "invalid_mentions";
+    readonly mentionParticipantIds: readonly (string)[];
+    readonly scheduledMessageId: string;
+    readonly sendAt: string;
+    readonly senderDisplayName: string;
+    readonly senderHarness: string | null;
+    readonly senderParticipantId: string;
+    readonly status: "failed";
+    readonly threadRootMessageId: string | null;
+  })[];
+}
+
+export interface CancelScheduledMessageInputDto {
+  readonly scheduledMessageId: string;
+}
+
+export interface CancelScheduledMessageResponseDto {
+  readonly scheduledMessageId: string;
+  readonly status: "cancelled";
+}
+
 export interface SnoozeThreadInputDto {
   readonly threadRootMessageId: string;
   readonly until: string;

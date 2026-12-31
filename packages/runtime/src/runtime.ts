@@ -244,6 +244,10 @@ import {
   type PreviewMessageDeletionResponse,
   type DeliveryAdminDomainFailure,
   type DestinationPolicyOptions,
+  parseScheduleMessage,
+  type ScheduleMessageResponse,
+  type ListScheduledMessagesResponse,
+  type CancelScheduledMessageResponse,
   type ThreadPreferenceResponse,
   type ThreadAction,
   parseThreadPreference,
@@ -444,6 +448,9 @@ import {
   decodeDeleteMessageInput,
   decodePreviewMessageDeletionInput,
   decodeDisputeMemoryInput,
+  scheduleMessageContract,
+  listScheduledMessagesContract,
+  cancelScheduledMessageContract,
   snoozeContract,
   unsnoozeContract,
   followThreadContract,
@@ -1681,6 +1688,21 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunPostMessageOptions,
   ) => Promise<Result<SendMessageResponse, PostMessageFailure>>;
+  readonly runScheduleMessage: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ScheduleMessageResponse, MessageOperationFailure>>;
+  readonly runListScheduledMessages: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ListScheduledMessagesResponse, MessageOperationFailure>>;
+  readonly runCancelScheduledMessage: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<CancelScheduledMessageResponse, MessageOperationFailure>>;
   readonly runThreadPreference: (
     principal: ParticipantPrincipal,
     action: "snooze" | ThreadAction,
@@ -3615,6 +3637,46 @@ export function createProcessRuntime(
       );
     },
 
+    runScheduleMessage: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const input = yield* scheduleMessageContract.decodeInput(rawInput);
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.scheduleMessage(
+            yield* parseScheduleMessage(input, Date.now()),
+          );
+          return yield* scheduleMessageContract.encodeOutput(result);
+        }),
+        "Schedule a message failed",
+        options,
+      ),
+    runListScheduledMessages: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const input =
+            yield* listScheduledMessagesContract.decodeInput(rawInput);
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.listScheduledMessages(input);
+          return yield* listScheduledMessagesContract.encodeOutput(result);
+        }),
+        "List scheduled messages failed",
+        options,
+      ),
+    runCancelScheduledMessage: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const input =
+            yield* cancelScheduledMessageContract.decodeInput(rawInput);
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.cancelScheduledMessage(input);
+          return yield* cancelScheduledMessageContract.encodeOutput(result);
+        }),
+        "Cancel a scheduled message failed",
+        options,
+      ),
     runThreadPreference: (principal, action, rawInput, options) =>
       runTenant(
         principal,

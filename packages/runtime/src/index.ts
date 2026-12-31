@@ -214,6 +214,9 @@ export {
   deleteMessageContract,
   previewMessageDeletionContract,
   disputeMemoryContract,
+  scheduleMessageContract,
+  listScheduledMessagesContract,
+  cancelScheduledMessageContract,
   snoozeContract,
   unsnoozeContract,
   followThreadContract,
@@ -649,3 +652,4 @@ export {
   type MemoryShares,
 } from "./memory-shares";
 export { drawFirstPicture } from "./picture-maker";
+export { createScheduledMessageSweepRuntime } from "./scheduled-messages";

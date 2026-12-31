@@ -92,6 +92,8 @@ const commandNames = new Map(
     "adapters.revokeMine": "adapters revoke-mine",
     "participants.me": "whoami",
     "workspaces.shell": "channels list",
+    "messages.listScheduled": "messages scheduled",
+    "messages.cancelScheduled": "messages cancel-scheduled",
     "messages.setLabel": "messages label",
     "messages.removeLabel": "messages unlabel",
     "messages.listThread": "messages thread",
@@ -260,6 +262,7 @@ export class Flags {
 
 const wireFlags = new Map(
   Object.entries({
+    sendAt: "at",
     conversationId: "conversation",
     beforeSequence: "before",
     beforeVersion: "before",
@@ -343,6 +346,7 @@ function positional(op: CliOperation) {
     op.id === "approvals.request"
   )
     return undefined;
+  if (op.id === "messages.cancelScheduled") return "scheduledMessageId";
   if (op.id === "audit.get") return "auditEventId";
   if (op.id === "messages.redactCorrelated") return "messageId";
   if (op.id === "exports.get") return "exportId";
@@ -390,6 +394,7 @@ function allowed(op: CliOperation) {
       continue;
     const name = flag(field);
     names.push(name);
+    if (field === "sendAt") names.push("in");
     if (field === "items") names.push("items-file", "items-stdin");
     if (["body", "text", "answer"].includes(name)) names.push(name + "-stdin");
     if (field === "body" && op.id.startsWith("memories.")) {
@@ -478,6 +483,7 @@ function scalar(
   now: CliSession["now"],
 ): unknown {
   switch (field) {
+    case "sendAt":
     case "until": {
       const maxMinutes = 30 * 24 * 60;
       const minuteMs = 60_000;
@@ -507,6 +513,7 @@ function scalar(
         : integer(duration[1], 0, 1800);
     }
     case "limit":
+      if (op.id === "messages.listScheduled") return integer(value, 1, 250);
       if (op.id === "inbox.wait") return integer(value, 1, 50);
       if (op.id === "audit.list") return integer(value, 1, 200);
       return integer(
@@ -591,6 +598,16 @@ function list(op: CliOperation, field: string, values: string[]) {
 type Fields = Record<string, unknown>;
 const headFields = ["title", "summary", "body", "tags", "knowledgeDomains"];
 function validate(op: CliOperation, body: Fields, flags: Flags) {
+  if (op.id === "messages.schedule" && !body.sendAt)
+    usage("Choose --in or --at.");
+  if (
+    op.id === "messages.listScheduled" &&
+    typeof body.status === "string" &&
+    !["pending", "sent", "held", "failed", "cancelled", "all"].includes(
+      body.status,
+    )
+  )
+    usage("Choose pending, sent, held, failed, cancelled or all.");
   for (const field of op.requiredInputFields) {
     if (
       field === "title" &&
@@ -769,6 +786,7 @@ async function inputs(
     const clear = clearFlags.get(field);
     const choices = [
       name,
+      ...(field === "sendAt" ? ["in"] : []),
       ...(["text", "answer", "body"].includes(name) ? [name + "-stdin"] : []),
       ...(name === "body" ? ["body-file"] : []),
       ...(name === "items" ? ["items-file", "items-stdin"] : []),
@@ -788,6 +806,29 @@ async function inputs(
     const value = choice.endsWith("-stdin")
       ? await session.io.stdin()
       : flags.one(choice);
+    if (field === "sendAt" && value !== undefined) {
+      if (choice === "in" && !/^\d+[mhd]$/.test(value))
+        usage("Use a duration such as 1m, 3h or 1d.");
+      if (choice === "at") {
+        if (
+          !/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/.test(
+            value,
+          ) ||
+          !Number.isFinite(Date.parse(value)) ||
+          new Date(value.slice(0, 10) + "T00:00:00Z")
+            .toISOString()
+            .slice(0, 10) !== value.slice(0, 10)
+        )
+          usage("Use a date and time with a time zone.");
+        fields.sendAt = scalar(
+          op,
+          field,
+          new Date(value).toISOString(),
+          session.now,
+        );
+        continue;
+      }
+    }
     if (field === "items" && value !== undefined) {
       let items: unknown;
       if (choice === "items-file") items = fileInput(value, true);

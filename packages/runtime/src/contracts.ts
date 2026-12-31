@@ -132,6 +132,12 @@ import {
   DisputeMemoryInputSchema,
   ThreadTargetSchema,
   SnoozeThreadInputSchema,
+  ScheduleMessageInputSchema,
+  ScheduleMessageResponseSchema,
+  ListScheduledMessagesInputSchema,
+  ListScheduledMessagesResponseSchema,
+  CancelScheduledMessageInputSchema,
+  CancelScheduledMessageResponseSchema,
   ThreadPreferenceResponseSchema,
   type SetThreadLabelInput,
   SetThreadLabelInputSchema,
@@ -1718,6 +1724,30 @@ export const sendMessageContract: ContractBridge<
   { input: "SendMessageInput", output: "SendMessageResponse" },
 );
 
+export const scheduleMessageContract = createContractBridge(
+  "messages.schedule",
+  ScheduleMessageInputSchema,
+  ScheduleMessageResponseSchema,
+  { input: "ScheduleMessageInput", output: "ScheduleMessageResponse" },
+);
+export const listScheduledMessagesContract = createContractBridge(
+  "messages.listScheduled",
+  ListScheduledMessagesInputSchema,
+  ListScheduledMessagesResponseSchema,
+  {
+    input: "ListScheduledMessagesInput",
+    output: "ListScheduledMessagesResponse",
+  },
+);
+export const cancelScheduledMessageContract = createContractBridge(
+  "messages.cancelScheduled",
+  CancelScheduledMessageInputSchema,
+  CancelScheduledMessageResponseSchema,
+  {
+    input: "CancelScheduledMessageInput",
+    output: "CancelScheduledMessageResponse",
+  },
+);
 export const snoozeContract = createContractBridge(
   "inbox.snooze",
   SnoozeThreadInputSchema,
@@ -5997,6 +6027,30 @@ export function renderContractsGeneratedSource(): string {
     renderNamedInterface(
       "SendMessageResponseDto",
       sendMessageContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ScheduleMessageInputDto",
+      scheduleMessageContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ScheduleMessageResponseDto",
+      scheduleMessageContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListScheduledMessagesInputDto",
+      listScheduledMessagesContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "ListScheduledMessagesResponseDto",
+      listScheduledMessagesContract.outputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CancelScheduledMessageInputDto",
+      cancelScheduledMessageContract.inputJsonSchema,
+    ),
+    renderNamedInterface(
+      "CancelScheduledMessageResponseDto",
+      cancelScheduledMessageContract.outputJsonSchema,
     ),
     renderNamedInterface(
       "SnoozeThreadInputDto",

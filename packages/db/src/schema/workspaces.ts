@@ -910,6 +910,84 @@ export const messageReactions = pgTable(
     }).onDelete("cascade"),
   ],
 );
+export const scheduledMessages = pgTable(
+  "scheduled_messages",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    senderParticipantId: uuid("sender_participant_id").notNull(),
+    sourceConnectionId: uuid("source_connection_id"),
+    threadRootMessageId: uuid("thread_root_message_id"),
+    broadcastToChannel: boolean("broadcast_to_channel")
+      .default(false)
+      .notNull(),
+    blocks: jsonb("blocks").notNull(),
+    mentionParticipantIds: uuid("mention_participant_ids")
+      .array()
+      .default(sql`'{}'::uuid[]`)
+      .notNull(),
+    senderHarness: text("sender_harness"),
+    sendAt: timestamp("send_at", { withTimezone: true }).notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    payloadHash: text("payload_hash").notNull(),
+    status: text("status").default("pending").notNull(),
+    sentMessageId: uuid("sent_message_id"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    heldPendingAnswerId: uuid("held_pending_answer_id"),
+    heldAt: timestamp("held_at", { withTimezone: true }),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    cancelledByParticipantId: uuid("cancelled_by_participant_id"),
+    failedAt: timestamp("failed_at", { withTimezone: true }),
+    failureReason: text("failure_reason"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    unique().on(t.workspaceId, t.id),
+    unique().on(t.workspaceId, t.senderParticipantId, t.idempotencyKey),
+    foreignKey({
+      columns: [t.workspaceId],
+      foreignColumns: [workspaces.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [t.workspaceId, t.senderParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [t.workspaceId, t.conversationId],
+      foreignColumns: [conversations.workspaceId, conversations.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [t.workspaceId, t.conversationId, t.threadRootMessageId],
+      foreignColumns: [
+        messages.workspaceId,
+        messages.conversationId,
+        messages.id,
+      ],
+    }).onDelete("cascade"),
+    index("scheduled_messages_due_idx")
+      .on(t.sendAt, t.id)
+      .where(sql`${t.status} = 'pending'`),
+    index("scheduled_messages_sender_idx").on(
+      t.workspaceId,
+      t.senderParticipantId,
+      t.status,
+      t.sendAt,
+    ),
+    index("scheduled_messages_conversation_idx").on(
+      t.workspaceId,
+      t.conversationId,
+      t.status,
+      t.sendAt,
+    ),
+  ],
+);
+
 export const threadInboxPreferences = pgTable(
   "thread_inbox_preferences",
   {
@@ -3115,6 +3193,7 @@ export const publicSchema = {
   conversationMembers,
   messages,
   messageReactions,
+  scheduledMessages,
   threadInboxPreferences,
   threadLabels,
   messageMentions,

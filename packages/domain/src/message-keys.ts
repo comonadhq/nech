@@ -9,6 +9,7 @@ export const SERVER_KEY_WORDS = [
   "purged",
   "request-create",
   "request-transition",
+  "scheduled",
   "share-notice",
 ] as const;
 

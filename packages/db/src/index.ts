@@ -43,6 +43,9 @@ export {
   deleteMessageInTx,
   previewMessageDeletionInTx,
   editMessage,
+  scheduleMessageInTx,
+  listScheduledMessagesInTx,
+  cancelScheduledMessageInTx,
   changeThreadPreferenceInTx,
   changeThreadLabelInTx,
   changeMessageReactionInTx,
@@ -903,3 +906,4 @@ export {
   type WorkQueryFailure,
   type WorkSnapshotRecord,
 } from "./work-items";
+export { sweepScheduledMessages } from "./scheduled-sweep";

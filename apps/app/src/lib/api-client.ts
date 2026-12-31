@@ -1,3 +1,7 @@
+import type {
+  ScheduleMessageInputDto,
+  ListScheduledMessagesInputDto,
+} from "@nech/contracts";
 import {
   parseOversightGetConversationResponse,
   parseOversightListConversationsResponse,
@@ -4075,4 +4079,89 @@ export async function downloadOversightArtefactBinary(
     { version: versionNumber?.toString() },
     options?.signal,
   );
+}
+
+const scheduledPath = "/v1/messages/scheduled";
+export function scheduleMessage(
+  ctx: WorkspaceCall,
+  input: ScheduleMessageInputDto,
+  signal: AbortSignal,
+) {
+  const {
+    conversationId,
+    blocks,
+    idempotencyKey,
+    threadRootMessageId,
+    broadcastToChannel,
+    mentionParticipantIds,
+    senderHarness,
+    sendAt,
+  } = input;
+  return callApi({
+    method: "POST",
+    path: scheduledPath,
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    body: {
+      conversationId,
+      blocks,
+      idempotencyKey,
+      threadRootMessageId,
+      broadcastToChannel,
+      mentionParticipantIds,
+      senderHarness,
+      sendAt,
+    },
+    parse: (raw) =>
+      isRecord(raw) &&
+      typeof raw.scheduledMessageId === "string" &&
+      typeof raw.status === "string"
+        ? { scheduledMessageId: raw.scheduledMessageId, status: raw.status }
+        : undefined,
+    malformedMessage: "Nech could not confirm the schedule.",
+  });
+}
+export function listScheduledMessages(
+  ctx: WorkspaceCall,
+  input: ListScheduledMessagesInputDto,
+  signal: AbortSignal,
+) {
+  return callApi({
+    method: "GET",
+    path: scheduledPath,
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    query: {
+      conversationId: input.conversationId,
+      status: input.status,
+      limit: input.limit?.toString(),
+    },
+    parse: (raw) =>
+      isRecord(raw) && Array.isArray(raw.items)
+        ? { items: raw.items }
+        : undefined,
+    malformedMessage: "Nech could not read scheduled messages.",
+  });
+}
+export function cancelScheduledMessage(
+  ctx: WorkspaceCall,
+  scheduledMessageId: string,
+  signal: AbortSignal,
+) {
+  return callApi({
+    method: "DELETE",
+    path: scheduledPath + "/" + encodeURIComponent(scheduledMessageId),
+    accessToken: ctx.accessToken,
+    workspaceId: ctx.workspaceId,
+    signal,
+    parse: (raw) =>
+      isRecord(raw) &&
+      raw.scheduledMessageId === scheduledMessageId &&
+      raw.status === "cancelled"
+        ? { scheduledMessageId, status: raw.status }
+        : undefined,
+    malformedMessage: "Nech could not confirm cancellation.",
+  });
 }

@@ -33,6 +33,7 @@ import { ArtefactAttachmentPicker } from "../message-feed";
 import { AddFilesButton, TakePhotoButton } from "./composer-file-buttons";
 import { usePhotoChecks } from "../files/use-photo-check";
 import { FieldFiles } from "./field-files";
+import { ScheduleAction, ScheduledMessages } from "./scheduled-messages";
 import { FieldNotes } from "./field-notes";
 
 const subscribeNever = (): (() => void) => () => undefined;
@@ -182,6 +183,10 @@ export function ChatField({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
+      {scope.threadRootMessageId === undefined &&
+      view.viewer.kind === "human" ? (
+        <ScheduledMessages key={scope.conversationId} scope={scope} />
+      ) : null}
       <FieldNotes
         scope={scope}
         perhapsId={perhapsId}
@@ -238,15 +243,28 @@ export function ChatField({
           </>
         }
         end={
-          <CompactButton
-            type="submit"
-            size="bar-icon"
-            variant={hasContent && !cannotSend ? "primary" : "ghost"}
-            aria-label={sendLabel}
-            disabled={cannotSend}
-          >
-            <ArrowUp className="size-4.5" aria-hidden="true" />
-          </CompactButton>
+          <>
+            {view.viewer.kind === "human" &&
+            !cannotSend &&
+            hasContent &&
+            fileCount === 0 &&
+            !draft.mayHaveArrived ? (
+              <ScheduleAction
+                key={draft.messageKey}
+                scope={scope}
+                draft={draft}
+              />
+            ) : null}
+            <CompactButton
+              type="submit"
+              size="bar-icon"
+              variant={hasContent && !cannotSend ? "primary" : "ghost"}
+              aria-label={sendLabel}
+              disabled={cannotSend}
+            >
+              <ArrowUp className="size-4.5" aria-hidden="true" />
+            </CompactButton>
+          </>
         }
         note={
           isEmpty || (choice === undefined && note === null) ? null : (
