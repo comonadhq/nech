@@ -38,6 +38,7 @@
       "criterion": "GROUP-03",
       "controls": [
         "group-wait",
+        "group-wait-membership",
         "group-chat",
         "group-list",
         "sandbox-dialog",

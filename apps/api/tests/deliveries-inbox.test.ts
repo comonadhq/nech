@@ -1520,27 +1520,28 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
       inject(convDmAId, dm);
       await checked.promise;
       expect(checks).toBe(1);
-      const membership = Promise.withResolvers<void>();
-      afterGroupCheck = () => membership.resolve();
-      afterCheck = async () => {
-        checks++;
-        membership.resolve();
-      };
-      broker.injectNotification(
-        JSON.stringify({
-          t: "membership.changed",
-          w: wsAId,
-          c: convPublicAId,
-          p: partAgentAId,
-        }),
-      );
-      await membership.promise;
-      expect(checks).toBe(1);
+      for (const revoked of [true, false]) {
+        await admin`update public.conversation_members set revoked_at=case when ${revoked} then now() else null end where conversation_id=${convPublicAId} and participant_id=${partAgentAId}`;
+        const membership = Promise.withResolvers<void>();
+        afterGroupCheck = () => membership.resolve();
+        broker.injectNotification(
+          JSON.stringify({
+            t: "membership.changed",
+            w: wsAId,
+            c: convPublicAId,
+            p: partAgentAId,
+          }),
+        );
+        await Promise.race([membership.promise, pending]);
+        expect(checks).toBe(1);
+        expect(observers.size).toBe(1);
+      }
       inject(convPrivateAId, id);
       expect(await readJsonObj(await pending)).toMatchObject({
         changed: true,
         items: [{ message: { id } }],
       });
+      expect(checks).toBe(2);
       expect(await get("/v1/inbox?" + filter)).toMatchObject({
         items: [{ message: { id } }],
       });
@@ -1555,6 +1556,61 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
       afterCheck = undefined;
     }
   });
+  test.each(["ops/billing", "ops-legacy"])(
+    "[control:group-wait-membership] revocation ends the wait for a channel that started in %s",
+    async (initialGroup) => {
+      await admin`update public.channels set group_path=${initialGroup} where conversation_id=${convPrivateAId}`;
+      const ready = Promise.withResolvers<void>();
+      let reads = 0;
+      afterCheck = async () => {
+        reads++;
+        ready.resolve();
+      };
+      try {
+        const pending = wait(
+          "groupPrefix=ops&timeoutSeconds=2",
+          agentAHeaders(),
+        );
+        await ready.promise;
+        if (initialGroup === "ops-legacy") {
+          const checked = Promise.withResolvers<void>();
+          afterGroupCheck = () => checked.resolve();
+          await admin`update public.channels set group_path='ops/billing' where conversation_id=${convPrivateAId}`;
+          broker.injectNotification(
+            JSON.stringify({
+              t: "channel.updated",
+              w: wsAId,
+              c: convPrivateAId,
+            }),
+          );
+          await Promise.race([checked.promise, pending]);
+        }
+        await admin`update public.conversation_members set revoked_at=now() where conversation_id=${convPrivateAId} and participant_id=${partAgentAId}`;
+        broker.injectNotification(
+          JSON.stringify({
+            t: "membership.changed",
+            w: wsAId,
+            c: convPrivateAId,
+            p: partAgentAId,
+          }),
+        );
+        const response = await pending;
+        expect(response.status).toBe(403);
+        expect(await readJsonObj(response)).toMatchObject({
+          error: {
+            code: "FORBIDDEN",
+            message: "Access changed. Check your access before waiting again.",
+          },
+        });
+        expect(reads).toBe(1);
+        expect(observers.size).toBe(0);
+      } finally {
+        afterCheck = undefined;
+        afterGroupCheck = undefined;
+        await admin`update public.conversation_members set revoked_at=null where conversation_id=${convPrivateAId} and participant_id=${partAgentAId}`;
+      }
+    },
+  );
   test("[control:wait-live] wait wakes on committed replies, ignores self and catches up after reconnect", async () => {
     const { nextCursor } = await readJsonObj(await wait("timeoutSeconds=0"));
     const query = "timeoutSeconds=3&afterCursor=" + String(nextCursor);

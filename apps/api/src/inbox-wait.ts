@@ -1,5 +1,8 @@
 import type { ConversationId, ParticipantPrincipal } from "@nech/auth";
-import { EMPTY_REALTIME_OBJECT_IDS } from "@nech/db";
+import {
+  EMPTY_REALTIME_OBJECT_IDS,
+  type VerifyRealtimeAccessOptions,
+} from "@nech/db";
 import {
   inboxWaitPage,
   inboxWaitSignal,
@@ -65,35 +68,34 @@ export function createInboxWait() {
       dirty = true;
       wake?.();
     };
-    const candidates = new Set<ConversationId>();
-    let checking = false;
-    let closed = false;
-    async function checkGroup(groupPrefix: string) {
-      if (checking || !broker) return;
-      checking = true;
-      try {
-        while (candidates.size && !closed) {
-          const batch = [...candidates];
-          candidates.clear();
-          const access = await broker.verifyAccess(
-            principal,
-            batch,
-            EMPTY_REALTIME_OBJECT_IDS,
-            { groupPrefix },
-          );
-          if (
-            !closed &&
-            (!access.ok ||
-              !access.value.active ||
-              access.value.allowed.size > 0)
-          )
-            notify();
-        }
-      } catch {
-        if (!closed) notify();
-      } finally {
-        checking = false;
-      }
+    const matching = new Set<ConversationId>();
+    const candidates = new Map<
+      ConversationId,
+      "membership" | "message" | "refresh"
+    >();
+    const group =
+      input.conversationId === undefined ? input.groupPrefix : undefined;
+    async function allowed(
+      source: RealtimeBroker,
+      ids: readonly ConversationId[],
+      options?: VerifyRealtimeAccessOptions,
+    ) {
+      const access = await source.verifyAccess(
+        principal,
+        ids,
+        EMPTY_REALTIME_OBJECT_IDS,
+        options,
+      );
+      checkCancellation();
+      if (!access.ok)
+        throw toTrpcError({
+          code: "STORAGE_UNAVAILABLE",
+          httpStatus: 503,
+          trpcCode: "INTERNAL_SERVER_ERROR",
+          message: "Nech could not check your access. Try again.",
+        });
+      if (!access.value.active) throw accessChanged();
+      return access.value.allowed;
     }
     try {
       cancellation.addEventListener("abort", notify, { once: true });
@@ -105,21 +107,36 @@ export function createInboxWait() {
             event,
             matchesAuthNotification(principal, event),
           );
+          if (
+            group !== undefined &&
+            (event.t === "channel.updated" ||
+              event.t === "conversation.updated") &&
+            event.w === principal.workspaceId
+          ) {
+            if (!candidates.has(event.c)) candidates.set(event.c, "refresh");
+            wake?.();
+            return;
+          }
           if (action === "ignore") return;
           if (
             input.groupPrefix !== undefined &&
             (event.t === "message.created" ||
               (event.t === "membership.changed" &&
-                input.conversationId === undefined))
+                input.conversationId === undefined &&
+                !matching.has(event.c)))
           ) {
-            candidates.add(event.c);
-            void checkGroup(input.groupPrefix);
+            if (event.t === "membership.changed")
+              candidates.set(event.c, "membership");
+            else if (candidates.get(event.c) !== "membership")
+              candidates.set(event.c, "message");
+            wake?.();
             return;
           }
           if (
             event.t === "membership.changed" &&
             input.groupPrefix !== undefined &&
-            event.c !== input.conversationId?.toLowerCase()
+            input.conversationId !== undefined &&
+            event.c !== input.conversationId.toLowerCase()
           )
             return;
           if (action === "verify") verify = true;
@@ -140,6 +157,14 @@ export function createInboxWait() {
         },
       });
       if (broker?.getStats().shuttingDown) shutdown.abort();
+      checkCancellation();
+      if (broker && group !== undefined && timeout > 0) {
+        const initial = await allowed(broker, [], {
+          groupPrefix: group,
+          listGroupMemberships: true,
+        });
+        for (const id of initial) matching.add(id);
+      }
       let cursor = input.afterCursor;
       for (;;) {
         checkCancellation();
@@ -148,24 +173,8 @@ export function createInboxWait() {
         if (broker && memberships.size > 0) {
           const changed = [...memberships];
           memberships.clear();
-          const access = await broker.verifyAccess(
-            principal,
-            changed,
-            EMPTY_REALTIME_OBJECT_IDS,
-          );
-          checkCancellation();
-          if (!access.ok)
-            throw toTrpcError({
-              code: "STORAGE_UNAVAILABLE",
-              httpStatus: 503,
-              trpcCode: "INTERNAL_SERVER_ERROR",
-              message: "Nech could not check your access. Try again.",
-            });
-          if (
-            !access.value.active ||
-            changed.some((id) => !access.value.allowed.has(id))
-          )
-            throw accessChanged();
+          const current = await allowed(broker, changed);
+          if (changed.some((id) => !current.has(id))) throw accessChanged();
         }
         const result = await runtime.runCheckInboxWait(
           principal,
@@ -182,23 +191,42 @@ export function createInboxWait() {
         if (verify && remaining > 0) continue;
         if (verify) throw accessChanged();
         if (page.changed || remaining <= 0) return page;
-        if (dirty) continue;
-        await new Promise<void>((resolve) => {
-          wake = resolve;
-          timer = setTimeout(
-            resolve,
-            Math.min(
-              result.value.recheckAfterMs ?? remaining,
-              broker?.isListenerReady() ? remaining : Math.min(2000, remaining),
-            ),
+        const nextRead =
+          performance.now() +
+          Math.min(
+            result.value.recheckAfterMs ?? remaining,
+            broker?.isListenerReady() ? remaining : Math.min(2000, remaining),
           );
-        });
-        clearTimeout(timer);
-        wake = undefined;
+        while (!dirty && performance.now() < nextRead) {
+          if (broker && input.groupPrefix !== undefined && candidates.size) {
+            const batch = new Map(candidates);
+            candidates.clear();
+            const current = await allowed(broker, [...batch.keys()], {
+              groupPrefix: input.groupPrefix,
+            });
+            for (const [id, kind] of batch) {
+              if (current.has(id)) {
+                matching.add(id);
+                if (kind !== "refresh") dirty = true;
+              } else if (kind === "refresh") {
+                matching.delete(id);
+              } else if (kind === "membership" && matching.delete(id)) {
+                memberships.add(id);
+                dirty = true;
+              }
+            }
+            continue;
+          }
+          await new Promise<void>((resolve) => {
+            wake = resolve;
+            timer = setTimeout(resolve, nextRead - performance.now());
+          });
+          clearTimeout(timer);
+          wake = undefined;
+        }
       }
     } finally {
       clearTimeout(timer);
-      closed = true;
       cancellation.removeEventListener("abort", notify);
       unsubscribe?.();
       active--;
