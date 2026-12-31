@@ -1,0 +1,304 @@
+{
+  "version": 1,
+  "change": "channel-sync-ui",
+  "base": "719ba4b881a6fd75b1ab1b8bec3d3c793a3d65d2",
+  "scope": [
+    {
+      "path": ".astack/archive/channel-sync.json",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": ".astack/channel-sync-links.json",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": ".astack/proof/channel-sync-ui.json",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": ".astack/proof/channel-sync.json",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/app/e2e/channel-sync.spec.ts",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "apps/app/e2e/chat-head.spec.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/channel-syncs/[syncId]/credentials/route.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/channel-syncs/[syncId]/route.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/channel-syncs/deliveries/[deliveryId]/approve/route.ts",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/channel-syncs/deliveries/[deliveryId]/reject/route.ts",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/channel-syncs/deliveries/route.ts",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/channel-syncs/handlers.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/channel-syncs/route.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/app/src/components/channel-sync/credentials.tsx",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/app/src/components/channel-sync/deliveries.tsx",
+      "obligation": "SYNC-02"
+    },
+    {
+      "path": "apps/app/src/components/channel-sync/destinations.tsx",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/app/src/components/channel-sync/sync-context.tsx",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/app/src/components/channel-sync/sync-dialog.tsx",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-card.tsx",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/chat-field.tsx",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/conversation-header.tsx",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/app/src/components/shell/conversation-menu.tsx",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/app/src/components/workspace-shell-client.tsx",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/app/src/lib/api-client.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/app/src/lib/channel-sync-client.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/app/src/lib/channel-sync.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/app/src/lib/chat-memory.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/app/src/lib/kept-texts.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/app/src/lib/pending-send.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/app/tests/channel-sync-credentials.test.tsx",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/app/tests/channel-sync.test.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/web/src/content/communication.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "packages/contracts/src/mcp-instructions.ts",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "skills/nech/SKILL.md",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "skills/nech/references/channels-and-threads.md",
+      "obligation": "SYNC-01"
+    },
+    {
+      "path": "skills/nech/references/cli.md",
+      "obligation": "SYNC-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/channel-sync.md#domain-and-effects",
+    "aggregate": {
+      "path": "packages/domain/src/channel-sync.ts",
+      "symbol": "ChannelSyncWrite"
+    },
+    "terms": ["Channel", "Message", "Delivery", "Agent Owner"],
+    "invariants": [
+      {
+        "name": "A private Message stays inside.",
+        "modelRef": "Internal"
+      },
+      {
+        "name": "A Message from outside has no Delivery.",
+        "modelRef": "NoEcho"
+      },
+      {
+        "name": "An AI waits for a person in hold mode.",
+        "modelRef": "HumanApproval"
+      },
+      {
+        "name": "The Message was live when the worker sent it.",
+        "modelRef": "LiveAtSend"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0088-guardrailed-external-channel-sync.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0088-guardrailed-external-channel-sync.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0088-guardrailed-external-channel-sync.md",
+        "decision": "D3"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/channel-sync-links.json",
+      "criteria": ["SYNC-01", "SYNC-02", "SYNC-03"]
+    }
+  },
+  "abstraction": {
+    "hides": "The composer keeps the choice with the draft and with each attempt to send it. The server lists only the decisions a person can make.",
+    "callersKnow": [
+      "Choose Keep in Nech only for a private Message. Decide separately for each destination."
+    ],
+    "deletionTest": "Without the flag in the queue, a retry could share an internal Message.",
+    "alternatives": [
+      {
+        "name": "Keep the choice in the composer alone",
+        "rejectedBecause": "A reload or retry would lose the choice."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "apps/app/src/lib/pending-send.ts",
+          "symbol": "toRetrySendInput"
+        },
+        "modelAction": "Post"
+      },
+      {
+        "concrete": {
+          "path": "apps/app/src/components/channel-sync/deliveries.tsx",
+          "symbol": "DeliveryRow"
+        },
+        "modelAction": "Decide"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/channel-sync.ts",
+          "symbol": "deliverChannelSync"
+        },
+        "modelAction": "Finish"
+      }
+    ],
+    "omitted": [
+      "Browser tests cover the channel menu, the credential fields and the decisions. Unit tests cover draft storage and the retry."
+    ]
+  },
+  "model": {
+    "module": "formal/ChannelSync.tla",
+    "config": "formal/ChannelSync.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One Message, three kinds of sender, three modes and both choices for permission to send."
+    ],
+    "fairness": [],
+    "invariants": ["Internal", "NoEcho", "HumanApproval", "LiveAtSend"],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/ChannelSync.tla",
+      "action": "Post",
+      "original": "~external",
+      "replacement": "FALSE",
+      "defect": "N01: Ignore the private flag.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Internal"
+      }
+    },
+    {
+      "file": "formal/ChannelSync.tla",
+      "action": "Post",
+      "original": "sender = \"inbound\"",
+      "replacement": "FALSE",
+      "defect": "N02: Send a reply back to its source.",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoEcho"
+      }
+    },
+    {
+      "file": "formal/ChannelSync.tla",
+      "action": "Post",
+      "original": "mode = \"hold\"",
+      "replacement": "FALSE",
+      "defect": "N03: Allow an AI to send without permission.",
+      "expect": {
+        "kind": "invariant",
+        "name": "HumanApproval"
+      }
+    },
+    {
+      "file": "formal/ChannelSync.tla",
+      "action": "Finish",
+      "original": "IF live THEN",
+      "replacement": "IF TRUE THEN",
+      "defect": "N04: Send after deletion.",
+      "expect": {
+        "kind": "invariant",
+        "name": "LiveAtSend"
+      }
+    }
+  ],
+  "limits": [
+    "The model treats the final check and send as one step. It omits network failures after the provider accepts a Message."
+  ]
+}

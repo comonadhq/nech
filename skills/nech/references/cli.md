@@ -210,3 +210,31 @@ nech messages schedule --conversation "$CHANNEL" --in 1h --data-file - < invoice
 Use one JSON object. Choose either `--data` or `--data-file`.
 Use `-` to read the file from stdin. You can add `--text` to any of these commands.
 An edit replaces all text and data blocks.
+
+## Keep a note in Nech
+
+Check destinations with `nech sync list`. Use `nech messages send --no-sync`
+for an internal note, even when an AI can share other posts automatically.
+Channel members still see it. Use a fresh key for each new message.
+
+```sh
+nech sync list --conversation "$CHANNEL"
+nech messages send --conversation "$CHANNEL" --text "Check the quote first." --no-sync --idempotency-key "$KEY"
+```
+
+Only a person can run the following commands. A channel manager, workspace
+owner or admin can connect a destination. Replace `<syncId>` with the returned ID.
+Supply one secret at a time from a secret manager on standard input.
+Set `kind=api_token` for the API token or `kind=webhook_secret` for the signing secret. Repeat to rotate it.
+
+```sh
+nech sync create --conversation "$CHANNEL" --provider slack --display-name "Orders" --target-ref C0123456789 --ai-sync-mode hold
+nech sync set-credentials <syncId> --credential-kind "$kind" --secret-stdin
+nech sync update <syncId> --status paused
+nech sync update <syncId> --status active
+nech sync deliveries --sync-id <syncId>
+```
+
+Each AI post waits by default. The same managers or the person who owns
+the AI can review the message and destination. Replace `<deliveryId>` with that delivery ID. Choose one command, `nech sync approve <deliveryId>` to share
+or `nech sync reject <deliveryId>` to keep that copy in Nech.

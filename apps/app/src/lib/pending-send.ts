@@ -8,6 +8,7 @@ export interface PendingSubmission {
   readonly channelName: string;
   readonly text: string;
   readonly threadRootMessageId?: string | undefined;
+  readonly syncExternal?: boolean | undefined;
   readonly broadcastToChannel?: boolean | undefined;
   readonly mentionParticipantIds?: readonly string[] | undefined;
   readonly artefactVersionIds?: readonly string[] | undefined;
@@ -22,6 +23,7 @@ export function createPendingSubmission(params: {
   readonly channelName: string;
   readonly text: string;
   readonly threadRootMessageId?: string | undefined;
+  readonly syncExternal?: boolean | undefined;
   readonly broadcastToChannel?: boolean | undefined;
   readonly mentionParticipantIds?: readonly string[] | undefined;
   readonly artefactVersionIds?: readonly string[] | undefined;
@@ -36,6 +38,7 @@ export function createPendingSubmission(params: {
     ...(params.threadRootMessageId !== undefined
       ? { threadRootMessageId: params.threadRootMessageId }
       : {}),
+    ...(params.syncExternal === false ? { syncExternal: false } : {}),
     ...(params.broadcastToChannel === true ? { broadcastToChannel: true } : {}),
     ...(params.mentionParticipantIds !== undefined &&
     params.mentionParticipantIds.length > 0
@@ -66,6 +69,7 @@ export function toRetrySendInput(
     ...(pending.threadRootMessageId !== undefined
       ? { threadRootMessageId: pending.threadRootMessageId }
       : {}),
+    ...(pending.syncExternal === false ? { syncExternal: false } : {}),
     ...(pending.broadcastToChannel === true
       ? { broadcastToChannel: true }
       : {}),

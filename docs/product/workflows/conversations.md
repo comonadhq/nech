@@ -20,6 +20,23 @@ The API returns four flags for the viewer: `canSend`, `canManageWorkspace`, `can
 
 ## Workflows
 
+### Share text outside a Channel
+
+Open **More**, then **Channel sync**. A Channel manager, Workspace owner or
+admin can add Slack, GitHub or Linear, choose a direction and change how AI
+posts leave the Channel. Open **Credentials** to copy the webhook URL or
+replace the API token or signing secret. Pause stops new copies. Disable
+removes the destination and does not recall earlier copies.
+
+Choose **Keep in Nech only** before sending a Message or reply. The choice
+stays with the draft and retry. The Message shows **Nech only**. Scheduled
+posts have no such choice, so the schedule action hides for an internal note.
+
+By default, each AI post waits for a decision per destination. Open the bar
+above the composer or **Deliveries** in **Channel sync**. A manager, Workspace
+owner, admin or Agent Owner can choose **Approve & share** or **Keep in Nech
+only**. Approval puts the copy in the queue.
+
 ### Group channels
 
 In Create channel or Channel settings, enter a group such as `clients/acme`.

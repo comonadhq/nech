@@ -1,0 +1,104 @@
+import { EMPTY_DRAFT } from "../src/lib/chat-memory";
+import {
+  createTabStorage,
+  OFFICE,
+  openTab,
+  settle,
+} from "./support/typing-tab";
+import {
+  hasOutbound,
+  parseDeliveryList,
+  parseSyncList,
+  canManageSync,
+  waitingLabel,
+} from "../src/lib/channel-sync";
+import { expect, test } from "bun:test";
+import {
+  createPendingSubmission,
+  toRetrySendInput,
+} from "../src/lib/pending-send";
+
+test("[control:sync-note] a retry keeps an internal note inside the channel", () => {
+  const pending = createPendingSubmission({
+    conversationId: crypto.randomUUID(),
+    channelSlug: "orders",
+    channelName: "Orders",
+    text: "Check the quote first.",
+    idempotencyKey: crypto.randomUUID(),
+    syncExternal: false,
+  });
+  expect(toRetrySendInput(pending).syncExternal).toBe(false);
+});
+
+test("[control:sync-visibility] only active sending destinations offer an internal note", () => {
+  expect(hasOutbound([])).toBe(false);
+  expect(
+    hasOutbound([
+      { status: "active", direction: "inbound" },
+      { status: "paused", direction: "two_way" },
+      { status: "disabled", direction: "outbound" },
+    ]),
+  ).toBe(false);
+  for (const direction of ["outbound", "two_way"] as const)
+    expect(hasOutbound([{ direction, status: "active" }])).toBe(true);
+  expect(canManageSync("human", "owner", false)).toBe(true);
+  expect(canManageSync("human", "member", true)).toBe(true);
+  expect(canManageSync("human", "member", false)).toBe(false);
+  expect(canManageSync("external_contact", "guest", false)).toBe(false);
+  expect(waitingLabel(1)).toBe("1 AI message waiting to share");
+  expect(waitingLabel(3)).toBe("3 AI messages waiting to share");
+});
+
+test("[control:sync-responses] refuse unknown fields before caching destinations or deliveries", () => {
+  const id = crypto.randomUUID();
+  const sync = {
+    id,
+    conversationId: id,
+    displayName: "Flowers",
+    provider: "slack",
+    direction: "outbound",
+    status: "active",
+    aiSyncMode: "hold",
+    team: false,
+    targetRef: "C0123456789",
+  } as const;
+  const delivery = {
+    id,
+    conversationId: id,
+    syncId: id,
+    senderParticipantId: id,
+    messageId: id,
+    attempt: 0,
+    createdAt: new Date().toISOString(),
+    approvedByParticipantId: null,
+    rejectedByParticipantId: null,
+    providerMessageId: null,
+    lastFailureCode: null,
+    status: "awaiting_approval",
+  } as const;
+  expect(parseSyncList({ items: [sync] })).toEqual({ items: [sync] });
+  expect(parseDeliveryList({ items: [delivery] })).toEqual({
+    items: [delivery],
+  });
+  expect(
+    parseSyncList({ items: [{ ...sync, secret: "unexpected" }] }),
+  ).toBeUndefined();
+  expect(
+    parseDeliveryList({ items: [{ ...delivery, token: "unexpected" }] }),
+  ).toBeUndefined();
+});
+
+test("[control:sync-draft] reopening a draft preserves its audience until it is cleared", async () => {
+  const store = createTabStorage();
+  openTab(store).memory.setDraft(OFFICE, {
+    text: "Check our budget.",
+    syncExternal: false,
+  });
+  await settle();
+  const { memory } = openTab(store);
+  await settle();
+  expect(memory.getDraft(OFFICE).syncExternal).toBe(false);
+  memory.setDraft(OFFICE, EMPTY_DRAFT);
+  memory.setDraft(OFFICE, { text: "Ready to share." });
+  expect(memory.getDraft(OFFICE).syncExternal).toBeUndefined();
+});

@@ -24,6 +24,8 @@ import { OpenShareDialog } from "../contacts/share-dialog";
 import { shareThreadRootsOf } from "../contacts/share-model";
 import { SearchDialog } from "../search-dialog";
 import { ChannelSettingsDialog } from "../workspace-dialogs";
+import { useSync } from "../channel-sync/sync-context";
+import { SyncDialog } from "../channel-sync/sync-dialog";
 import { ConversationMenu } from "./conversation-menu";
 import { usePersonOfAi } from "./use-person-of-ai";
 
@@ -76,8 +78,9 @@ export function ConversationHeader({
   onChannelArchived,
   onRefresh,
 }: ConversationHeaderProps): React.JSX.Element {
+  const sync = useSync();
   const [openDialog, setOpenDialog] = React.useState<
-    "share" | "settings" | null
+    "share" | "settings" | "sync" | null
   >(null);
   const shareRef = React.useRef<HTMLButtonElement>(null);
   const menuRef = React.useRef<HTMLButtonElement>(null);
@@ -200,6 +203,7 @@ export function ConversationHeader({
                       })
                 }
                 onShare={canShare && isMobile ? share : null}
+                onSync={sync ? () => setOpenDialog("sync") : null}
                 onSettings={canSet ? () => setOpenDialog("settings") : null}
                 onRefresh={onRefresh}
               />
@@ -219,6 +223,13 @@ export function ConversationHeader({
           ]}
           threadRoots={shareThreadRootsOf(messages, channel.conversationId)}
           onChanged={onRefresh}
+        />
+      ) : null}
+      {sync && openDialog === "sync" ? (
+        <SyncDialog
+          sync={sync}
+          close={() => setOpenDialog(null)}
+          findFocus={() => menuRef.current}
         />
       ) : null}
       {canSet ? (

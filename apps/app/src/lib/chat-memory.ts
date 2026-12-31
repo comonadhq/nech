@@ -25,6 +25,7 @@ export interface Draft {
   readonly artefactVersionIds: readonly string[];
   readonly files: readonly ChosenFile[];
   readonly leftOutCount: number;
+  readonly syncExternal?: boolean | undefined;
   readonly isAlsoForChannel: boolean;
   readonly messageKey: string;
   readonly scheduleAt?: string | undefined;
@@ -130,6 +131,7 @@ export const EMPTY_DRAFT: Draft = {
   artefactVersionIds: [],
   files: [],
   leftOutCount: 0,
+  syncExternal: undefined,
   isAlsoForChannel: false,
   messageKey: "",
   scheduleAt: undefined,
@@ -156,6 +158,7 @@ const toDraft = (
   text: submission.text,
   artefactVersionIds: submission.artefactVersionIds ?? [],
   files: submission.files ?? [],
+  syncExternal: submission.syncExternal,
   isAlsoForChannel: submission.broadcastToChannel === true,
   messageKey: submission.idempotencyKey,
   mayHaveArrived,

@@ -1,5 +1,6 @@
 "use client";
 
+import { ChannelSyncProvider } from "./channel-sync/sync-context";
 import { ProjectAgentConnectPanel } from "./conversations/project-agent-connect-panel";
 import {
   Alert,
@@ -112,7 +113,7 @@ export function WorkspaceShellClient({
     urlState,
     (patch) => void setUrlState(patch),
   );
-  return (
+  const content = (
     <ShellMain className="relative h-[calc(100dvh-var(--shell-top)-var(--shell-bottom))] min-h-0 overflow-hidden">
       <ConversationHeader
         workspaceSlug={workspaceSlug}
@@ -353,5 +354,17 @@ export function WorkspaceShellClient({
         />
       ) : null}
     </ShellMain>
+  );
+  return activeChannel && apiOrigin && view.viewer.kind === "human" ? (
+    <ChannelSyncProvider
+      key={activeChannel.conversationId}
+      channel={activeChannel}
+      view={view}
+      apiOrigin={apiOrigin}
+    >
+      {content}
+    </ChannelSyncProvider>
+  ) : (
+    content
   );
 }

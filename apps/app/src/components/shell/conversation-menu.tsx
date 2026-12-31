@@ -11,6 +11,7 @@ import {
   MenuTrigger,
 } from "@nech/ui";
 import {
+  ArrowLeftRight,
   ClipboardCheck,
   Link2,
   MoreHorizontal,
@@ -30,6 +31,7 @@ export interface ConversationMenuProps {
   readonly workHref: string | null;
   readonly policyHref: string | null;
   readonly onShare: (() => void) | null;
+  readonly onSync: (() => void) | null;
   readonly onSettings: (() => void) | null;
   readonly onRefresh: () => void;
 }
@@ -46,6 +48,7 @@ export function ConversationMenu({
   workHref,
   policyHref,
   onShare,
+  onSync,
   onSettings,
   onRefresh,
 }: ConversationMenuProps): React.JSX.Element {
@@ -93,6 +96,12 @@ export function ConversationMenu({
               Channel settings
             </MenuItem>
           )}
+          {onSync ? (
+            <MenuItem className={ITEM_CLASS} onSelect={onSync}>
+              <ArrowLeftRight className={ICON_CLASS} aria-hidden="true" />{" "}
+              Channel sync
+            </MenuItem>
+          ) : null}
           {policyHref === null ? null : (
             <MenuItem
               className={ITEM_CLASS}

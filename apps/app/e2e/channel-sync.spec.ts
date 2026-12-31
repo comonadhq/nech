@@ -1,0 +1,185 @@
+import { expect } from "@playwright/test";
+import { assertZeroAxeViolations, choose, test } from "./support/harness";
+import { addAi, joinGeneral, say } from "./support/ai";
+
+for (const theme of ["light", "dark"] as const) {
+  for (const width of [1440, 390]) {
+    test(`[control:sync-composer] decide what leaves a channel in ${theme} at ${width}`, async ({
+      board,
+      page,
+    }) => {
+      const phone = width === 390;
+      await page.setViewportSize({ width, height: phone ? 844 : 900 });
+      await page.emulateMedia({ colorScheme: theme });
+      const agent = await addAi(board, "Florist", board.bob.id);
+      await joinGeneral(board, agent);
+      await board.bob.message(
+        "Can the florist bring the table flowers before lunch?",
+      );
+      await board.alice.login(page);
+      const button = (name: string) =>
+        page.getByRole("button", { name, exact: true });
+      const composer = page.getByTestId("composer-area");
+      const note = composer.getByRole("checkbox", {
+        name: "Keep in Nech only",
+      });
+      const dialog = page.getByRole("dialog");
+      const check = async (label: string) => {
+        await assertZeroAxeViolations(page, label);
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+        ).toBe(true);
+        expect(
+          await ((await dialog.isVisible()) ? dialog : composer).evaluate(
+            (el) => el.scrollWidth <= el.clientWidth,
+          ),
+        ).toBe(true);
+      };
+      const open = async () => {
+        await page
+          .locator("main")
+          .getByRole("button", { name: "More", exact: true })
+          .click();
+        await page.getByRole("menuitem", { name: "Channel sync" }).click();
+      };
+      await expect(note).toHaveCount(0);
+      await open();
+      await button("Add destination").click();
+      const [provider, target] = phone
+        ? ["Slack", "C0123456789"]
+        : theme === "dark"
+          ? ["GitHub", "acme/app#42"]
+          : ["Linear", "ENG-12"];
+      if (provider !== "Slack") await choose(page, "Provider", provider);
+      await page.getByLabel("Display name").fill("Wedding orders");
+      await page.getByLabel("Destination", { exact: true }).fill(target);
+      await expect(
+        dialog.getByText("Hold AI posts for approval"),
+      ).toBeVisible();
+      await check("New destination");
+      await button("Save destination").click();
+      await expect(dialog.getByText(target, { exact: true })).toBeVisible();
+      await button("Credentials").click();
+      for (const name of ["API token", "Webhook signing secret"]) {
+        const secret = crypto.randomUUID();
+        const input = page.getByLabel(name, { exact: true });
+        await input.fill(secret);
+        const saved = page.waitForResponse((res) =>
+          res.url().endsWith("/credentials"),
+        );
+        await button(
+          "Save " + name.toLowerCase().replace("api", "API"),
+        ).click();
+        await expect(input).toHaveValue("");
+        const response = await saved;
+        expect(response.ok()).toBe(true);
+        expect(response.headers()["cache-control"]).toContain("no-store");
+        expect(await response.text()).not.toContain(secret);
+        expect(await page.content()).not.toContain(secret);
+      }
+      await expect(
+        dialog.getByText(/\/v1\/channel-syncs\/.*\/webhook/),
+      ).toBeVisible();
+      await check("Credentials");
+      await button("Close").click();
+      await note.click();
+      await composer
+        .locator("textarea")
+        .fill("Check our budget before we confirm the order.");
+      await expect(button("Schedule")).toHaveCount(0);
+      const sent = page.waitForRequest(
+        (req) => req.method() === "POST" && req.url().endsWith("/messages"),
+      );
+      await button("Send message").click();
+      expect((await sent).postDataJSON()).toMatchObject({
+        syncExternal: false,
+      });
+      await expect(note).not.toBeChecked();
+      await expect(page.getByText("Nech only", { exact: true })).toBeVisible();
+      const first = "The flowers can arrive at 10 on Friday morning.";
+      await say(agent, board.general, first);
+      await button("1 AI message waiting to share").click();
+      await expect(composer.getByText(first)).toBeVisible();
+      await expect(composer.getByText(/Florist/)).toBeVisible();
+      await expect(composer.getByText(target, { exact: false })).toBeVisible();
+      await check("Approval");
+      if (process.env.NECH_SYNC_PICTURES)
+        await page.screenshot({
+          path: `${process.env.NECH_SYNC_PICTURES}/${phone ? "phone" : "desktop"}-${theme}.png`,
+        });
+      await button("Approve & share").click();
+      await expect(button("1 AI message waiting to share")).toHaveCount(0);
+      await say(
+        agent,
+        board.general,
+        "We can use the remaining flowers for the reception.",
+      );
+      await expect(button("1 AI message waiting to share")).toBeVisible();
+      await open();
+      await button("Deliveries").click();
+      await expect(dialog.getByText("Waiting for approval")).toBeVisible();
+      await dialog.getByRole("button", { name: "Keep in Nech only" }).click();
+      await expect(dialog.getByText("Skipped")).toBeVisible();
+      await expect(dialog.getByText("Queued")).toBeVisible();
+      await check("Delivery history");
+      await button("Destinations").click();
+      await choose(page, "AI messages", "Keep AI posts in Nech");
+      await expect(
+        dialog.getByRole("combobox", { name: "AI messages" }),
+      ).toHaveText("Keep AI posts in Nech");
+      await button("Pause").click();
+      await expect(dialog.getByText("Paused")).toBeVisible();
+      await expect(note).toHaveCount(0);
+      await button("Resume").click();
+      await expect(dialog.getByText("Active")).toBeVisible();
+      await button("Disable").click();
+      await button("Disable destination").click();
+      await expect(dialog.getByText("Disabled")).toBeVisible();
+      await expect(button("Credentials")).toHaveCount(0);
+      await button("Close").click();
+      await expect(button("1 AI message waiting to share")).toHaveCount(0);
+    });
+  }
+}
+
+test("[control:sync-owner] the person who owns an AI can decide only for that AI and cannot change destinations", async ({
+  board,
+  page,
+}) => {
+  const own = await addAi(board, "Florist", board.bob.id);
+  const other = await addAi(board, "Caterer", board.alice.id);
+  await joinGeneral(board, own, other);
+  await board.alice.api("channel-syncs", {
+    conversationId: board.general,
+    provider: "slack",
+    targetRef: "C0123456789",
+    displayName: "Wedding orders",
+  });
+  await say(own, board.general, "The flowers arrive on Friday.");
+  await say(other, board.general, "The cake arrives on Saturday.");
+  await board.bob.login(page);
+  await page
+    .locator("main")
+    .getByRole("button", { name: "More", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Channel sync" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Wedding orders")).toBeVisible();
+  for (const name of ["Credentials", "Add destination", "Pause", "Disable"])
+    await expect(dialog.getByRole("button", { name })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  const composer = page.getByTestId("composer-area");
+  await composer
+    .getByRole("button", { name: "1 AI message waiting to share" })
+    .click();
+  await expect(
+    composer.getByText("The flowers arrive on Friday."),
+  ).toBeVisible();
+  await expect(composer.getByText("The cake arrives on Saturday.")).toHaveCount(
+    0,
+  );
+  await composer.getByRole("button", { name: "Keep in Nech only" }).click();
+  await expect(composer.getByText(/waiting to share/)).toHaveCount(0);
+});

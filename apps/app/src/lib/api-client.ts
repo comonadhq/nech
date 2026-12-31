@@ -199,6 +199,7 @@ import {
   type ParticipantScopeDto,
 } from "./connections-model";
 import { getApiBaseUrl } from "./env";
+import { channelSyncClient } from "./channel-sync-client";
 import type { PictureSize } from "./picture-route";
 import {
   parseAdminCancelRequestResponse,
@@ -2986,9 +2987,10 @@ export function writeWorkspaceData<T>(
   path: string,
   body: object,
   parse: (raw: unknown) => T | undefined,
+  method: "POST" | "PATCH" = "POST",
 ) {
   return callApi({
-    method: "POST",
+    method,
     path,
     accessToken: ctx.accessToken,
     workspaceId: ctx.workspaceId,
@@ -4226,3 +4228,7 @@ export function revokeSandboxToken(
     malformedMessage: "Invalid sandbox receipt",
   });
 }
+export const channelSync = channelSyncClient(
+  readWorkspaceData,
+  writeWorkspaceData,
+);
