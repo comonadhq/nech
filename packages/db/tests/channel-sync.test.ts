@@ -1,5 +1,6 @@
 import { test, expect } from "bun:test";
-import { fixture } from "./b17-schema-counts.test";
+import type postgres from "postgres";
+import { first, fixture, hash } from "./b17-schema-counts.test";
 
 import {
   office,
@@ -39,6 +40,101 @@ function configure(f: Fixture, who: Somebody, op: string, input: object) {
     who.principal,
   );
 }
+
+async function inboundWebhook(f: Fixture) {
+  const { alice } = await office(f);
+  const sync = await configure(f, alice, "create", {
+    conversationId: f.conv,
+    provider: "slack",
+    targetRef: "C12345678",
+    displayName: "Sales",
+  });
+  if (!sync?.id) throw Error("no sync");
+  const { id: syncId } = sync;
+  const keyId = crypto.randomUUID();
+  const credentials = await configure(f, alice, "setCredentials", {
+    syncId,
+    sealed: [
+      {
+        id: keyId,
+        kind: "webhook_secret",
+        keyId: "test",
+        iv: "00".repeat(12),
+        ciphertext: "00".repeat(16),
+        authTag: "00".repeat(16),
+      },
+    ],
+  });
+  expect(credentials?.outcome).toBe("ok");
+
+  async function apply(tx: postgres.TransactionSql) {
+    const event = first(
+      await tx<
+        { result: string }[]
+      >`select private.apply_channel_sync_event(${syncId},${keyId},
+        jsonb_build_object('eventId','event','digest',${hash()}::text,'thread','thread','text','From Slack')) as result`,
+    );
+    return event.result;
+  }
+  return { syncId, apply };
+}
+
+test("a channel post and an inbound webhook both commit when the post holds the conversation", () =>
+  fixture(async (f) => {
+    const { syncId, apply } = await inboundWebhook(f);
+    const locked = Promise.withResolvers<void>();
+    const post = f.admin.begin(async (tx) => {
+      await tx`select id from public.conversations where workspace_id=${f.ws} and id=${f.conv} for no key update`;
+      locked.resolve();
+      const deadline = Date.now() + 2000;
+      for (;;) {
+        const [row] = await tx`select exists (
+          select from pg_stat_activity where pg_backend_pid() = any(pg_blocking_pids(pid))
+        ) as waiting`;
+        if (row?.waiting) break;
+        if (Date.now() >= deadline)
+          throw Error("webhook did not wait for the post");
+        await Bun.sleep(5);
+      }
+      await tx`select set_config('nech.workspace_id',${f.ws},true),set_config('nech.participant_id',${f.owner},true),
+        set_config('nech.principal_kind','human',true),set_config('nech.user_id',${f.user},true)`;
+      await tx`set local role nech_tenant`;
+      const message = first(
+        await tx<
+          { outcome: string; message_id: string }[]
+        >`select outcome,message_id from private.append_message_in_tx(
+        ${f.conv},${crypto.randomUUID()},${hash()},'[{"type":"text","text":"From Nech"}]'::jsonb,
+        null,false,null,null,null,null,'{}'::uuid[])`,
+      );
+      await tx`reset role`;
+      const unlocked =
+        await tx`select id from public.channel_syncs where id=${syncId} for update nowait`;
+      expect(unlocked).toHaveLength(1);
+      return message;
+    });
+    const webhook = locked.promise.then(() => f.runtime.begin(apply));
+    const [message, inbound] = await Promise.all([post, webhook]);
+    expect(message.outcome).toBe("ok");
+    expect(inbound).toBe("posted");
+    const deliveries =
+      await f.admin`select message_id from public.channel_sync_deliveries where sync_id=${syncId}`;
+    expect([...deliveries]).toEqual([{ message_id: message.message_id }]);
+  }));
+
+test("an inbound webhook permits delivery keys and blocks a sync disable until commit", () =>
+  fixture(async (f) => {
+    const { syncId, apply } = await inboundWebhook(f);
+    await f.runtime.begin(async (tx) => {
+      expect(await apply(tx)).toBe("posted");
+      const keys =
+        await f.admin`select id from public.channel_syncs where id=${syncId} for key share nowait`;
+      expect(keys).toHaveLength(1);
+      await expect(
+        f.admin`select id from public.channel_syncs where id=${syncId} for no key update nowait`,
+      ).rejects.toMatchObject({ code: "55P03" });
+    });
+  }));
+
 test("[control:sync-policy] a member cannot change a sync or release another person's AI message", () =>
   fixture(async (f) => {
     const { alice, person, chat, ai, guest } = await office(f);

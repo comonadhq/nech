@@ -252,6 +252,7 @@ declare
   w uuid:=private.current_workspace_id();
 begin
   perform 1 from public.participants where workspace_id=w and id in (p,sender) order by id for share;
+  perform 1 from public.conversations where workspace_id=w and id=c for no key update;
   perform 1 from public.conversation_members where workspace_id=w and conversation_id=c and participant_id=p for share;
 end $$;
 
@@ -266,14 +267,18 @@ declare
 begin
   perform pg_catalog.pg_advisory_xact_lock(8891,pg_catalog.hashtext(w::text));
   if op <> 'create' then
-    select * into s from public.channel_syncs where workspace_id=w and id=(data->>'syncId')::uuid for update;
+    select conversation_id into c from public.channel_syncs where workspace_id=w and id=(data->>'syncId')::uuid;
     if not found then return '{"outcome":"forbidden"}'; end if;
-    c:=s.conversation_id;
   end if;
   perform private.lock_channel_sync_actor(c,null);
   if private.can_decide_channel_sync(c,null) is not true or not exists(
     select from public.channels where workspace_id=w and conversation_id=c
   ) then return '{"outcome":"forbidden"}'; end if;
+  if op <> 'create' then
+    select * into s from public.channel_syncs
+      where workspace_id=w and conversation_id=c and id=(data->>'syncId')::uuid for no key update;
+    if not found then return '{"outcome":"forbidden"}'; end if;
+  end if;
   if op='create' then
     if (select count(*)>=50 or count(*) filter(where conversation_id=c)>=10 from public.channel_syncs
         where workspace_id=w and status<>'disabled') then return '{"outcome":"conflict"}'; end if;
@@ -362,24 +367,26 @@ declare
   p uuid:=private.current_participant_id();
   d public.channel_sync_deliveries%rowtype;
 begin
-  select * into d from public.channel_sync_deliveries where workspace_id=w and id=did for update;
+  perform private.lock_channel_sync_actor(conversation_id,sender_participant_id)
+    from public.channel_sync_deliveries where workspace_id=w and id=did;
   if not found then return '{"outcome":"forbidden"}'; end if;
-  perform private.lock_channel_sync_actor(d.conversation_id,d.sender_participant_id);
-  if private.can_decide_channel_sync(d.conversation_id,d.sender_participant_id) is not true
+  select * into d from public.channel_sync_deliveries where workspace_id=w and id=did;
+  if not found or private.can_decide_channel_sync(d.conversation_id,d.sender_participant_id) is not true
     then return '{"outcome":"forbidden"}'; end if;
   if not approve and d.status='skipped' then return jsonb_build_object('outcome','ok','id',did); end if;
   if d.status<>'awaiting_approval' then return '{"outcome":"conflict"}'; end if;
   if approve then
-    perform 1 from public.channel_syncs s join public.messages m on m.workspace_id=s.workspace_id and m.conversation_id=s.conversation_id
-      where s.workspace_id=w and s.id=d.sync_id and s.status='active' and s.direction<>'inbound' and d.expires_at>now()
-      and m.id=d.message_id and m.deleted_at is null and m.redacted_at is null and m.sync_external and m.revision_count=0 for share of s;
-    if not found or not private.lock_channel_sync_message(d.message_id) then return '{"outcome":"conflict"}'; end if;
+    if not private.lock_channel_sync_message(d.message_id) then return '{"outcome":"conflict"}'; end if;
+    perform 1 from public.channel_syncs where workspace_id=w and id=d.sync_id
+      and status='active' and direction<>'inbound' and d.expires_at>now() for share;
+    if not found then return '{"outcome":"conflict"}'; end if;
     update public.channel_sync_deliveries set status='pending', approved_by_participant_id=p,approved_at=now()
       where workspace_id=w and id=did and status='awaiting_approval';
   else
     update public.channel_sync_deliveries set status='skipped', rejected_by_participant_id=p,rejected_at=now()
       where workspace_id=w and id=did and status='awaiting_approval';
   end if;
+  if not found then return '{"outcome":"conflict"}'; end if;
   return jsonb_build_object('outcome','ok','id',did);
 end $$;
 create or replace function private.approve_channel_sync_delivery_in_tx(p_delivery_id uuid)
@@ -430,13 +437,18 @@ create or replace function private.apply_channel_sync_event(sid uuid, key_id uui
 returns text language plpgsql security definer set search_path = '' as $$
 declare
   w uuid:=private.channel_sync_workspace(sid);
+  c uuid;
   s public.channel_syncs%rowtype;
   root uuid;
   mid uuid:=gen_random_uuid();
 begin
   if w is null then return 'inactive'; end if;
   perform set_config('nech.workspace_id',w::text,true);
-  select * into s from public.channel_syncs where workspace_id=w and id=sid and status='active' and direction<>'outbound' for update;
+  select conversation_id into c from public.channel_syncs where workspace_id=w and id=sid;
+  if not found then return 'inactive'; end if;
+  perform private.lock_channel_sync_actor(c,sid);
+  select * into s from public.channel_syncs
+    where workspace_id=w and conversation_id=c and id=sid and status='active' and direction<>'outbound' for share;
   if not found or (private.channel_sync_envelope(sid,'webhook_secret')->>'id')::uuid is distinct from key_id or key_id is null
     then return 'inactive'; end if;
   select thread_root_message_id into root from public.channel_sync_thread_links
@@ -499,11 +511,14 @@ declare
   linked text;
 begin
   perform set_config('nech.workspace_id',w::text,true);
-  select * into d from public.channel_sync_deliveries where workspace_id=w and id=did and status='leased' and lease_token=token for update;
+  select * into d from public.channel_sync_deliveries where workspace_id=w and id=did and status='leased' and lease_token=token;
+  if not found or not private.lock_channel_sync_message(d.message_id) then return null; end if;
+  select * into s from public.channel_syncs where workspace_id=w and id=d.sync_id and status='active' and direction<>'inbound' for share;
   if not found then return null; end if;
-  select * into s from public.channel_syncs where workspace_id=w and id=d.sync_id and status='active' and direction<>'inbound' for update;
+  select * into d from public.channel_sync_deliveries
+    where workspace_id=w and id=did and status='leased' and lease_token=token for no key update;
   if not found or not private.is_workspace_writable(w) or d.expires_at<=clock_timestamp() or d.lease_expires_at<=clock_timestamp()
-    or not private.lock_channel_sync_message(d.message_id) then return null; end if;
+    then return null; end if;
   select thread_root_message_id,blocks into m from public.messages where workspace_id=w and id=d.message_id;
   if not found then return null; end if;
   select external_thread_id into linked from public.channel_sync_thread_links
@@ -524,7 +539,7 @@ declare
   retry boolean;
 begin
   perform set_config('nech.workspace_id',w::text,true);
-  select * into d from public.channel_sync_deliveries where workspace_id=w and id=did and status='leased' and lease_token=token for update;
+  select * into d from public.channel_sync_deliveries where workspace_id=w and id=did and status='leased' and lease_token=token for no key update;
   if not found then return; end if;
   retry:=not sent and result->>'retry'='true' and d.attempt<6 and d.expires_at>now();
   if sent and nullif(result->>'thread','') is not null then
