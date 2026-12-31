@@ -540,19 +540,27 @@ describe("the rules that decide which Conversations, Channels and members a call
     expect(results).toEqual({ together: "42501", own: 1, other: 1 });
   });
 
-  test("[control:conversation-read-policy] one policy decides for the tenant role on each table, and only for a read", async () => {
+  test("[control:conversation-read-policy] each tenant read needs both membership and the sandbox policy", async () => {
     const policies = await admin`
       select tablename as table, policyname as policy, permissive, cmd from pg_policies
       where schemaname = 'public' and tablename = any(${[...TABLES]})
-        and 'nech_tenant' = any(roles) and cmd in ('SELECT', 'ALL')
-      order by tablename`;
+        and ('nech_tenant' = any(roles) or 'public' = any(roles)) and cmd in ('SELECT', 'ALL')
+      order by tablename, permissive`;
     expect([...policies]).toEqual(
-      TABLES.toSorted().map((table) => ({
-        table,
-        policy: `${table}_select_member`,
-        permissive: "PERMISSIVE",
-        cmd: "SELECT",
-      })),
+      TABLES.toSorted().flatMap((table) => [
+        {
+          table,
+          policy: `${table}_select_member`,
+          permissive: "PERMISSIVE",
+          cmd: "SELECT",
+        },
+        {
+          table,
+          policy: "sandbox_access",
+          permissive: "RESTRICTIVE",
+          cmd: "ALL",
+        },
+      ]),
     );
   });
 

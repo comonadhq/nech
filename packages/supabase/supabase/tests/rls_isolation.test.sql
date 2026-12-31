@@ -1,6 +1,39 @@
 begin;
 
-select plan(1379);
+select plan(1383);
+
+savepoint sandbox;
+grant usage on schema extensions to nech_tenant;
+insert into public.workspaces(id,slug,name) values ('75000000-0000-4000-8000-000000000001','sandbox-test','Sandbox');
+insert into public.participants(id,workspace_id,kind,role,display_name) values
+  ('75000000-0000-4000-8000-000000000002','75000000-0000-4000-8000-000000000001','service','member','Invoices');
+insert into public.connections(id,workspace_id,participant_id,transport,provider) values
+  ('75000000-0000-4000-8000-000000000003','75000000-0000-4000-8000-000000000001','75000000-0000-4000-8000-000000000002','rest','test');
+insert into public.conversations(id,workspace_id,kind) values
+  ('75000000-0000-4000-8000-000000000004','75000000-0000-4000-8000-000000000001','private_channel'),
+  ('75000000-0000-4000-8000-000000000005','75000000-0000-4000-8000-000000000001','public_channel');
+insert into public.channels(workspace_id,conversation_id,slug,name)
+  select workspace_id,id,'room-'||id,'Invoices' from public.conversations where workspace_id='75000000-0000-4000-8000-000000000001';
+insert into public.conversation_members(workspace_id,conversation_id,participant_id,role)
+  select workspace_id,id,'75000000-0000-4000-8000-000000000002','member' from public.conversations where workspace_id='75000000-0000-4000-8000-000000000001';
+insert into private.credentials(id,workspace_id,participant_id,connection_id,principal_kind,token_prefix,token_hash,scopes,allowed_conversation_ids,expires_at)
+  select '75000000-0000-4000-8000-000000000006',workspace_id,participant_id,id,'machine','nech_sbx_',repeat('b',64),
+    array['messages:read'],'{75000000-0000-4000-8000-000000000004}',now()+interval '1 hour'
+  from public.connections where id='75000000-0000-4000-8000-000000000003';
+set local role nech_tenant;
+set local nech.workspace_id='75000000-0000-4000-8000-000000000001';
+set local nech.participant_id='75000000-0000-4000-8000-000000000002';
+set local nech.connection_id='75000000-0000-4000-8000-000000000003';
+set local nech.credential_id='75000000-0000-4000-8000-000000000006';
+set local nech.principal_kind='machine';
+set local nech.allowed_conversation_ids='75000000-0000-4000-8000-000000000005';
+select is((select count(*) from public.channels),1::bigint,'[control:sandbox-rls] a public Channel stays hidden even with a different hint');
+select is((select count(*) from public.conversations),1::bigint,'[control:sandbox-rls] one Conversation');
+select is((select count(*) from public.conversation_members),1::bigint,'[control:sandbox-rls] one membership');
+select is((select outcome from private.revoke_sandbox_token(private.current_credential_id())),'forbidden','[control:sandbox-rls] no token management');
+rollback to sandbox;
+
+
 
 select is(
   (

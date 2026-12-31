@@ -122,7 +122,7 @@ export function setup() {
     );
     expect(stdout + stderr).not.toContain(token);
     expect(stderr).not.toMatch(
-      /Bearer \S+|nech_(?:pat|mcp|rt|mrf|oc|ext|inv)_[A-Za-z0-9_-]+|whsec_[A-Za-z0-9+/]+={0,2}/i,
+      /Bearer \S+|nech_(?:sbx|pat|mcp|rt|mrf|oc|ext|inv)_[A-Za-z0-9_-]+|whsec_[A-Za-z0-9+/]+={0,2}/i,
     );
     return { exit, stdout, stderr };
   }
@@ -180,7 +180,7 @@ describe("[control:b16-cli-redaction] secrets never reach diagnostics or pending
         failure(status, "API", text, { nested: [text] }),
       );
       expect(result.stdout).not.toMatch(
-        /Bearer \S+|nech_(?:pat|mcp|rt|mrf|oc|ext|inv)_[A-Za-z0-9_-]+|whsec_[A-Za-z0-9+/]+={0,2}/i,
+        /Bearer \S+|nech_(?:sbx|pat|mcp|rt|mrf|oc|ext|inv)_[A-Za-z0-9_-]+|whsec_[A-Za-z0-9+/]+={0,2}/i,
       );
       expect(JSON.parse(result.stdout).error.details.nested).toEqual([
         Array(7).fill("[REDACTED]").join(" "),

@@ -44,6 +44,7 @@ import {
   mcpEventSubscriptions,
   mcpEventDeliveries,
 } from "../src/schema/mcp-events";
+import { credentials } from "../src/schema/credentials";
 import { publicSchema } from "../src/schema/workspaces";
 import { getTableConfig } from "drizzle-orm/pg-core";
 
@@ -59,9 +60,13 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       tables: 79,
       roles: 25,
       owners: 21,
-      migrations: 81,
+      migrations: 83,
     });
-    for (const table of [mcpEventSubscriptions, mcpEventDeliveries]) {
+    for (const table of [
+      credentials,
+      mcpEventSubscriptions,
+      mcpEventDeliveries,
+    ]) {
       const { schema, name, columns } = getTableConfig(table);
       expect(schema).toBe("private");
       const live = await admin<
@@ -96,7 +101,7 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       readdirSync(join(root, "migrations")).filter((name) =>
         name.endsWith(".sql"),
       ),
-    ).toHaveLength(81);
+    ).toHaveLength(83);
     expect(
       readFileSync(join(root, "schemas/99zzb_message_reactions.sql")),
     ).toEqual(

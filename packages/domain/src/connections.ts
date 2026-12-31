@@ -215,6 +215,75 @@ export const RevokeConnectionResponseSchema = Schema.Struct({
   revokedAt: IsoUtcTimestampSchema,
 });
 
+export const SANDBOX_ALLOWED_SCOPES = [
+  "messages:read",
+  "messages:send",
+  "requests:read",
+  "requests:write",
+  "artefacts:read",
+  "artefacts:write",
+  "knowledge:read",
+  "knowledge:write",
+  "memory:read",
+  "memory:write",
+] as const satisfies readonly ParticipantScope[];
+
+const sandboxLabel = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(80),
+);
+const sandboxFields = {
+  credentialId: UuidStringSchema,
+  connectionId: UuidStringSchema,
+  participantId: UuidStringSchema,
+  label: Schema.NullOr(sandboxLabel),
+  scopes: Schema.Array(Schema.String),
+  allowedConversationIds: Schema.Array(UuidStringSchema),
+  expiresAt: IsoUtcTimestampSchema,
+  createdAt: IsoUtcTimestampSchema,
+};
+export const CreateSandboxTokenInputSchema = Schema.Struct({
+  connectionId: Schema.optionalKey(UuidStringSchema),
+  allowedConversationIds: Schema.Array(UuidStringSchema).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(20),
+  ),
+  scopes: Schema.Array(Schema.Literals(SANDBOX_ALLOWED_SCOPES)).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(10),
+  ),
+  ttlSeconds: Schema.optionalKey(
+    Schema.Int.check(
+      Schema.isGreaterThanOrEqualTo(300),
+      Schema.isLessThanOrEqualTo(86400),
+    ),
+  ),
+  label: Schema.optionalKey(sandboxLabel),
+});
+export const CreateSandboxTokenResponseSchema = Schema.Struct({
+  ...sandboxFields,
+  token: Schema.String,
+  tokenPrefix: Schema.Literal("nech_sbx_"),
+});
+export const ListSandboxTokensInputSchema = Schema.Struct({
+  connectionId: Schema.optionalKey(UuidStringSchema),
+  includeInactive: Schema.optionalKey(Schema.Boolean),
+});
+export const ListSandboxTokensResponseSchema = Schema.Struct({
+  items: Schema.Array(
+    Schema.Struct({
+      ...sandboxFields,
+      revokedAt: Schema.NullOr(IsoUtcTimestampSchema),
+      active: Schema.Boolean,
+    }),
+  ),
+});
+export const RevokeSandboxTokenInputSchema = Schema.Struct({
+  credentialId: UuidStringSchema,
+});
+export const RevokeSandboxTokenResponseSchema = Schema.Struct({
+  credentialId: UuidStringSchema,
+});
 export const IssueCredentialInputSchema = Schema.Struct({
   connectionId: UuidStringSchema,
   scopes: Schema.NonEmptyArray(ParticipantScopeSchema).check(
@@ -1395,3 +1464,22 @@ export function toListSigningSecretsWireRecord(
     })),
   };
 }
+
+export type CreateSandboxTokenInput = Schema.Schema.Type<
+  typeof CreateSandboxTokenInputSchema
+>;
+export type CreateSandboxTokenResponse = Schema.Schema.Type<
+  typeof CreateSandboxTokenResponseSchema
+>;
+export type ListSandboxTokensInput = Schema.Schema.Type<
+  typeof ListSandboxTokensInputSchema
+>;
+export type ListSandboxTokensResponse = Schema.Schema.Type<
+  typeof ListSandboxTokensResponseSchema
+>;
+export type RevokeSandboxTokenInput = Schema.Schema.Type<
+  typeof RevokeSandboxTokenInputSchema
+>;
+export type RevokeSandboxTokenResponse = Schema.Schema.Type<
+  typeof RevokeSandboxTokenResponseSchema
+>;

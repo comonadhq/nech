@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { createAppRouter, listProjectedDoors } from "../apps/api/src/router";
 
 const TOOLS_THAT_GIVE_AN_AI_A_SECRET = [
+  "connections_create_sandbox_token",
   "create_share_link",
   "create_upload_address",
   "get_contact",

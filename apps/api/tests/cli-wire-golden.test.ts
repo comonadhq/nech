@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect, Schema } from "effect";
 import {
+  CreateSandboxTokenInputSchema,
   ScheduleMessageInputSchema,
   SendMessageInputSchema,
   ThreadTargetSchema,
@@ -148,6 +149,7 @@ const decoders = new Map<string, (raw: unknown) => unknown>([
     "/v1/me/adapter-bindings/{bindingId}/revoke",
     (raw) => Effect.runPromise(revokeMyAdapterBindingContract.decodeInput(raw)),
   ],
+  ["/v1/connection-credentials/sandbox", strict(CreateSandboxTokenInputSchema)],
   ["/v1/messages/scheduled", strict(ScheduleMessageInputSchema)],
   ["/v1/messages", strict(SendMessageInputSchema)],
   ["/v1/inbox/snooze", strict(SnoozeThreadInputSchema)],
@@ -272,6 +274,9 @@ const cases = [
   write(
     `messages schedule ${conversation} --text Hello --at 2026-10-02T12:00:00Z`,
   ),
+  `sandbox mint --connection ${id} --conversation ${id} --conversation ${second} --scope messages:read --scope messages:send --ttl 1h --format json`,
+  `sandbox list --connection ${id} --all`,
+  `sandbox revoke ${id}`,
   `messages scheduled ${conversation} --status all --limit 7`,
   `messages cancel-scheduled ${id}`,
   "inbox poll --snoozed-only",

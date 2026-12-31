@@ -4563,6 +4563,55 @@ export interface RevokeConnectionResponseDto {
   readonly revokedAt: string;
 }
 
+export interface CreateSandboxTokenInputDto {
+  readonly allowedConversationIds: readonly (string)[];
+  readonly connectionId?: string;
+  readonly label?: string;
+  readonly scopes: readonly ("messages:read" | "messages:send" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write")[];
+  readonly ttlSeconds?: number;
+}
+
+export interface CreateSandboxTokenResponseDto {
+  readonly allowedConversationIds: readonly (string)[];
+  readonly connectionId: string;
+  readonly createdAt: string;
+  readonly credentialId: string;
+  readonly expiresAt: string;
+  readonly label: string | null;
+  readonly participantId: string;
+  readonly scopes: readonly (string)[];
+  readonly token: string;
+  readonly tokenPrefix: "nech_sbx_";
+}
+
+export interface ListSandboxTokensInputDto {
+  readonly connectionId?: string;
+  readonly includeInactive?: boolean;
+}
+
+export interface ListSandboxTokensResponseDto {
+  readonly items: readonly ({
+    readonly active: boolean;
+    readonly allowedConversationIds: readonly (string)[];
+    readonly connectionId: string;
+    readonly createdAt: string;
+    readonly credentialId: string;
+    readonly expiresAt: string;
+    readonly label: string | null;
+    readonly participantId: string;
+    readonly revokedAt: string | null;
+    readonly scopes: readonly (string)[];
+  })[];
+}
+
+export interface RevokeSandboxTokenInputDto {
+  readonly credentialId: string;
+}
+
+export interface RevokeSandboxTokenResponseDto {
+  readonly credentialId: string;
+}
+
 export interface IssueCredentialInputDto {
   readonly connectionId: string;
   readonly expiresAt?: string | null;
@@ -7200,6 +7249,11 @@ export interface GetSelfProfileResponseDto {
     readonly role: "owner" | "admin" | "member" | "contact";
   };
   readonly principalKind: "human" | "machine" | "external-contact";
+  readonly sandbox?: {
+    readonly allowedConversationIds: readonly (string)[];
+    readonly expiresAt: string;
+    readonly label: string | null;
+  };
   readonly scopes: readonly ("messages:send" | "messages:read" | "channels:write" | "conversations:write" | "requests:read" | "requests:write" | "artefacts:read" | "artefacts:write" | "handoffs:read" | "handoffs:write" | "knowledge:read" | "knowledge:write" | "memory:read" | "memory:write" | "approvals:read" | "approvals:write" | "invitations:write")[];
   readonly workspaceId: string;
 }

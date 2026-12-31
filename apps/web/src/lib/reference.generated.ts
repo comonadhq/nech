@@ -26941,6 +26941,435 @@ export const REFERENCE = {
           }
         }
       },
+      "/v1/connection-credentials/sandbox": {
+        "post": {
+          "operationId": "connections.createSandboxToken",
+          "description": "Give one sandbox access to selected conversations for 5 minutes to 24 hours. Keep the one-time token secret. An agent can use only its own connection and permissions.",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-access": "self",
+          "x-nech-secret-response": true,
+          "x-nech-mcp-tool": "connections_create_sandbox_token",
+          "responses": {
+            "201": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "CreateSandboxTokenResponse",
+                    "type": "object",
+                    "properties": {
+                      "credentialId": {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      },
+                      "connectionId": {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      },
+                      "participantId": {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      },
+                      "label": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 80
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "scopes": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "allowedConversationIds": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                          "format": "uuid"
+                        }
+                      },
+                      "expiresAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "token": {
+                        "type": "string"
+                      },
+                      "tokenPrefix": {
+                        "type": "string",
+                        "enum": [
+                          "nech_sbx_"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "credentialId",
+                      "connectionId",
+                      "participantId",
+                      "label",
+                      "scopes",
+                      "allowedConversationIds",
+                      "expiresAt",
+                      "createdAt",
+                      "token",
+                      "tokenPrefix"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Unknown query parameter"
+            },
+            "401": {
+              "description": "Unknown, expired, or malformed credential"
+            },
+            "403": {
+              "description": "Revoked principal or workspace mismatch"
+            },
+            "409": {
+              "description": "Sandbox token limit reached"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          },
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "title": "CreateSandboxTokenInput",
+                  "type": "object",
+                  "properties": {
+                    "connectionId": {
+                      "type": "string",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                      "format": "uuid"
+                    },
+                    "allowedConversationIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      },
+                      "minItems": 1,
+                      "maxItems": 20
+                    },
+                    "scopes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "messages:read",
+                          "messages:send",
+                          "requests:read",
+                          "requests:write",
+                          "artefacts:read",
+                          "artefacts:write",
+                          "knowledge:read",
+                          "knowledge:write",
+                          "memory:read",
+                          "memory:write"
+                        ]
+                      },
+                      "minItems": 1,
+                      "maxItems": 10
+                    },
+                    "ttlSeconds": {
+                      "type": "integer",
+                      "minimum": 300,
+                      "maximum": 86400
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    }
+                  },
+                  "required": [
+                    "allowedConversationIds",
+                    "scopes"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "get": {
+          "operationId": "connections.listSandboxTokens",
+          "description": "List sandbox tokens for your own connection without their secrets. Set includeInactive to include expired and revoked tokens.",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "connectionId",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "includeInactive",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "boolean"
+              }
+            }
+          ],
+          "x-nech-access": "self",
+          "x-nech-mcp-tool": "connections_list_sandbox_tokens",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "ListSandboxTokensResponse",
+                    "type": "object",
+                    "properties": {
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "credentialId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "connectionId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "participantId": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            },
+                            "label": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "scopes": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "allowedConversationIds": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                                "format": "uuid"
+                              }
+                            },
+                            "expiresAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "revokedAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "active": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "credentialId",
+                            "connectionId",
+                            "participantId",
+                            "label",
+                            "scopes",
+                            "allowedConversationIds",
+                            "expiresAt",
+                            "createdAt",
+                            "revokedAt",
+                            "active"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "items"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Unknown query parameter"
+            },
+            "401": {
+              "description": "Unknown, expired, or malformed credential"
+            },
+            "403": {
+              "description": "Revoked principal or workspace mismatch"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          }
+        }
+      },
+      "/v1/connection-credentials/sandbox/{credentialId}": {
+        "delete": {
+          "operationId": "connections.revokeSandboxToken",
+          "description": "Stop access for a sandbox token on your own connection. Repeating this has the same effect.",
+          "security": [
+            {
+              "bearerAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "x-nech-workspace-id",
+              "in": "header",
+              "required": true,
+              "description": "Target Workspace UUID for tenant authorization",
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "credentialId",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "x-nech-access": "self",
+          "x-nech-mcp-tool": "connections_revoke_sandbox_token",
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$schema": "https://json-schema.org/draft/2020-12/schema",
+                    "title": "RevokeSandboxTokenResponse",
+                    "type": "object",
+                    "properties": {
+                      "credentialId": {
+                        "type": "string",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                        "format": "uuid"
+                      }
+                    },
+                    "required": [
+                      "credentialId"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Unknown query parameter"
+            },
+            "401": {
+              "description": "Unknown, expired, or malformed credential"
+            },
+            "403": {
+              "description": "Revoked principal or workspace mismatch"
+            },
+            "429": {
+              "description": "Rate limited"
+            },
+            "503": {
+              "description": "Storage unavailable"
+            }
+          }
+        }
+      },
       "/v1/connection-credentials": {
         "post": {
           "operationId": "connections.issueCredential",
@@ -53314,6 +53743,39 @@ export const REFERENCE = {
                             "invitations:write"
                           ]
                         }
+                      },
+                      "sandbox": {
+                        "type": "object",
+                        "properties": {
+                          "label": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "allowedConversationIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+                              "format": "uuid"
+                            }
+                          },
+                          "expiresAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "label",
+                          "allowedConversationIds",
+                          "expiresAt"
+                        ],
+                        "additionalProperties": false
                       },
                       "credentialExpiresAt": {
                         "anyOf": [
@@ -79689,6 +80151,116 @@ export const REFERENCE = {
       }
     },
     {
+      "name": "connections_create_sandbox_token",
+      "description": "Give one sandbox access to selected conversations for 5 minutes to 24 hours. Keep the one-time token secret. An agent can use only its own connection and permissions.",
+      "scope": [
+        "self"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "CreateSandboxTokenInput",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          },
+          "allowedConversationIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+              "format": "uuid"
+            },
+            "minItems": 1,
+            "maxItems": 20
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "messages:read",
+                "messages:send",
+                "requests:read",
+                "requests:write",
+                "artefacts:read",
+                "artefacts:write",
+                "knowledge:read",
+                "knowledge:write",
+                "memory:read",
+                "memory:write"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 10
+          },
+          "ttlSeconds": {
+            "type": "integer",
+            "minimum": 300,
+            "maximum": 86400
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "allowedConversationIds",
+          "scopes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "connections_list_sandbox_tokens",
+      "description": "List sandbox tokens for your own connection without their secrets. Set includeInactive to include expired and revoked tokens.",
+      "scope": [
+        "self"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "ListSandboxTokensInput",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          },
+          "includeInactive": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "connections_revoke_sandbox_token",
+      "description": "Stop access for a sandbox token on your own connection. Repeating this has the same effect.",
+      "scope": [
+        "self"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "RevokeSandboxTokenInput",
+        "properties": {
+          "credentialId": {
+            "type": "string",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "credentialId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "inbox_snooze",
       "description": "Hide this thread in your inbox until the UTC time you choose or until someone else replies. Choose a time from one minute to 30 days ahead",
       "scope": [
@@ -83463,6 +84035,54 @@ export const REFERENCE = {
     }
   ],
   "cliOperations": [
+    {
+      "id": "connections.createSandboxToken",
+      "method": "POST",
+      "path": "/v1/connection-credentials/sandbox",
+      "scopes": [],
+      "requiredInputFields": [
+        "allowedConversationIds",
+        "scopes"
+      ],
+      "inputFields": [
+        "allowedConversationIds",
+        "scopes",
+        "connectionId",
+        "ttlSeconds",
+        "label"
+      ],
+      "readsOutputFields": [
+        "/token"
+      ],
+      "idempotencyKey": false
+    },
+    {
+      "id": "connections.listSandboxTokens",
+      "method": "GET",
+      "path": "/v1/connection-credentials/sandbox",
+      "scopes": [],
+      "requiredInputFields": [],
+      "inputFields": [
+        "connectionId",
+        "includeInactive"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": false
+    },
+    {
+      "id": "connections.revokeSandboxToken",
+      "method": "DELETE",
+      "path": "/v1/connection-credentials/sandbox/{credentialId}",
+      "scopes": [],
+      "requiredInputFields": [
+        "credentialId"
+      ],
+      "inputFields": [
+        "credentialId"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": false
+    },
     {
       "id": "audit.list",
       "method": "GET",

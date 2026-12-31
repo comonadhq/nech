@@ -16,6 +16,7 @@ import {
 } from "../../lib/connection-access-model";
 import { AgentSetupGuideCard } from "./agent-setup-guide-card";
 import { ConnectionCredentialsCard } from "./connection-credentials-card";
+import { SandboxTokens } from "./sandbox-tokens";
 import { ConnectionDestinationCard } from "./connection-destination-card";
 import { ConnectionIdentity } from "./connection-identity";
 import { ConnectionSecretsCard } from "./connection-secrets-card";
@@ -140,6 +141,18 @@ export function SelectedConnectionPanel({
         onOpenRevoke={() => admin.setRevokeConnDialogOpen(true)}
       />
 
+      {canGiveAccess &&
+      connection.status === "active" &&
+      connection.participantKind !== "external_contact" ? (
+        <SandboxTokens
+          key={"sandbox-" + connection.connectionId}
+          connection={connection}
+          workspaceSlug={workspaceSlug}
+          credentials={admin.credentials}
+          channels={channels}
+          apiOrigin={apiOrigin}
+        />
+      ) : null}
       <ConnectionCredentialsCard
         connection={connection}
         canGiveAccess={canGiveAccess}

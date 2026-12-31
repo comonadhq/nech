@@ -164,3 +164,19 @@ nech messages scheduled --conversation "$CONVERSATION_ID" --status pending
 
 To cancel, use `nech messages cancel-scheduled <scheduledMessageId>`.
 Replace `<scheduledMessageId>` with the ID from the list.
+
+## Limit access for one task
+
+Run these commands on the original connection. A signed-in person also supplies
+`--connection "$CONNECTION_ID"`. Send the two environment variables directly
+to the sandbox secret store. Keep `NECH_WORKSPACE_ID` set in the sandbox.
+Never commit the output or send it to chat.
+
+```sh
+nech sandbox mint --conversation "$CONVERSATION_ID" --scope messages:read --ttl 15m --format env
+nech sandbox list --all
+nech sandbox revoke <credentialId>
+```
+
+Repeat `--conversation` or `--scope` to give more access. Use `--label` to name the task.
+The default output is JSON. Use seconds, minutes or hours from 5 minutes to 24 hours.

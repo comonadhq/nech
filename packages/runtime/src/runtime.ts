@@ -278,6 +278,9 @@ import {
   type InviteManageDomainFailure,
   type InvitePreviewDomainFailure,
   type InviteRedeemDomainFailure,
+  type CreateSandboxTokenResponse,
+  type ListSandboxTokensResponse,
+  type RevokeSandboxTokenResponse,
   type IssueCredentialResponse,
   type IssueStreamTicketFailure,
   type IssueStreamTicketResponse,
@@ -478,6 +481,9 @@ import {
   decodeGetSelfProfileInput,
   decodeInboxWaitInput,
   decodeInboxPollInput,
+  createSandboxTokenContract,
+  listSandboxTokensContract,
+  revokeSandboxTokenContract,
   decodeIssueCredentialInput,
   decodeIssueStreamTicketInput,
   decodeIssueWorkspaceInviteInput,
@@ -1959,6 +1965,25 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<RevokeConnectionResponse, ConnectionAdminDomainFailure>>;
+  readonly runCreateSandboxToken: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<CreateSandboxTokenResponse, ConnectionAdminDomainFailure>
+  >;
+  readonly runListSandboxTokens: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ListSandboxTokensResponse, ConnectionAdminDomainFailure>>;
+  readonly runRevokeSandboxToken: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<RevokeSandboxTokenResponse, ConnectionAdminDomainFailure>
+  >;
   readonly runIssueCredential: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -4434,6 +4459,57 @@ export function createProcessRuntime(
       );
     },
 
+    runCreateSandboxToken: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        createSandboxTokenContract.decodeInput(rawInput).pipe(
+          Effect.flatMap((input) =>
+            Effect.gen(function* () {
+              const service = yield* ConnectionService;
+              return yield* service.createSandboxToken(input);
+            }),
+          ),
+          Effect.flatMap((value) =>
+            createSandboxTokenContract.encodeOutput(value),
+          ),
+        ),
+        "sandbox token operation interrupted or failed",
+        options,
+      ),
+    runListSandboxTokens: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        listSandboxTokensContract.decodeInput(rawInput).pipe(
+          Effect.flatMap((input) =>
+            Effect.gen(function* () {
+              const service = yield* ConnectionService;
+              return yield* service.listSandboxTokens(input);
+            }),
+          ),
+          Effect.flatMap((value) =>
+            listSandboxTokensContract.encodeOutput(value),
+          ),
+        ),
+        "sandbox token operation interrupted or failed",
+        options,
+      ),
+    runRevokeSandboxToken: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        revokeSandboxTokenContract.decodeInput(rawInput).pipe(
+          Effect.flatMap((input) =>
+            Effect.gen(function* () {
+              const service = yield* ConnectionService;
+              return yield* service.revokeSandboxToken(input);
+            }),
+          ),
+          Effect.flatMap((value) =>
+            revokeSandboxTokenContract.encodeOutput(value),
+          ),
+        ),
+        "sandbox token operation interrupted or failed",
+        options,
+      ),
     runIssueCredential: (principal, rawInput, options) => {
       const program = decodeIssueCredentialInput(rawInput).pipe(
         Effect.flatMap((command) =>

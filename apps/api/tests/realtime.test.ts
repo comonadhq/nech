@@ -1,9 +1,9 @@
 import { dropTempDatabase } from "../../../packages/db/tests/support/temp-db";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { hashBearerToken } from "@nech/auth";
+import { generateSandboxToken, hashBearerToken } from "@nech/auth";
 import {
   createPgCredentialLookupStore,
   createRlsDb,
@@ -1353,7 +1353,7 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
     }
   });
 
-  test("[control:realtime-admin-revoke] [control:realtime-expiry-heartbeat] [control:realtime-max-lifetime] cuts off on SQL revocation, TRUNCATE revoke_all, heartbeat credential expiry, and min(15m, jwt_exp)", async () => {
+  test("[control:realtime-admin-revoke] [control:realtime-expiry-heartbeat] [control:realtime-max-lifetime] cuts off on SQL revocation, heartbeat credential expiry, and min(15m, jwt_exp)", async () => {
     const revPartId = randomUUID();
     const revConnId = randomUUID();
     const revCredId = randomUUID();
@@ -1858,7 +1858,34 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
     await admin`update public.participants set revoked_at = clock_timestamp() where id = ${partRevId}::uuid`;
     await partRevCol.waitForEvent((e) => e.event === "revoked");
     await partRevCol.waitForClose();
+  });
 
+  test("[control:sandbox-stream] a sandbox stream needs one selected conversation and stops on revocation", async () => {
+    const token = generateSandboxToken();
+    const id = randomUUID();
+    await admin`insert into private.credentials(id,workspace_id,participant_id,connection_id,principal_kind,token_prefix,token_hash,scopes,allowed_conversation_ids,expires_at)
+      values(${id},${wsAId},${readAgentPartId},${readAgentConnId},'machine','nech_sbx_',${token.tokenHash},array['messages:read'],array[${generalAId}::uuid],now()+interval '1 hour')`;
+    const open = (query: string) =>
+      broker.handleStreamRequest(
+        new Request("http://localhost/v1/realtime/events" + query, {
+          headers: {
+            authorization: "Bearer " + token.rawToken,
+            "x-nech-workspace-id": wsAId,
+          },
+        }),
+      );
+    expect((await open("")).status).toBe(403);
+    expect((await open("?conversationId=" + privateAId)).ok).toBe(false);
+    const response = await open("?conversationId=" + generalAId);
+    expect(response.status).toBe(200);
+    const stream = collectSseStream(response);
+    await stream.waitForEvent((e) => e.event === "ready");
+    await admin`update private.credentials set revoked_at=clock_timestamp() where id=${id}`;
+    await stream.waitForEvent((e) => e.event === "revoked");
+    await stream.waitForClose();
+  });
+
+  test("[control:realtime-truncate] removing every credential closes a live stream", async () => {
     const truncDbName = `nech_api_trunc_${randomUUID().replace(/-/g, "").slice(0, 10)}`;
     await admin.unsafe(`create database ${truncDbName}`);
     const truncAdminUrl = ADMIN_URL.replace(/\/postgres$/, `/${truncDbName}`);
@@ -1888,20 +1915,14 @@ describe("apps/api B07 SSE realtime authorization, tickets, broker, CORS, and li
         "supabase",
         "migrations",
       );
-      for (const file of [
-        "20261202000100_m1_foundation.sql",
-        "20261203000100_b03_webhook_replays.sql",
-        "20261206000100_b04_human_workspace_lookup.sql",
-        "20261206000200_b05_workspaces_channels_dms.sql",
-        "20261207000100_b06_threads_mentions_revisions_search_unread.sql",
-        "20261207000200_b07_realtime_tickets_and_notifications.sql",
-        "20261208000100_b08_connections_credentials_egress.sql",
-        "20261209000100_b09_outbox_delivery_and_inbox_cursor.sql",
-      ]) {
-        await truncAdmin.unsafe(
-          readFileSync(join(migrationsDir, file), "utf8"),
-        );
-      }
+      const migrations = readdirSync(migrationsDir)
+        .filter((file) => file.endsWith(".sql"))
+        .sort();
+      await truncAdmin.unsafe(
+        migrations
+          .map((file) => readFileSync(join(migrationsDir, file), "utf8"))
+          .join("\n"),
+      );
       const tWsId = randomUUID();
       const tPartId = randomUUID();
       const tConnId = randomUUID();

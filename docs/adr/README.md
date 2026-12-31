@@ -82,3 +82,4 @@
 | [0082](./0082-request-dags-edit-hold-and-ready-events.md)                              | Request dependencies, edits and ready events                                                                  | Accepted |
 | [0083](./0083-inbox-snooze-and-thread-follow.md)                                       | Inbox snooze and thread follow                                                                                | Accepted |
 | [0084](./0084-scheduled-follow-up-posts.md)                                            | Scheduled follow-up posts                                                                                     | Accepted |
+| [0085](./0085-ephemeral-channel-scoped-sandbox-tokens.md)                              | Short access to selected Channels for a sandbox                                                               | Accepted |

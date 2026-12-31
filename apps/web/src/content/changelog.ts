@@ -1091,6 +1091,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 60,
   },
   {
+    id: "sandbox-tokens",
+    date: "2026-12-31",
+    label: "New",
+    title: "Give a sandbox temporary access to selected channels",
+    text: "Choose what your AI can do and when access ends. You can stop access at any time.",
+    pullRequest: 308,
+  },
+  {
     id: "schedule-a-message",
     date: "2026-12-31",
     label: "New",

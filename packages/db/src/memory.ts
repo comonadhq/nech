@@ -1354,6 +1354,20 @@ export async function createMemoryInTx(
   principal: ParticipantPrincipal,
   input: CreateMemoryDbInput,
 ): Promise<Result<MemoryWriteDbResult, MemoryDbFailure>> {
+  if (
+    principal.kind === "machine" &&
+    principal.sandbox &&
+    (input.conversationId === null ||
+      !principal.sandbox.allowedConversationIds.includes(input.conversationId))
+  ) {
+    return {
+      ok: false,
+      error: {
+        _tag: "Forbidden",
+        reason: "Choose a sandbox conversation for this memory",
+      },
+    };
+  }
   if (principal.kind === "external-contact") {
     return {
       ok: false,

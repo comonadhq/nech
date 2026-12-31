@@ -340,6 +340,7 @@ export async function withRlsTransaction<T, E>(
           set_config('nech.participant_id', ${binding.participantId}, true),
           set_config('nech.user_id', ${binding.userId}, true),
           set_config('nech.credential_id', ${binding.credentialId}, true),
+          set_config('nech.allowed_conversation_ids', ${principal.kind === "machine" ? (principal.sandbox?.allowedConversationIds.join(",") ?? "") : ""}, true),
           set_config('nech.connection_id', ${binding.connectionId}, true),
           set_config('nech.contact_id', ${binding.contactId}, true),
           set_config('nech.outbox_id', ${binding.outboxId}, true),
@@ -714,8 +715,8 @@ export function createPgCredentialLookupStore(
             principal_kind,
             scopes,
             revoked_at,
-            expires_at
-          from private.lookup_credential(${tokenHash}) as credential`,
+            expires_at,allowed_conversation_ids,sandbox_label
+          from private.lookup_credential_v2(${tokenHash}) as credential`,
         );
         const first = rows[0];
         if (first === undefined) return { ok: true, value: undefined };
@@ -769,6 +770,32 @@ export function createPgCredentialLookupStore(
             },
           };
         }
+        const ids = parseStringArray(first.allowed_conversation_ids);
+        const label = first.sandbox_label;
+        if (
+          first.allowed_conversation_ids !== null &&
+          (!ids?.length ||
+            !expiresAt.value ||
+            (label !== null && typeof label !== "string"))
+        ) {
+          return {
+            ok: false,
+            error: {
+              _tag: "AuthUnavailable",
+              reason: "malformed sandbox credential",
+            },
+          };
+        }
+        const sandbox =
+          ids &&
+          expiresAt.value &&
+          (label === null || typeof label === "string")
+            ? {
+                allowedConversationIds: ids,
+                label,
+                expiresAt: expiresAt.value.toISOString(),
+              }
+            : undefined;
         return {
           ok: true,
           value: {
@@ -777,6 +804,7 @@ export function createPgCredentialLookupStore(
             participantId,
             connectionId,
             contactId,
+            ...(sandbox ? { sandbox } : {}),
             contactStatus,
             principalKind,
             scopes,

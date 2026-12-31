@@ -907,3 +907,9 @@ export {
   type WorkSnapshotRecord,
 } from "./work-items";
 export { sweepScheduledMessages } from "./scheduled-sweep";
+
+export {
+  createSandboxTokenInTx,
+  listSandboxTokensInTx,
+  revokeSandboxTokenInTx,
+} from "./sandbox-tokens";

@@ -1,0 +1,27 @@
+import { pgSchema, text, timestamp, uuid } from "drizzle-orm/pg-core";
+const instant = (name: string) => timestamp(name, { withTimezone: true });
+export const credentials = pgSchema("private").table("credentials", {
+  id: uuid("id").primaryKey(),
+  workspaceId: uuid("workspace_id").notNull(),
+  participantId: uuid("participant_id").notNull(),
+  connectionId: uuid("connection_id"),
+  contactId: uuid("contact_id"),
+  principalKind: text("principal_kind").notNull(),
+  tokenHash: text("token_hash").notNull(),
+  scopes: text("scopes").array().notNull(),
+  revokedAt: instant("revoked_at"),
+  expiresAt: instant("expires_at"),
+  createdAt: instant("created_at").notNull(),
+  updatedAt: instant("updated_at").notNull(),
+  tokenPrefix: text("token_prefix"),
+  tokenHint: text("token_hint"),
+  usage: text("usage").notNull(),
+  createdByParticipantId: uuid("created_by_participant_id"),
+  rotatedFromCredentialId: uuid("rotated_from_credential_id"),
+  rotatedAt: instant("rotated_at"),
+  revokedByParticipantId: uuid("revoked_by_participant_id"),
+  revokeReason: text("revoke_reason"),
+  oauthResource: text("oauth_resource"),
+  allowedConversationIds: uuid("allowed_conversation_ids").array(),
+  sandboxLabel: text("sandbox_label"),
+});

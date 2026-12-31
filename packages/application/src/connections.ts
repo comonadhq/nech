@@ -20,6 +20,12 @@ import {
   type DeliveryUnavailable,
   type DestinationRejected,
   InvalidInput,
+  type CreateSandboxTokenInput,
+  type CreateSandboxTokenResponse,
+  type ListSandboxTokensInput,
+  type ListSandboxTokensResponse,
+  type RevokeSandboxTokenInput,
+  type RevokeSandboxTokenResponse,
   type IssueCredentialCommand,
   type IssuedCredentialSnapshot,
   type ListConnectionCredentialsCommand,
@@ -164,6 +170,15 @@ export interface ConnectionAdminScope {
   readonly revokeConnection: (
     command: RevokeConnectionCommand,
   ) => Effect.Effect<RevokedConnectionSnapshot, ConnectionScopeFailure>;
+  readonly createSandboxToken: (
+    input: CreateSandboxTokenInput,
+  ) => Effect.Effect<CreateSandboxTokenResponse, ConnectionScopeFailure>;
+  readonly listSandboxTokens: (
+    input: ListSandboxTokensInput,
+  ) => Effect.Effect<ListSandboxTokensResponse, ConnectionScopeFailure>;
+  readonly revokeSandboxToken: (
+    input: RevokeSandboxTokenInput,
+  ) => Effect.Effect<RevokeSandboxTokenResponse, ConnectionScopeFailure>;
   readonly issueCredential: (
     command: IssueCredentialCommand,
   ) => Effect.Effect<IssuedCredentialSnapshot, ConnectionScopeFailure>;
@@ -253,6 +268,27 @@ export interface ConnectionServiceShape {
     command: RevokeConnectionCommand,
   ) => Effect.Effect<
     RevokedConnectionSnapshot,
+    Unauthenticated | ConnectionScopeFailure,
+    ParticipantInvocation
+  >;
+  readonly createSandboxToken: (
+    input: CreateSandboxTokenInput,
+  ) => Effect.Effect<
+    CreateSandboxTokenResponse,
+    Unauthenticated | ConnectionScopeFailure,
+    ParticipantInvocation
+  >;
+  readonly listSandboxTokens: (
+    input: ListSandboxTokensInput,
+  ) => Effect.Effect<
+    ListSandboxTokensResponse,
+    Unauthenticated | ConnectionScopeFailure,
+    ParticipantInvocation
+  >;
+  readonly revokeSandboxToken: (
+    input: RevokeSandboxTokenInput,
+  ) => Effect.Effect<
+    RevokeSandboxTokenResponse,
     Unauthenticated | ConnectionScopeFailure,
     ParticipantInvocation
   >;
@@ -353,6 +389,17 @@ export const ConnectionServiceLive: Layer.Layer<
   Effect.gen(function* () {
     const unitOfWork = yield* ConnectionUnitOfWork;
     const resolver = yield* DestinationResolver;
+
+    const sandboxTx = <A>(
+      run: (
+        scope: ConnectionAdminScope,
+      ) => Effect.Effect<A, ConnectionScopeFailure>,
+    ) =>
+      Effect.gen(function* () {
+        const invocation = yield* ParticipantInvocation;
+        const principal = yield* invocation.currentPrincipal;
+        return yield* unitOfWork.transaction(principal, run);
+      });
 
     const runTx = <A, E>(
       run: (scope: ConnectionAdminScope) => Effect.Effect<A, E>,
@@ -457,6 +504,12 @@ export const ConnectionServiceLive: Layer.Layer<
         }),
       revokeConnection: (command) =>
         runTx((scope) => scope.revokeConnection(command)),
+      createSandboxToken: (input) =>
+        sandboxTx((scope) => scope.createSandboxToken(input)),
+      listSandboxTokens: (input) =>
+        sandboxTx((scope) => scope.listSandboxTokens(input)),
+      revokeSandboxToken: (input) =>
+        sandboxTx((scope) => scope.revokeSandboxToken(input)),
       issueCredential: (command) =>
         runTx((scope) => scope.issueCredential(command)),
       listConnectionCredentials: (command) =>

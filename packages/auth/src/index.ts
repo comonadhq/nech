@@ -67,6 +67,7 @@ export {
   type ContactLookupStatus,
   type ContactBudgetBucket,
   type ContactBudgetDecision,
+  generateSandboxToken,
   generateParticipantToken,
   generateStreamTicket,
   hashBearerToken,

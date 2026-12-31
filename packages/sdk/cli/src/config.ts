@@ -207,7 +207,8 @@ export function resolveAuth(
   const profile = Object.hasOwn(file.value.profiles, name)
     ? file.value.profiles[name]
     : undefined;
-  const url = flags.apiUrl ?? env.NECH_API_URL ?? profile?.apiUrl;
+  const url =
+    flags.apiUrl ?? env.NECH_API_URL ?? env.NECH_URL ?? profile?.apiUrl;
   const workspaceId =
     flags.workspace ?? env.NECH_WORKSPACE_ID ?? profile?.workspaceId;
   const token = env.NECH_TOKEN ?? profile?.token;

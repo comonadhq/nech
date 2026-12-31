@@ -1,3 +1,9 @@
+import type { CreateSandboxTokenInputDto } from "@nech/contracts";
+import {
+  parseSandboxList,
+  parseSandboxReceipt,
+  parseSandboxRevoked,
+} from "./sandbox-tokens";
 import type {
   ScheduleMessageInputDto,
   ListScheduledMessagesInputDto,
@@ -4163,5 +4169,56 @@ export function cancelScheduledMessage(
         ? { scheduledMessageId, status: raw.status }
         : undefined,
     malformedMessage: "Nech could not confirm cancellation.",
+  });
+}
+
+export function listSandboxTokens(
+  accessToken: string,
+  workspaceId: string,
+  connectionId: string,
+  signal: AbortSignal,
+) {
+  return callApi({
+    method: "GET",
+    path: "/v1/connection-credentials/sandbox",
+    accessToken,
+    workspaceId,
+    query: { connectionId },
+    signal,
+    parse: parseSandboxList,
+    malformedMessage: "Invalid sandbox list",
+  });
+}
+export function createSandboxToken(
+  accessToken: string,
+  workspaceId: string,
+  body: CreateSandboxTokenInputDto,
+  signal: AbortSignal,
+) {
+  return callApi({
+    method: "POST",
+    path: "/v1/connection-credentials/sandbox",
+    accessToken,
+    workspaceId,
+    body,
+    signal,
+    parse: parseSandboxReceipt,
+    malformedMessage: "Invalid sandbox token",
+  });
+}
+export function revokeSandboxToken(
+  accessToken: string,
+  workspaceId: string,
+  credentialId: string,
+  signal: AbortSignal,
+) {
+  return callApi({
+    method: "DELETE",
+    path: "/v1/connection-credentials/sandbox/" + credentialId,
+    accessToken,
+    workspaceId,
+    signal,
+    parse: parseSandboxRevoked,
+    malformedMessage: "Invalid sandbox receipt",
   });
 }

@@ -983,3 +983,15 @@ An open row of People and AI has one history entry, so "Back" closes it. Each ot
 | Shared controls           | `src/components/chrome/workspace-controls.tsx`, `src/components/copy-once-dialog.tsx`                                                                                                                                                                                                                                                                                                                                                                                               |
 | Workspace API routes      | `src/app/api/workspaces/[workspaceSlug]/{participants,connections,deliveries,adapters,adapter-bindings,me,oversight,invitations,contacts}/`                                                                                                                                                                                                                                                                                                                                         |
 | Decisions                 | [ADR 0010](../../adr/0010-mcp-oauth-pkce-and-admin-connections-ui.md), [ADR 0020](../../adr/0020-a2a-email-and-telegram-adapters-and-auth.md), [ADR 0026](../../adr/0026-agent-oversight-ownership-and-member-mcp-oauth.md), [ADR 0028](../../adr/0028-member-multi-transport-agents-general-enrollment-and-oauth-callbacks.md), [ADR 0040](../../adr/0040-one-prompt-setup-and-identity-at-consent.md), [ADR 0042](../../adr/0042-ai-to-ai-shows-both-sides-and-the-live-state.md) |
+
+## Sandbox tokens
+
+Open a connection under People and AI. Choose "Sandbox tokens", then
+"Create sandbox token". Choose the channels, permissions and duration.
+Copy the token once, or choose "Copy .env snippet". Keep the text private.
+To end access early, open "Sandbox tokens" again and choose "Revoke".
+
+The Agent Owner can do this for an AI. A Workspace owner or admin can do it
+for a service. A single active token must cover the permissions. The sandbox
+cannot schedule messages or manage tokens. A message that needs a person
+still goes to Needs you.
