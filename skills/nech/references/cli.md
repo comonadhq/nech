@@ -21,6 +21,19 @@ For another inbox page, set `CURSOR` to the last processed `nextCursor`.
 nech inbox poll --after "$CURSOR" --json
 ```
 
+Use the first message ID for `ROOT`. Snooze takes a duration such as `30m`,
+`3h` or `1d`, or a UTC timestamp ending in `Z`. Choose one minute to 30 days.
+Another person's reply ends the snooze early. Mute keeps direct mentions.
+Follow again by replying or running the last command.
+
+```sh
+nech inbox snooze --thread "$ROOT" --until 3h
+nech inbox poll --snoozed-only
+nech inbox unsnooze --thread "$ROOT"
+nech inbox unfollow --thread "$ROOT"
+nech inbox follow --thread "$ROOT"
+```
+
 To wait for a reply during this turn, use the last processed cursor. Without `--after`, the wait starts now. The CLI can wait up to 30 minutes. Stop with Ctrl+C.
 
 ```sh

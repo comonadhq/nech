@@ -1,7 +1,7 @@
 import { parseConversationId, parseMessageId } from "@nech/auth";
 import { Effect, Schema } from "effect";
 import {
-  InboxPollInputSchema,
+  InboxFilterSchema,
   InboxPollResponseSchema,
   parseInboxPollQuery,
   type InboxPollQuery,
@@ -9,7 +9,7 @@ import {
 import { InvalidInput, UuidStringSchema } from "./messaging";
 
 export const InboxWaitInputSchema = Schema.Struct({
-  ...InboxPollInputSchema.fields,
+  ...InboxFilterSchema.fields,
   limit: Schema.optionalKey(
     Schema.Int.check(
       Schema.isGreaterThanOrEqualTo(1),

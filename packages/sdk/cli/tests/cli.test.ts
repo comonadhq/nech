@@ -1395,6 +1395,37 @@ describe("[control:message-files-cli] a message with only a file", () => {
   });
 });
 
+test("[control:snooze-cli] inbox snooze sends an absolute UTC deadline and rejects bad durations locally", async () => {
+  for (const [duration, ms] of [
+    ["30m", 1800000],
+    ["3h", 10800000],
+    ["1d", 86400000],
+  ] as const) {
+    const { run, calls } = setup();
+    const before = Date.now();
+    const result = await run([
+      "inbox",
+      "snooze",
+      "--thread",
+      id,
+      "--until",
+      duration,
+    ]);
+    expect(result.exit).toBe(0);
+    const until = Date.parse(JSON.parse(calls[0]?.body ?? "{}").until);
+    expect(until).toBeGreaterThanOrEqual(before + ms);
+    expect(until).toBeLessThanOrEqual(Date.now() + ms);
+  }
+  for (const duration of ["31d", "0m", "3.5h", "tomorrow"]) {
+    const { run, calls } = setup();
+    expect(
+      (await run(["inbox", "snooze", "--thread", id, "--until", duration]))
+        .exit,
+    ).not.toBe(0);
+    expect(calls).toHaveLength(0);
+  }
+});
+
 describe("[control:wait-cli] nech wait", () => {
   const timeout = (nextCursor: string) =>
     Response.json({

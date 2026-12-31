@@ -38,6 +38,8 @@ import {
   type ReactionChange,
   type ThreadLabel,
   type LabelChange,
+  type ChangeThreadPreference,
+  type ThreadPreference,
   type ChangeThreadLabel,
   type ReactionSummary,
   type InboxPollQuery,
@@ -72,6 +74,7 @@ import {
   connections,
   conversations,
   inboxItems,
+  threadInboxPreferences,
   threadLabels,
   messageReactions,
   messageMentions,
@@ -477,6 +480,7 @@ export interface MessageRevisionsListRecord {
 }
 
 export interface ThreadMessagesRecord {
+  readonly threadPreference?: ThreadPreference;
   readonly root: ConversationMessageRecord;
   readonly replies: readonly ConversationMessageRecord[];
   readonly hasMore: boolean;
@@ -1218,6 +1222,7 @@ export interface InboxItemRecord {
 }
 
 export interface InboxPollResultRecord {
+  readonly recheckAfterMs?: number;
   readonly items: readonly InboxItemRecord[];
   readonly hasMore: boolean;
   readonly nextCursor: bigint;
@@ -1724,6 +1729,58 @@ async function readLabels(
     byRoot.set(row.root, list);
   }
   return byRoot;
+}
+
+const preference = threadInboxPreferences;
+const activeSnooze = sql`private.active_thread_snooze(thread_inbox_preferences)`;
+function ownPreference(principal: ParticipantPrincipal) {
+  return and(
+    eq(preference.workspaceId, principal.workspaceId),
+    eq(preference.participantId, principal.participantId),
+  );
+}
+
+export async function changeThreadPreferenceInTx(
+  tx: RlsTx,
+  command: ChangeThreadPreference,
+): Promise<Result<ThreadPreference, MessageMutationFailure | StorageFailure>> {
+  await tx.execute(sql`set local lock_timeout = '2s'`);
+  await tx.execute(sql`set local statement_timeout = '5s'`);
+  const until = command.action === "snooze" ? command.until : null;
+  const [row] =
+    await tx.execute(sql`select outcome, following, snoozed_until from private.change_thread_preference_in_tx(
+ ${command.threadRootMessageId}::uuid, ${command.action}::text, ${until}::timestamptz)`);
+  if (isRecord(row)) {
+    if (row.outcome === "forbidden")
+      return {
+        ok: false,
+        error: { _tag: "Forbidden", reason: "You cannot change this thread." },
+      };
+    if (row.outcome === "invalid_input")
+      return {
+        ok: false,
+        error: {
+          _tag: "InvalidInput",
+          reason: "Check the first message and the snooze time.",
+        },
+      };
+    const expiry = parseOptionalDate(row.snoozed_until);
+    if (row.outcome === "ok" && typeof row.following === "boolean" && expiry.ok)
+      return {
+        ok: true,
+        value: {
+          following: row.following,
+          snoozedUntil: expiry.value?.toISOString() ?? null,
+        },
+      };
+  }
+  return {
+    ok: false,
+    error: {
+      _tag: "StorageUnavailable",
+      reason: "Invalid thread preference result",
+    },
+  };
 }
 
 export async function changeThreadLabelInTx(
@@ -3334,8 +3391,19 @@ export async function listThreadMessagesInTx(
   const hydratedColumns = buildHydratedMessageColumns(senderPrimaryConn);
   const senderPrimaryJoin = buildSenderPrimaryJoin(senderPrimaryConn);
   const rootRows = await tx
-    .select(hydratedColumns)
+    .select({
+      ...hydratedColumns,
+      following: preference.following,
+      snoozedUntil: activeSnooze,
+    })
     .from(messages)
+    .leftJoin(
+      preference,
+      and(
+        ownPreference(principal),
+        eq(preference.threadRootMessageId, messages.id),
+      ),
+    )
     .leftJoin(participants, senderJoin)
     .leftJoin(senderPrimaryConn, senderPrimaryJoin)
     .where(
@@ -3406,13 +3474,28 @@ export async function listThreadMessagesInTx(
     };
   }
 
+  const expiry = parseOptionalDate(rootRow.snoozedUntil);
+  if (!expiry.ok)
+    return {
+      ok: false,
+      error: { _tag: "StorageUnavailable", reason: "Invalid snooze time" },
+    };
   const lastReply = replies[replies.length - 1];
   const nextAfterSequence =
     hasMore && lastReply !== undefined ? lastReply.sequence : null;
 
   return {
     ok: true,
-    value: { root, replies, hasMore, nextAfterSequence },
+    value: {
+      root,
+      replies,
+      hasMore,
+      nextAfterSequence,
+      threadPreference: {
+        following: rootRow.following ?? true,
+        snoozedUntil: expiry.value?.toISOString() ?? null,
+      },
+    },
   };
 }
 
@@ -4214,6 +4297,16 @@ export async function pollInboxInTx(
       ),
     )
     .leftJoin(
+      preference,
+      and(
+        ownPreference(principal),
+        eq(
+          preference.threadRootMessageId,
+          sql`coalesce(${messages.threadRootMessageId}, ${messages.id})`,
+        ),
+      ),
+    )
+    .leftJoin(
       channels,
       and(
         eq(channels.workspaceId, inboxItems.workspaceId),
@@ -4225,6 +4318,14 @@ export async function pollInboxInTx(
     .where(
       and(
         recipient,
+        sql`(${preference.snoozedUntil} is not null and ${messages.sequence} <= ${preference.snoozedAtSequence}
+          and ${activeSnooze} is not null) = ${query.snoozedOnly ?? false}`,
+        sql`(${preference.following} is not false or ${messages.threadRootMessageId} is null or exists (
+          select 1 from ${messageMentions}
+           where ${messageMentions.workspaceId} = ${messages.workspaceId}
+             and ${messageMentions.messageId} = ${messages.id}
+             and ${messageMentions.mentionedParticipantId} = ${principal.participantId}
+        ))`,
         matchesLabel(query.label, true),
         gt(inboxItems.inboxCursor, query.afterCursor),
         wait
@@ -4248,9 +4349,29 @@ export async function pollInboxInTx(
   const hasMore = rows.length > query.limit;
   const pageRows = hasMore ? rows.slice(0, query.limit) : rows;
   if (pageRows.length === 0) {
+    const [expiry] = wait
+      ? await tx
+          .select({
+            ms: sql<number>`ceil(extract(epoch from (${preference.snoozedUntil} - now())) * 1000)::float8`,
+          })
+          .from(preference)
+          .where(
+            and(
+              ownPreference(principal),
+              sql`${preference.snoozedUntil} > now()`,
+            ),
+          )
+          .orderBy(asc(preference.snoozedUntil))
+          .limit(1)
+      : [];
     return {
       ok: true,
-      value: { items: [], hasMore: false, nextCursor: query.afterCursor },
+      value: {
+        items: [],
+        hasMore: false,
+        nextCursor: query.afterCursor,
+        ...(expiry ? { recheckAfterMs: expiry.ms } : {}),
+      },
     };
   }
 

@@ -244,6 +244,9 @@ import {
   type PreviewMessageDeletionResponse,
   type DeliveryAdminDomainFailure,
   type DestinationPolicyOptions,
+  type ThreadPreferenceResponse,
+  type ThreadAction,
+  parseThreadPreference,
   type SetThreadLabelResponse,
   type RemoveThreadLabelResponse,
   type ReactToMessageResponse,
@@ -441,6 +444,10 @@ import {
   decodeDeleteMessageInput,
   decodePreviewMessageDeletionInput,
   decodeDisputeMemoryInput,
+  snoozeContract,
+  unsnoozeContract,
+  followThreadContract,
+  unfollowThreadContract,
   setThreadLabelContract,
   removeThreadLabelContract,
   reactToMessageContract,
@@ -1674,6 +1681,12 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunPostMessageOptions,
   ) => Promise<Result<SendMessageResponse, PostMessageFailure>>;
+  readonly runThreadPreference: (
+    principal: ParticipantPrincipal,
+    action: "snooze" | ThreadAction,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ThreadPreferenceResponse, MessageOperationFailure>>;
   readonly runSetThreadLabel: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -1759,7 +1772,16 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunInvocationOptions,
   ) => Promise<Result<MarkConversationReadResponse, MessageOperationFailure>>;
-  readonly runCheckInboxWait: NechProcessRuntime["runPollInbox"];
+  readonly runCheckInboxWait: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<
+      InboxPollResponse & { readonly recheckAfterMs?: number },
+      MessageOperationFailure
+    >
+  >;
   readonly runPollInbox: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -2705,13 +2727,16 @@ export function createProcessRuntime(
   };
   function inboxRead(
     decode: typeof decodeInboxPollInput,
-  ): NechProcessRuntime["runPollInbox"] {
+  ): NechProcessRuntime["runCheckInboxWait"] {
     return (principal, rawInput, options) => {
       const program = Effect.gen(function* () {
         const query = yield* decode(rawInput);
         const messaging = yield* MessagingService;
         const snapshot = yield* messaging.pollInbox(query);
-        return yield* encodeInboxPoll(snapshot);
+        const page = yield* encodeInboxPoll(snapshot);
+        return snapshot.recheckAfterMs === undefined
+          ? page
+          : { ...page, recheckAfterMs: snapshot.recheckAfterMs };
       });
       return runTenant(
         principal,
@@ -3590,6 +3615,33 @@ export function createProcessRuntime(
       );
     },
 
+    runThreadPreference: (principal, action, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const contract = {
+            snooze: snoozeContract,
+            unsnooze: unsnoozeContract,
+            follow: followThreadContract,
+            unfollow: unfollowThreadContract,
+          }[action];
+          const command = yield* parseThreadPreference(
+            action === "snooze"
+              ? { action, ...(yield* snoozeContract.decodeInput(rawInput)) }
+              : { action, ...(yield* contract.decodeInput(rawInput)) },
+            Date.now(),
+          );
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.changeThreadPreference(command);
+          return yield* contract.encodeOutput({
+            threadRootMessageId: command.threadRootMessageId,
+            following: result.following,
+            snoozedUntil: result.snoozedUntil,
+          });
+        }),
+        "thread preference change interrupted or failed",
+        options,
+      ),
     runSetThreadLabel: (principal, rawInput, options) =>
       runTenant(
         principal,

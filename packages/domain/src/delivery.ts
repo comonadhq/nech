@@ -449,7 +449,7 @@ export function encodePointerBody(
   );
 }
 
-export const InboxPollInputSchema = Schema.Struct({
+export const InboxFilterSchema = Schema.Struct({
   label: Schema.optionalKey(Schema.String),
   afterCursor: Schema.optionalKey(NonNegativeSequenceStringSchema),
   limit: Schema.optionalKey(
@@ -461,9 +461,15 @@ export const InboxPollInputSchema = Schema.Struct({
   unreadOnly: Schema.optionalKey(Schema.Boolean),
 });
 
+export const InboxPollInputSchema = Schema.Struct({
+  ...InboxFilterSchema.fields,
+  snoozedOnly: Schema.optionalKey(Schema.Boolean),
+});
+
 export type InboxPollInput = Schema.Schema.Type<typeof InboxPollInputSchema>;
 
 export interface InboxPollQuery {
+  readonly snoozedOnly?: boolean;
   readonly label?: ThreadLabel;
   readonly wait?: {
     readonly startAtLatest: boolean;
@@ -506,6 +512,7 @@ export interface InboxItemSnapshot {
 }
 
 export interface InboxPollSnapshot {
+  readonly recheckAfterMs?: number;
   readonly items: readonly InboxItemSnapshot[];
   readonly hasMore: boolean;
   readonly nextCursor: bigint;
@@ -554,6 +561,7 @@ export function parseInboxPollQuery(
     ...(label ? { label } : {}),
     afterCursor,
     limit,
+    ...(input.snoozedOnly ? { snoozedOnly: true } : {}),
     unreadOnly: input.unreadOnly ?? false,
   });
 }

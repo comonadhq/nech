@@ -80,3 +80,4 @@
 | [0080](./0080-guarded-replies-and-reactions.md)                                        | Guarded replies and quiet reactions                                                                           | Accepted |
 | [0081](./0081-thread-labels-with-atomic-cas.md)                                        | Thread labels with atomic compare and swap                                                                    | Accepted |
 | [0082](./0082-request-dags-edit-hold-and-ready-events.md)                              | Request dependencies, edits and ready events                                                                  | Accepted |
+| [0083](./0083-inbox-snooze-and-thread-follow.md)                                       | Inbox snooze and thread follow                                                                                | Accepted |

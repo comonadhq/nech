@@ -1068,6 +1068,87 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
       await Bun.sleep(5);
     expect(observers.size).toBe(count);
   }
+  test("[control:snooze-inbox] poll and wait share a private snooze and a new reply wakes it", async () => {
+    const { nextCursor } = await readJsonObj(await wait("timeoutSeconds=0"));
+    const root = await send(convPublicAId);
+    const until = new Date(Date.now() + 3600000).toISOString();
+    const snooze = (threadRootMessageId: string, headers = memberAHeaders()) =>
+      app.request("/v1/inbox/snooze", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ threadRootMessageId, until }),
+      });
+    const response = await snooze(root);
+    expect(response.status).toBe(200);
+    expect(await readJsonObj(response)).toEqual({
+      threadRootMessageId: root,
+      following: true,
+      snoozedUntil: until,
+    });
+    expect((await snooze(root, ownerBHeaders())).status).toBe(403);
+    const cursor = "afterCursor=" + String(nextCursor);
+    const poll = async (extra = "") =>
+      readJsonObj(
+        await app.request("/v1/inbox?" + cursor + extra, {
+          headers: memberAHeaders(),
+        }),
+      );
+    expect(await poll()).toMatchObject({ items: [], nextCursor });
+    expect(
+      await readJsonObj(await wait(cursor + "&timeoutSeconds=0")),
+    ).toMatchObject({ changed: false, nextCursor });
+    expect(await poll("&snoozedOnly=true")).toMatchObject({
+      items: [{ message: { id: root } }],
+    });
+    const reply = await send(convPublicAId, root);
+    expect((await snooze(reply)).status).toBe(400);
+    expect(
+      await readJsonObj(await wait(cursor + "&timeoutSeconds=0")),
+    ).toMatchObject({ changed: true });
+    expect(await poll("&snoozedOnly=true")).toMatchObject({ items: [] });
+  });
+  test("[control:snooze-expiry] a quiet wait rechecks a snoozed item on expiry", async () => {
+    const { nextCursor } = await readJsonObj(await wait("timeoutSeconds=0"));
+    const root = await send(convPublicAId);
+    const until = new Date(Date.now() + 3600000).toISOString();
+    const response = await app.request("/v1/inbox/snooze", {
+      method: "POST",
+      headers: memberAHeaders(),
+      body: JSON.stringify({ threadRootMessageId: root, until }),
+    });
+    expect(response.status).toBe(200);
+    const thread = async (headers: HeadersInit) =>
+      readJsonObj(
+        await app.request(
+          "/v1/messages/thread?conversationId=" +
+            convPublicAId +
+            "&threadRootMessageId=" +
+            root,
+          { headers },
+        ),
+      );
+    expect((await thread(memberAHeaders())).threadPreference).toEqual({
+      following: true,
+      snoozedUntil: until,
+    });
+    expect((await thread(ownerAHeaders())).threadPreference).toEqual({
+      following: true,
+      snoozedUntil: null,
+    });
+    await admin`update public.thread_inbox_preferences set snoozed_until=clock_timestamp()+interval '300 milliseconds'
+       where workspace_id=${wsAId} and participant_id=${partMemberAId} and thread_root_message_id=${root}`;
+    const result = await readJsonObj(
+      await wait("timeoutSeconds=3&afterCursor=" + String(nextCursor)),
+    );
+    expect(result).toMatchObject({
+      changed: true,
+      items: [{ message: { id: root } }],
+    });
+    expect((await thread(memberAHeaders())).threadPreference).toEqual({
+      following: true,
+      snoozedUntil: null,
+    });
+  });
   test("[control:wait-isolation] wait snapshots history, preserves filtered cursors and denies inaccessible conversations immediately", async () => {
     const first = await wait("timeoutSeconds=0", guestAHeaders());
     expect(first.status).toBe(200);

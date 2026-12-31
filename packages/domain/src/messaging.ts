@@ -460,6 +460,73 @@ const LabelValueSchema = Schema.String.check(
   Schema.isMaxCodePoints(64),
   Schema.isPattern(/^(?!\s)(?!.*\s$)[^\p{Cc}\u2028\u2029]+$/u),
 );
+export const ThreadTargetSchema = Schema.Struct({
+  threadRootMessageId: UuidStringSchema,
+});
+export const SnoozeThreadInputSchema = Schema.Struct({
+  ...ThreadTargetSchema.fields,
+  until: IsoUtcTimestampSchema,
+});
+export const ThreadPreferenceSchema = Schema.Struct({
+  following: Schema.Boolean,
+  snoozedUntil: Schema.NullOr(IsoUtcTimestampSchema),
+});
+export const ThreadPreferenceResponseSchema = Schema.Struct({
+  ...ThreadTargetSchema.fields,
+  ...ThreadPreferenceSchema.fields,
+});
+export type ThreadTarget = Schema.Schema.Type<typeof ThreadTargetSchema>;
+export type SnoozeThreadInput = Schema.Schema.Type<
+  typeof SnoozeThreadInputSchema
+>;
+export type ThreadPreference = Schema.Schema.Type<
+  typeof ThreadPreferenceSchema
+>;
+export type ThreadPreferenceResponse = Schema.Schema.Type<
+  typeof ThreadPreferenceResponseSchema
+>;
+export type ThreadAction = "unsnooze" | "follow" | "unfollow";
+export type ChangeThreadPreference = {
+  readonly threadRootMessageId: MessageId;
+} & (
+  | { readonly action: ThreadAction }
+  | { readonly action: "snooze"; readonly until: string }
+);
+
+export function parseThreadPreference(
+  input:
+    | (ThreadTarget & { readonly action: ThreadAction })
+    | (SnoozeThreadInput & { readonly action: "snooze" }),
+  now: number,
+): Effect.Effect<ChangeThreadPreference, InvalidInput> {
+  const root = parseMessageId(input.threadRootMessageId);
+  if (!root.ok)
+    return Effect.fail(
+      new InvalidInput({ reason: root.error, issues: [root.error] }),
+    );
+  if (input.action !== "snooze")
+    return Effect.succeed({
+      threadRootMessageId: root.value,
+      action: input.action,
+    });
+  const time = Date.parse(input.until);
+  if (
+    !Schema.is(IsoUtcTimestampSchema)(input.until) ||
+    !Number.isFinite(time) ||
+    new Date(time).toISOString().slice(0, 19) !== input.until.slice(0, 19) ||
+    time - now < 60000 ||
+    time - now > 30 * 86400000
+  ) {
+    const reason = "Choose a UTC time between one minute and 30 days from now.";
+    return Effect.fail(new InvalidInput({ reason, issues: [reason] }));
+  }
+  return Effect.succeed({
+    threadRootMessageId: root.value,
+    action: "snooze",
+    until: input.until,
+  });
+}
+
 const ThreadLabelSchema = Schema.Struct({
   key: LabelKeySchema,
   value: LabelValueSchema,
@@ -848,6 +915,7 @@ export const ListThreadMessagesInputSchema = Schema.Struct({
 });
 
 export const ListThreadMessagesResponseSchema = Schema.Struct({
+  threadPreference: Schema.optionalKey(ThreadPreferenceSchema),
   root: ConversationMessageSchema,
   replies: Schema.Array(ConversationMessageSchema),
   hasMore: Schema.Boolean,
@@ -1398,6 +1466,7 @@ export interface ListThreadMessagesQuery {
 }
 
 export interface ThreadMessagesSnapshot {
+  readonly threadPreference?: ThreadPreference;
   readonly root: ConversationMessageSnapshot;
   readonly replies: readonly ConversationMessageSnapshot[];
   readonly hasMore: boolean;
@@ -2261,6 +2330,9 @@ export function toListThreadMessagesWireRecord(
   thread: ThreadMessagesSnapshot,
 ): ListThreadMessagesResponse {
   return {
+    ...(thread.threadPreference
+      ? { threadPreference: thread.threadPreference }
+      : {}),
     root: toConversationMessageWireRecord(thread.root),
     replies: thread.replies.map(toConversationMessageWireRecord),
     hasMore: thread.hasMore,

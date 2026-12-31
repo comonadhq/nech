@@ -117,6 +117,8 @@ const commandNames = new Map(
     "oversight.listRevisions": "oversight revisions",
     "oversight.listEntities": "oversight entities",
     "oversight.searchMessages": "oversight search",
+    "inbox.followThread": "inbox follow",
+    "inbox.unfollowThread": "inbox unfollow",
     "inbox.wait": "wait",
     "realtime.events": "watch",
   }),
@@ -168,6 +170,7 @@ const switches = new Set([
   "ready",
   "all",
   "broadcast",
+  "snoozed-only",
   "unread-only",
   "match-capabilities",
   "claimable",
@@ -470,6 +473,22 @@ function fileInput(path: string, json: boolean): unknown {
 }
 function scalar(op: CliOperation, field: string, value: string): unknown {
   switch (field) {
+    case "until": {
+      const duration = /^(\d+)(m|h|d)$/.exec(value);
+      if (duration?.[1]) {
+        const minutes =
+          integer(duration[1], 1, 43200) *
+          (duration[2] === "d" ? 1440 : duration[2] === "h" ? 60 : 1);
+        if (minutes > 43200) usage("Choose at most 30 days.");
+        return new Date(Date.now() + minutes * 60000).toISOString();
+      }
+      if (
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$/.test(value) ||
+        !Number.isFinite(Date.parse(value))
+      )
+        usage("Use a UTC time or a duration such as 30m, 3h or 1d.");
+      return value;
+    }
     case "timeoutSeconds": {
       const duration = /^(\d+)(s|m)?$/.exec(value);
       if (!duration?.[1]) usage("Use seconds or minutes, such as 30s or 2m.");

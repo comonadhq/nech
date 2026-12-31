@@ -1939,6 +1939,15 @@ export async function* runDoorParitySections(
     inboxGetParams.some(
       (param) =>
         isRecord(param) &&
+        param.in === "query" &&
+        param.name === "snoozedOnly" &&
+        param.required === false &&
+        isRecord(param.schema) &&
+        param.schema.type === "boolean",
+    ) &&
+    inboxGetParams.some(
+      (param) =>
+        isRecord(param) &&
         param.in === "header" &&
         param.name === "x-nech-workspace-id" &&
         param.required === true,
@@ -3769,6 +3778,15 @@ export async function* runDoorParitySections(
     readOnlyToolNames.includes("messages_list_revisions") &&
     readOnlyToolNames.includes("messages_search") &&
     readOnlyToolNames.includes("conversations_mark_read") &&
+    [
+      "inbox_snooze",
+      "inbox_unsnooze",
+      "inbox_follow_thread",
+      "inbox_unfollow_thread",
+    ].every(
+      (tool) =>
+        readOnlyToolNames.includes(tool) && !sendOnlyToolNames.includes(tool),
+    ) &&
     readOnlyToolNames.includes("inbox_wait") &&
     readOnlyToolNames.includes("inbox_poll") &&
     !readOnlyToolNames.includes("messages_send") &&
@@ -4308,6 +4326,58 @@ export async function* runDoorParitySections(
         : "mismatch across doors on conversations.markRead",
     });
 
+    const until = new Date(Date.now() + 3600000).toISOString();
+    for (const [method, operation, tool, following, snoozedUntil] of [
+      ["POST", "snooze", "snooze", true, until],
+      ["DELETE", "unfollowThread", "unfollow_thread", false, until],
+      ["DELETE", "unsnooze", "unsnooze", false, null],
+      ["PUT", "followThread", "follow_thread", true, null],
+    ] as const) {
+      const input = {
+        threadRootMessageId: b06RootId,
+        ...(operation === "snooze" ? { until } : {}),
+      };
+      const byPath = operation.endsWith("Thread");
+      const outcomes = {
+        trpc: await callGenericTrpcDoor(
+          app,
+          "mutation",
+          `inbox.${operation}`,
+          humanHeaders,
+          input,
+        ),
+        rest: await callGenericRestDoor(
+          app,
+          method,
+          byPath ? `/v1/inbox/threads/${b06RootId}/follow` : "/v1/inbox/snooze",
+          humanHeaders,
+          byPath ? {} : input,
+        ),
+        mcp: await callGenericMcpDoor(
+          app,
+          `inbox_${tool}`,
+          humanHeaders,
+          input,
+        ),
+      };
+      rawTexts.push(...Object.values(outcomes).map((o) => o.rawText));
+      const matched = Object.values(outcomes).every(
+        (o) =>
+          o.ok &&
+          isRecord(o.body) &&
+          o.body.threadRootMessageId === b06RootId &&
+          o.body.following === following &&
+          o.body.snoozedUntil === snoozedUntil,
+      );
+      cases.push({
+        name: `inbox-${operation}-parity`,
+        matched,
+        outcomes,
+        detail: matched
+          ? "All three calls returned the same preference"
+          : `Mismatch on inbox.${operation}`,
+      });
+    }
     for (const [method, operation, tool, result] of [
       ["PUT", "setLabel", "set_label", "changed"],
       ["DELETE", "removeLabel", "remove_label", "removed"],

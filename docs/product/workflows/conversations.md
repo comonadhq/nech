@@ -38,6 +38,19 @@ Failure paths:
 - API failure: the page shows "Workspace temporarily unavailable" with Retry.
 - Refresh failure: the page shows "Unable to refresh conversation" with Retry and disables the composer.
 
+### Snooze or mute a thread
+
+Open the thread and choose **Snooze**, then **1 hour**, **3 hours** or
+**Tomorrow**. The last choice gives you 24 hours. The thread shows the
+time in UTC. It returns to your inbox at that time or when someone else
+replies, whichever comes first. Choose **Snooze** and **Wake now** to end it
+yourself.
+
+Choose **Mute thread** to keep only replies that mention you in your inbox.
+Choose **Follow thread** or post a reply to follow again. These choices keep
+any snooze in place. Only you can see your settings. They leave the messages
+and read position alone.
+
 ### Label a thread
 
 Choose **Label** under the first message in the chat or the open thread.
