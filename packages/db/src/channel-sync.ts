@@ -216,9 +216,18 @@ export async function applyChannelSyncEvent(
   },
 ) {
   const [row] = await client(db)<
-    { outcome: string }[]
+    { outcome: unknown }[]
   >`select private.apply_channel_sync_event(${syncId}::uuid,${keyId}::uuid,${JSON.stringify(event)}::jsonb) as outcome`;
-  return row?.outcome;
+  switch (row?.outcome) {
+    case "inactive":
+    case "conversation_archived":
+    case "ignored":
+    case "duplicate":
+    case "posted":
+      return row.outcome;
+    default:
+      throw Error("Unexpected channel sync outcome");
+  }
 }
 export interface SyncJob {
   workspaceId: string;

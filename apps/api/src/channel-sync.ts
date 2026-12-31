@@ -54,7 +54,20 @@ export function mountChannelSync(app: Hono, deps: ApiAppDeps) {
             target.key,
             event,
           );
-          return result === "inactive" ? c.body(null, 401) : c.body(null, 204);
+          switch (result) {
+            case "inactive":
+              return c.body(null, 401);
+            case "conversation_archived":
+              return c.body(null, 409);
+            case "posted":
+            case "duplicate":
+            case "ignored":
+              return c.body(null, 204);
+            default: {
+              const unhandled: never = result;
+              return unhandled;
+            }
+          }
         }
       }
     } catch {

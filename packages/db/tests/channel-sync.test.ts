@@ -79,6 +79,43 @@ async function inboundWebhook(f: Fixture) {
   return { syncId, apply };
 }
 
+test("an archived channel rejects a webhook without recording a replay or a message", () =>
+  fixture(async (f) => {
+    const { syncId, apply } = await inboundWebhook(f);
+    await f.admin`update public.conversations set archived_at=now() where id=${f.conv}`;
+    const outcome = await f.runtime.begin(apply);
+    const messages =
+      await f.admin`select from public.messages where conversation_id=${f.conv}`;
+    const replays =
+      await f.admin`select from private.channel_sync_replays where sync_id=${syncId}`;
+    expect([outcome, messages.length, replays.length]).toEqual([
+      "conversation_archived",
+      0,
+      0,
+    ]);
+  }));
+
+test("a queued delivery has no outbound payload after the channel is archived", () =>
+  fixture(async (f) => {
+    await inboundWebhook(f);
+    const post = await f.post();
+    const { id } = first(
+      await f.admin<
+        { id: string }[]
+      >`select id from public.channel_sync_deliveries where message_id=${post.id}`,
+    );
+    const { token } = first(
+      await f.workerDb<
+        { token: string | null }[]
+      >`select private.lease_channel_sync_delivery(${f.ws},${id}) as token`,
+    );
+    expect(token).toBeString();
+    await f.admin`update public.conversations set archived_at=now() where id=${f.conv}`;
+    const [delivery] =
+      await f.workerDb`select private.read_channel_sync_delivery(${f.ws},${id},${token}) as payload`;
+    expect(delivery).toEqual({ payload: null });
+  }));
+
 test("a channel post and an inbound webhook both commit when the post holds the conversation", () =>
   fixture(async (f) => {
     const { syncId, apply } = await inboundWebhook(f);

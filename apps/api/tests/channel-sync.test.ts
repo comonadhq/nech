@@ -175,6 +175,15 @@ test("[control:sync-doors] sandbox posts wait for a person, internal posts and s
           },
         });
       expect((await inbound("wrong")).status).toBe(401);
+      await f.admin`update public.conversations set archived_at=now() where id=${conversationId}`;
+      expect((await inbound(secret)).status).toBe(409);
+      expect(
+        await f.admin`select from public.messages where external_sync_id=${syncId}`,
+      ).toHaveLength(0);
+      expect(
+        await f.admin`select from private.channel_sync_replays where sync_id=${syncId}`,
+      ).toHaveLength(0);
+      await f.admin`update public.conversations set archived_at=null where id=${conversationId}`;
       for (let i = 0; i < 2; i++)
         expect((await inbound(secret)).status).toBe(204);
       const inboundRows =

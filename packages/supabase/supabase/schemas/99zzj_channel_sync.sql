@@ -431,6 +431,7 @@ begin
   end if;
 end $$;
 
+grant select (archived_at) on table public.conversations to nech_adapter_writer;
 grant execute on function private.append_message_core_with_refs_in_tx(uuid, uuid, uuid, text, text, jsonb, text, uuid, uuid, uuid, uuid, uuid, boolean, uuid[], uuid, uuid[], uuid, uuid, text) to nech_adapter_writer;
 
 create or replace function private.apply_channel_sync_event(sid uuid, key_id uuid, event jsonb)
@@ -451,6 +452,8 @@ begin
     where workspace_id=w and conversation_id=c and id=sid and status='active' and direction<>'outbound' for share;
   if not found or (private.channel_sync_envelope(sid,'webhook_secret')->>'id')::uuid is distinct from key_id or key_id is null
     then return 'inactive'; end if;
+  if exists(select from public.conversations where workspace_id=w and id=c and archived_at is not null)
+    then return 'conversation_archived'; end if;
   select thread_root_message_id into root from public.channel_sync_thread_links
     where workspace_id=w and sync_id=sid and external_thread_id=event->>'thread';
   if event->>'linkedOnly'='true' and root is null then return 'ignored'; end if;
@@ -519,7 +522,9 @@ begin
     where workspace_id=w and id=did and status='leased' and lease_token=token for no key update;
   if not found or not private.is_workspace_writable(w) or d.expires_at<=clock_timestamp() or d.lease_expires_at<=clock_timestamp()
     then return null; end if;
-  select thread_root_message_id,blocks into m from public.messages where workspace_id=w and id=d.message_id;
+  select msg.thread_root_message_id,msg.blocks into m from public.messages msg
+    join public.conversations c on c.workspace_id=msg.workspace_id and c.id=msg.conversation_id
+    where msg.workspace_id=w and msg.id=d.message_id and c.archived_at is null;
   if not found then return null; end if;
   select external_thread_id into linked from public.channel_sync_thread_links
     where workspace_id=w and sync_id=s.id and thread_root_message_id=coalesce(m.thread_root_message_id,d.message_id);
