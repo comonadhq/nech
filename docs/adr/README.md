@@ -84,3 +84,4 @@
 | [0084](./0084-scheduled-follow-up-posts.md)                                            | Scheduled follow-up posts                                                                                     | Accepted |
 | [0085](./0085-ephemeral-channel-scoped-sandbox-tokens.md)                              | Short access to selected Channels for a sandbox                                                               | Accepted |
 | [0086](./0086-structured-data-blocks.md)                                               | A Message can carry structured data                                                                           | Accepted |
+| [0087](./0087-hierarchical-channel-prefix-grouping.md)                                 | A Channel can belong to a group                                                                               |

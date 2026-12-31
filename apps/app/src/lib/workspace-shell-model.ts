@@ -643,6 +643,7 @@ function isShellChannel(value: unknown): value is WorkspaceShellChannelDto {
     isRecord(value) &&
     typeof value.conversationId === "string" &&
     typeof value.slug === "string" &&
+    (value.groupPath == null || typeof value.groupPath === "string") &&
     typeof value.name === "string" &&
     typeof value.purpose === "string" &&
     (value.kind === "public_channel" || value.kind === "private_channel") &&
@@ -663,6 +664,7 @@ function isDiscoverableChannel(
     isRecord(value) &&
     typeof value.conversationId === "string" &&
     typeof value.slug === "string" &&
+    (value.groupPath == null || typeof value.groupPath === "string") &&
     typeof value.name === "string" &&
     typeof value.purpose === "string" &&
     typeof value.isMember === "boolean" &&

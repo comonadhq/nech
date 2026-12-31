@@ -3554,6 +3554,7 @@ export interface SearchMessageHitDto {
 
 export interface SearchMessagesInputDto {
   readonly conversationId?: string;
+  readonly groupPrefix?: string;
   readonly limit?: number;
   readonly query: string;
   readonly senderParticipantId?: string;
@@ -3826,6 +3827,7 @@ export interface RevokeWorkspaceInviteResponseDto {
 export interface ConversationMembershipResponseDto {
   readonly archivedAt: string | null;
   readonly conversationId: string;
+  readonly groupPath: string | null;
   readonly instructionVersion: number;
   readonly kind: "public_channel" | "private_channel" | "dm" | "group_dm";
   readonly memberParticipantIds: readonly (string)[];
@@ -3835,6 +3837,7 @@ export interface ConversationMembershipResponseDto {
 }
 
 export interface CreateChannelInputDto {
+  readonly groupPath?: string;
   readonly initialInstructions?: string;
   readonly kind?: "public_channel" | "private_channel";
   readonly memberParticipantIds?: readonly (string)[];
@@ -3845,6 +3848,7 @@ export interface CreateChannelInputDto {
 
 export interface UpdateChannelInputDto {
   readonly conversationId: string;
+  readonly groupPath?: string | null;
   readonly name?: string;
   readonly purpose?: string;
   readonly slug?: string;
@@ -3957,6 +3961,7 @@ export interface IssueStreamTicketResponseDto {
 export interface WorkspaceShellInputDto {
   readonly channelSlug?: string;
   readonly conversationId?: string;
+  readonly groupPrefix?: string;
   readonly includeDirectory?: boolean;
   readonly includeUnread?: boolean;
   readonly messageLimit?: number;
@@ -3987,6 +3992,7 @@ export interface WorkspaceShellViewerDto {
 export interface WorkspaceShellChannelDto {
   readonly archivedAt: string | null;
   readonly conversationId: string;
+  readonly groupPath: string | null;
   readonly instructionVersion: number;
   readonly kind: "public_channel" | "private_channel";
   readonly lastReadSequence: string;
@@ -4002,6 +4008,7 @@ export interface WorkspaceShellChannelDto {
 export interface WorkspaceShellDiscoverableChannelDto {
   readonly canJoin: boolean;
   readonly conversationId: string;
+  readonly groupPath: string | null;
   readonly isMember: boolean;
   readonly name: string;
   readonly purpose: string;
@@ -4052,6 +4059,7 @@ export type WorkspaceShellActiveConversationDto = {
   readonly channel: {
     readonly archivedAt: string | null;
     readonly conversationId: string;
+    readonly groupPath: string | null;
     readonly instructionVersion: number;
     readonly kind: "public_channel" | "private_channel";
     readonly lastReadSequence: string;
@@ -4312,6 +4320,7 @@ export interface WorkspaceShellResponseDto {
   readonly activeChannel: {
     readonly archivedAt: string | null;
     readonly conversationId: string;
+    readonly groupPath: string | null;
     readonly instructionVersion: number;
     readonly kind: "public_channel" | "private_channel";
     readonly lastReadSequence: string;
@@ -4327,6 +4336,7 @@ export interface WorkspaceShellResponseDto {
     readonly channel: {
       readonly archivedAt: string | null;
       readonly conversationId: string;
+      readonly groupPath: string | null;
       readonly instructionVersion: number;
       readonly kind: "public_channel" | "private_channel";
       readonly lastReadSequence: string;
@@ -4398,6 +4408,7 @@ export interface WorkspaceShellResponseDto {
   readonly channels: readonly ({
     readonly archivedAt: string | null;
     readonly conversationId: string;
+    readonly groupPath: string | null;
     readonly instructionVersion: number;
     readonly kind: "public_channel" | "private_channel";
     readonly lastReadSequence: string;
@@ -4426,6 +4437,7 @@ export interface WorkspaceShellResponseDto {
   readonly discoverableChannels: readonly ({
     readonly canJoin: boolean;
     readonly conversationId: string;
+    readonly groupPath: string | null;
     readonly isMember: boolean;
     readonly name: string;
     readonly purpose: string;
@@ -5035,6 +5047,7 @@ export interface ApproveOAuthResponseDto {
 export interface InboxWaitInputDto {
   readonly afterCursor?: string;
   readonly conversationId?: string;
+  readonly groupPrefix?: string;
   readonly label?: string;
   readonly limit?: number;
   readonly threadRootMessageId?: string;
@@ -5244,6 +5257,7 @@ export interface InboxWaitResultDto {
 
 export interface InboxPollInputDto {
   readonly afterCursor?: string;
+  readonly groupPrefix?: string;
   readonly label?: string;
   readonly limit?: number;
   readonly snoozedOnly?: boolean;
@@ -10482,6 +10496,9 @@ export const WORKSPACE_SHELL_INPUT_JSON_SCHEMA = {
       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
       "type": "string"
     },
+    "groupPrefix": {
+      "type": "string"
+    },
     "includeDirectory": {
       "type": "boolean"
     },
@@ -10522,6 +10539,16 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
               "format": "uuid",
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
               "type": "string"
+            },
+            "groupPath": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "instructionVersion": {
               "maximum": 9007199254740991,
@@ -10579,6 +10606,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
             }
           },
           "required": [
+            "groupPath",
             "conversationId",
             "slug",
             "name",
@@ -10622,6 +10650,16 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                   "format": "uuid",
                   "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
                   "type": "string"
+                },
+                "groupPath": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "instructionVersion": {
                   "maximum": 9007199254740991,
@@ -10679,6 +10717,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
                 }
               },
               "required": [
+                "groupPath",
                 "conversationId",
                 "slug",
                 "name",
@@ -11112,6 +11151,16 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
             "type": "string"
           },
+          "groupPath": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "instructionVersion": {
             "maximum": 9007199254740991,
             "minimum": 0,
@@ -11168,6 +11217,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
           }
         },
         "required": [
+          "groupPath",
           "conversationId",
           "slug",
           "name",
@@ -11287,6 +11337,16 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
             "type": "string"
           },
+          "groupPath": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "isMember": {
             "type": "boolean"
           },
@@ -11308,6 +11368,7 @@ export const WORKSPACE_SHELL_RESPONSE_JSON_SCHEMA = {
           }
         },
         "required": [
+          "groupPath",
           "conversationId",
           "slug",
           "name",

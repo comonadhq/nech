@@ -65,6 +65,36 @@ export function createInboxWait() {
       dirty = true;
       wake?.();
     };
+    const candidates = new Set<ConversationId>();
+    let checking = false;
+    let closed = false;
+    async function checkGroup(groupPrefix: string) {
+      if (checking || !broker) return;
+      checking = true;
+      try {
+        while (candidates.size && !closed) {
+          const batch = [...candidates];
+          candidates.clear();
+          const access = await broker.verifyAccess(
+            principal,
+            batch,
+            EMPTY_REALTIME_OBJECT_IDS,
+            { groupPrefix },
+          );
+          if (
+            !closed &&
+            (!access.ok ||
+              !access.value.active ||
+              access.value.allowed.size > 0)
+          )
+            notify();
+        }
+      } catch {
+        if (!closed) notify();
+      } finally {
+        checking = false;
+      }
+    }
     try {
       cancellation.addEventListener("abort", notify, { once: true });
       unsubscribe = broker?.observe({
@@ -76,6 +106,22 @@ export function createInboxWait() {
             matchesAuthNotification(principal, event),
           );
           if (action === "ignore") return;
+          if (
+            input.groupPrefix !== undefined &&
+            (event.t === "message.created" ||
+              (event.t === "membership.changed" &&
+                input.conversationId === undefined))
+          ) {
+            candidates.add(event.c);
+            void checkGroup(input.groupPrefix);
+            return;
+          }
+          if (
+            event.t === "membership.changed" &&
+            input.groupPrefix !== undefined &&
+            event.c !== input.conversationId?.toLowerCase()
+          )
+            return;
           if (action === "verify") verify = true;
           if (
             event.t === "membership.changed" &&
@@ -152,6 +198,7 @@ export function createInboxWait() {
       }
     } finally {
       clearTimeout(timer);
+      closed = true;
       cancellation.removeEventListener("abort", notify);
       unsubscribe?.();
       active--;

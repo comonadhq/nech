@@ -159,6 +159,7 @@ function matchCommand(words: string[]) {
   usage("Unknown command. Use nech --help.");
 }
 const switches = new Set([
+  "clear-group",
   "if-unset",
   "secret-stdin",
   "json",
@@ -268,6 +269,8 @@ export class Flags {
 const wireFlags = new Map(
   Object.entries({
     sendAt: "at",
+    groupPath: "group",
+    groupPrefix: "prefix",
     conversationId: "conversation",
     beforeSequence: "before",
     allowedConversationIds: "conversation",
@@ -320,6 +323,7 @@ const wireFlags = new Map(
 const clearFlags = new Map(
   Object.entries({
     summary: "clear-summary",
+    groupPath: "clear-group",
     body: "clear-body",
     tags: "clear-tags",
     knowledgeDomains: "clear-domains",
@@ -393,7 +397,8 @@ function mergeCommand(op: CliOperation) {
 }
 function allowed(op: CliOperation) {
   const names: string[] = [];
-  if (op.id === "connections.createSandboxToken") names.push("format");
+  if (op.id === "connections.createSandboxToken")
+    names.push("format", "channel-prefix");
   if (op.id === "policies.set")
     names.push("scope", "conversation-id", "participant-id", "request-id");
   if (op.id === "adapters.setCredential") names.push("secret-stdin");
@@ -421,7 +426,12 @@ function allowed(op: CliOperation) {
       names.push("body-file");
     }
     const clear = clearFlags.get(field);
-    if (clear && (mergeCommand(op) || op.id === "participants.updateProfile"))
+    if (
+      clear &&
+      (op.id === "channels.update" ||
+        mergeCommand(op) ||
+        op.id === "participants.updateProfile")
+    )
       names.push(clear);
   }
   if (mergeCommand(op)) names.push("replace-all");
@@ -851,7 +861,14 @@ async function inputs(
       continue;
     }
     if (arrays.has(field)) {
-      fields[field] = list(op, field, flags.values.get(choice) ?? []);
+      const values = flags.values.get(choice) ?? [];
+      fields[field] = list(
+        op,
+        field,
+        field === "allowedConversationIds" && flags.has("channel-prefix")
+          ? [...new Set(values.map((id) => id.toLowerCase()))]
+          : values,
+      );
       continue;
     }
     const value = choice.endsWith("-stdin")
@@ -961,6 +978,15 @@ async function inputs(
     } else if (title !== undefined || schema !== undefined)
       usage("Add --data or --data-file.");
   }
+  const prefix = flags.one("channel-prefix");
+  if (prefix !== undefined) {
+    const ids = flags.values.get("conversation") ?? [];
+    fields.allowedConversationIds = await resolveChannelGroup(
+      prefix,
+      ids,
+      session,
+    );
+  }
   validate(op, fields, flags);
   return fields;
 }
@@ -993,6 +1019,46 @@ function validData(data: object): boolean {
 function object(value: unknown) {
   if (!isObject(value)) throw new Error("Invalid API response");
   return value;
+}
+async function resolveChannelGroup(
+  groupPrefix: string,
+  explicit: readonly string[],
+  session: CliSession,
+) {
+  const prefix = groupPrefix.trim().replace(/\/$/, "");
+  if (!prefix) usage("Choose a group such as ops/billing.");
+  const shell = object(
+    unwrap(
+      await getJson(
+        operation("workspaces.shell"),
+        { groupPrefix, messageLimit: "1" },
+        session,
+      ),
+    ),
+  );
+  if (!Array.isArray(shell.channels)) throw Error("Invalid channel list");
+  const ids = new Set<string>();
+  for (const row of shell.channels) {
+    const channel = object(row);
+    if (channel.archivedAt !== null) continue;
+    const { groupPath, conversationId } = channel;
+    if (
+      typeof groupPath !== "string" ||
+      !(groupPath === prefix || groupPath.startsWith(prefix + "/")) ||
+      typeof conversationId !== "string" ||
+      !isUuid(conversationId)
+    )
+      usage("Nech could not verify this group. Choose channels by ID.");
+    ids.add(conversationId.toLowerCase());
+  }
+  if (!ids.size)
+    usage(
+      "No active channels match this group. Check the group name and your membership.",
+    );
+  for (const id of explicit) ids.add(id.toLowerCase());
+  if (ids.size > 20)
+    usage("Choose a smaller group or up to 20 channels in total.");
+  return [...ids];
 }
 async function conversation(value: string, session: CliSession) {
   if (isUuid(value)) return value;

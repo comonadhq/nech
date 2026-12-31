@@ -58,6 +58,7 @@ const [WORKSPACE, CHAT, ALICE, CODEX, VERSION, ROOT] = [
 ];
 const AT = "2026-12-26T09:00:00.000Z";
 const CHANNEL = {
+  groupPath: null,
   conversationId: CHAT,
   slug: "shop",
   name: "Shop",

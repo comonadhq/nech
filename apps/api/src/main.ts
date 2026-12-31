@@ -1107,7 +1107,9 @@ export function createApiApp(deps: ApiAppDeps): Hono {
     const routes =
       route === "/v1/messages" && door.meta.rest.method === "GET"
         ? [route, "/v1/conversations/:conversationId/messages"]
-        : [route];
+        : route === "/v1/workspace-shell"
+          ? [route, "/v1/workspaces/shell"]
+          : [route];
     app.on(door.meta.rest.method, routes, async (c) => {
       c.header("Cache-Control", "no-store");
       if ("secretResponse" in door.meta && door.meta.secretResponse === true) {

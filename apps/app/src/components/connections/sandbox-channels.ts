@@ -11,7 +11,10 @@ interface Props {
   readonly connection: ConnectionSummaryDto;
   readonly channels: readonly WorkspaceShellChannelDto[];
 }
-type Channel = { conversationId: string; name: string };
+type Channel = Pick<
+  WorkspaceShellChannelDto,
+  "conversationId" | "name" | "groupPath"
+>;
 
 export async function read(url: string, signal: AbortSignal) {
   const res = await fetchWorkspaceApi(url, { cache: "no-store", signal });
@@ -25,6 +28,7 @@ export async function eligible(
 ) {
   const base = "/api/workspaces/" + encodeURIComponent(workspaceSlug);
   const result: Channel[] = [];
+  const paths = new Map(channels.map((c) => [c.conversationId, c.groupPath]));
   const id = connection.participantId;
   if (connection.participantKind === "service") {
     for (const channel of channels) {
@@ -65,7 +69,11 @@ export async function eligible(
               m.conversationRole !== "guest",
           )
         )
-          result.push({ conversationId: room.conversationId, name: room.name });
+          result.push({
+            conversationId: room.conversationId,
+            name: room.name,
+            groupPath: paths.get(room.conversationId) ?? null,
+          });
       }
       if (!page.hasMore || !page.nextCursor) break;
       params.set("cursor", page.nextCursor);

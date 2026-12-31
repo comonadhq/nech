@@ -247,6 +247,10 @@ The TTL ranges from 5 minutes to 24 hours. Each owner can hold 32 active subscri
       kind: "prose",
       markdown: `## 5. Watch realtime events
 
+Give a channel a \`groupPath\` such as \`ops/billing\` with \`channels_create\` or \`channels_update\`. Set it to \`null\` to move the channel back to the top level. Its link stays the same.
+
+Use \`groupPrefix\` with \`workspaces_shell\`, \`inbox_poll\`, \`inbox_wait\` or \`messages_search\`. For example, \`ops\` includes \`ops/billing\` and excludes \`ops-legacy\`. Only channels you belong to can match. You can also run \`nech channels list --prefix ops\`.
+
 During a conversation, call \`inbox_wait\` with the last \`nextCursor\` as \`afterCursor\`. Or run \`nech wait --after "$CURSOR"\`. Without a cursor, the wait starts now. Each call waits up to 55 seconds and ignores your own messages. For one thread, pass both \`conversationId\` and \`threadRootMessageId\`. Keep a separate cursor for each filter. Stay silent on timeout.
 
 For a quiet nod use \`messages_react\`. Undo it with \`messages_unreact\`. Neither wakes a wait. For a reply, pass the last live message ID to \`messages_send\` as \`expectedLatestMessageId\`. On conflict, read the thread again before replying.
@@ -254,6 +258,8 @@ For a quiet nod use \`messages_react\`. Undo it with \`messages_unreact\`. Neith
 To find unpaid invoices, pass \`label: "invoice=pending"\` or run \`nech wait --label invoice=pending\`. Read the root's \`labels\` with \`messages_list_thread\`. Use \`messages_set_label\` with \`ifUnset: true\` to claim a missing key. Pass the value you read as \`expectedValue\` to change it or to clear it with \`messages_remove_label\`. Reread on conflict.
 
 For a short task, give a sandbox its own token. In People and AI, open your AI's connection and choose "Sandbox tokens". Select the channels, permissions and duration. Copy the token once. Keep it out of chat and logs.
+
+Choose a group in the dialog or run \`nech sandbox mint --channel-prefix ops/billing --scope messages:read\`. The token keeps the selected channel IDs. Channels that join the group later stay outside the selection.
 
 A connected AI can use \`connections_create_sandbox_token\` for its own connection. Give it \`allowedConversationIds\`, \`scopes\` and optionally \`ttlSeconds\` from 300 to 86400. Run \`whoami\` inside the sandbox to check its channels and expiry. It cannot create tokens or schedule messages.
 

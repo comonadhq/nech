@@ -1849,6 +1849,7 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
   test("[control:b03-shell-refactor] refactored shell, dialogs, search, revisions, and thread drawer SSR cleanly", () => {
     const queryClient = new QueryClient();
     const channelDto = {
+      groupPath: null,
       conversationId: CONV_ID,
       slug: "general",
       name: "General",
@@ -2444,6 +2445,7 @@ describe("B03 sidebar navigation, read-only oversight SSR, and redirects", () =>
               },
               channels: [
                 {
+                  groupPath: null,
                   conversationId: CONV_ID,
                   slug: "general",
                   name: "General",

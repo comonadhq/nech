@@ -58,11 +58,17 @@ export async function handleWorkspaceShellGet(
           : undefined;
 
   const loadShell = deps.loadShell ?? refreshWorkspaceShell;
-  const outcome = await loadShell(workspaceSlug, query, {
-    expectedWorkspaceId: headerSyntax.workspaceId,
-    allowFallback: !strict && query?.conversationId === undefined,
-    timing,
-  });
+  const groupPrefix = request.nextUrl.searchParams.get("groupPrefix");
+  const outcome = await loadShell(
+    workspaceSlug,
+    groupPrefix === null ? query : { ...query, groupPrefix },
+    {
+      expectedWorkspaceId: headerSyntax.workspaceId,
+      allowFallback:
+        groupPrefix === null && !strict && query?.conversationId === undefined,
+      timing,
+    },
+  );
 
   switch (outcome.kind) {
     case "ok": {

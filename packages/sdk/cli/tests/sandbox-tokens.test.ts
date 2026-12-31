@@ -42,3 +42,60 @@ test("[control:sandbox-cli] only the environment receives the one-time token", a
   expect(error.stdout + error.stderr).not.toContain(secret);
   expect(files()).toHaveLength(0);
 });
+
+test("[control:group-cli] sandbox resolves active channels once and unions explicit IDs", async () => {
+  const { run, calls } = setup();
+  const other = "22222222-2222-4222-8222-222222222222";
+  const args = [
+    "sandbox",
+    "mint",
+    "--channel-prefix",
+    "ops/",
+    "--scope",
+    "messages:read",
+  ];
+  const channel = {
+    conversationId: id,
+    groupPath: "ops/billing",
+    archivedAt: null,
+  };
+  const result = await run(
+    [...args, "--conversation", id, "--conversation", other],
+    (url) =>
+      url.pathname === "/v1/workspace-shell"
+        ? Response.json({
+            channels: [
+              channel,
+              {
+                ...channel,
+                archivedAt: "2026-01-01",
+                conversationId: other,
+              },
+            ],
+          })
+        : Response.json(
+            { token: "nech_sbx_" + "x".repeat(43) },
+            { status: 201 },
+          ),
+  );
+  expect(result.exit).toBe(0);
+  expect(calls[0]?.url.searchParams.get("groupPrefix")).toBe("ops/");
+  expect(JSON.parse(calls[1]?.body ?? "{}").allowedConversationIds).toEqual([
+    id,
+    other,
+  ]);
+  for (const count of [0, 21]) {
+    const failure = await run(args, () =>
+      Response.json({
+        channels: Array.from({ length: count }, (_, index) => ({
+          ...channel,
+          conversationId:
+            "33333333-3333-4333-8333-" + String(index).padStart(12, "0"),
+        })),
+      }),
+    );
+    expect(failure.exit).toBe(2);
+    expect(failure.stderr).toContain(count === 0 ? "No active" : "20");
+  }
+  expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
+});

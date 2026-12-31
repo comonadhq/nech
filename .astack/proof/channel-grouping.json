@@ -1,0 +1,576 @@
+{
+  "version": 1,
+  "change": "channel-grouping",
+  "base": "b5711407a33c566d6bf7cd4966945b089a1bf079",
+  "scope": [
+    {
+      "path": ".astack/archive/structured-data-blocks.json",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": ".astack/channel-grouping-links.json",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": ".astack/proof/channel-grouping.json",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": ".astack/proof/structured-data-blocks.json",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "apps/api/src/inbox-wait.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/api/src/main.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "apps/api/src/router.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "apps/api/tests/cli-openapi-conformance.test.ts",
+      "obligation": "GROUP-02"
+    },
+    {
+      "path": "apps/api/tests/cli-wire-golden.test.ts",
+      "obligation": "GROUP-02"
+    },
+    {
+      "path": "apps/api/tests/deliveries-inbox.test.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/api/tests/fixtures/cli-wire-golden.v1.json",
+      "obligation": "GROUP-02"
+    },
+    {
+      "path": "apps/api/tests/sandbox-tokens.test.ts",
+      "obligation": "GROUP-02"
+    },
+    {
+      "path": "apps/app/e2e/channel-groups.spec.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/e2e/sandbox-tokens.spec.ts",
+      "obligation": "GROUP-02"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/channels/route.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/src/app/api/workspaces/[workspaceSlug]/messages/search/route.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/src/components/channel-groups.tsx",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/src/components/chats/chats-rows.tsx",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/src/components/chrome/sidebar-chats.tsx",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/src/components/connections/sandbox-channels.ts",
+      "obligation": "GROUP-02"
+    },
+    {
+      "path": "apps/app/src/components/connections/sandbox-tokens.tsx",
+      "obligation": "GROUP-02"
+    },
+    {
+      "path": "apps/app/src/components/dialogs/channel-group-field.tsx",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/src/components/dialogs/channel-settings-dialog.tsx",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/src/components/dialogs/create-channel-dialog.tsx",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/src/components/quick-switcher.tsx",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/src/lib/api-client.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/src/lib/channel-groups.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/src/lib/chats-model.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell-model.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/src/lib/workspace-shell-route.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/tests/b01-mobile-shell.test.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/tests/b03-agent-onboarding.test.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/tests/b03-oversight-web.test.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/tests/b04-workflow-feed-web.test.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/tests/b05-knowledge-memory-agents-web.test.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/tests/b06-admin-auth-web.test.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/tests/b18-contacts-web.test.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/tests/b21-governance-web.test.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/tests/channel-groups.test.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/tests/chats-model.test.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/tests/conversation-head.test.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/tests/integration-builder.test.tsx",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/tests/m4-web.test.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/tests/m5-web.test.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/tests/navigation-model.test.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/tests/people-guest-results.test.tsx",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/tests/people-guests-pane.test.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/tests/people-list-view.test.tsx",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/tests/people-page-model.test.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/tests/people-questions.test.tsx",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/tests/rules-page.test.tsx",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/tests/send-only-files.test.tsx",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/tests/support/ai-integration-scene.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/tests/web-lib.test.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/app/tests/workspace-menu.test.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "apps/web/src/content/communication.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "apps/web/src/lib/reference.generated.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "apps/web/tests/b24-web.test.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "docs/adr/0087-hierarchical-channel-prefix-grouping.md",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "docs/adr/README.md",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "docs/plans/channel-grouping.md",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "docs/product/workflows/conversations.md",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "formal/ChannelGrouping.cfg",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "formal/ChannelGrouping.tla",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/contracts/src/channel-group.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/contracts/src/contracts.generated.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/contracts/src/index.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/contracts/src/mcp-instructions.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/db/src/conversations.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/db/src/messaging.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/db/src/realtime.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "packages/db/src/schema/workspaces.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/db/src/workspace-shell.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/db/tests/b08-connections.test.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "GROUP-03"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/db/tests/channel-group.test.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/db/tests/function-names.test.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "GROUP-02"
+    },
+    {
+      "path": "packages/domain/src/channel-group.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/domain/src/delivery.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/domain/src/index.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/domain/src/messaging.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/domain/src/workspace-shell.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/domain/src/workspaces.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/domain/tests/channel-group.test.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/runtime/src/rls.ts",
+      "obligation": "GROUP-02"
+    },
+    {
+      "path": "packages/sdk/cli/src/cli.ts",
+      "obligation": "GROUP-02"
+    },
+    {
+      "path": "packages/sdk/cli/src/operations.ts",
+      "obligation": "GROUP-02"
+    },
+    {
+      "path": "packages/sdk/cli/tests/sandbox-tokens.test.ts",
+      "obligation": "GROUP-02"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270209000100_channel_group_paths.sql",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270209000200_channel_group_paths_validate.sql",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zzi_channel_group_paths.sql",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zzi_channel_group_paths_validate.sql",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "GROUP-02"
+    },
+    {
+      "path": "skills/nech/SKILL.md",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "skills/nech/references/channels-and-threads.md",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "skills/nech/references/cli.md",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "tests/b21-cli-boundary.test.ts",
+      "obligation": "GROUP-02"
+    },
+    {
+      "path": "tests/b24-docs-reference.test.ts",
+      "obligation": "GROUP-01"
+    },
+    {
+      "path": "tooling/sdk-pack-smoke.ts",
+      "obligation": "GROUP-02"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/channel-grouping.md#domain-and-effects",
+    "aggregate": {
+      "path": "packages/domain/src/workspace-shell.ts",
+      "symbol": "WorkspaceShellChannel"
+    },
+    "terms": ["Channel", "Conversation", "Message", "Workspace"],
+    "invariants": [
+      {
+        "name": "Each prefix selects the path and the paths below it.",
+        "modelRef": "PrefixLaws"
+      },
+      {
+        "name": "A prefix cannot match part of a name.",
+        "modelRef": "WholeNames"
+      },
+      {
+        "name": "Each read stays within membership and the selection of the sandbox.",
+        "modelRef": "Sandbox"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0087-hierarchical-channel-prefix-grouping.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0087-hierarchical-channel-prefix-grouping.md",
+        "decision": "D2"
+      },
+      {
+        "file": "docs/adr/0087-hierarchical-channel-prefix-grouping.md",
+        "decision": "D3"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/channel-grouping-links.json",
+      "criteria": ["GROUP-01", "GROUP-02", "GROUP-03"]
+    }
+  },
+  "abstraction": {
+    "hides": "The query checks whole names, membership and the selected Conversations.",
+    "callersKnow": ["Pass a group prefix to narrow the list."],
+    "deletionTest": "Without the filter an unrelated Message could wake a wait.",
+    "alternatives": [
+      {
+        "name": "Use the slug",
+        "rejectedBecause": "A move would break links."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/domain/src/channel-group.ts",
+          "symbol": "channelGroupMatchesPrefix"
+        },
+        "modelAction": "Filter"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/messaging.ts",
+          "symbol": "pollInboxInTx"
+        },
+        "modelAction": "Filter"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/workspace-shell.ts",
+          "symbol": "loadWorkspaceShellInTx"
+        },
+        "modelAction": "Filter"
+      }
+    ],
+    "omitted": ["The tests check the order of Messages and the time of a wait."]
+  },
+  "model": {
+    "module": "formal/ChannelGrouping.tla",
+    "config": "formal/ChannelGrouping.cfg",
+    "dependencies": [],
+    "bounds": [
+      "Four paths, one Conversation without a group and all subsets for membership and sandbox access."
+    ],
+    "fairness": [],
+    "invariants": ["PrefixLaws", "WholeNames", "Sandbox"],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/ChannelGrouping.tla",
+      "action": "Filter",
+      "original": "joined \\cap token",
+      "replacement": "joined",
+      "defect": "N01: Ignore the token.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Sandbox"
+      }
+    },
+    {
+      "file": "formal/ChannelGrouping.tla",
+      "action": "Filter",
+      "original": "joined \\cap token",
+      "replacement": "token",
+      "defect": "N02: Ignore membership.",
+      "expect": {
+        "kind": "invariant",
+        "name": "Sandbox"
+      }
+    },
+    {
+      "file": "formal/ChannelGrouping.tla",
+      "action": "Filter",
+      "original": "Matches(g,prefix)",
+      "replacement": "TRUE",
+      "defect": "N03: Accept every group.",
+      "expect": {
+        "kind": "invariant",
+        "name": "WholeNames"
+      }
+    },
+    {
+      "file": "formal/ChannelGrouping.tla",
+      "action": "Filter",
+      "original": "Matches(g,prefix)",
+      "replacement": "FALSE",
+      "defect": "N04: Miss every match.",
+      "expect": {
+        "kind": "invariant",
+        "name": "PrefixLaws"
+      }
+    }
+  ],
+  "limits": [
+    "A read takes one step. The model omits changes of membership during a transaction."
+  ]
+}

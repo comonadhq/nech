@@ -228,7 +228,11 @@ export function QuickSwitcher({
       name: "Channels",
       items: view.channels.map((ch) => ({
         value: "channel:" + ch.conversationId,
-        label: "#" + ch.slug + unread(ch.unreadCount),
+        label:
+          "#" +
+          ch.slug +
+          (ch.groupPath ? "  " + ch.groupPath : "") +
+          unread(ch.unreadCount),
         href: base + "channels/" + ch.slug,
       })),
     },

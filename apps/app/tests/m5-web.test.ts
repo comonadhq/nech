@@ -1714,6 +1714,7 @@ const team = {
   role: "member",
 } as const;
 const general = {
+  groupPath: null,
   conversationId: aliceId,
   slug: "general",
   name: "General",

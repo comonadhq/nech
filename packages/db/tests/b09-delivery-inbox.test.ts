@@ -2116,6 +2116,12 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
           "utf8",
         ),
       );
+      for (const file of [
+        "20270209000100_channel_group_paths.sql",
+        "20270209000200_channel_group_paths_validate.sql",
+      ]) {
+        await tempAdmin.unsafe(readFileSync(join(migrationsDir, file), "utf8"));
+      }
       const backfilledHandles = await tempAdmin<{ readonly handle: string }[]>`
         select handle
         from public.participants

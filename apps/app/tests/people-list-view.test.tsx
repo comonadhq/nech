@@ -573,6 +573,7 @@ const VIEW: WorkspaceShellView = {
   },
   channels: [
     {
+      groupPath: null,
       conversationId: OFFERS,
       kind: "public_channel",
       slug: "offers",

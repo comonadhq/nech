@@ -31,6 +31,7 @@ export type ConversationKind =
 export type ConversationMemberRole = "owner" | "member" | "guest";
 
 export interface ConversationMembershipState {
+  readonly groupPath: string | null;
   readonly conversationId: ConversationId;
   readonly kind: ConversationKind;
   readonly slug: string | null;
@@ -42,6 +43,7 @@ export interface ConversationMembershipState {
 }
 
 export interface DiscoverableChannelRecord {
+  readonly groupPath: string | null;
   readonly conversationId: ConversationId;
   readonly slug: string;
   readonly name: string;
@@ -67,6 +69,7 @@ export interface ChannelInstructionsListRecord {
 }
 
 export interface CreateChannelInput {
+  readonly groupPath?: string | undefined;
   readonly slug: string;
   readonly name: string;
   readonly purpose: string;
@@ -76,6 +79,7 @@ export interface CreateChannelInput {
 }
 
 export interface UpdateChannelInput {
+  readonly groupPath?: string | null | undefined;
   readonly conversationId: ConversationId;
   readonly slug?: string | undefined;
   readonly name?: string | undefined;
@@ -274,6 +278,7 @@ async function loadConversationStateInTx(
   }
 
   let slug: string | null = null;
+  let groupPath: string | null = null;
   let name: string | null = null;
   let purpose: string | null = null;
   let instructionVersion = 0;
@@ -282,6 +287,7 @@ async function loadConversationStateInTx(
     const chRows = await tx
       .select({
         slug: channels.slug,
+        groupPath: channels.groupPath,
         name: channels.name,
         purpose: channels.purpose,
         instructionVersion: channels.instructionVersion,
@@ -305,6 +311,7 @@ async function loadConversationStateInTx(
       };
     }
     slug = ch.slug;
+    groupPath = ch.groupPath;
     name = ch.name;
     purpose = ch.purpose;
     instructionVersion = ch.instructionVersion;
@@ -342,6 +349,7 @@ async function loadConversationStateInTx(
     value: {
       conversationId,
       kind: conv.kind,
+      groupPath,
       slug,
       name,
       purpose,
@@ -355,6 +363,7 @@ async function loadConversationStateInTx(
 export async function listDiscoverablePublicChannelsInTx(
   tx: RlsTx,
   principal: ParticipantPrincipal,
+  groupPrefix?: string,
 ): Promise<
   Result<
     readonly DiscoverableChannelRecord[],
@@ -375,11 +384,13 @@ export async function listDiscoverablePublicChannelsInTx(
     sql`select
       conversation_id,
       slug,
+      group_path,
       name,
       purpose,
       is_member,
       coalesce(can_join, false) as can_join
-    from private.list_discoverable_public_channels()`,
+    from private.list_discoverable_public_channels_v2()
+    ${groupPrefix === undefined ? sql`` : sql`where is_member and util.channel_group_matches_prefix(group_path,${groupPrefix})`}`,
   );
 
   const list: DiscoverableChannelRecord[] = [];
@@ -388,6 +399,7 @@ export async function listDiscoverablePublicChannelsInTx(
       !isRecord(row) ||
       typeof row.conversation_id !== "string" ||
       typeof row.slug !== "string" ||
+      (row.group_path !== null && typeof row.group_path !== "string") ||
       typeof row.name !== "string" ||
       typeof row.purpose !== "string" ||
       typeof row.is_member !== "boolean" ||
@@ -414,6 +426,7 @@ export async function listDiscoverablePublicChannelsInTx(
     list.push({
       conversationId: parsedConv.value,
       slug: row.slug,
+      groupPath: row.group_path,
       name: row.name,
       purpose: row.purpose,
       isMember: row.is_member,
@@ -565,6 +578,7 @@ export async function createChannelInTx(
       conversationId,
       workspaceId: principal.workspaceId,
       slug: input.slug,
+      groupPath: input.groupPath,
       name: input.name,
       purpose: input.purpose,
       instructionVersion: 0,
@@ -644,6 +658,7 @@ export async function updateChannelInTx(
     };
   }
   if (
+    input.groupPath === undefined &&
     input.slug === undefined &&
     input.name === undefined &&
     input.purpose === undefined
@@ -718,6 +733,9 @@ export async function updateChannelInTx(
       .update(channels)
       .set({
         ...(input.slug !== undefined ? { slug: input.slug } : {}),
+        ...(input.groupPath !== undefined
+          ? { groupPath: input.groupPath }
+          : {}),
         ...(input.name !== undefined ? { name: input.name } : {}),
         ...(input.purpose !== undefined ? { purpose: input.purpose } : {}),
       })

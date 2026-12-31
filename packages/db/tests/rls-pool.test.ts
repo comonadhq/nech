@@ -1414,6 +1414,10 @@ describe("pooled RLS isolation, unbound entry, revoke races, append order, audit
           migrationsDir,
           "20270208000200_structured_data_blocks_validate.sql",
         ),
+        join(migrationsDir, "20270209000100_channel_group_paths.sql"),
+        join(migrationsDir, "20270209000100_channel_group_paths.sql"),
+        join(migrationsDir, "20270209000200_channel_group_paths_validate.sql"),
+        join(migrationsDir, "20270209000200_channel_group_paths_validate.sql"),
       ];
       const reapply = Bun.spawnSync(
         [

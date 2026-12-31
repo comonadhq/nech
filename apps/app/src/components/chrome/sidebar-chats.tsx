@@ -1,4 +1,5 @@
 "use client";
+import { groupedRows } from "../channel-groups";
 
 import {
   Badge,
@@ -86,7 +87,7 @@ export function SidebarChats({
             </p>
           ) : (
             <ul className="space-y-1">
-              {view.channels.map((channel) => {
+              {groupedRows(view.channels, true, (channel) => {
                 const isActive =
                   pathname === base + "/channels/" + channel.slug;
                 return (

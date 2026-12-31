@@ -259,6 +259,7 @@ const SAMPLE_SHELL_VIEW: WorkspaceShellView = {
   },
   channels: [
     {
+      groupPath: null,
       conversationId: CONV_ID,
       slug: "general",
       name: "general",

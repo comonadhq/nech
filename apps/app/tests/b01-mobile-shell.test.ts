@@ -51,6 +51,7 @@ const DM_CONV_ID = "66666666-6666-4666-8666-666666666666";
 const OVERSIGHT_CONV_ID = "77777777-7777-4777-8777-777777777777";
 
 const SAMPLE_CHANNEL = {
+  groupPath: null,
   conversationId: GENERAL_CONV_ID,
   slug: "general",
   name: "General",

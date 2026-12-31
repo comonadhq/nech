@@ -83,6 +83,7 @@ const SAMPLE_VIEW: WorkspaceShellView = {
   },
   channels: [
     {
+      groupPath: null,
       conversationId: "33333333-3333-4333-8333-333333333333",
       slug: "general",
       name: "General",
@@ -97,6 +98,7 @@ const SAMPLE_VIEW: WorkspaceShellView = {
       viewerRole: "owner",
     },
     {
+      groupPath: null,
       conversationId: "44444444-4444-4444-8444-444444444444",
       slug: "engineering",
       name: "Engineering",
@@ -115,6 +117,7 @@ const SAMPLE_VIEW: WorkspaceShellView = {
   directMessages: [],
   participants: [],
   activeChannel: {
+    groupPath: null,
     conversationId: "33333333-3333-4333-8333-333333333333",
     slug: "general",
     name: "General",

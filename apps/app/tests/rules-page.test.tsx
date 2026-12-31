@@ -56,6 +56,7 @@ function view(
     memberships: [],
     channels: [
       {
+        groupPath: null,
         conversationId: CHAT,
         slug: "orders",
         name: "orders",

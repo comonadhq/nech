@@ -10,6 +10,7 @@ import {
   ConversationMessageSchema,
   HandleSchema,
   InvalidInput,
+  parseGroupFilter,
   IsoUtcTimestampSchema,
   MAX_FEED_PAGE_LIMIT,
   NonNegativeSequenceStringSchema,
@@ -80,6 +81,7 @@ export const HumanWorkspacesResponseSchema = Schema.Struct({
 });
 
 export const WorkspaceShellInputSchema = Schema.Struct({
+  groupPrefix: Schema.optionalKey(Schema.String),
   channelSlug: Schema.optionalKey(ChannelSlugSchema),
   conversationId: Schema.optionalKey(UuidStringSchema),
   messageLimit: Schema.optionalKey(
@@ -93,6 +95,7 @@ export const WorkspaceShellInputSchema = Schema.Struct({
 });
 
 export const WorkspaceShellChannelSchema = Schema.Struct({
+  groupPath: Schema.NullOr(Schema.String),
   conversationId: UuidStringSchema,
   slug: ChannelSlugSchema,
   name: NonBlankNameSchema,
@@ -108,6 +111,7 @@ export const WorkspaceShellChannelSchema = Schema.Struct({
 });
 
 export const WorkspaceShellDiscoverableChannelSchema = Schema.Struct({
+  groupPath: Schema.NullOr(Schema.String),
   conversationId: UuidStringSchema,
   slug: ChannelSlugSchema,
   name: NonBlankNameSchema,
@@ -298,6 +302,7 @@ export type LoadWorkspaceShellFailure =
   | OutputEncodingFailure;
 
 export interface LoadWorkspaceShellQuery {
+  readonly groupPrefix?: string | undefined;
   readonly _tag: "LoadWorkspaceShellQuery";
   readonly channelSlug?: string | undefined;
   readonly conversationId?: ConversationId | undefined;
@@ -307,6 +312,7 @@ export interface LoadWorkspaceShellQuery {
 }
 
 export interface WorkspaceShellChannelSnapshot {
+  readonly groupPath: string | null;
   readonly conversationId: ConversationId;
   readonly slug: string;
   readonly name: string;
@@ -322,6 +328,7 @@ export interface WorkspaceShellChannelSnapshot {
 }
 
 export interface WorkspaceShellDiscoverableChannelSnapshot {
+  readonly groupPath: string | null;
   readonly conversationId: ConversationId;
   readonly slug: string;
   readonly name: string;
@@ -441,6 +448,8 @@ export interface WorkspaceShellSnapshot {
 export function parseWorkspaceShellQuery(
   input: WorkspaceShellInput,
 ): Effect.Effect<LoadWorkspaceShellQuery, InvalidInput> {
+  const groupPrefix = parseGroupFilter(input.groupPrefix);
+  if (groupPrefix instanceof InvalidInput) return Effect.fail(groupPrefix);
   if (input.channelSlug !== undefined && input.conversationId !== undefined) {
     return Effect.fail(
       new InvalidInput({
@@ -479,6 +488,7 @@ export function parseWorkspaceShellQuery(
   }
   return Effect.succeed({
     _tag: "LoadWorkspaceShellQuery",
+    ...(groupPrefix !== undefined ? { groupPrefix } : {}),
     ...(input.channelSlug !== undefined
       ? { channelSlug: input.channelSlug }
       : {}),
@@ -495,6 +505,7 @@ function toShellChannelWire(
   return {
     conversationId: channel.conversationId,
     slug: channel.slug,
+    groupPath: channel.groupPath,
     name: channel.name,
     purpose: channel.purpose,
     kind: channel.kind,
@@ -630,6 +641,7 @@ export function toWorkspaceShellWireRecord(
     discoverableChannels: snapshot.discoverableChannels.map((channel) => ({
       conversationId: channel.conversationId,
       slug: channel.slug,
+      groupPath: channel.groupPath,
       name: channel.name,
       purpose: channel.purpose,
       isMember: channel.isMember,

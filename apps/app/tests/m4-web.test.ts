@@ -78,6 +78,7 @@ const BASE_VIEW: WorkspaceShellView = {
   },
   channels: [
     {
+      groupPath: null,
       conversationId: CONV_ID,
       slug: "general",
       name: "General",
@@ -96,6 +97,7 @@ const BASE_VIEW: WorkspaceShellView = {
   directMessages: [],
   participants: [],
   activeChannel: {
+    groupPath: null,
     conversationId: CONV_ID,
     slug: "general",
     name: "General",

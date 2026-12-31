@@ -81,6 +81,7 @@ const PEOPLE = [
   ["Dana Reed", DANA],
 ] as const;
 const OFFICE = {
+  groupPath: null,
   archivedAt: null,
   conversationId: CHAT,
   instructionVersion: 0,

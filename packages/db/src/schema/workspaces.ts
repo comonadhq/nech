@@ -384,6 +384,7 @@ export const conversations = pgTable(
 export const channels = pgTable(
   "channels",
   {
+    groupPath: text("group_path"),
     conversationId: uuid("conversation_id").primaryKey(),
     workspaceId: uuid("workspace_id").notNull(),
     slug: text("slug").notNull(),
@@ -399,6 +400,9 @@ export const channels = pgTable(
   },
   (table) => [
     unique("channels_workspace_slug_key").on(table.workspaceId, table.slug),
+    index("channels_workspace_group_path_idx")
+      .on(table.workspaceId, table.groupPath.op("text_pattern_ops"))
+      .where(sql`${table.groupPath} is not null`),
     unique("channels_workspace_conversation_key").on(
       table.workspaceId,
       table.conversationId,

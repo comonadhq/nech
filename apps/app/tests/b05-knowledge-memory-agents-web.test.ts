@@ -230,6 +230,7 @@ function makeShellView(
   mode: "channel" | "archived_channel" | "dm" | "group_dm" | "none" = "channel",
 ): WorkspaceShellView {
   const channel = {
+    groupPath: null,
     conversationId: CONV_ID,
     slug: "general",
     name: "general",

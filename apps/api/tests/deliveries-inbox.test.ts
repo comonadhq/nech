@@ -81,6 +81,7 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
   let app: ReturnType<typeof createApiApp>;
   let broker: ReturnType<typeof createRealtimeBroker>;
   const observers = new Set<RealtimeObserver>();
+  let afterGroupCheck: ((count: number) => void) | undefined;
   let afterCheck: (() => Promise<void>) | undefined;
   let ownerAJwt: string;
   let memberAJwt: string;
@@ -200,6 +201,11 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
     app = createApiApp({
       realtimeBroker: {
         ...broker,
+        async verifyAccess(...args) {
+          const result = await broker.verifyAccess(...args);
+          if (args[3]?.groupPrefix) afterGroupCheck?.(args[1].length);
+          return result;
+        },
         observe(observer) {
           observers.add(observer);
           const unsubscribe = broker.observe(observer);
@@ -1423,6 +1429,131 @@ describe("apps/api B09 inbox polling and admin delivery doors", () => {
       changed: true,
       items: [{ message: { id, labels: [] } }],
     });
+  });
+  test("[control:group-api] set, keep, move and clear a group without changing the channel address", async () => {
+    const write = (body: object, method = "PATCH") =>
+      app.request("/v1/channels", {
+        headers: ownerAHeaders(),
+        method,
+        body: JSON.stringify(body),
+      });
+    const slug = "receipts";
+    const created = await write(
+      { slug, name: "Receipts", groupPath: " ops/billing " },
+      "POST",
+    );
+    expect(created.status).toBe(201);
+    const { conversationId } = await readJsonObj(created);
+    for (const [body, groupPath] of [
+      [{ name: "Invoices" }, "ops/billing"],
+      [{ groupPath: "clients/acme" }, "clients/acme"],
+      [{ groupPath: null }, null],
+    ] as const) {
+      expect(
+        await readJsonObj(await write({ conversationId, ...body })),
+      ).toMatchObject({ slug, groupPath });
+    }
+    for (const groupPath of [
+      "",
+      "ops//billing",
+      "a/b/c/d",
+      "A",
+      "a".repeat(65),
+    ]) {
+      expect((await write({ conversationId, groupPath })).status).toBe(400);
+    }
+    for (const url of [
+      "/v1/workspace-shell",
+      "/v1/inbox",
+      "/v1/inbox/wait",
+      "/v1/messages/search?query=reply",
+    ]) {
+      expect(
+        (
+          await app.request(
+            url + (url.includes("?") ? "&" : "?") + "groupPrefix=ops//",
+            { headers: ownerAHeaders() },
+          )
+        ).status,
+      ).toBe(400);
+    }
+  });
+  test("[control:group-wait] only events inside the group wake a filtered reader", async () => {
+    await admin`update public.channels set group_path=case when conversation_id=${convPrivateAId} then 'ops/billing' else 'ops-legacy' end where workspace_id=${wsAId} and conversation_id in (${convPrivateAId},${convPublicAId})`;
+    const get = async (url: string) =>
+      readJsonObj(await app.request(url, { headers: agentAHeaders() }));
+    const prefix = "groupPrefix=ops%2F";
+    const snapshot = await get("/v1/workspaces/shell?" + prefix);
+    expect(snapshot).toMatchObject({
+      channels: [{ conversationId: convPrivateAId, groupPath: "ops/billing" }],
+      activeChannel: { conversationId: convPrivateAId },
+      directMessages: [],
+      discoverableChannels: [],
+    });
+    const { nextCursor } = await get(
+      "/v1/inbox/wait?timeoutSeconds=0&" + prefix,
+    );
+    const filter = prefix + "&afterCursor=" + String(nextCursor);
+    const ready = Promise.withResolvers<void>();
+    let checks = 0;
+    afterCheck = async () => {
+      checks++;
+      ready.resolve();
+    };
+    try {
+      const pending = wait("timeoutSeconds=3&" + filter, agentAHeaders());
+      await ready.promise;
+      const inject = (c: string, m: string) =>
+        broker.injectNotification(
+          JSON.stringify({ t: "message.created", w: wsAId, c, m, s: "1" }),
+        );
+      const wrong = await send(convPublicAId);
+      const dm = await send(convDmAId);
+      const id = await send(convPrivateAId);
+      const checked = Promise.withResolvers<void>();
+      let candidates = 0;
+      afterGroupCheck = (count) => {
+        candidates += count;
+        if (candidates === 2) checked.resolve();
+      };
+      inject(convPublicAId, wrong);
+      inject(convDmAId, dm);
+      await checked.promise;
+      expect(checks).toBe(1);
+      const membership = Promise.withResolvers<void>();
+      afterGroupCheck = () => membership.resolve();
+      afterCheck = async () => {
+        checks++;
+        membership.resolve();
+      };
+      broker.injectNotification(
+        JSON.stringify({
+          t: "membership.changed",
+          w: wsAId,
+          c: convPublicAId,
+          p: partAgentAId,
+        }),
+      );
+      await membership.promise;
+      expect(checks).toBe(1);
+      inject(convPrivateAId, id);
+      expect(await readJsonObj(await pending)).toMatchObject({
+        changed: true,
+        items: [{ message: { id } }],
+      });
+      expect(await get("/v1/inbox?" + filter)).toMatchObject({
+        items: [{ message: { id } }],
+      });
+      const search = JSON.stringify(
+        await get("/v1/messages/search?query=reply&" + prefix),
+      );
+      expect(search).toContain(id);
+      expect(search).not.toContain(wrong);
+      expect(search).not.toContain(dm);
+    } finally {
+      afterGroupCheck = undefined;
+      afterCheck = undefined;
+    }
   });
   test("[control:wait-live] wait wakes on committed replies, ignores self and catches up after reconnect", async () => {
     const { nextCursor } = await readJsonObj(await wait("timeoutSeconds=0"));

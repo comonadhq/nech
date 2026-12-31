@@ -1,0 +1,115 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/channel-grouping.md"],
+  "tests": [
+    "packages/domain/tests/channel-group.test.ts",
+    "apps/api/tests/deliveries-inbox.test.ts",
+    "packages/db/tests/channel-group.test.ts",
+    "packages/sdk/cli/tests/sandbox-tokens.test.ts",
+    "apps/api/tests/sandbox-tokens.test.ts",
+    "apps/app/e2e/channel-groups.spec.ts",
+    "apps/app/tests/channel-groups.test.ts",
+    "apps/app/e2e/sandbox-tokens.spec.ts"
+  ],
+  "links": [
+    {
+      "criterion": "GROUP-01",
+      "controls": ["group-laws", "group-api"]
+    },
+    {
+      "criterion": "GROUP-02",
+      "controls": [
+        "group-sql",
+        "group-cli",
+        "sandbox-doors",
+        "sandbox-cli",
+        "sandbox-service",
+        "wait-isolation",
+        "b09-inbox-privacy-api"
+      ]
+    },
+    {
+      "criterion": "GROUP-03",
+      "controls": [
+        "group-wait",
+        "group-chat",
+        "group-list",
+        "sandbox-dialog",
+        "wait-live",
+        "wait-race",
+        "wait-membership",
+        "wait-credential",
+        "mute-wait",
+        "snooze-inbox",
+        "snooze-expiry"
+      ]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "b09-inbox-door-parity",
+      "kind": "regression",
+      "reason": "Covers existing inbox and delivery behavior outside group filtering."
+    },
+    {
+      "control": "b09-inbox-deletions-api",
+      "kind": "regression",
+      "reason": "Covers existing inbox and delivery behavior outside group filtering."
+    },
+    {
+      "control": "b09-enqueue-api",
+      "kind": "regression",
+      "reason": "Covers existing inbox and delivery behavior outside group filtering."
+    },
+    {
+      "control": "b09-delivery-list-cursor",
+      "kind": "regression",
+      "reason": "Covers existing inbox and delivery behavior outside group filtering."
+    },
+    {
+      "control": "b09-delivery-doors",
+      "kind": "regression",
+      "reason": "Covers existing inbox and delivery behavior outside group filtering."
+    },
+    {
+      "control": "b09-redrive-selection-api",
+      "kind": "regression",
+      "reason": "Covers existing inbox and delivery behavior outside group filtering."
+    },
+    {
+      "control": "b09-redrive-audit-api",
+      "kind": "regression",
+      "reason": "Covers existing inbox and delivery behavior outside group filtering."
+    },
+    {
+      "control": "snooze-transit",
+      "kind": "regression",
+      "reason": "Covers existing inbox and delivery behavior outside group filtering."
+    },
+    {
+      "control": "schedule-rest",
+      "kind": "regression",
+      "reason": "Covers existing inbox and delivery behavior outside group filtering."
+    },
+    {
+      "control": "reaction-inbox",
+      "kind": "regression",
+      "reason": "Covers existing inbox and delivery behavior outside group filtering."
+    },
+    {
+      "control": "wait-cap",
+      "kind": "regression",
+      "reason": "Covers existing inbox and delivery behavior outside group filtering."
+    },
+    {
+      "control": "wait-listen",
+      "kind": "regression",
+      "reason": "Covers existing inbox and delivery behavior outside group filtering."
+    },
+    {
+      "control": "wait-shutdown",
+      "kind": "regression",
+      "reason": "Covers existing inbox and delivery behavior outside group filtering."
+    }
+  ]
+}

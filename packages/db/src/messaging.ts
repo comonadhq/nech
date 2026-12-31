@@ -500,6 +500,7 @@ export interface ThreadMessagesRecord {
 }
 
 export interface SearchMessagesQuery {
+  readonly groupPrefix?: string | undefined;
   readonly query: string;
   readonly conversationId?: ConversationId | undefined;
   readonly senderParticipantId?: ParticipantId | undefined;
@@ -3798,6 +3799,9 @@ export async function searchMessagesInTx(
   }
 
   const conditions = [
+    query.groupPrefix === undefined
+      ? undefined
+      : sql`util.channel_group_matches_prefix(${channels.groupPath},${query.groupPrefix})`,
     eq(messages.workspaceId, principal.workspaceId),
     isNull(messages.deletedAt),
     sql`(
@@ -4276,8 +4280,19 @@ export async function pollInboxInTx(
         },
       };
   }
+  const inGroup = (
+    id: typeof inboxItems.conversationId | typeof preference.conversationId,
+  ) =>
+    query.groupPrefix === undefined
+      ? undefined
+      : sql`${id} in (
+          select conversation_id from public.channels
+          where workspace_id = ${principal.workspaceId}::uuid
+            and util.channel_group_matches_prefix(group_path, ${query.groupPrefix})
+        )`;
   const recipient = and(
     eq(inboxItems.workspaceId, principal.workspaceId),
+    inGroup(inboxItems.conversationId),
     eq(inboxItems.recipientParticipantId, principal.participantId),
   );
   if (wait?.startAtLatest) {
@@ -4384,6 +4399,7 @@ export async function pollInboxInTx(
           .where(
             and(
               ownPreference(principal),
+              inGroup(preference.conversationId),
               sql`${preference.snoozedUntil} > now()`,
             ),
           )

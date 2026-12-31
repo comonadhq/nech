@@ -18,6 +18,7 @@ test("[control:sandbox-doors] one conversation, no delegation, immediate revocat
       const a = await o.chat(o.alice, bot),
         b = await o.chat(o.alice, bot);
       await f.admin`update public.conversations set kind='public_channel' where id=${b}`;
+      await f.admin`update public.channels set group_path='ops/billing' where conversation_id in (${a},${b})`;
       const visible = await f.post(null, a),
         hidden = await f.post(null, b);
       const owner = signHumanTestJwt(f.user),
@@ -116,6 +117,10 @@ test("[control:sandbox-doors] one conversation, no delegation, immediate revocat
       expect((await read(token, b)).ok).toBe(false);
       for (const url of [
         "/v1/workspace-shell",
+        "/v1/workspace-shell?groupPrefix=ops",
+        "/v1/messages/search?query=history&groupPrefix=ops",
+        "/v1/inbox?groupPrefix=ops",
+        "/v1/inbox/wait?timeoutSeconds=0&afterCursor=0&groupPrefix=ops",
         "/v1/messages/search?query=history",
         "/v1/inbox",
         "/v1/inbox/wait?timeoutSeconds=0&afterCursor=0",
@@ -124,6 +129,7 @@ test("[control:sandbox-doors] one conversation, no delegation, immediate revocat
         expect(response.status, url).toBe(200);
         const text = await response.text();
         expect(text).not.toContain(b);
+        if (url.includes("workspace-shell?")) expect(text).toContain(a);
         expect(text).not.toContain(hidden.id);
       }
       const body = {

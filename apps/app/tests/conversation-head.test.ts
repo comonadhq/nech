@@ -18,6 +18,7 @@ const channel = (
 ): OpenChat => ({
   kind: "channel",
   channel: {
+    groupPath: null,
     conversationId: "office",
     kind,
     name: "Office",

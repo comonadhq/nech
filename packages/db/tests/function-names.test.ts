@@ -46,6 +46,7 @@ describe("the functions with no search path of their own", () => {
     expect(found).toEqual(
       [
         "author_of_text",
+        "channel_group_matches_prefix",
         "describe_facts",
         "find_reply_to_question",
         "open_disagreement",

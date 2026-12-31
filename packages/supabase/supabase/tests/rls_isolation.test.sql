@@ -1,6 +1,6 @@
 begin;
 
-select plan(1385);
+select plan(1391);
 
 savepoint sandbox;
 grant usage on schema extensions to nech_tenant;
@@ -14,6 +14,9 @@ insert into public.conversations(id,workspace_id,kind) values
   ('75000000-0000-4000-8000-000000000005','75000000-0000-4000-8000-000000000001','public_channel');
 insert into public.channels(workspace_id,conversation_id,slug,name)
   select workspace_id,id,'room-'||id,'Invoices' from public.conversations where workspace_id='75000000-0000-4000-8000-000000000001';
+select is((select count(*) from public.channels where workspace_id='75000000-0000-4000-8000-000000000001' and group_path is null),2::bigint,'existing channels are ungrouped');
+select throws_ok($$update public.channels set group_path='ops//billing' where workspace_id='75000000-0000-4000-8000-000000000001'$$,'23514',null,'empty segment');
+update public.channels set group_path='ops/billing' where workspace_id='75000000-0000-4000-8000-000000000001';
 insert into public.conversation_members(workspace_id,conversation_id,participant_id,role)
   select workspace_id,id,'75000000-0000-4000-8000-000000000002','member' from public.conversations where workspace_id='75000000-0000-4000-8000-000000000001';
 insert into private.credentials(id,workspace_id,participant_id,connection_id,principal_kind,token_prefix,token_hash,scopes,allowed_conversation_ids,expires_at)
@@ -27,6 +30,10 @@ set local nech.connection_id='75000000-0000-4000-8000-000000000003';
 set local nech.credential_id='75000000-0000-4000-8000-000000000006';
 set local nech.principal_kind='machine';
 set local nech.allowed_conversation_ids='75000000-0000-4000-8000-000000000005';
+select is((select count(*) from public.channels where util.channel_group_matches_prefix(group_path,'ops/')),1::bigint,'[control:group-rls] same group does not extend sandbox');
+select is((select count(*) from private.list_discoverable_public_channels_v2()),0::bigint,'sandbox discovery excludes other channels');
+select ok(not util.channel_group_matches_prefix('ops-legacy','ops'),'whole segments');
+select ok(not util.channel_group_matches_prefix('ops/billing','%'),'no wildcards');
 select is((select count(*) from public.channels),1::bigint,'[control:sandbox-rls] a public Channel stays hidden even with a different hint');
 select is((select count(*) from public.conversations),1::bigint,'[control:sandbox-rls] one Conversation');
 select is((select count(*) from public.conversation_members),1::bigint,'[control:sandbox-rls] one membership');

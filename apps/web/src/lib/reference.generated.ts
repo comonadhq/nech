@@ -17799,7 +17799,7 @@ export const REFERENCE = {
       "/v1/messages/search": {
         "get": {
           "operationId": "messages.search",
-          "description": "Search live Messages across accessible Conversations using scoped PostgreSQL full-text search",
+          "description": "Search live Messages across accessible Conversations using full-text search. Set groupPrefix to search a group and its subgroups.",
           "security": [
             {
               "bearerAuth": []
@@ -17824,6 +17824,14 @@ export const REFERENCE = {
                 "type": "string",
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
                 "format": "uuid"
+              }
+            },
+            {
+              "name": "groupPrefix",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string"
               }
             },
             {
@@ -21974,7 +21982,7 @@ export const REFERENCE = {
       "/v1/workspace-shell": {
         "get": {
           "operationId": "workspaces.shell",
-          "description": "Load the active Nech Workspace shell, accessible channels, DMs, members, and recent messages",
+          "description": "Load the active Nech Workspace shell, accessible channels, DMs, members, and recent messages. Set groupPrefix to see joined channels in a group and its subgroups.",
           "security": [
             {
               "bearerAuth": []
@@ -22010,6 +22018,14 @@ export const REFERENCE = {
                 "type": "string",
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
                 "format": "uuid"
+              }
+            },
+            {
+              "name": "groupPrefix",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string"
               }
             },
             {
@@ -22188,6 +22204,16 @@ export const REFERENCE = {
                         "items": {
                           "type": "object",
                           "properties": {
+                            "groupPath": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "conversationId": {
                               "type": "string",
                               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -22260,6 +22286,7 @@ export const REFERENCE = {
                             }
                           },
                           "required": [
+                            "groupPath",
                             "conversationId",
                             "slug",
                             "name",
@@ -22281,6 +22308,16 @@ export const REFERENCE = {
                         "items": {
                           "type": "object",
                           "properties": {
+                            "groupPath": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "conversationId": {
                               "type": "string",
                               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -22310,6 +22347,7 @@ export const REFERENCE = {
                             }
                           },
                           "required": [
+                            "groupPath",
                             "conversationId",
                             "slug",
                             "name",
@@ -22637,6 +22675,16 @@ export const REFERENCE = {
                           {
                             "type": "object",
                             "properties": {
+                              "groupPath": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "conversationId": {
                                 "type": "string",
                                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -22709,6 +22757,7 @@ export const REFERENCE = {
                               }
                             },
                             "required": [
+                              "groupPath",
                               "conversationId",
                               "slug",
                               "name",
@@ -22743,6 +22792,16 @@ export const REFERENCE = {
                               "channel": {
                                 "type": "object",
                                 "properties": {
+                                  "groupPath": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
                                   "conversationId": {
                                     "type": "string",
                                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -22815,6 +22874,7 @@ export const REFERENCE = {
                                   }
                                 },
                                 "required": [
+                                  "groupPath",
                                   "conversationId",
                                   "slug",
                                   "name",
@@ -25409,7 +25469,7 @@ export const REFERENCE = {
       "/v1/channels": {
         "post": {
           "operationId": "channels.create",
-          "description": "Create a public or private Channel in the Workspace",
+          "description": "Create a public or private Channel. Use groupPath for up to three levels such as clients/acme.",
           "security": [
             {
               "bearerAuth": []
@@ -25439,6 +25499,16 @@ export const REFERENCE = {
                     "title": "ConversationMembershipResponse",
                     "type": "object",
                     "properties": {
+                      "groupPath": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "conversationId": {
                         "type": "string",
                         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -25516,6 +25586,7 @@ export const REFERENCE = {
                       }
                     },
                     "required": [
+                      "groupPath",
                       "conversationId",
                       "kind",
                       "slug",
@@ -25564,6 +25635,9 @@ export const REFERENCE = {
                   "title": "CreateChannelInput",
                   "type": "object",
                   "properties": {
+                    "groupPath": {
+                      "type": "string"
+                    },
                     "slug": {
                       "type": "string",
                       "minLength": 1,
@@ -25615,7 +25689,7 @@ export const REFERENCE = {
         },
         "patch": {
           "operationId": "channels.update",
-          "description": "Update a Channel slug, name, or purpose",
+          "description": "Update a Channel slug, name, purpose or groupPath. Set groupPath to null to remove the group.",
           "security": [
             {
               "bearerAuth": []
@@ -25645,6 +25719,16 @@ export const REFERENCE = {
                     "title": "ConversationMembershipResponse",
                     "type": "object",
                     "properties": {
+                      "groupPath": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "conversationId": {
                         "type": "string",
                         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -25722,6 +25806,7 @@ export const REFERENCE = {
                       }
                     },
                     "required": [
+                      "groupPath",
                       "conversationId",
                       "kind",
                       "slug",
@@ -25770,6 +25855,16 @@ export const REFERENCE = {
                   "title": "UpdateChannelInput",
                   "type": "object",
                   "properties": {
+                    "groupPath": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "conversationId": {
                       "type": "string",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -25843,6 +25938,16 @@ export const REFERENCE = {
                     "title": "ConversationMembershipResponse",
                     "type": "object",
                     "properties": {
+                      "groupPath": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "conversationId": {
                         "type": "string",
                         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -25920,6 +26025,7 @@ export const REFERENCE = {
                       }
                     },
                     "required": [
+                      "groupPath",
                       "conversationId",
                       "kind",
                       "slug",
@@ -25994,6 +26100,16 @@ export const REFERENCE = {
                     "title": "ConversationMembershipResponse",
                     "type": "object",
                     "properties": {
+                      "groupPath": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "conversationId": {
                         "type": "string",
                         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -26071,6 +26187,7 @@ export const REFERENCE = {
                       }
                     },
                     "required": [
+                      "groupPath",
                       "conversationId",
                       "kind",
                       "slug",
@@ -26272,6 +26389,16 @@ export const REFERENCE = {
                     "title": "ConversationMembershipResponse",
                     "type": "object",
                     "properties": {
+                      "groupPath": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "conversationId": {
                         "type": "string",
                         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -26349,6 +26476,7 @@ export const REFERENCE = {
                       }
                     },
                     "required": [
+                      "groupPath",
                       "conversationId",
                       "kind",
                       "slug",
@@ -26477,6 +26605,16 @@ export const REFERENCE = {
                     "title": "ConversationMembershipResponse",
                     "type": "object",
                     "properties": {
+                      "groupPath": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "conversationId": {
                         "type": "string",
                         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -26554,6 +26692,7 @@ export const REFERENCE = {
                       }
                     },
                     "required": [
+                      "groupPath",
                       "conversationId",
                       "kind",
                       "slug",
@@ -26626,6 +26765,16 @@ export const REFERENCE = {
                     "title": "ConversationMembershipResponse",
                     "type": "object",
                     "properties": {
+                      "groupPath": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "conversationId": {
                         "type": "string",
                         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -26703,6 +26852,7 @@ export const REFERENCE = {
                       }
                     },
                     "required": [
+                      "groupPath",
                       "conversationId",
                       "kind",
                       "slug",
@@ -27157,6 +27307,16 @@ export const REFERENCE = {
                     "title": "ConversationMembershipResponse",
                     "type": "object",
                     "properties": {
+                      "groupPath": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "conversationId": {
                         "type": "string",
                         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -27234,6 +27394,7 @@ export const REFERENCE = {
                       }
                     },
                     "required": [
+                      "groupPath",
                       "conversationId",
                       "kind",
                       "slug",
@@ -27336,6 +27497,16 @@ export const REFERENCE = {
                     "title": "ConversationMembershipResponse",
                     "type": "object",
                     "properties": {
+                      "groupPath": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "conversationId": {
                         "type": "string",
                         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -27413,6 +27584,7 @@ export const REFERENCE = {
                       }
                     },
                     "required": [
+                      "groupPath",
                       "conversationId",
                       "kind",
                       "slug",
@@ -30658,7 +30830,7 @@ export const REFERENCE = {
       "/v1/inbox/wait": {
         "get": {
           "operationId": "inbox.wait",
-          "description": "Wait up to 55 seconds for new Inbox items after an optional cursor, optionally narrowed to one Conversation or thread or by label (key=value). Ignores your own messages and returns nextCursor for the next wait. Omit afterCursor to start now. Use a separate cursor for each filter. The default wait is 25 seconds. Set timeoutSeconds to 0 for one immediate check. A thread requires conversationId.",
+          "description": "Wait up to 55 seconds for new Inbox items after an optional cursor, optionally narrowed to one Conversation or thread, by groupPrefix or by label (key=value). Ignores your own messages and returns nextCursor for the next wait. Omit afterCursor to start now. Use a separate cursor for each filter. The default wait is 25 seconds. Set timeoutSeconds to 0 for one immediate check. A thread requires conversationId.",
           "security": [
             {
               "bearerAuth": []
@@ -30692,6 +30864,14 @@ export const REFERENCE = {
                 "type": "string",
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
                 "format": "uuid"
+              }
+            },
+            {
+              "name": "groupPrefix",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string"
               }
             },
             {
@@ -32386,7 +32566,7 @@ export const REFERENCE = {
       "/v1/inbox": {
         "get": {
           "operationId": "inbox.poll",
-          "description": "Poll the authenticated Participant's ordered Inbox items after a monotonic inboxCursor, with optional unreadOnly and thread label (key=value) filters. Use snoozedOnly to see snoozed items instead. Muted replies appear only when they mention you",
+          "description": "Poll the authenticated Participant's ordered Inbox items after a monotonic inboxCursor, with optional groupPrefix, unreadOnly and thread label (key=value) filters. Use snoozedOnly to see snoozed items instead. Muted replies appear only when they mention you",
           "security": [
             {
               "bearerAuth": []
@@ -32410,6 +32590,14 @@ export const REFERENCE = {
               "schema": {
                 "type": "string",
                 "pattern": "^(?:0|[1-9][0-9]{0,17}|[1-8][0-9]{18}|9[01][0-9]{17}|92[01][0-9]{16}|922[0-2][0-9]{15}|9223[0-2][0-9]{14}|92233[0-6][0-9]{13}|922337[01][0-9]{12}|92233720[0-2][0-9]{10}|922337203[0-5][0-9]{9}|9223372036[0-7][0-9]{8}|92233720368[0-4][0-9]{7}|922337203685[0-3][0-9]{6}|9223372036854[0-6][0-9]{5}|92233720368547[0-6][0-9]{4}|922337203685477[0-4][0-9]{3}|9223372036854775[0-7][0-9]{2}|922337203685477580[0-7])$"
+              }
+            },
+            {
+              "name": "groupPrefix",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string"
               }
             },
             {
@@ -82322,7 +82510,7 @@ export const REFERENCE = {
     },
     {
       "name": "messages_search",
-      "description": "Search live Messages across accessible Conversations using scoped PostgreSQL full-text search",
+      "description": "Search live Messages across accessible Conversations using full-text search. Set groupPrefix to search a group and its subgroups.",
       "scope": [
         "messages:read"
       ],
@@ -82331,6 +82519,9 @@ export const REFERENCE = {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "SearchMessagesInput",
         "properties": {
+          "groupPrefix": {
+            "type": "string"
+          },
           "query": {
             "type": "string",
             "minLength": 1,
@@ -82361,7 +82552,7 @@ export const REFERENCE = {
     },
     {
       "name": "workspaces_shell",
-      "description": "Load the active Nech Workspace shell, accessible channels, DMs, members, and recent messages",
+      "description": "Load the active Nech Workspace shell, accessible channels, DMs, members, and recent messages. Set groupPrefix to see joined channels in a group and its subgroups.",
       "scope": [
         "messages:read"
       ],
@@ -82370,6 +82561,9 @@ export const REFERENCE = {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "WorkspaceShellInput",
         "properties": {
+          "groupPrefix": {
+            "type": "string"
+          },
           "channelSlug": {
             "type": "string",
             "minLength": 1,
@@ -82463,7 +82657,7 @@ export const REFERENCE = {
     },
     {
       "name": "channels_create",
-      "description": "Create a public or private Channel in the Workspace",
+      "description": "Create a public or private Channel. Use groupPath for up to three levels such as clients/acme.",
       "scope": [
         "channels:write"
       ],
@@ -82472,6 +82666,9 @@ export const REFERENCE = {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "CreateChannelInput",
         "properties": {
+          "groupPath": {
+            "type": "string"
+          },
           "slug": {
             "type": "string",
             "minLength": 1,
@@ -82520,7 +82717,7 @@ export const REFERENCE = {
     },
     {
       "name": "channels_update",
-      "description": "Update a Channel slug, name, or purpose",
+      "description": "Update a Channel slug, name, purpose or groupPath. Set groupPath to null to remove the group.",
       "scope": [
         "channels:write"
       ],
@@ -82529,6 +82726,16 @@ export const REFERENCE = {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "UpdateChannelInput",
         "properties": {
+          "groupPath": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "conversationId": {
             "type": "string",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|[fF]{8}-[fF]{4}-[fF]{4}-[fF]{4}-[fF]{12})$",
@@ -83104,7 +83311,7 @@ export const REFERENCE = {
     },
     {
       "name": "inbox_wait",
-      "description": "Wait up to 55 seconds for new Inbox items after an optional cursor, optionally narrowed to one Conversation or thread or by label (key=value). Ignores your own messages and returns nextCursor for the next wait",
+      "description": "Wait up to 55 seconds for new Inbox items after an optional cursor, optionally narrowed to one Conversation or thread, by groupPrefix or by label (key=value). Ignores your own messages and returns nextCursor for the next wait",
       "scope": [
         "messages:read"
       ],
@@ -83113,6 +83320,9 @@ export const REFERENCE = {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "InboxWaitInput",
         "properties": {
+          "groupPrefix": {
+            "type": "string"
+          },
           "label": {
             "type": "string"
           },
@@ -83149,7 +83359,7 @@ export const REFERENCE = {
     },
     {
       "name": "inbox_poll",
-      "description": "Poll the authenticated Participant's ordered Inbox items after a monotonic inboxCursor, with optional unreadOnly and thread label (key=value) filters. Use snoozedOnly to see snoozed items instead. Muted replies appear only when they mention you",
+      "description": "Poll the authenticated Participant's ordered Inbox items after a monotonic inboxCursor, with optional groupPrefix, unreadOnly and thread label (key=value) filters. Use snoozedOnly to see snoozed items instead. Muted replies appear only when they mention you",
       "scope": [
         "messages:read"
       ],
@@ -83158,6 +83368,9 @@ export const REFERENCE = {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "InboxPollInput",
         "properties": {
+          "groupPrefix": {
+            "type": "string"
+          },
           "label": {
             "type": "string"
           },
@@ -87364,6 +87577,47 @@ export const REFERENCE = {
       "idempotencyKey": false
     },
     {
+      "id": "channels.create",
+      "method": "POST",
+      "path": "/v1/channels",
+      "scopes": [
+        "channels:write"
+      ],
+      "requiredInputFields": [
+        "slug",
+        "name"
+      ],
+      "inputFields": [
+        "slug",
+        "name",
+        "purpose",
+        "kind",
+        "groupPath"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": false
+    },
+    {
+      "id": "channels.update",
+      "method": "PATCH",
+      "path": "/v1/channels",
+      "scopes": [
+        "channels:write"
+      ],
+      "requiredInputFields": [
+        "conversationId"
+      ],
+      "inputFields": [
+        "conversationId",
+        "slug",
+        "name",
+        "purpose",
+        "groupPath"
+      ],
+      "readsOutputFields": [],
+      "idempotencyKey": false
+    },
+    {
       "id": "workspaces.shell",
       "method": "GET",
       "path": "/v1/workspace-shell",
@@ -87373,10 +87627,14 @@ export const REFERENCE = {
       "requiredInputFields": [],
       "inputFields": [
         "messageLimit",
-        "channelSlug"
+        "channelSlug",
+        "groupPrefix"
       ],
       "readsOutputFields": [
         "/channels",
+        "/channels/*/conversationId",
+        "/channels/*/groupPath",
+        "/channels/*/archivedAt",
         "/discoverableChannels",
         "/activeConversation/kind",
         "/activeConversation/channel/conversationId",
@@ -87622,7 +87880,8 @@ export const REFERENCE = {
         "query",
         "conversationId",
         "senderParticipantId",
-        "limit"
+        "limit",
+        "groupPrefix"
       ],
       "readsOutputFields": [],
       "idempotencyKey": false
@@ -87706,7 +87965,8 @@ export const REFERENCE = {
         "unreadOnly",
         "limit",
         "label",
-        "snoozedOnly"
+        "snoozedOnly",
+        "groupPrefix"
       ],
       "readsOutputFields": [
         "/nextCursor"
@@ -87728,7 +87988,8 @@ export const REFERENCE = {
         "unreadOnly",
         "limit",
         "label",
-        "timeoutSeconds"
+        "timeoutSeconds",
+        "groupPrefix"
       ],
       "readsOutputFields": [
         "/changed",

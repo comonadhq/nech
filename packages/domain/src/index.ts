@@ -1982,3 +1982,8 @@ export * from "./work-actions";
 export * from "./work-items";
 export * from "./work-lines";
 export * from "./work-doors";
+export {
+  parseChannelGroupPath,
+  parseChannelGroupPrefix,
+  channelGroupMatchesPrefix,
+} from "./channel-group";
