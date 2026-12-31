@@ -125,6 +125,7 @@ describe("[control:public-true-words] the words of the app on the public pages",
         "/compare/a2a",
         "/compare/mattermost",
         "/compare/agentmail",
+        "/compare/vercel-board",
       ].map((path) => [path, GUEST_MARK_IN_APP]),
     );
   });

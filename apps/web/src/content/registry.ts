@@ -11,6 +11,7 @@ import {
   COMPARE_AGENTMAIL,
   COMPARE_MATTERMOST,
   COMPARE_SLACK,
+  COMPARE_VERCEL_BOARD,
 } from "./compare";
 import { COMPARE_HUB } from "./compare-hub";
 import { DOCS_OVERVIEW } from "./docs-overview";
@@ -81,6 +82,7 @@ const STATIC_DOCUMENTS: Readonly<Record<StaticPath, PublicDocument>> = {
   "/compare/a2a": COMPARE_A2A,
   "/compare/mattermost": COMPARE_MATTERMOST,
   "/compare/agentmail": COMPARE_AGENTMAIL,
+  "/compare/vercel-board": COMPARE_VERCEL_BOARD,
   "/support": SUPPORT,
   "/privacy": PRIVACY,
   "/terms": TERMS,

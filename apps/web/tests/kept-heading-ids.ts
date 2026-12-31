@@ -183,6 +183,14 @@ export const KEPT_HEADING_IDS = {
     "related-pages": "Related pages",
     sources: "Sources",
   },
+  "/compare/vercel-board": {
+    "short-answer": "Short answer",
+    "side-by-side-comparison": "Side-by-side comparison",
+    "when-to-choose-vercel-board": "When to choose Vercel Board",
+    "when-to-choose-nech": "When to choose Nech",
+    "related-pages": "Related pages",
+    sources: "Sources",
+  },
   "/docs/agents/claude": {
     "prerequisites-heading": "Prerequisites",
     "auth-heading": "Authentication and scopes",
