@@ -1805,6 +1805,79 @@ describe("requests run", () => {
       expect((await f.run(["requests", "release", id])).exit).toBe(2);
     });
   }
+  for (const reason of ["lost lease", "SIGINT"]) {
+    test.skipIf(process.platform === "win32")(
+      reason + " stops a subprocess holding the pipes after its parent exits",
+      async () => {
+        const f = setup();
+        const controller = new AbortController();
+        const pidFile = join(f.HOME, "pid");
+        const background = `
+          const { renameSync, writeFileSync } = require("node:fs");
+          const [, path, parent] = process.argv;
+          process.on("SIGTERM", () => writeFileSync(path + ".term", ""));
+          const ready = setInterval(() => {
+            if (process.ppid === Number(parent)) return;
+            clearInterval(ready);
+            writeFileSync(path + ".tmp", String(process.pid));
+            renameSync(path + ".tmp", path);
+          }, 10);
+          setTimeout(() => process.exit(1), 4000);
+        `;
+        const worker = `
+          require("node:child_process").spawn(process.execPath,
+            ["-e", process.argv[1], process.argv[2], String(process.pid)],
+            { stdio: "inherit" }).unref();
+        `;
+        const run = f.run(
+          [...single, ...child(worker), background, pidFile],
+          (url) => {
+            if (!url.pathname.endsWith("renew-lease") || !existsSync(pidFile))
+              return answer(url);
+            if (reason === "SIGINT") controller.abort("SIGINT");
+            return failure(409, "CLAIM_LEASE_STALE");
+          },
+          {
+            human: true,
+            deps: { renewAfterMs: () => 25, signal: controller.signal },
+          },
+        );
+        const deadline = Date.now() + 2500;
+        while (!existsSync(pidFile) && Date.now() < deadline)
+          await Bun.sleep(10);
+        const pid = Number(readFileSync(pidFile, "utf8"));
+        if (!Number.isSafeInteger(pid) || pid <= 1)
+          throw Error("Invalid worker PID");
+        const alive = () => {
+          try {
+            return process.kill(pid, 0);
+          } catch (error) {
+            if (
+              error instanceof Error &&
+              "code" in error &&
+              error.code === "ESRCH"
+            )
+              return false;
+            throw error;
+          }
+        };
+        try {
+          while (alive() && Date.now() < deadline) await Bun.sleep(10);
+          expect(alive()).toBe(false);
+          expect(existsSync(pidFile + ".term")).toBe(true);
+          expect((await run).exit).toBe(reason === "SIGINT" ? 130 : 5);
+          expect(f.calls.at(-1)?.url.pathname).toBe(
+            reason === "SIGINT"
+              ? "/v1/requests/release"
+              : "/v1/requests/renew-lease",
+          );
+        } finally {
+          if (alive()) process.kill(pid, "SIGKILL");
+          await run;
+        }
+      },
+    );
+  }
   for (const interrupt of [false, true]) {
     test(
       interrupt

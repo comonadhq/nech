@@ -130,6 +130,15 @@ function lostLease() {
   });
 }
 
+function signalGroup(pid: number, signal: NodeJS.Signals | 0): boolean {
+  try {
+    return process.kill(-pid, signal);
+  } catch (error) {
+    if (isObject(error) && error.code === "ESRCH") return false;
+    throw error;
+  }
+}
+
 async function work(
   session: ClaimSession,
   options: RunOptions,
@@ -139,7 +148,9 @@ async function work(
 ) {
   let lease = initial;
   const { signal } = session;
+  const detached = process.platform !== "win32";
   const child = spawn(options.command, options.args, {
+    detached,
     stdio: ["ignore", "pipe", "pipe"],
     env: workerEnvironment(detail, requestId, lease, session.now()),
   });
@@ -151,14 +162,23 @@ async function work(
   });
   let closing = false;
   let lost = false;
+  const group = detached ? child.pid : undefined;
+  let escalation: Promise<void> | undefined;
   let killTimer: NodeJS.Timeout | undefined;
   let timer: NodeJS.Timeout | undefined;
   let expiry: NodeJS.Timeout | undefined;
   let renewing: Promise<void> | undefined;
   function stop() {
-    if (closing || killTimer) return;
-    child.kill(signal.reason === "SIGINT" ? "SIGINT" : "SIGTERM");
-    killTimer = setTimeout(() => child.kill("SIGKILL"), 1000);
+    if (closing || escalation) return;
+    if (group === undefined) child.kill("SIGTERM");
+    else if (!signalGroup(group, "SIGTERM")) return;
+    escalation = new Promise<void>((resolve) => {
+      killTimer = setTimeout(() => {
+        if (group === undefined) child.kill("SIGKILL");
+        else signalGroup(group, "SIGKILL");
+        resolve();
+      }, 1000);
+    });
   }
   function lose() {
     lost = true;
@@ -204,6 +224,8 @@ async function work(
   );
   closing = true;
   clearTimeout(timer);
+  if (escalation && group !== undefined && signalGroup(group, 0))
+    await escalation;
   clearTimeout(killTimer);
   await renewing;
   clearTimeout(expiry);
