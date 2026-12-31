@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { listMcpEventDefinitions } from "@nech/domain";
 import { REFERENCE } from "../apps/web/src/lib/reference.generated";
 import { runCli } from "../packages/sdk/cli/src/cli";
 import {
@@ -26,10 +27,33 @@ test("[control:portable-skill] an installed skill leads to every reference", () 
 
 test("[control:portable-skill-tools] the skill uses published MCP tools and contains only portable links and examples", () => {
   const published = new Set<string>(REFERENCE.mcpTools.map(({ name }) => name));
+  const catalog = listMcpEventDefinitions(
+    [
+      "messages:read",
+      "knowledge:read",
+      "approvals:read",
+      "handoffs:read",
+      "requests:read",
+    ],
+    "full",
+  );
+  const eventTerms = new Set(
+    catalog.flatMap(({ name, inputSchema }) => [
+      name,
+      ...Object.keys(inputSchema.properties ?? {}).flatMap((key) => [
+        key,
+        "arguments." + key,
+      ]),
+    ]),
+  );
   for (const path of markdownFiles(folder)) {
     const text = read(path);
     const names =
-      text.match(/\b(?:whoami|[a-z][a-z0-9]*(?:_[a-z0-9]+)+)\b/g) ?? [];
+      text
+        .replace(/`([a-z_.]+)`/g, (code: string, term: string) =>
+          eventTerms.has(term) ? "" : code,
+        )
+        .match(/\b(?:whoami|[a-z][a-z0-9]*(?:_[a-z0-9]+)+)\b/g) ?? [];
     expect(
       names.filter((name) => !published.has(name)),
       path,

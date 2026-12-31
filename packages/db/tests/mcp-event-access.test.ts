@@ -14,6 +14,8 @@ import {
 } from "@nech/auth";
 import {
   claimMcpEventDelivery,
+  type McpEventNameDb,
+  listPendingAnswersInTx,
   completeMcpEventDelivery,
   createConnection,
   createPgCredentialLookupStore,
@@ -41,6 +43,7 @@ import {
   must,
   type Fixture,
 } from "./b17-schema-counts.test";
+import { office, ask, answer, decide } from "./pending-messages-fixture";
 import { WORKER_RUNTIME_URL } from "./test-env";
 
 const RESOURCE = "http://127.0.0.1:3701/mcp";
@@ -194,6 +197,8 @@ function createEvents(f: Fixture, workerDb: ReturnType<typeof createRlsDb>) {
     principal: Subscriber,
     address = "one",
     hold: () => Promise<void> = async () => {},
+    eventName: McpEventNameDb = "message.created",
+    conversationId = f.conv,
   ) {
     const secret = randomBytes(32);
     const now = Date.now();
@@ -204,14 +209,14 @@ function createEvents(f: Fixture, workerDb: ReturnType<typeof createRlsDb>) {
         cipher,
         {
           id: subscriptionId(principal, address),
-          eventName: "message.created",
-          conversationId: f.conv,
+          eventName,
+          conversationId,
           canonicalArgumentsJson: "{}",
           callbackUrl: `https://hooks.example.com/${address}?key=${address}`,
           callbackHost: "hooks.example.com",
           secretBytes: secret,
           secretSha256: createHash("sha256").update(secret).digest("hex"),
-          boundScopes: ["messages:read"],
+          boundScopes: principal.scopes,
           refreshBefore: new Date(now + 3_000_000),
           expiresAt: new Date(now + 3_600_000),
           nowMs: now,
@@ -228,7 +233,10 @@ function createEvents(f: Fixture, workerDb: ReturnType<typeof createRlsDb>) {
 
   async function announce() {
     const posted = await f.post();
-    const outboxId = must(parseOutboxId(posted.outbox));
+    return expand(posted.outbox);
+  }
+  async function expand(id: string) {
+    const outboxId = must(parseOutboxId(id));
     const actor = must(
       await authorizeWorkerOutbox(
         createPgCredentialLookupStore(workerDb),
@@ -279,6 +287,7 @@ function createEvents(f: Fixture, workerDb: ReturnType<typeof createRlsDb>) {
     subscribe,
     subscribed,
     announce,
+    expand,
     events,
   };
 }
@@ -890,4 +899,174 @@ test("[control:event-access-lock] during the Read-Only Lock a client ends its su
     const [deleted] = await e.f
       .admin`select outcome from private.finalize_workspace_deletion_in_tx(${e.f.ws})`;
     expect(deleted).toEqual({ outcome: "finalized" });
+  }));
+
+test("[control:event-questions] only the recipient and requester get the question and published answer respectively", () =>
+  withEvents(async (e) => {
+    const { f } = e;
+    const { alice, ai, chat, guest } = await office(f);
+    const recipient = await ai(alice);
+    const room = await chat(alice, recipient);
+    const requester = await guest(room);
+    for (const who of [alice, recipient, requester]) {
+      for (const name of [
+        "knowledge_request.received",
+        "knowledge_request.answered",
+      ] as const) {
+        expect(
+          must(await e.subscribe(who.principal, name, undefined, name, room))
+            .kind,
+        ).toBe("ok");
+      }
+    }
+    const question = await ask(f, requester, recipient, room);
+    const outboxes = async () =>
+      f.admin<
+        { id: string; kind: string }[]
+      >`select o.id,m.kind from public.outbox_events o join public.messages m on m.workspace_id=o.workspace_id and m.id=o.message_id where m.knowledge_request_id=${question.id} order by m.sequence`;
+    const origin = first(await outboxes());
+    const received = await e.expand(origin.id);
+    expect(received.count).toBe(1);
+    expect(
+      await received.claim(recipient.principal, "knowledge_request.received"),
+    ).toMatchObject({
+      kind: "claimed",
+      delivery: { knowledgeRequestId: question.id, payloadMode: "full" },
+    });
+    expect((await answer(f, recipient, question.id, "Friday"))._tag).toBe(
+      "WaitsForPerson",
+    );
+    expect([...(await outboxes())]).toEqual([origin]);
+    expect(
+      await decide(
+        f,
+        alice,
+        first(
+          must(
+            await withRlsTransaction(f.db, alice.principal, (tx) =>
+              listPendingAnswersInTx(tx, 50),
+            ),
+          ),
+        ),
+      ),
+    ).toBe("sent");
+    const released = first(
+      (await outboxes()).filter((row) => row.kind === "knowledge_response"),
+    );
+    const answered = await e.expand(released.id);
+    expect(answered.count).toBe(1);
+    expect(
+      await answered.claim(requester.principal, "knowledge_request.answered"),
+    ).toMatchObject({
+      kind: "claimed",
+      delivery: {
+        knowledgeRequestId: question.id,
+        payloadMode: "pointer",
+        messageBlocks: null,
+      },
+    });
+  }));
+
+test("[control:event-scopes] a narrowed token stops expansion and a queued delivery", () =>
+  withEvents(async (e) => {
+    const principal = await e.token(await e.connection());
+    await e.subscribed(principal);
+    const queued = await e.announce();
+    await e.f
+      .admin`update private.credentials set scopes=array['messages:send'] where id=${principal.credentialId}`;
+    expect((await e.announce()).count).toBe(0);
+    expect(await queued.claim(principal)).toMatchObject({
+      kind: "dead_lettered",
+      reason: "unauthorized",
+    });
+  }));
+
+test("[control:event-legacy] the old worker can claim a message from the new database", () =>
+  withEvents(async (e) => {
+    await e.subscribed(await e.token(await e.connection()));
+    const posted = await e.f.post();
+    await e.expand(posted.outbox);
+    const row = first(
+      await e.f.admin<
+        { id: string }[]
+      >`select id from private.mcp_event_deliveries where outbox_event_id=${posted.outbox}`,
+    );
+    const claim = await e.f.worker(
+      posted.outbox,
+      (tx) =>
+        tx`select * from private.claim_mcp_event_delivery_in_tx(${row.id})`,
+    );
+    expect(first(claim)).toMatchObject({
+      outcome: "claimed",
+      event_name: "message.created",
+    });
+    expect(first(claim)).not.toHaveProperty("approval_id");
+  }));
+
+test("[control:event-preflight] a guest cannot distinguish a hidden thread, another conversation or a missing root", () =>
+  withEvents(async (e) => {
+    const { f } = e;
+    const hidden = await f.post();
+    const { principal } = await f.joinContact({ scopes: ["messages:read"] });
+    const visible = await f.post();
+    const reply = await f.post(visible.id);
+    const other = await f.post(null, await f.channel());
+    const check = async (threadRootMessageId: typeof hidden.id) =>
+      must(
+        await preflightMcpEventSubscription(f.db, principal, {
+          id: subscriptionId(principal, "test"),
+          eventName: "message.created",
+          conversationId: f.conv,
+          boundScopes: principal.scopes,
+          threadRootMessageId,
+        }),
+      );
+    expect(await check(visible.id)).toEqual({ kind: "ok" });
+    for (const row of [hidden, reply, other])
+      expect(await check(row.id)).toEqual({ kind: "conversation_unavailable" });
+    for (const actor of [principal, await e.token(await e.connection())]) {
+      for (const eventName of [
+        "knowledge_request.received",
+        "knowledge_request.answered",
+        "approval.decided",
+      ] as const) {
+        expect(
+          must(
+            await preflightMcpEventSubscription(f.db, actor, {
+              id: subscriptionId(actor, "check"),
+              eventName,
+              conversationId: f.conv,
+              boundScopes: ["knowledge:read", "approvals:read"],
+            }),
+          ),
+        ).toEqual({ kind: "forbidden" });
+      }
+    }
+  }));
+
+test("[control:event-legacy-subscribe] the previous prepare and commit signatures keep the unfiltered defaults", () =>
+  withEvents(async (e) => {
+    const { f } = e;
+    const id = subscriptionId(f.human, "old");
+    const owner = ownerKeyForMcpPrincipal(f.human);
+    await f.tenant(async (tx) => {
+      expect(
+        first(
+          await tx`select outcome from private.prepare_mcp_event_subscription_in_tx(${id},${owner},'message.created',${f.conv},array['messages:read'])`,
+        ),
+      ).toEqual({ outcome: "ok" });
+      expect(
+        first(
+          await tx`select outcome from private.commit_mcp_event_subscription_in_tx(
+ ${id},${owner},array['messages:read'],'full','message.created',${f.conv},'{}','https://example.com/events','example.com',
+ repeat('a',64),'k1',decode(repeat('01',12),'hex'),decode(repeat('02',32),'hex'),decode(repeat('03',16),'hex'),
+ false,null,null,null,null,null,null,now()+interval '30 minutes',now()+interval '1 hour')`,
+        ),
+      ).toEqual({ outcome: "ok" });
+    });
+    expect(
+      first(
+        await f.admin`select thread_root_message_id, roots_only from private.mcp_event_subscriptions where id=${id}`,
+      ),
+    ).toEqual({ thread_root_message_id: null, roots_only: false });
   }));

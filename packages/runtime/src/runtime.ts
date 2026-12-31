@@ -5871,6 +5871,9 @@ export function createProcessRuntime(
               id: subscriptionId,
               eventName: parsed.value.name,
               conversationId: parsed.value.arguments.conversationId ?? null,
+              threadRootMessageId:
+                parsed.value.arguments.threadRootMessageId ?? null,
+              rootsOnly: parsed.value.arguments.rootsOnly ?? false,
               boundScopes: principal.scopes,
             }),
           catch: (error) =>
@@ -6105,6 +6108,9 @@ export function createProcessRuntime(
               id: subscriptionId,
               eventName: parsed.value.name,
               conversationId: parsed.value.arguments.conversationId ?? null,
+              threadRootMessageId:
+                parsed.value.arguments.threadRootMessageId ?? null,
+              rootsOnly: parsed.value.arguments.rootsOnly ?? false,
               canonicalArgumentsJson: parsed.value.canonicalArgumentsJson,
               callbackUrl: parsed.value.destination.canonicalUrl,
               callbackHost: parsed.value.destination.hostname,

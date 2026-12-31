@@ -550,3 +550,92 @@ describe("MCP Events domain rules", () => {
     }
   });
 });
+
+test("[control:event-thread-identity] message filters keep old identities and round-trip through unsubscribe", () => {
+  const conversation_id = "00000000-0000-4000-8000-000000000020";
+  const thread_root_message_id = "00000000-0000-4000-8000-000000000021";
+  const delivery = {
+    mode: "webhook",
+    url: "https://example.com/event",
+    secret: makeWhsec(32),
+  };
+  for (const name of ["message.created", "message.mentioned"] as const) {
+    for (const [args, canonical] of [
+      [{}, {}],
+      [{ roots_only: false }, {}],
+      [{ conversation_id }, { conversation_id }],
+      [{ conversation_id, roots_only: false }, { conversation_id }],
+      [{ roots_only: true }, { roots_only: true }],
+      [
+        { thread_root_message_id, conversation_id, roots_only: false },
+        { conversation_id, thread_root_message_id },
+      ],
+    ] as const) {
+      const params = { name, arguments: args, delivery };
+      const canonicalArgumentsJson = JSON.stringify(canonical);
+      expect(parseMcpEventSubscribeParams(params)).toMatchObject({
+        ok: true,
+        value: { canonicalArgumentsJson },
+      });
+      expect(parseMcpEventUnsubscribeParams(params)).toMatchObject({
+        ok: true,
+        value: { canonicalArgumentsJson },
+      });
+      if (
+        name === "message.created" &&
+        !("thread_root_message_id" in canonical) &&
+        !("roots_only" in canonical)
+      ) {
+        expect(
+          deriveMcpEventSubscriptionId({
+            workspaceId: "ws1",
+            ownerKey: "owner1",
+            canonicalUrl: delivery.url,
+            name,
+            canonicalArgumentsJson,
+          }),
+        ).toBe(
+          "conversation_id" in canonical
+            ? "sub_d632e38f0bc99097537f53816e74962e"
+            : "sub_7c5a78c8b4ad36df7a53e8bd620a90d8",
+        );
+      }
+    }
+    for (const args of [
+      { thread_root_message_id },
+      { conversation_id, thread_root_message_id, roots_only: true },
+      { conversation_id, thread_root_message_id: "bad" },
+      { roots_only: 1 },
+      { roots_only: null },
+      { root: true },
+    ]) {
+      const params = { name, arguments: args, delivery };
+      expect(parseMcpEventSubscribeParams(params).ok).toBe(false);
+      expect(parseMcpEventUnsubscribeParams(params).ok).toBe(false);
+    }
+  }
+  for (const name of [
+    "knowledge_request.received",
+    "knowledge_request.answered",
+    "approval.decided",
+    "request.assigned",
+    "handoff.assigned",
+  ]) {
+    expect(
+      parseMcpEventSubscribeParams({
+        name,
+        delivery,
+        arguments: { conversation_id },
+      }).ok,
+    ).toBe(true);
+    for (const args of [
+      { roots_only: false },
+      { roots_only: true },
+      { conversation_id, thread_root_message_id },
+    ]) {
+      expect(
+        parseMcpEventSubscribeParams({ name, delivery, arguments: args }).ok,
+      ).toBe(false);
+    }
+  }
+});

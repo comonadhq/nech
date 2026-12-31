@@ -1,0 +1,232 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/mcp-event-filters.md"],
+  "tests": [
+    "packages/domain/tests/mcp-events.test.ts",
+    "tests/mcp-events-category.test.ts",
+    "packages/db/tests/mcp-event-access.test.ts",
+    "apps/worker/tests/mcp-events.test.ts",
+    "apps/api/tests/mcp-events.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "EVENTS-01",
+      "controls": [
+        "event-thread-identity",
+        "event-api-filters",
+        "event-threads",
+        "mcp-wire-capabilities",
+        "mcp-wire-validation",
+        "mcp-wire-subscribe"
+      ]
+    },
+    {
+      "criterion": "EVENTS-02",
+      "controls": [
+        "event-catalog",
+        "event-question-webhooks",
+        "event-questions",
+        "event-decisions"
+      ]
+    },
+    {
+      "criterion": "EVENTS-03",
+      "controls": [
+        "event-legacy",
+        "event-legacy-subscribe",
+        "event-scopes",
+        "event-preflight",
+        "mcp-auth-api",
+        "event-access-life",
+        "event-access-retry"
+      ]
+    }
+  ],
+  "exemptions": [
+    {
+      "control": "mcp-events-subscription",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "mcp-events-delivery",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "mcp-events-egress",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "mcp-category-id-left",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "mcp-category-id-right",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "mcp-category-assoc",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "event-access-sign-in",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "event-access-expiry",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "event-access-guest-token",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "event-access-rotate",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "event-access-refresh",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "event-access-other-client",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "event-access-end-time",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "event-access-audit",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "event-access-audit-entity",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "event-access-audit-error",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "event-access-limit",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "event-access-principal",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "event-access-race",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "event-access-race-refresh",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "event-access-race-open-refresh",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "event-access-race-guest",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "event-access-race-turn",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "event-access-many-tokens",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "event-access-audit-reason",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "event-access-lock",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "mcp-outbox-zero-targets",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "mcp-outbox-events",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "mcp-comp-restore",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "mcp-deliv-egress",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "mcp-deliv-policy",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "mcp-comp-redaction",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "mcp-wire-verify",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "mcp-auth-adapter",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "mcp-comp-readonly",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "event-access-person",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    },
+    {
+      "control": "mcp-rot-outbound",
+      "kind": "regression",
+      "reason": "The shared suite also checks existing subscription, signing and delivery behavior."
+    }
+  ]
+}

@@ -1,0 +1,276 @@
+{
+  "version": 1,
+  "change": "mcp-event-filters",
+  "base": "fd2fb3d8a440e8385f6a5e543e2b2435fafff43e",
+  "scope": [
+    {
+      "path": ".astack/archive/inbox-wait.json",
+      "obligation": "EVENTS-01"
+    },
+    {
+      "path": ".astack/mcp-event-filters-links.json",
+      "obligation": "EVENTS-01"
+    },
+    {
+      "path": ".astack/proof/inbox-wait.json",
+      "obligation": "EVENTS-01"
+    },
+    {
+      "path": ".astack/proof/mcp-event-filters.json",
+      "obligation": "EVENTS-01"
+    },
+    {
+      "path": "apps/api/tests/b22-doors.test.ts",
+      "obligation": "EVENTS-01"
+    },
+    {
+      "path": "apps/api/tests/mcp-events.test.ts",
+      "obligation": "EVENTS-01"
+    },
+    {
+      "path": "apps/web/src/content/communication.ts",
+      "obligation": "EVENTS-02"
+    },
+    {
+      "path": "apps/web/src/content/page-dates.generated.ts",
+      "obligation": "EVENTS-02"
+    },
+    {
+      "path": "apps/worker/tests/mcp-events.test.ts",
+      "obligation": "EVENTS-02"
+    },
+    {
+      "path": "docs/plans/mcp-event-filters.md",
+      "obligation": "EVENTS-01"
+    },
+    {
+      "path": "formal/McpEventFilters.cfg",
+      "obligation": "EVENTS-01"
+    },
+    {
+      "path": "formal/McpEventFilters.tla",
+      "obligation": "EVENTS-01"
+    },
+    {
+      "path": "packages/db/src/mcp-events.ts",
+      "obligation": "EVENTS-03"
+    },
+    {
+      "path": "packages/db/src/schema/mcp-events.ts",
+      "obligation": "EVENTS-03"
+    },
+    {
+      "path": "packages/db/tests/b02-oversight.test.ts",
+      "obligation": "EVENTS-03"
+    },
+    {
+      "path": "packages/db/tests/b09-delivery-inbox.test.ts",
+      "obligation": "EVENTS-03"
+    },
+    {
+      "path": "packages/db/tests/b17-schema-counts.test.ts",
+      "obligation": "EVENTS-03"
+    },
+    {
+      "path": "packages/db/tests/b19-governance-sql.test.ts",
+      "obligation": "EVENTS-03"
+    },
+    {
+      "path": "packages/db/tests/b20-adapters-sql.test.ts",
+      "obligation": "EVENTS-03"
+    },
+    {
+      "path": "packages/db/tests/b24-rollout.test.ts",
+      "obligation": "EVENTS-03"
+    },
+    {
+      "path": "packages/db/tests/mcp-event-access.test.ts",
+      "obligation": "EVENTS-03"
+    },
+    {
+      "path": "packages/db/tests/rls-pool.test.ts",
+      "obligation": "EVENTS-03"
+    },
+    {
+      "path": "packages/domain/src/mcp-events.ts",
+      "obligation": "EVENTS-01"
+    },
+    {
+      "path": "packages/domain/tests/mcp-events.test.ts",
+      "obligation": "EVENTS-01"
+    },
+    {
+      "path": "packages/runtime/src/mcp-events-worker.ts",
+      "obligation": "EVENTS-02"
+    },
+    {
+      "path": "packages/runtime/src/runtime.ts",
+      "obligation": "EVENTS-01"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270201000100_mcp_event_filters.sql",
+      "obligation": "EVENTS-03"
+    },
+    {
+      "path": "packages/supabase/supabase/migrations/20270201000200_mcp_event_filters_validate.sql",
+      "obligation": "EVENTS-03"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zz_mcp_event_filters.sql",
+      "obligation": "EVENTS-03"
+    },
+    {
+      "path": "packages/supabase/supabase/schemas/99zza_mcp_event_filters_validate.sql",
+      "obligation": "EVENTS-03"
+    },
+    {
+      "path": "packages/supabase/supabase/tests/rls_isolation.test.sql",
+      "obligation": "EVENTS-03"
+    },
+    {
+      "path": "skills/nech/references/personal-agents.md",
+      "obligation": "EVENTS-02"
+    },
+    {
+      "path": "tests/mcp-events-category.test-d.ts",
+      "obligation": "EVENTS-01"
+    },
+    {
+      "path": "tests/mcp-events-category.test.ts",
+      "obligation": "EVENTS-01"
+    },
+    {
+      "path": "tests/public-agent-skill.test.ts",
+      "obligation": "EVENTS-01"
+    }
+  ],
+  "domain": {
+    "context": "Communication",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/mcp-event-filters.md#domain-and-effects",
+    "aggregate": {
+      "path": "packages/domain/src/mcp-events.ts",
+      "symbol": "McpEventArguments"
+    },
+    "terms": [
+      "MCP Event Subscription",
+      "Message",
+      "Thread",
+      "Knowledge Request",
+      "Approval"
+    ],
+    "invariants": [
+      {
+        "name": "A queued Message matches the Thread filter.",
+        "modelRef": "ThreadOnly"
+      },
+      {
+        "name": "Only a published Message reaches the intended recipient.",
+        "modelRef": "PublishedOnly"
+      },
+      {
+        "name": "A worker claims a Delivery only while access holds.",
+        "modelRef": "AccessAtClaim"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0025-mcp-events-and-imported-outbound-secrets.md",
+        "decision": "D1"
+      },
+      {
+        "file": "docs/adr/0025-mcp-events-and-imported-outbound-secrets.md",
+        "decision": "D3"
+      },
+      {
+        "file": "docs/adr/0057-the-api-remembers-the-parameter-types-that-postgresql-gave.md",
+        "decision": "D2"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/mcp-event-filters-links.json",
+      "criteria": ["EVENTS-01", "EVENTS-02", "EVENTS-03"]
+    }
+  },
+  "abstraction": {
+    "hides": "The worker resolves the recipient from the published Message and checks live access again when it claims a Delivery.",
+    "callersKnow": [
+      "Choose a filter and verify each webhook signature. The event identifies the record to read."
+    ],
+    "deletionTest": "Checking access only at subscription would allow a queued delivery to outlive a permission.",
+    "alternatives": [
+      {
+        "name": "Match drafts",
+        "rejectedBecause": "A person can reject the draft before publication."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "packages/db/src/mcp-events.ts",
+          "symbol": "expandMcpEventsOutboxInTx"
+        },
+        "modelAction": "Expand"
+      },
+      {
+        "concrete": {
+          "path": "packages/db/src/mcp-events.ts",
+          "symbol": "claimMcpEventDeliveryInTx"
+        },
+        "modelAction": "Claim"
+      }
+    ],
+    "omitted": [
+      "Database tests exercise guest history windows, token refresh and the previous function signatures."
+    ]
+  },
+  "model": {
+    "module": "formal/McpEventFilters.tla",
+    "config": "formal/McpEventFilters.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One subscription and one candidate, two Threads, three filter modes and access that can end before claim."
+    ],
+    "fairness": [],
+    "invariants": ["TypeOK", "ThreadOnly", "PublishedOnly", "AccessAtClaim"],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/McpEventFilters.tla",
+      "action": "Expand",
+      "original": "/\\ Matches",
+      "replacement": "/\\ TRUE",
+      "defect": "N01: Skip the Thread filter.",
+      "expect": {
+        "kind": "invariant",
+        "name": "ThreadOnly"
+      }
+    },
+    {
+      "file": "formal/McpEventFilters.tla",
+      "action": "Expand",
+      "original": "/\\ kind # \"held\"",
+      "replacement": "/\\ TRUE",
+      "defect": "N02: Deliver a draft.",
+      "expect": {
+        "kind": "invariant",
+        "name": "PublishedOnly"
+      }
+    },
+    {
+      "file": "formal/McpEventFilters.tla",
+      "action": "Claim",
+      "original": "/\\ access",
+      "replacement": "/\\ TRUE",
+      "defect": "N03: Claim after access ends.",
+      "expect": {
+        "kind": "invariant",
+        "name": "AccessAtClaim"
+      }
+    }
+  ],
+  "limits": [
+    "The model represents membership, scope and visibility by one access flag. It covers safety up to claim, without network timing or retries."
+  ]
+}

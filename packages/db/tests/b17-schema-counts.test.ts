@@ -40,6 +40,10 @@ import { test, expect } from "bun:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import postgres from "postgres";
+import {
+  mcpEventSubscriptions,
+  mcpEventDeliveries,
+} from "../src/schema/mcp-events";
 import { publicSchema } from "../src/schema/workspaces";
 import { getTableConfig } from "drizzle-orm/pg-core";
 
@@ -55,8 +59,18 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       tables: 74,
       roles: 25,
       owners: 21,
-      migrations: 73,
+      migrations: 75,
     });
+    for (const table of [mcpEventSubscriptions, mcpEventDeliveries]) {
+      const { schema, name, columns } = getTableConfig(table);
+      expect(schema).toBe("private");
+      const live = await admin<
+        { column_name: string; is_nullable: string }[]
+      >`select column_name,is_nullable from information_schema.columns where table_schema='private' and table_name=${name} order by column_name`;
+      expect(live.map((c) => [c.column_name, c.is_nullable === "NO"])).toEqual(
+        columns.map((c) => [c.name, c.notNull]).sort(),
+      );
+    }
     expect(Object.keys(publicSchema)).toHaveLength(44);
     const actions = Object.fromEntries(
       getTableConfig(publicSchema.invitations).foreignKeys.map((key) => [
@@ -82,7 +96,21 @@ test("[control:b17-schema-counts] [control:b23-sql-counts] the additive migratio
       readdirSync(join(root, "migrations")).filter((name) =>
         name.endsWith(".sql"),
       ),
-    ).toHaveLength(73);
+    ).toHaveLength(75);
+    expect(
+      readFileSync(join(root, "schemas/99zz_mcp_event_filters.sql")),
+    ).toEqual(
+      readFileSync(
+        join(root, "migrations/20270201000100_mcp_event_filters.sql"),
+      ),
+    );
+    expect(
+      readFileSync(join(root, "schemas/99zza_mcp_event_filters_validate.sql")),
+    ).toEqual(
+      readFileSync(
+        join(root, "migrations/20270201000200_mcp_event_filters_validate.sql"),
+      ),
+    );
     expect(
       readFileSync(join(root, "schemas/99zy_facts_in_one_statement.sql")),
     ).toEqual(
