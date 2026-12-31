@@ -1,4 +1,5 @@
 import { expect } from "@playwright/test";
+import { parseDeliveryList } from "../src/lib/channel-sync";
 import { assertZeroAxeViolations, choose, test } from "./support/harness";
 import { addAi, joinGeneral, say } from "./support/ai";
 
@@ -123,7 +124,63 @@ for (const theme of ["light", "dark"] as const) {
       await dialog.getByRole("button", { name: "Keep in Nech only" }).click();
       await expect(dialog.getByText("Skipped")).toBeVisible();
       await expect(dialog.getByText("Queued")).toBeVisible();
+      const older = button("Load older deliveries");
+      await expect(older).toHaveCount(0);
       await check("Delivery history");
+      await button("Destinations").click();
+      const history = parseDeliveryList(
+        await board.alice.api("channel-syncs/deliveries"),
+      );
+      const [latest, previous] = history?.items ?? [];
+      if (!latest || !previous) throw new Error("Expected both deliveries");
+      const full = Array.from({ length: 99 }, () => ({
+        ...latest,
+        id: crypto.randomUUID(),
+        messageId: crypto.randomUUID(),
+        status: "sent",
+      }));
+      const release = Promise.withResolvers<void>();
+      const offsets: string[] = [];
+      const deliveryPath = "**/channel-syncs/deliveries?**";
+      await page.route(deliveryPath, async (route) => {
+        const params = new URL(route.request().url()).searchParams;
+        if (params.has("status")) return route.continue();
+        expect(params.get("syncId")).toBe(latest.syncId);
+        const offset = params.get("offset") ?? "0";
+        if (offset === "0")
+          return route.fulfill({ json: { items: [latest, ...full] } });
+        offsets.push(offset);
+        if (offsets.length === 1) {
+          await release.promise;
+          return route.fulfill({ status: 503 });
+        }
+        const response = await route.fetch();
+        expect(await response.json()).toEqual({ items: [] });
+        return route.fulfill({ json: { items: [full.at(-1), previous] } });
+      });
+      await button("Deliveries").click();
+      const rows = dialog.getByRole("listitem");
+      await expect(rows).toHaveCount(100);
+      await expect(older).toBeVisible();
+      await older.click();
+      try {
+        await expect(button("Loading older deliveries…")).toBeDisabled();
+      } finally {
+        release.resolve();
+      }
+      await expect(dialog.getByRole("alert")).toContainText(
+        "Nech could not load older deliveries.",
+      );
+      await expect(rows).toHaveCount(100);
+      await check("Delivery history retry");
+      await button("Try again").click();
+      await expect(rows).toHaveCount(101);
+      await expect(rows.first()).toContainText("Skipped");
+      await expect(rows.last()).toContainText("Queued");
+      expect(offsets).toEqual(["100", "100"]);
+      await expect(older).toHaveCount(0);
+      await check("Older deliveries");
+      await page.unroute(deliveryPath);
       await button("Destinations").click();
       await choose(page, "AI messages", "Keep AI posts in Nech");
       await expect(

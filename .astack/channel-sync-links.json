@@ -28,7 +28,13 @@
     },
     {
       "criterion": "SYNC-02",
-      "controls": ["sync-policy", "sync-queue", "sync-composer", "sync-owner"]
+      "controls": [
+        "sync-policy",
+        "sync-queue",
+        "sync-composer",
+        "sync-history",
+        "sync-owner"
+      ]
     },
     {
       "criterion": "SYNC-03",

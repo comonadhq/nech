@@ -6,6 +6,8 @@ import {
   settle,
 } from "./support/typing-tab";
 import {
+  deliveryHistory,
+  nextDeliveryOffset,
   hasOutbound,
   parseDeliveryList,
   parseSyncList,
@@ -49,20 +51,8 @@ test("[control:sync-visibility] only active sending destinations offer an intern
   expect(waitingLabel(3)).toBe("3 AI messages waiting to share");
 });
 
-test("[control:sync-responses] refuse unknown fields before caching destinations or deliveries", () => {
-  const id = crypto.randomUUID();
-  const sync = {
-    id,
-    conversationId: id,
-    displayName: "Flowers",
-    provider: "slack",
-    direction: "outbound",
-    status: "active",
-    aiSyncMode: "hold",
-    team: false,
-    targetRef: "C0123456789",
-  } as const;
-  const delivery = {
+function sampleDelivery(id: string) {
+  return {
     id,
     conversationId: id,
     syncId: id,
@@ -76,6 +66,42 @@ test("[control:sync-responses] refuse unknown fields before caching destinations
     lastFailureCode: null,
     status: "awaiting_approval",
   } as const;
+}
+
+test("[control:sync-history] advance by full pages and show an overlapping delivery only once", () => {
+  const id = crypto.randomUUID();
+  const latest = sampleDelivery(id);
+  const destination = { id, conversationId: id };
+  const first = Array.from({ length: 100 }, () => ({
+    ...latest,
+    id: crypto.randomUUID(),
+  }));
+  const oldest = { ...latest, id: crypto.randomUUID() };
+  const short = [...first.slice(-1), oldest];
+  expect(nextDeliveryOffset(0, first.length)).toBe(100);
+  expect(nextDeliveryOffset(100, first.length)).toBe(200);
+  expect(nextDeliveryOffset(100, short.length)).toBeUndefined();
+  expect(nextDeliveryOffset(0, 99)).toBeUndefined();
+  expect(nextDeliveryOffset(0, 0)).toBeUndefined();
+  expect(
+    deliveryHistory([{ items: first }, { items: short }], destination),
+  ).toEqual([...first, oldest]);
+});
+
+test("[control:sync-responses] refuse unknown fields before caching destinations or deliveries", () => {
+  const id = crypto.randomUUID();
+  const sync = {
+    id,
+    conversationId: id,
+    displayName: "Flowers",
+    provider: "slack",
+    direction: "outbound",
+    status: "active",
+    aiSyncMode: "hold",
+    team: false,
+    targetRef: "C0123456789",
+  } as const;
+  const delivery = sampleDelivery(id);
   expect(parseSyncList({ items: [sync] })).toEqual({ items: [sync] });
   expect(parseDeliveryList({ items: [delivery] })).toEqual({
     items: [delivery],

@@ -37,6 +37,9 @@ above the composer or **Deliveries** in **Channel sync**. A manager, Workspace
 owner, admin or Agent Owner can choose **Approve & share** or **Keep in Nech
 only**. Approval puts the copy in the queue.
 
+**Deliveries** shows the newest 100 deliveries for each destination. Choose
+**Load older deliveries** to see the next page for that destination.
+
 ### Group channels
 
 In Create channel or Channel settings, enter a group such as `clients/acme`.

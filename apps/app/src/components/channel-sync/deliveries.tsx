@@ -1,6 +1,7 @@
 "use client";
 import { Alert, AlertDescription, Badge, Button, announce } from "@nech/ui";
 import {
+  useInfiniteQuery,
   useIsMutating,
   useMutation,
   useQueries,
@@ -10,8 +11,10 @@ import {
 import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
+  deliveryHistory,
   deliveryStates,
   hasOutbound,
+  nextDeliveryOffset,
   parseDeliveryList,
   providers,
   waitingLabel,
@@ -144,7 +147,6 @@ export function Deliveries({
   sync: Sync;
   history?: boolean;
 }) {
-  const [expanded, setExpanded] = useState(false);
   const client = useQueryClient();
   const { lastSequence, conversationId } = sync.channel;
   const { id: workspaceId } = sync.view.workspace;
@@ -160,15 +162,117 @@ export function Deliveries({
       ],
     });
   }, [client, workspaceId, participant, conversationId, lastSequence]);
+  if (!history) return <WaitingDeliveries sync={sync} />;
+  return (
+    <div className="mb-1 min-h-0 min-w-0 space-y-3 overflow-y-auto">
+      {sync.destinations.length ? (
+        sync.destinations.map((destination) => (
+          <DestinationHistory
+            key={destination.id}
+            sync={sync}
+            destination={destination}
+          />
+        ))
+      ) : (
+        <p className="text-sm text-ink-secondary">No deliveries to show.</p>
+      )}
+    </div>
+  );
+}
+
+function DestinationHistory({
+  sync,
+  destination,
+}: {
+  sync: Sync;
+  destination: Destination;
+}) {
+  const query = useInfiniteQuery({
+    queryKey: [...sync.key, "deliveries", destination.id, "history"],
+    initialPageParam: 0,
+    queryFn: ({ signal, pageParam }) =>
+      readSync(
+        sync.base +
+          "/deliveries?syncId=" +
+          destination.id +
+          "&offset=" +
+          pageParam,
+        signal,
+        parseDeliveryList,
+      ),
+    getNextPageParam: (page, _, offset) =>
+      nextDeliveryOffset(offset, page.items.length),
+    refetchInterval: 30000,
+    gcTime: 0,
+  });
+  const items = deliveryHistory(query.data?.pages ?? [], destination);
+  const loadOlder = () => void query.fetchNextPage();
+  const target =
+    sync.destinations.length > 1 ? (
+      <span className="sr-only">
+        {" "}
+        for {destination.displayName} ({destination.targetRef})
+      </span>
+    ) : null;
+  return (
+    <div className="space-y-2">
+      {query.isError && !query.isFetchNextPageError ? (
+        <ReadError retry={() => void query.refetch()} />
+      ) : null}
+      {items.length ? (
+        <ul className="space-y-2">
+          {items.map((item) => (
+            <DeliveryRow
+              key={item.id}
+              sync={sync}
+              item={item}
+              destination={destination}
+              history
+            />
+          ))}
+        </ul>
+      ) : !query.isError ? (
+        <p className="text-sm text-ink-secondary [overflow-wrap:anywhere]">
+          {sync.destinations.length > 1 ? destination.displayName + ": " : ""}
+          {query.isPending ? "Checking deliveries…" : "No deliveries to show."}
+        </p>
+      ) : null}
+      {query.isFetchNextPageError ? (
+        <Alert tone="danger">
+          <AlertDescription>
+            Nech could not load older deliveries.{" "}
+            <Button type="button" size="sm" variant="ghost" onClick={loadOlder}>
+              Try again{target}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : query.hasNextPage ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={query.isFetching}
+          onClick={loadOlder}
+        >
+          {query.isFetchingNextPage
+            ? "Loading older deliveries…"
+            : "Load older deliveries"}
+          {target}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+function WaitingDeliveries({ sync }: { sync: Sync }) {
+  const [expanded, setExpanded] = useState(false);
+  const { conversationId } = sync.channel;
   const results = useQueries({
     queries: sync.destinations.map(({ id }) => ({
-      queryKey: [...sync.key, "deliveries", id, history],
+      queryKey: [...sync.key, "deliveries", id, "awaiting_approval"],
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         readSync(
-          sync.base +
-            "/deliveries?syncId=" +
-            id +
-            (history ? "" : "&status=awaiting_approval"),
+          sync.base + "/deliveries?syncId=" + id + "&status=awaiting_approval",
           signal,
           parseDeliveryList,
         ),
@@ -183,16 +287,16 @@ export function Deliveries({
         (item) =>
           item.syncId === destination.id &&
           item.conversationId === conversationId &&
-          (history || item.status === "awaiting_approval"),
+          item.status === "awaiting_approval",
       )
       .map((item) => ({ item, destination }));
   });
   const failed = results.some((r) => r.isError);
-  if (!history && !rows.length && !failed) return null;
+  if (!rows.length && !failed) return null;
   return (
     <div className="mb-1 min-h-0 min-w-0 overflow-y-auto">
       {failed ? <ReadError retry={() => void sync.refresh()} /> : null}
-      {!history && rows.length ? (
+      {rows.length ? (
         <Button
           type="button"
           size="sm"
@@ -207,26 +311,15 @@ export function Deliveries({
           />
         </Button>
       ) : null}
-      {history && !rows.length && !failed ? (
-        <p className="text-sm text-ink-secondary">
-          {results.some((r) => r.isPending)
-            ? "Checking deliveries…"
-            : "No deliveries to show."}
-        </p>
-      ) : null}
-      {history || expanded ? (
-        <ul
-          className={
-            history ? "space-y-2" : "max-h-[32dvh] space-y-2 overflow-y-auto"
-          }
-        >
+      {expanded ? (
+        <ul className="max-h-[32dvh] space-y-2 overflow-y-auto">
           {rows.map(({ item, destination }) => (
             <DeliveryRow
               key={item.id}
               sync={sync}
               item={item}
               destination={destination}
-              history={history}
+              history={false}
             />
           ))}
         </ul>

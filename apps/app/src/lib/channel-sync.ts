@@ -74,6 +74,28 @@ export function waitingLabel(count: number) {
     : count + " AI messages waiting to share";
 }
 
+export function nextDeliveryOffset(offset: number, count: number) {
+  return count === 100 ? offset + count : undefined;
+}
+
+export function deliveryHistory(
+  pages: readonly ChannelSyncListDeliveriesResponseDto[],
+  destination: Pick<Destination, "id" | "conversationId">,
+) {
+  const rows = new Map<string, Delivery>();
+  for (const { items } of pages) {
+    for (const item of items) {
+      if (
+        item.syncId === destination.id &&
+        item.conversationId === destination.conversationId &&
+        !rows.has(item.id)
+      )
+        rows.set(item.id, item);
+    }
+  }
+  return [...rows.values()];
+}
+
 export const provider = oneOf("slack", "github", "linear");
 export const direction = oneOf("two_way", "outbound", "inbound");
 export const aiSyncMode = oneOf("hold", "auto", "skip");
