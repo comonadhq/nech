@@ -116,6 +116,53 @@ test("a queued delivery has no outbound payload after the channel is archived", 
     expect(delivery).toEqual({ payload: null });
   }));
 
+test("concurrent replies to an internal root lease only the first unlinked delivery", () =>
+  fixture(async (f) => {
+    const { alice } = await office(f);
+    const sync = await configure(f, alice, "create", {
+      conversationId: f.conv,
+      provider: "github",
+      targetRef: "owner/invoices",
+      displayName: "Sales",
+    });
+    if (!sync?.id) throw Error("no sync");
+    const root = await idOf(say(f, alice, f.conv, { syncExternal: false }));
+    await f.post(root);
+    await f.post(root);
+    await f.post(root);
+    const [earlier, later, last] = await f.admin<{ id: string }[]>`
+      select d.id from public.channel_sync_deliveries d
+      join public.messages m on m.id=d.message_id
+      where d.sync_id=${sync.id} order by m.sequence`;
+    if (!earlier || !later || !last) throw Error("missing replies");
+    const lease = async (id: string) =>
+      first(
+        await f.workerDb<{ token: string | null }[]>`
+        select private.lease_channel_sync_delivery(${f.ws},${id}) as token`,
+      ).token;
+
+    expect(await lease(last.id)).toBeNull();
+    const [second, token] = await Promise.all([
+      lease(later.id),
+      lease(earlier.id),
+    ]);
+    expect(second).toBeNull();
+    expect(token).toBeString();
+    expect(await lease(later.id)).toBeNull();
+    const [waiting] =
+      await f.admin`select status,attempt from public.channel_sync_deliveries where id=${later.id}`;
+    expect(waiting).toEqual({ status: "pending", attempt: 0 });
+    await f.workerDb`select private.finish_channel_sync_delivery(${f.ws},${earlier.id},${token},'{"id":"101","thread":"42"}')`;
+    const [next, concurrent] = await Promise.all([
+      lease(later.id),
+      lease(last.id),
+    ]);
+    expect(concurrent).toBeString();
+    const [reply] =
+      await f.workerDb`select private.read_channel_sync_delivery(${f.ws},${later.id},${next})->>'thread' as thread`;
+    expect(reply).toEqual({ thread: "42" });
+  }));
+
 test("a channel post and an inbound webhook both commit when the post holds the conversation", () =>
   fixture(async (f) => {
     const { syncId, apply } = await inboundWebhook(f);

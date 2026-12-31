@@ -1,4 +1,5 @@
 import { test, expect } from "bun:test";
+import type { MessageId } from "@nech/auth";
 import { createWorkerDb } from "@nech/runtime";
 import { channelSyncWorker } from "../src/channel-sync";
 import {
@@ -7,10 +8,15 @@ import {
   must,
 } from "../../../packages/db/tests/b17-schema-counts.test";
 import { WORKER_RUNTIME_URL } from "../../../packages/db/tests/test-env";
+import {
+  idOf,
+  office,
+  say,
+} from "../../../packages/db/tests/pending-messages-fixture";
 import { adapterApp } from "../../api/tests/b20-adapter-doors.test";
 
 const secret = "temporary-test-secret";
-async function queueGitHubPost(
+async function connectGitHub(
   f: Fixture,
   runtime: ReturnType<typeof adapterApp>["runtime"],
 ) {
@@ -29,7 +35,10 @@ async function queueGitHubPost(
       secret,
     }),
   );
-  const post = await f.post();
+}
+
+async function queuePost(f: Fixture, root?: MessageId) {
+  const post = await f.post(root);
   const [row] = await f.admin<
     { id: string }[]
   >`select id from public.channel_sync_deliveries where message_id=${post.id}`;
@@ -37,12 +46,65 @@ async function queueGitHubPost(
   return { workspaceId: f.ws, deliveryId: row.id };
 }
 
+test("concurrent replies to an internal root create one GitHub issue and comment on it", () =>
+  fixture(async (f) => {
+    const { runtime, secretCipher } = adapterApp(f);
+    const db = createWorkerDb(WORKER_RUNTIME_URL, 2);
+    try {
+      await connectGitHub(f, runtime);
+      const { alice } = await office(f);
+      const root = await idOf(say(f, alice, f.conv, { syncExternal: false }));
+      const earlier = await queuePost(f, root);
+      const later = await queuePost(f, root);
+      const creating = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const calls: string[] = [];
+      const worker = channelSyncWorker(db, secretCipher, async (_, request) => {
+        const call = calls.push(request.method + " " + request.path);
+        if (call === 1) {
+          creating.resolve();
+          await release.promise;
+        }
+        return {
+          status: 201,
+          headers: {},
+          body: Buffer.from(
+            JSON.stringify({
+              id: 100 + call,
+              number: request.path.endsWith("/issues") ? 41 + call : undefined,
+            }),
+          ),
+        };
+      });
+      const first = worker.run(earlier);
+      try {
+        await creating.promise;
+        await worker.run(later);
+      } finally {
+        release.resolve();
+        await first;
+      }
+      const issues = "POST /repos/owner/invoices/issues";
+      expect(calls).toEqual([issues]);
+      expect(await worker.due()).toContainEqual(later);
+      await worker.run(later);
+      expect(calls).toEqual([issues, issues + "/42/comments"]);
+      const [comment] =
+        await f.admin`select status,provider_message_id from public.channel_sync_deliveries where id=${later.deliveryId}`;
+      expect(comment).toEqual({ status: "sent", provider_message_id: "102" });
+    } finally {
+      await db.close();
+      await runtime.dispose();
+    }
+  }));
+
 test("[control:sync-retry] a provider refusal cannot store its response or a token, and only temporary errors retry", () =>
   fixture(async (f) => {
     const { runtime, secretCipher } = adapterApp(f);
     const db = createWorkerDb(WORKER_RUNTIME_URL);
     try {
-      const job = await queueGitHubPost(f, runtime);
+      await connectGitHub(f, runtime);
+      const job = await queuePost(f);
       const status = [429, 503, 403];
       const paths: string[] = [];
       const worker = channelSyncWorker(
@@ -123,7 +185,8 @@ test.each([
     const { runtime, secretCipher } = adapterApp(f);
     const db = createWorkerDb(WORKER_RUNTIME_URL);
     try {
-      const job = await queueGitHubPost(f, runtime);
+      await connectGitHub(f, runtime);
+      const job = await queuePost(f);
       const before = Date.now();
       const reset = String(Math.floor(before / 1000) + 180);
       const worker = channelSyncWorker(db, secretCipher, async () => ({

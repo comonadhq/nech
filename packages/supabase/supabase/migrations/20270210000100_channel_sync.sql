@@ -483,6 +483,7 @@ $$;
 create or replace function private.lease_channel_sync_delivery(w uuid,did uuid)
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare
+  candidate record;
   token uuid;
 begin
   perform set_config('nech.workspace_id',w::text,true);
@@ -490,6 +491,33 @@ begin
     where workspace_id=w and id=did and status='leased' and lease_expires_at<=now();
   update public.channel_sync_deliveries set status='dead_letter',dead_letter_reason='expired'
     where workspace_id=w and id=did and status='pending' and (expires_at<=now() or attempt>=6);
+  select d.sync_id,d.conversation_id,coalesce(m.thread_root_message_id,m.id) as root,m.sequence
+    into candidate
+    from public.channel_sync_deliveries d join public.messages m
+      on m.workspace_id=d.workspace_id and m.id=d.message_id
+    where d.workspace_id=w and d.id=did and d.status='pending' and d.next_attempt_at<=now()
+    for no key update of d skip locked;
+  if not found then return null; end if;
+
+  perform pg_catalog.pg_advisory_xact_lock(8892,pg_catalog.hashtext(candidate.sync_id::text || ':' || candidate.root::text));
+  if not exists (
+    select from public.channel_sync_thread_links
+    where workspace_id=w and sync_id=candidate.sync_id and thread_root_message_id=candidate.root
+  ) and exists (
+    select from public.messages m join public.channel_sync_deliveries other
+      on other.workspace_id=m.workspace_id and other.message_id=m.id and other.sync_id=candidate.sync_id
+    where m.workspace_id=w and m.conversation_id=candidate.conversation_id
+      and (m.id=candidate.root or m.thread_root_message_id=candidate.root)
+      and other.id<>did and (
+        (other.status='leased' and other.lease_expires_at>now())
+        or (other.status='pending' and m.sequence<candidate.sequence)
+      )
+  ) then
+    update public.channel_sync_deliveries set next_attempt_at=clock_timestamp()
+      where workspace_id=w and id=did and status='pending';
+    return null;
+  end if;
+
   update public.channel_sync_deliveries d set status='leased',attempt=attempt+1,lease_token=gen_random_uuid(),lease_expires_at=now()+interval '2 minutes'
     where workspace_id=w and id=did and status='pending' and next_attempt_at<=now()
       and exists(select from public.channel_syncs s where s.id=d.sync_id and s.workspace_id=w and s.status='active' and s.direction<>'inbound')
