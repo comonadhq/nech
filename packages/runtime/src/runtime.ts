@@ -245,6 +245,9 @@ import {
   type DeliveryAdminDomainFailure,
   type DestinationPolicyOptions,
   parseScheduleMessage,
+  type ChannelSyncListResponse,
+  type ChannelSyncListDeliveriesResponse,
+  type ChannelSyncReceipt,
   type ScheduleMessageResponse,
   type ListScheduledMessagesResponse,
   type CancelScheduledMessageResponse,
@@ -451,6 +454,13 @@ import {
   decodeDeleteMessageInput,
   decodePreviewMessageDeletionInput,
   decodeDisputeMemoryInput,
+  channelSyncCreateContract,
+  channelSyncListContract,
+  channelSyncUpdateContract,
+  channelSyncSetCredentialsContract,
+  channelSyncListDeliveriesContract,
+  channelSyncApproveDeliveryContract,
+  channelSyncRejectDeliveryContract,
   scheduleMessageContract,
   listScheduledMessagesContract,
   cancelScheduledMessageContract,
@@ -1339,7 +1349,7 @@ export function createRlsProcessLayer(
   options?: CreateRlsProcessLayerOptions,
 ): Layer.Layer<ProcessRuntimeServices> {
   return createProcessLayer(
-    makeUnitOfWorkLayer(rlsDb),
+    makeUnitOfWorkLayer(rlsDb, options?.secretCipher),
     makeWorkspaceBootstrapLayer(rlsDb, options?.billing?.mode),
     makeConnectionUnitOfWorkLayer(rlsDb, options?.secretCipher),
     makeDestinationResolverLayer({
@@ -1694,6 +1704,43 @@ export interface NechProcessRuntime extends PublicConnectMethods {
     rawInput: unknown,
     options?: RunPostMessageOptions,
   ) => Promise<Result<SendMessageResponse, PostMessageFailure>>;
+  readonly runChannelSyncCreate: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ChannelSyncReceipt, MessageOperationFailure>>;
+  readonly runChannelSyncList: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ChannelSyncListResponse, MessageOperationFailure>>;
+  readonly runChannelSyncUpdate: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ChannelSyncReceipt, MessageOperationFailure>>;
+  readonly runChannelSyncSetCredentials: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ChannelSyncReceipt, MessageOperationFailure>>;
+  readonly runChannelSyncListDeliveries: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<
+    Result<ChannelSyncListDeliveriesResponse, MessageOperationFailure>
+  >;
+  readonly runChannelSyncApproveDelivery: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ChannelSyncReceipt, MessageOperationFailure>>;
+  readonly runChannelSyncRejectDelivery: (
+    principal: ParticipantPrincipal,
+    rawInput: unknown,
+    options?: RunInvocationOptions,
+  ) => Promise<Result<ChannelSyncReceipt, MessageOperationFailure>>;
   readonly runScheduleMessage: (
     principal: ParticipantPrincipal,
     rawInput: unknown,
@@ -3662,6 +3709,109 @@ export function createProcessRuntime(
       );
     },
 
+    runChannelSyncCreate: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const input = yield* channelSyncCreateContract.decodeInput(rawInput);
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.writeChannelSync({
+            op: "create",
+            input,
+          });
+          return yield* channelSyncCreateContract.encodeOutput(result);
+        }),
+        "Channel sync failed",
+        options,
+      ),
+    runChannelSyncList: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const input = yield* channelSyncListContract.decodeInput(rawInput);
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.channelSyncList(input);
+          return yield* channelSyncListContract.encodeOutput(result);
+        }),
+        "Channel sync failed",
+        options,
+      ),
+    runChannelSyncUpdate: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const input = yield* channelSyncUpdateContract.decodeInput(rawInput);
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.writeChannelSync({
+            op: "update",
+            input,
+          });
+          return yield* channelSyncUpdateContract.encodeOutput(result);
+        }),
+        "Channel sync failed",
+        options,
+      ),
+    runChannelSyncSetCredentials: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const input =
+            yield* channelSyncSetCredentialsContract.decodeInput(rawInput);
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.writeChannelSync({
+            op: "setCredentials",
+            input,
+          });
+          return yield* channelSyncSetCredentialsContract.encodeOutput(result);
+        }),
+        "Channel sync failed",
+        options,
+      ),
+    runChannelSyncListDeliveries: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const input =
+            yield* channelSyncListDeliveriesContract.decodeInput(rawInput);
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.channelSyncListDeliveries(input);
+          return yield* channelSyncListDeliveriesContract.encodeOutput(result);
+        }),
+        "Channel sync failed",
+        options,
+      ),
+    runChannelSyncApproveDelivery: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const input =
+            yield* channelSyncApproveDeliveryContract.decodeInput(rawInput);
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.writeChannelSync({
+            op: "approveDelivery",
+            input,
+          });
+          return yield* channelSyncApproveDeliveryContract.encodeOutput(result);
+        }),
+        "Channel sync failed",
+        options,
+      ),
+    runChannelSyncRejectDelivery: (principal, rawInput, options) =>
+      runTenant(
+        principal,
+        Effect.gen(function* () {
+          const input =
+            yield* channelSyncRejectDeliveryContract.decodeInput(rawInput);
+          const messaging = yield* MessagingService;
+          const result = yield* messaging.writeChannelSync({
+            op: "rejectDelivery",
+            input,
+          });
+          return yield* channelSyncRejectDeliveryContract.encodeOutput(result);
+        }),
+        "Channel sync failed",
+        options,
+      ),
     runScheduleMessage: (principal, rawInput, options) =>
       runTenant(
         principal,

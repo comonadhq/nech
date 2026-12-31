@@ -481,6 +481,8 @@ export const messages = pgTable(
     workspaceId: uuid("workspace_id").notNull(),
     conversationId: uuid("conversation_id").notNull(),
     senderParticipantId: uuid("sender_participant_id").notNull(),
+    syncExternal: boolean("sync_external").notNull().default(true),
+    externalSyncId: uuid("external_sync_id"),
     senderHarness: text("sender_harness"),
     sequence: bigint("sequence", { mode: "bigint" }).notNull(),
     idempotencyKey: text("idempotency_key").notNull(),
@@ -3174,7 +3176,150 @@ export const workspaceExports = pgTable(
   ],
 );
 
+export const channelSyncs = pgTable(
+  "channel_syncs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    provider: text("provider").notNull(),
+    displayName: text("display_name").notNull(),
+    targetRef: text("target_ref").notNull(),
+    team: boolean("team").notNull().default(false),
+    direction: text("direction").notNull().default("two_way"),
+    aiSyncMode: text("ai_sync_mode").notNull().default("hold"),
+    status: text("status").notNull().default("active"),
+    createdByParticipantId: uuid("created_by_participant_id").notNull(),
+    updatedByParticipantId: uuid("updated_by_participant_id").notNull(),
+    disabledAt: timestamp("disabled_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    unique().on(t.workspaceId, t.id),
+    unique().on(t.workspaceId, t.conversationId, t.id),
+    foreignKey({
+      columns: [t.workspaceId, t.conversationId],
+      foreignColumns: [channels.workspaceId, channels.conversationId],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [t.workspaceId, t.createdByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [t.workspaceId, t.updatedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    uniqueIndex("channel_syncs_target_key")
+      .on(t.workspaceId, t.conversationId, t.provider, t.targetRef)
+      .where(sql`status <> 'disabled'`),
+  ],
+);
+export const channelSyncThreadLinks = pgTable(
+  "channel_sync_thread_links",
+  {
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    syncId: uuid("sync_id").notNull(),
+    threadRootMessageId: uuid("thread_root_message_id").notNull(),
+    externalThreadId: text("external_thread_id").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.workspaceId, t.syncId, t.threadRootMessageId] }),
+    unique().on(t.workspaceId, t.syncId, t.externalThreadId),
+    foreignKey({
+      columns: [t.workspaceId, t.conversationId, t.syncId],
+      foreignColumns: [
+        channelSyncs.workspaceId,
+        channelSyncs.conversationId,
+        channelSyncs.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [t.workspaceId, t.conversationId, t.threadRootMessageId],
+      foreignColumns: [
+        messages.workspaceId,
+        messages.conversationId,
+        messages.id,
+      ],
+    }).onDelete("cascade"),
+  ],
+);
+export const channelSyncDeliveries = pgTable(
+  "channel_sync_deliveries",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    conversationId: uuid("conversation_id").notNull(),
+    syncId: uuid("sync_id").notNull(),
+    messageId: uuid("message_id").notNull(),
+    senderParticipantId: uuid("sender_participant_id").notNull(),
+    status: text("status").notNull(),
+    attempt: integer("attempt").notNull().default(0),
+    leaseToken: uuid("lease_token"),
+    leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true })
+      .notNull()
+      .default(sql`now() + interval '7 days'`),
+    approvedByParticipantId: uuid("approved_by_participant_id"),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    rejectedByParticipantId: uuid("rejected_by_participant_id"),
+    rejectedAt: timestamp("rejected_at", { withTimezone: true }),
+    providerMessageId: text("provider_message_id"),
+    lastFailureCode: text("last_failure_code"),
+    deadLetterReason: text("dead_letter_reason"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    unique().on(t.workspaceId, t.syncId, t.messageId),
+    foreignKey({
+      columns: [t.workspaceId, t.conversationId, t.syncId],
+      foreignColumns: [
+        channelSyncs.workspaceId,
+        channelSyncs.conversationId,
+        channelSyncs.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [t.workspaceId, t.conversationId, t.messageId],
+      foreignColumns: [
+        messages.workspaceId,
+        messages.conversationId,
+        messages.id,
+      ],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [t.workspaceId, t.senderParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [t.workspaceId, t.approvedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [t.workspaceId, t.rejectedByParticipantId],
+      foreignColumns: [participants.workspaceId, participants.id],
+    }).onDelete("restrict"),
+    index("channel_sync_due_idx")
+      .on(t.nextAttemptAt, t.id)
+      .where(sql`status='pending'`),
+    index("channel_sync_waiting_idx").on(t.workspaceId, t.status, t.createdAt),
+  ],
+);
 export const publicSchema = {
+  channelSyncs,
+  channelSyncThreadLinks,
+  channelSyncDeliveries,
   workspaceExports,
   workspaceRetentionSettings,
   billingSubscriptions,

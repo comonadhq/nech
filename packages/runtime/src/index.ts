@@ -214,6 +214,13 @@ export {
   deleteMessageContract,
   previewMessageDeletionContract,
   disputeMemoryContract,
+  channelSyncCreateContract,
+  channelSyncListContract,
+  channelSyncUpdateContract,
+  channelSyncSetCredentialsContract,
+  channelSyncListDeliveriesContract,
+  channelSyncApproveDeliveryContract,
+  channelSyncRejectDeliveryContract,
   scheduleMessageContract,
   listScheduledMessagesContract,
   cancelScheduledMessageContract,
@@ -656,3 +663,4 @@ export {
 } from "./memory-shares";
 export { drawFirstPicture } from "./picture-maker";
 export { createScheduledMessageSweepRuntime } from "./scheduled-messages";
+export * from "./channel-sync";

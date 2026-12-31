@@ -2119,6 +2119,8 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
       for (const file of [
         "20270209000100_channel_group_paths.sql",
         "20270209000200_channel_group_paths_validate.sql",
+        "20270210000100_channel_sync.sql",
+        "20270210000200_channel_sync_validate.sql",
       ]) {
         await tempAdmin.unsafe(readFileSync(join(migrationsDir, file), "utf8"));
       }
@@ -2176,7 +2178,7 @@ describe("B09 leased outbox delivery, fencing CAS, admin redrive, lock order, in
       const drift = await checkSchemaDrift({ liveConnectionString: tempUrl });
       expect(drift).toEqual({
         ok: true,
-        value: { sqlTables: 79, drizzleTables: 49, liveChecked: true },
+        value: { sqlTables: 84, drizzleTables: 52, liveChecked: true },
       });
     } finally {
       await tempAdmin.end({ timeout: 5 });

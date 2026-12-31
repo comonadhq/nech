@@ -1164,6 +1164,8 @@ describe("B08 connections, credential rotation, encrypted secrets, cursor narrow
           "20261223000100_member_multi_transport_and_agent_onboarding.sql",
           "20270209000100_channel_group_paths.sql",
           "20270209000200_channel_group_paths_validate.sql",
+          "20270210000100_channel_sync.sql",
+          "20270210000200_channel_sync_validate.sql",
         ];
         for (const file of postB08Migrations) {
           await upgAdmin.unsafe(

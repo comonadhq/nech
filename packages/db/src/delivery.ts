@@ -901,6 +901,7 @@ export async function loadDeliveryPayloadInTx(
     causationId: rawMsg.causationId,
     postedAt: msgPostedAt.value,
     threadRootMessageId: rawMsg.threadRootMessageId,
+    syncExternal: rawMsg.syncExternal !== false,
     broadcastToChannel: rawMsg.broadcastToChannel,
     revisionCount: msgRevisionCount.value,
     editedAt: msgEditedAt.value,

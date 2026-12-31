@@ -85,3 +85,4 @@
 | [0085](./0085-ephemeral-channel-scoped-sandbox-tokens.md)                              | Short access to selected Channels for a sandbox                                                               | Accepted |
 | [0086](./0086-structured-data-blocks.md)                                               | A Message can carry structured data                                                                           | Accepted |
 | [0087](./0087-hierarchical-channel-prefix-grouping.md)                                 | A Channel can belong to a group                                                                               |
+| [0088](./0088-guardrailed-external-channel-sync.md)                                    | A person decides which Messages can leave a Channel                                                           |

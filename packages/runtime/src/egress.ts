@@ -1164,10 +1164,16 @@ export async function runConfiguredStorageRequest(
 }
 export const MAX_PROVIDER_RESPONSE_BYTES = 524_288;
 export type ProviderOrigin =
+  | "https://slack.com"
+  | "https://api.github.com"
+  | "https://api.linear.app"
   | "https://api.resend.com"
   | "https://api.telegram.org"
   | "https://api.stripe.com";
 const PROVIDER_ORIGINS: ReadonlySet<string> = new Set<ProviderOrigin>([
+  "https://slack.com",
+  "https://api.github.com",
+  "https://api.linear.app",
   "https://api.resend.com",
   "https://api.telegram.org",
   "https://api.stripe.com",

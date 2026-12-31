@@ -418,6 +418,7 @@ const LIVE_MESSAGE_CORE_FIELDS = {
   causationId: Schema.NullOr(UuidStringSchema),
   postedAt: IsoUtcTimestampSchema,
   threadRootMessageId: Schema.NullOr(UuidStringSchema),
+  syncExternal: Schema.Boolean,
   broadcastToChannel: Schema.Boolean,
   replyCount: NonNegativeIntSchema,
   latestReplyAt: Schema.NullOr(IsoUtcTimestampSchema),
@@ -445,6 +446,7 @@ const DELETED_MESSAGE_CORE_FIELDS = {
   causationId: Schema.Null,
   postedAt: IsoUtcTimestampSchema,
   threadRootMessageId: Schema.NullOr(UuidStringSchema),
+  syncExternal: Schema.Boolean,
   broadcastToChannel: Schema.Boolean,
   replyCount: NonNegativeIntSchema,
   latestReplyAt: Schema.NullOr(IsoUtcTimestampSchema),
@@ -855,6 +857,7 @@ const withinBlockLimit = (input: {
 const BLOCK_LIMIT_RULE = "A message can have up to 64 blocks including files";
 
 export const SendMessageInputSchema = Schema.Struct({
+  syncExternal: Schema.optionalKey(Schema.Boolean),
   conversationId: UuidStringSchema,
   idempotencyKey: Schema.String.check(
     Schema.isMinCodePoints(1),
@@ -1026,6 +1029,7 @@ export type CancelScheduledMessageResponse = Schema.Schema.Type<
   typeof CancelScheduledMessageResponseSchema
 >;
 export const SendMessageResponseSchema = Schema.Struct({
+  syncExternal: Schema.Boolean,
   id: Schema.NullOr(UuidStringSchema),
   conversationId: UuidStringSchema,
   sequence: Schema.NullOr(SequenceStringSchema),
@@ -1493,6 +1497,7 @@ export interface LiveDeliveryMessageSnapshot {
   readonly causationId: string | null;
   readonly postedAt: Date;
   readonly threadRootMessageId: MessageId | null;
+  readonly syncExternal?: boolean | undefined;
   readonly broadcastToChannel: boolean;
   readonly replyCount: number;
   readonly latestReplyAt: Date | null;
@@ -1518,6 +1523,7 @@ export interface DeletedDeliveryMessageSnapshot {
   readonly causationId: null;
   readonly postedAt: Date;
   readonly threadRootMessageId: MessageId | null;
+  readonly syncExternal?: boolean | undefined;
   readonly broadcastToChannel: boolean;
   readonly replyCount: number;
   readonly latestReplyAt: Date | null;
@@ -1589,6 +1595,7 @@ export interface SendMessage {
   readonly causationId?: MessageId | undefined;
   readonly correlationId?: MessageId | undefined;
   readonly threadRootMessageId?: MessageId | undefined;
+  readonly syncExternal?: boolean | undefined;
   readonly broadcastToChannel?: boolean | undefined;
   readonly mentionParticipantIds?: readonly ParticipantId[] | undefined;
   readonly artefactVersionIds?: readonly ArtefactVersionId[] | undefined;
@@ -1598,6 +1605,7 @@ export interface SendMessage {
 }
 
 export interface PostedMessage {
+  readonly syncExternal?: boolean | undefined;
   readonly id: MessageId;
   readonly conversationId: ConversationId;
   readonly sequence: bigint;
@@ -1614,6 +1622,7 @@ export interface PostedMessage {
 }
 
 export interface HeldMessage {
+  readonly syncExternal?: boolean | undefined;
   readonly waitsForPerson: true;
   readonly conversationId: ConversationId;
   readonly isNewerText: boolean;
@@ -1922,6 +1931,7 @@ export function parseSendMessageCommand(
       ? {}
       : { expectedLatestMessageId }),
     ...(parsedRoot !== undefined ? { threadRootMessageId: parsedRoot } : {}),
+    ...(input.syncExternal === false ? { syncExternal: false } : {}),
     ...(input.broadcastToChannel !== undefined
       ? { broadcastToChannel: input.broadcastToChannel }
       : {}),
@@ -2403,6 +2413,7 @@ export function toDeliveryMessageWireRecord(
         causationId: message.causationId,
         postedAt: message.postedAt.toISOString(),
         threadRootMessageId: message.threadRootMessageId,
+        syncExternal: message.syncExternal ?? true,
         broadcastToChannel: message.broadcastToChannel,
         replyCount: message.replyCount,
         latestReplyAt:
@@ -2437,6 +2448,7 @@ export function toDeliveryMessageWireRecord(
         causationId: null,
         postedAt: message.postedAt.toISOString(),
         threadRootMessageId: message.threadRootMessageId,
+        syncExternal: message.syncExternal ?? true,
         broadcastToChannel: message.broadcastToChannel,
         replyCount: message.replyCount,
         latestReplyAt:
@@ -2483,6 +2495,7 @@ export function toSendMessageWireRecord(
       inboxCount: 0,
       replayed: posted.replayed,
       threadRootMessageId: posted.threadRootMessageId,
+      syncExternal: posted.syncExternal ?? true,
       broadcastToChannel: posted.broadcastToChannel,
       mentionParticipantIds: [...posted.mentionParticipantIds],
       waitsForPerson: true,
@@ -2504,6 +2517,7 @@ export function toSendMessageWireRecord(
     inboxCount: posted.inboxCount,
     replayed: posted.replayed,
     threadRootMessageId: posted.threadRootMessageId,
+    syncExternal: posted.syncExternal ?? true,
     broadcastToChannel: posted.broadcastToChannel,
     mentionParticipantIds: [...posted.mentionParticipantIds],
     ...(posted.wasChangedByPerson === true

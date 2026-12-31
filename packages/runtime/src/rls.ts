@@ -250,6 +250,9 @@ import {
   createWorkspaceWithGeneral,
   deleteMessageInTx,
   previewMessageDeletionInTx,
+  listChannelSyncsInTx,
+  listChannelSyncDeliveriesInTx,
+  writeChannelSyncInTx,
   scheduleMessageInTx,
   listScheduledMessagesInTx,
   cancelScheduledMessageInTx,
@@ -786,6 +789,16 @@ function createMessageReadScope(
   principal: ParticipantPrincipal,
 ): MessageReadScope {
   return {
+    channelSyncList: (command) =>
+      runDbCall(
+        () => listChannelSyncsInTx(rlsTx, command),
+        mapMessageMutationFailure,
+      ),
+    channelSyncListDeliveries: (command) =>
+      runDbCall(
+        () => listChannelSyncDeliveriesInTx(rlsTx, command),
+        mapMessageMutationFailure,
+      ),
     listScheduledMessages: (command) =>
       runDbCall(
         () => listScheduledMessagesInTx(rlsTx, command),
@@ -937,6 +950,7 @@ function createMessageReadScope(
 function createMessageTransactionScope(
   rlsTx: RlsTx,
   principal: ParticipantPrincipal,
+  cipher?: SecretCipher,
 ): MessageTransactionScope {
   return {
     ...createMessageReadScope(rlsTx, principal),
@@ -952,6 +966,12 @@ function createMessageTransactionScope(
         mapDbFailure,
       ),
 
+    writeChannelSync: (command) =>
+      runDbCall(
+        () =>
+          writeChannelSyncInTx(rlsTx, principal.workspaceId, command, cipher),
+        mapMessageMutationFailure,
+      ),
     scheduleMessage: (command) =>
       runDbCall(
         () => scheduleMessageInTx(rlsTx, command),
@@ -1411,14 +1431,17 @@ function runInRlsScope<S, A, E, R>(
   });
 }
 
-export function makeUnitOfWorkService(rlsDb: RlsDb): UnitOfWorkService {
+export function makeUnitOfWorkService(
+  rlsDb: RlsDb,
+  cipher?: SecretCipher,
+): UnitOfWorkService {
   return {
     transaction: (principal, run) =>
       runInRlsScope(
         rlsDb,
         principal,
         undefined,
-        createMessageTransactionScope,
+        (tx, caller) => createMessageTransactionScope(tx, caller, cipher),
         run,
       ),
     readSnapshot: (principal, run) =>
@@ -1432,8 +1455,11 @@ export function makeUnitOfWorkService(rlsDb: RlsDb): UnitOfWorkService {
   };
 }
 
-export function makeUnitOfWorkLayer(rlsDb: RlsDb): Layer.Layer<UnitOfWork> {
-  return Layer.succeed(UnitOfWork, makeUnitOfWorkService(rlsDb));
+export function makeUnitOfWorkLayer(
+  rlsDb: RlsDb,
+  cipher?: SecretCipher,
+): Layer.Layer<UnitOfWork> {
+  return Layer.succeed(UnitOfWork, makeUnitOfWorkService(rlsDb, cipher));
 }
 
 function mapConnectionAdminFailure(

@@ -199,6 +199,7 @@ describe("packages/domain messaging contracts and aggregate", () => {
       inboxCount: 2,
       replayed: false,
       threadRootMessageId: null,
+      syncExternal: true,
       broadcastToChannel: false,
       mentionParticipantIds: [],
     });
@@ -284,6 +285,7 @@ describe("packages/domain messaging contracts and aggregate", () => {
       inboxCount: 0,
       replayed: false,
       threadRootMessageId: null,
+      syncExternal: true,
       broadcastToChannel: false,
       mentionParticipantIds: [],
     };
@@ -752,6 +754,7 @@ describe("packages/domain messaging contracts and aggregate", () => {
       causationId: null,
       postedAt: "2026-12-14T00:00:00.000Z",
       threadRootMessageId: null,
+      syncExternal: true,
       broadcastToChannel: false,
       replyCount: 0,
       latestReplyAt: null,
@@ -1055,6 +1058,7 @@ describe("packages/domain messaging contracts and aggregate", () => {
       "causationId",
       "postedAt",
       "threadRootMessageId",
+      "syncExternal",
       "broadcastToChannel",
       "replyCount",
       "latestReplyAt",

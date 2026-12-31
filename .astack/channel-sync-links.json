@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/channel-sync.md"],
+  "tests": [
+    "packages/protocols/tests/channel-sync.test.ts",
+    "packages/sdk/cli/tests/channel-sync.test.ts",
+    "packages/db/tests/channel-sync.test.ts",
+    "apps/api/tests/channel-sync.test.ts",
+    "apps/worker/tests/channel-sync.test.ts"
+  ],
+  "links": [
+    {
+      "criterion": "SYNC-01",
+      "controls": ["sync-protocol", "sync-cli", "sync-doors", "sync-linear"]
+    },
+    {
+      "criterion": "SYNC-02",
+      "controls": ["sync-policy", "sync-queue"]
+    },
+    {
+      "criterion": "SYNC-03",
+      "controls": ["sync-live", "sync-retry"]
+    }
+  ],
+  "exemptions": []
+}

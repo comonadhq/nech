@@ -9,8 +9,8 @@ test("[control:b24-web-reference] the published reference matches every projecte
   );
   expect(await published.text()).toBe(renderDocsReference());
   expect(REFERENCE.openapi.openapi).toBe("3.1.0");
-  expect(REFERENCE.mcpTools).toHaveLength(110);
-  expect(REFERENCE.cliOperations).toHaveLength(108);
+  expect(REFERENCE.mcpTools).toHaveLength(111);
+  expect(REFERENCE.cliOperations).toHaveLength(115);
   expect(
     REFERENCE.openapi.paths["/v1/exports/{exportId}"].get.parameters,
   ).toContainEqual({
@@ -20,7 +20,7 @@ test("[control:b24-web-reference] the published reference matches every projecte
     schema: { type: "string", format: "uuid" },
   });
   const doors = listProjectedDoors(createAppRouter());
-  expect(doors).toHaveLength(192);
+  expect(doors).toHaveLength(199);
   const paths = new Map(
     Object.entries(REFERENCE.openapi.paths).map(([path, item]) => [
       path,

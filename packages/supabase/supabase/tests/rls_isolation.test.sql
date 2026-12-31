@@ -1,6 +1,10 @@
 begin;
 
-select plan(1391);
+select plan(1413);
+select ok(not has_table_privilege('nech_tenant','private.channel_sync_credentials','SELECT'),'[control:sync-rls] tenants cannot read keys');
+select ok(not has_table_privilege('nech_tenant','public.channel_sync_deliveries','UPDATE'),'only a decision may release a held delivery');
+select ok(not has_function_privilege('nech_worker_runtime','private.approve_channel_sync_delivery_in_tx(uuid)','EXECUTE'),'workers cannot approve');
+
 
 savepoint sandbox;
 grant usage on schema extensions to nech_tenant;
@@ -52,8 +56,8 @@ select is(
       and c.relrowsecurity = true
       and c.relforcerowsecurity = true
   ),
-  79,
-  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] [control:b15-sql-roles] all 79 tables enable and force RLS'
+  84,
+  '[control:pgtap-workspace-isolation] [control:b06-sql-rls] [control:b07-sql-rls] [control:b08-sql-rls] [control:b09-sql-roles] [control:b10-sql-roles] [control:b11-sql-roles] [control:b12-sql-roles] [control:b13-sql-roles] [control:b14-sql-roles] [control:b15-sql-roles] all 84 tables enable and force RLS'
 );
 
 select is(
@@ -7987,6 +7991,25 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     and p.proacl::text = (select array_agg(format('%s=X/%s',r,expected.owner_name))::text from unnest(expected.roles) r),
     'exact owner, execution rights and search path for ' || expected.signature::text)
   from (values
+    ('private.lock_channel_sync_actor(uuid,uuid)'::regprocedure,'nech_message_writer',true,'{nech_message_writer,nech_adapter_writer}'::text[]),
+    ('private.can_decide_channel_sync(uuid,uuid)'::regprocedure,'nech_adapter_writer',true,'{nech_adapter_writer}'::text[]),
+    ('private.configure_channel_sync_in_tx(text,jsonb)'::regprocedure,'nech_adapter_writer',true,'{nech_adapter_writer,nech_tenant}'::text[]),
+    ('private.channel_sync_post_flag()'::regprocedure,'nech_knowledge_writer',true,'{nech_knowledge_writer}'::text[]),
+    ('private.enqueue_channel_syncs()'::regprocedure,'nech_adapter_writer',true,'{nech_adapter_writer}'::text[]),
+    ('private.list_channel_sync_deliveries_in_tx(jsonb)'::regprocedure,'nech_adapter_writer',true,'{nech_adapter_writer,nech_tenant}'::text[]),
+    ('private.decide_channel_sync_delivery(uuid,boolean)'::regprocedure,'nech_adapter_writer',true,'{nech_adapter_writer}'::text[]),
+    ('private.approve_channel_sync_delivery_in_tx(uuid)'::regprocedure,'nech_adapter_writer',true,'{nech_adapter_writer,nech_tenant}'::text[]),
+    ('private.reject_channel_sync_delivery_in_tx(uuid)'::regprocedure,'nech_adapter_writer',true,'{nech_adapter_writer,nech_tenant}'::text[]),
+    ('private.channel_sync_workspace(uuid)'::regprocedure,'nech_auth_helper',true,'{nech_auth_helper,nech_adapter_writer}'::text[]),
+    ('private.channel_sync_envelope(uuid,text)'::regprocedure,'nech_adapter_writer',true,'{nech_adapter_writer}'::text[]),
+    ('private.channel_sync_intake(uuid)'::regprocedure,'nech_adapter_writer',true,'{nech_adapter_writer,nech_runtime}'::text[]),
+    ('private.channel_sync_service(uuid,text)'::regprocedure,'nech_connection_writer',true,'{nech_connection_writer,nech_adapter_writer}'::text[]),
+    ('private.apply_channel_sync_event(uuid,uuid,jsonb)'::regprocedure,'nech_adapter_writer',true,'{nech_adapter_writer,nech_runtime}'::text[]),
+    ('private.due_channel_sync_deliveries()'::regprocedure,'nech_auth_helper',true,'{nech_auth_helper,nech_worker_runtime}'::text[]),
+    ('private.lease_channel_sync_delivery(uuid,uuid)'::regprocedure,'nech_adapter_writer',true,'{nech_adapter_writer,nech_worker_runtime}'::text[]),
+    ('private.lock_channel_sync_message(uuid)'::regprocedure,'nech_message_writer',true,'{nech_message_writer,nech_adapter_writer}'::text[]),
+    ('private.read_channel_sync_delivery(uuid,uuid,uuid)'::regprocedure,'nech_adapter_writer',true,'{nech_adapter_writer,nech_worker_runtime}'::text[]),
+    ('private.finish_channel_sync_delivery(uuid,uuid,uuid,jsonb)'::regprocedure,'nech_adapter_writer',true,'{nech_adapter_writer,nech_worker_runtime}'::text[]),
     ('private.create_request_plan_in_tx(uuid,text,jsonb,boolean)'::regprocedure,'nech_request_writer',true,'{nech_request_writer,nech_tenant}'::text[]),
     ('private.request_dependency_state(uuid[])'::regprocedure,'nech_request_writer',true,'{nech_request_writer,nech_tenant}'::text[]),
     ('private.hold_requests_after_edit()'::regprocedure,'nech_request_writer',true,'{nech_request_writer}'::text[]),
@@ -8095,7 +8118,7 @@ select ok(pg_get_userbyid(p.proowner) = expected.owner_name and p.prosecdef = ex
     ('private.message_wakes_participant(uuid, uuid, uuid, uuid)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_delivery_writer,nech_adapter_writer}'::text[]),
     ('private.consume_policy_bucket(uuid, text, uuid, uuid, integer, timestamptz)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer,nech_delivery_writer}'::text[]),
     ('private.enforce_send_policy(uuid, uuid, uuid, uuid, text, uuid, uuid, uuid, timestamptz)'::regprocedure, 'nech_governance_writer', true, '{nech_governance_writer,nech_message_writer}'::text[]),
-    ('private.append_message_core_with_refs_in_tx(uuid, uuid, uuid, text, text, jsonb, text, uuid, uuid, uuid, uuid, uuid, boolean, uuid[], uuid, uuid[], uuid, uuid, text)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_request_writer,nech_handoff_writer,nech_knowledge_writer,nech_governance_writer}'::text[]),
+    ('private.append_message_core_with_refs_in_tx(uuid, uuid, uuid, text, text, jsonb, text, uuid, uuid, uuid, uuid, uuid, boolean, uuid[], uuid, uuid[], uuid, uuid, text)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_request_writer,nech_handoff_writer,nech_knowledge_writer,nech_governance_writer,nech_adapter_writer}'::text[]),
     ('private.append_message_core_in_tx(uuid, uuid, uuid, text, text, jsonb, text, uuid, uuid, uuid, uuid, boolean, uuid[])'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_request_writer}'::text[]),
     ('private.append_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[], uuid, uuid, text)'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant,nech_knowledge_writer}'::text[]),
     ('private.append_message_in_tx(uuid, text, text, jsonb, uuid, boolean, uuid[], text, uuid, text, uuid[])'::regprocedure, 'nech_message_writer', true, '{nech_message_writer,nech_tenant}'::text[]),
@@ -8375,7 +8398,7 @@ from unnest(array['public.billing_subscriptions','public.usage_limits','public.u
 select ok(not has_table_privilege('nech_tenant',name,'select,insert,update,delete,truncate'),name || ' hides the ledger')
 from unnest(array['private.billing_webhook_events','private.billing_retired_subscriptions']) name;
 
-select is((select count(*)::int from pg_trigger where tgfoid='private.billing_guard_write()'::regprocedure and tgenabled='O'),31,'all billing guards are active');
+select is((select count(*)::int from pg_trigger where tgfoid='private.billing_guard_write()'::regprocedure and tgenabled='O'),36,'all billing guards are active');
 select is((select count(*)::int from private.billing_plan_catalog()),4,'catalog contains beta and three paid plans');
 
 select is((select has_function_privilege(actor,p.oid,'execute') from pg_proc p

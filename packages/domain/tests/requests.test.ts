@@ -251,6 +251,7 @@ describe("B11 pure Request domain and correlated message contracts", () => {
       causationId: null,
       postedAt: "2026-12-08T12:00:00.000Z",
       threadRootMessageId: null,
+      syncExternal: true,
       broadcastToChannel: false,
       replyCount: 0,
       latestReplyAt: null,

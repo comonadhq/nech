@@ -96,6 +96,13 @@ const commandNames = new Map(
     "connections.revokeSandboxToken": "sandbox revoke",
     "participants.me": "whoami",
     "workspaces.shell": "channels list",
+    "channelSync.create": "sync create",
+    "channelSync.list": "sync list",
+    "channelSync.update": "sync update",
+    "channelSync.setCredentials": "sync set-credentials",
+    "channelSync.listDeliveries": "sync deliveries",
+    "channelSync.approveDelivery": "sync approve",
+    "channelSync.rejectDelivery": "sync reject",
     "messages.listScheduled": "messages scheduled",
     "messages.cancelScheduled": "messages cancel-scheduled",
     "messages.setLabel": "messages label",
@@ -182,6 +189,8 @@ const switches = new Set([
   "match-capabilities",
   "claimable",
   "requires-review",
+  "no-sync",
+  "team",
   "no-sources",
   "no-follow-up",
   "proposed",
@@ -302,6 +311,7 @@ const wireFlags = new Map(
     data: "data-json",
     recipientParticipantId: "to",
     domains: "domain",
+    syncExternal: "no-sync",
     sourcesRequested: "no-sources",
     followUpAllowed: "no-follow-up",
     persistencePreference: "persistence",
@@ -356,6 +366,10 @@ function flag(field: string) {
   );
 }
 function positional(op: CliOperation) {
+  if (op.id.startsWith("channelSync."))
+    return op.requiredInputFields.find(
+      (k) => k === "deliveryId" || k === "syncId",
+    );
   if (
     op.id === "adapters.set" ||
     op.id === "policies.getEffective" ||
@@ -402,7 +416,11 @@ function allowed(op: CliOperation) {
     names.push("format", "channel-prefix");
   if (op.id === "policies.set")
     names.push("scope", "conversation-id", "participant-id", "request-id");
-  if (op.id === "adapters.setCredential") names.push("secret-stdin");
+  if (
+    op.id === "adapters.setCredential" ||
+    op.id === "channelSync.setCredentials"
+  )
+    names.push("secret-stdin");
   for (const field of op.inputFields) {
     if (
       field === positional(op) ||
@@ -606,6 +624,9 @@ function scalar(
       return fileInput(value, true);
     case "requestedStatus":
       return "proposed";
+    case "offset":
+      return integer(value, 0, 2147483647);
+    case "syncExternal":
     case "sourcesRequested":
     case "followUpAllowed":
       return false;
@@ -818,8 +839,12 @@ async function inputs(
   if (op.id === "policies.set") fields.target = policyTarget(flags);
   if (op.id === "adapters.set") fields.adapterId = null;
   if (position && args[0] !== undefined) fields[position] = args[0];
-  if (op.id === "adapters.setCredential") {
-    if (!fields.adapterId) usage("Invalid path parameter adapterId");
+  if (
+    op.id === "adapters.setCredential" ||
+    op.id === "channelSync.setCredentials"
+  ) {
+    if (!fields.adapterId && !fields.syncId)
+      usage("Invalid path parameter adapterId");
     const secret = unwrap(
       await readAdapterSecret(
         flags,

@@ -250,6 +250,7 @@ export interface LiveDeliveryMessageRecord {
   readonly causationId: string | null;
   readonly postedAt: Date;
   readonly threadRootMessageId: MessageId | null;
+  readonly syncExternal?: boolean | undefined;
   readonly broadcastToChannel: boolean;
   readonly replyCount: number;
   readonly latestReplyAt: Date | null;
@@ -275,6 +276,7 @@ export interface DeletedDeliveryMessageRecord {
   readonly causationId: null;
   readonly postedAt: Date;
   readonly threadRootMessageId: MessageId | null;
+  readonly syncExternal?: boolean | undefined;
   readonly broadcastToChannel: boolean;
   readonly replyCount: number;
   readonly latestReplyAt: Date | null;
@@ -354,6 +356,7 @@ export interface WebhookEventToClaim {
 }
 
 export interface MessageToAppend {
+  readonly syncExternal?: boolean | undefined;
   readonly expectedLatestMessageId?: MessageId;
   readonly conversationId: ConversationId;
   readonly idempotencyKey: IdempotencyKey;
@@ -378,6 +381,7 @@ export interface PostedMessage {
   readonly inboxCount: number;
   readonly replayed: boolean;
   readonly threadRootMessageId: MessageId | null;
+  readonly syncExternal?: boolean | undefined;
   readonly broadcastToChannel: boolean;
   readonly mentionParticipantIds: readonly ParticipantId[];
   readonly waitsForPerson?: undefined;
@@ -392,6 +396,7 @@ export interface HeldMessage {
   readonly tookPlaceOfReply?: true;
   readonly replayed: boolean;
   readonly threadRootMessageId: MessageId | null;
+  readonly syncExternal?: boolean | undefined;
   readonly broadcastToChannel: boolean;
   readonly mentionParticipantIds: readonly ParticipantId[];
 }
@@ -1053,6 +1058,7 @@ export interface RawStoredMessageRow {
   readonly causationId: string | null;
   readonly postedAt: Date;
   readonly threadRootMessageId: string | null;
+  readonly syncExternal?: boolean | undefined;
   readonly broadcastToChannel: boolean;
   readonly revisionCount: number;
   readonly editedAt: Date | null;
@@ -1134,6 +1140,7 @@ function buildHydratedMessageColumns(
     causationId: messages.causationId,
     postedAt: messages.postedAt,
     threadRootMessageId: messages.threadRootMessageId,
+    syncExternal: messages.syncExternal,
     broadcastToChannel: messages.broadcastToChannel,
     revisionCount: messages.revisionCount,
     editedAt: messages.editedAt,
@@ -1341,6 +1348,7 @@ export function assembleConversationMessages(
         causationId: null,
         postedAt: row.postedAt,
         threadRootMessageId: parsedRootId,
+        syncExternal: row.syncExternal,
         broadcastToChannel: row.broadcastToChannel,
         replyCount,
         latestReplyAt,
@@ -1410,6 +1418,7 @@ export function assembleConversationMessages(
       causationId: row.causationId,
       postedAt: row.postedAt,
       threadRootMessageId: parsedRootId,
+      syncExternal: row.syncExternal,
       broadcastToChannel: row.broadcastToChannel,
       replyCount,
       latestReplyAt,
@@ -2441,7 +2450,7 @@ async function runAppendInTx(
     normalizedSenderHarness = normalizedHarness.value;
   }
 
-  const payloadHash = hashMessagePayload(input.blocks, {
+  const baseHash = hashMessagePayload(input.blocks, {
     causationId: input.causationId,
     correlationId: input.correlationId,
     threadRootMessageId: input.threadRootMessageId,
@@ -2451,6 +2460,12 @@ async function runAppendInTx(
     senderHarness: normalizedSenderHarness,
   });
 
+  const payloadHash =
+    input.syncExternal === false
+      ? createHash("sha256")
+          .update("no-sync:" + baseHash)
+          .digest("hex")
+      : baseHash;
   const blocksJson = JSON.stringify(input.blocks);
   const mentionLiteral = toPgUuidArrayLiteral(normalizedMentions);
   const artefactVersionLiteral =
@@ -2460,6 +2475,10 @@ async function runAppendInTx(
 
   let rows;
   try {
+    if (input.syncExternal === false)
+      await tx.execute(
+        sql`select set_config('nech.sync_external','false',true)`,
+      );
     rows = await tx.execute(
       sql`select
         outcome,
@@ -2490,6 +2509,10 @@ async function runAppendInTx(
         ${normalizedSenderHarness ?? null}::text${input.expectedLatestMessageId === undefined ? sql`` : sql`, ${input.expectedLatestMessageId}::uuid`}
       )`,
     );
+    if (input.syncExternal === false)
+      await tx.execute(
+        sql`select set_config('nech.sync_external','true',true)`,
+      );
   } catch (error) {
     const failure = mapWriteRefusal(error, "message");
     if (failure === undefined) throw error;
@@ -2539,6 +2562,7 @@ async function runAppendInTx(
           ...replacement,
           replayed: row.replayed === true,
           threadRootMessageId: input.threadRootMessageId ?? null,
+          syncExternal: input.syncExternal ?? true,
           broadcastToChannel,
           mentionParticipantIds: normalizedMentions,
         },
@@ -2780,6 +2804,7 @@ async function runAppendInTx(
       inboxCount: parsedInboxCount.value,
       replayed: row.replayed,
       threadRootMessageId: parsedRoot.value,
+      syncExternal: input.syncExternal ?? true,
       broadcastToChannel: row.broadcast_to_channel,
       mentionParticipantIds: parsedMentions.value,
       ...(row.outcome === "person_changed" ? { wasChangedByPerson: true } : {}),
