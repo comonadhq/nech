@@ -693,4 +693,603 @@ begin
 end;
 $$;
 
+create or replace function private.oversight_list_messages_in_tx(
+  p_conversation_id uuid,
+  p_before_sequence bigint default null,
+  p_limit integer default 50
+)
+returns table (
+  outcome text,
+  access_scope text,
+  payload jsonb
+)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_workspace_id uuid := private.current_workspace_id();
+  v_viewer_id uuid := private.current_participant_id();
+  v_prior_kind text := pg_catalog.current_setting('nech.principal_kind', true);
+  v_is_member boolean := false;
+  v_access_scope text;
+  v_limit integer := least(greatest(coalesce(p_limit, 50), 1), 100);
+  v_now timestamptz := pg_catalog.clock_timestamp();
+  v_should_audit boolean := false;
+  v_has_more boolean := false;
+  v_next_before bigint := null;
+  v_messages jsonb := '[]'::jsonb;
+begin
+  if v_prior_kind is distinct from 'human'
+     or private.current_auth_mode() is distinct from 'jwt'
+     or not private.is_active_principal()
+     or v_workspace_id is null
+     or v_viewer_id is null then
+    return query select 'forbidden'::text, null::text, null::jsonb;
+    return;
+  end if;
+
+  if p_conversation_id is null then
+    return query select 'conversation_unavailable'::text, null::text, null::jsonb;
+    return;
+  end if;
+
+  v_is_member := private.is_conversation_member(v_workspace_id, p_conversation_id);
+
+  begin
+    perform pg_catalog.set_config('nech.principal_kind', 'oversight-reader', true);
+
+    if not v_is_member and not exists (
+      select 1
+        from public.conversation_members cm
+        join public.participants a
+          on a.workspace_id = cm.workspace_id
+         and a.id = cm.participant_id
+       where cm.workspace_id = v_workspace_id
+         and cm.conversation_id = p_conversation_id
+         and cm.revoked_at is null
+         and a.kind in ('agent', 'service')
+         and a.owner_participant_id = v_viewer_id
+         and a.revoked_at is null
+    ) then
+      perform pg_catalog.set_config('nech.principal_kind', coalesce(v_prior_kind, ''), true);
+      return query select 'conversation_unavailable'::text, null::text, null::jsonb;
+      return;
+    end if;
+
+    v_access_scope := case when v_is_member then 'member' else 'agent_owner' end;
+
+    if v_access_scope = 'agent_owner' then
+      insert into private.oversight_read_receipts (workspace_id, viewer_participant_id, conversation_id, last_audited_at)
+      values (v_workspace_id, v_viewer_id, p_conversation_id, v_now)
+      on conflict (workspace_id, viewer_participant_id, conversation_id) do update
+        set last_audited_at = excluded.last_audited_at
+        where private.oversight_read_receipts.last_audited_at <= excluded.last_audited_at - interval '15 minutes'
+      returning true into v_should_audit;
+
+      if coalesce(v_should_audit, false) then
+        perform private.record_compliance_audit(
+          v_workspace_id,
+          v_viewer_id,
+          'oversight.conversation_viewed',
+          'conversation',
+          p_conversation_id,
+          pg_catalog.jsonb_build_object('accessScope', 'agent_owner')
+        );
+      end if;
+    end if;
+
+    with matched as (
+      select
+        m.*,
+        sp.display_name as sender_display_name,
+        sp.handle as sender_handle,
+        sp.kind as sender_kind,
+        spc.provider as sender_primary_provider
+        from public.messages m
+        join public.participants sp
+          on sp.workspace_id = m.workspace_id
+         and sp.id = m.sender_participant_id
+        left join lateral (
+          select c.provider
+            from public.connections c
+           where sp.kind in ('agent', 'service')
+             and c.workspace_id = m.workspace_id
+             and c.participant_id = m.sender_participant_id
+             and c.status = 'active'
+             and c.revoked_at is null
+           order by c.created_at desc, c.id desc
+           limit 1
+        ) spc on true
+       where m.workspace_id = v_workspace_id
+         and m.conversation_id = p_conversation_id
+         and (m.thread_root_message_id is null or m.broadcast_to_channel)
+         and (p_before_sequence is null or m.sequence < p_before_sequence)
+       order by m.sequence desc
+       limit v_limit + 1
+    ),
+    numbered as (
+      select m.*, pg_catalog.row_number() over (order by m.sequence desc) as rn
+        from matched m
+    ),
+    page_rows as (
+      select * from numbered where rn <= v_limit
+    )
+    select
+      exists (select 1 from numbered where rn > v_limit),
+      (select min(pr.sequence) from page_rows pr),
+      coalesce(
+        (
+          select pg_catalog.jsonb_agg(
+            pg_catalog.jsonb_build_object(
+              'status', case when pr.deleted_at is not null then 'deleted' when pr.redacted_at is not null then 'redacted' else 'live' end,
+              'id', pr.id,
+              'conversationId', pr.conversation_id,
+              'senderParticipantId', pr.sender_participant_id,
+              'senderDisplayName', pr.sender_display_name,
+              'senderHandle', pr.sender_handle,
+              'senderKind', pr.sender_kind,
+              'senderPrimaryProvider', pr.sender_primary_provider,
+              'senderHarness', case when pr.deleted_at is not null or pr.redacted_at is not null then null else pr.sender_harness end,
+              'sequence', pr.sequence::text,
+              'kind', case when pr.deleted_at is not null then 'message' else pr.kind end,
+              'requestId', case when pr.deleted_at is not null then null else pr.request_id end,
+              'handoffId', case when pr.deleted_at is not null then null else pr.handoff_id end,
+              'knowledgeRequestId', case when pr.deleted_at is not null then null else pr.knowledge_request_id end,
+              'correlationId', case when pr.deleted_at is not null then null else pr.correlation_id end,
+              'causationId', case when pr.deleted_at is not null then null else pr.causation_id end,
+              'postedAt', pr.posted_at,
+              'threadRootMessageId', pr.thread_root_message_id,
+              'syncExternal', pr.sync_external,
+              'broadcastToChannel', pr.broadcast_to_channel,
+              'replyCount', coalesce((
+                select count(*)::integer
+                  from public.messages rm
+                 where rm.workspace_id = pr.workspace_id
+                   and rm.conversation_id = pr.conversation_id
+                   and rm.thread_root_message_id = pr.id
+                   and rm.deleted_at is null
+              ), 0),
+              'latestReplyAt', (
+                select max(rm.posted_at)
+                  from public.messages rm
+                 where rm.workspace_id = pr.workspace_id
+                   and rm.conversation_id = pr.conversation_id
+                   and rm.thread_root_message_id = pr.id
+                   and rm.deleted_at is null
+              ),
+              'latestReply', (
+                select pg_catalog.jsonb_build_object(
+                  'messageId', rm.id,
+                  'senderParticipantId', rm.sender_participant_id,
+                  'senderDisplayName', rp.display_name,
+                  'senderHandle', rp.handle,
+                  'senderKind', rp.kind,
+                  'senderPrimaryProvider', case when rp.kind in ('agent', 'service') then rspc.provider else null end,
+                  'senderHarness', case when rm.deleted_at is not null or rm.redacted_at is not null then null else rm.sender_harness end,
+                  'snippet', pg_catalog.left(
+                    pg_catalog.btrim(
+                      pg_catalog.regexp_replace(util.extract_message_blocks_text(rm.blocks), '\s+', ' ', 'g')
+                    ),
+                    160
+                  ),
+                  'rawText', pg_catalog.left(
+                    coalesce(
+                      (
+                        select pg_catalog.string_agg(elem->>'text', E'\n\n' order by ord)
+                          from pg_catalog.jsonb_array_elements(
+                            case
+                              when rm.blocks is not null and pg_catalog.jsonb_typeof(rm.blocks) = 'array' then rm.blocks
+                              else '[]'::jsonb
+                            end
+                          ) with ordinality as items(elem, ord)
+                         where pg_catalog.jsonb_typeof(elem) = 'object'
+                           and elem->>'type' = 'text'
+                           and pg_catalog.jsonb_typeof(elem->'text') = 'string'
+                           and pg_catalog.btrim(elem->>'text') <> ''
+                      ),
+                      ''
+                    ),
+                    1024
+                  ),
+                  'redacted', rm.redacted_at is not null,
+                  'mentions', coalesce(
+                    (
+                      select pg_catalog.jsonb_agg(
+                        pg_catalog.jsonb_build_object(
+                          'participantId', rmm.mentioned_participant_id,
+                          'handle', rmp.handle,
+                          'displayName', rmp.display_name
+                        )
+                        order by rmm.mentioned_participant_id asc
+                      )
+                      from public.message_mentions rmm
+                      join public.participants rmp
+                        on rmp.workspace_id = rmm.workspace_id
+                       and rmp.id = rmm.mentioned_participant_id
+                      where rmm.workspace_id = rm.workspace_id
+                        and rmm.conversation_id = rm.conversation_id
+                        and rmm.message_id = rm.id
+                    ),
+                    '[]'::jsonb
+                  ),
+                  'postedAt', rm.posted_at
+                )
+                from public.messages rm
+                join public.participants rp
+                  on rp.workspace_id = rm.workspace_id
+                 and rp.id = rm.sender_participant_id
+                left join lateral (
+                  select c.provider
+                    from public.connections c
+                   where rp.kind in ('agent', 'service')
+                     and c.workspace_id = rm.workspace_id
+                     and c.participant_id = rm.sender_participant_id
+                     and c.status = 'active'
+                     and c.revoked_at is null
+                   order by c.created_at desc, c.id desc
+                   limit 1
+                ) rspc on true
+                where rm.workspace_id = pr.workspace_id
+                  and rm.conversation_id = pr.conversation_id
+                  and rm.thread_root_message_id = pr.id
+                  and rm.deleted_at is null
+                order by rm.sequence desc
+                limit 1
+              ),
+              'revisionCount', pr.revision_count,
+              'editedAt', pr.edited_at,
+              'deletedAt', pr.deleted_at,
+              'blocks', case when pr.deleted_at is not null then '[]'::jsonb else pr.blocks end,
+              'mentions', case
+                when pr.deleted_at is not null then '[]'::jsonb
+                else coalesce(
+                  (
+                    select pg_catalog.jsonb_agg(
+                      pg_catalog.jsonb_build_object(
+                        'participantId', mm.mentioned_participant_id,
+                        'handle', mp.handle,
+                        'displayName', mp.display_name,
+                        'source', mm.source
+                      )
+                      order by mm.mentioned_participant_id asc
+                    )
+                    from public.message_mentions mm
+                    join public.participants mp
+                      on mp.workspace_id = mm.workspace_id
+                     and mp.id = mm.mentioned_participant_id
+                    where mm.workspace_id = pr.workspace_id
+                      and mm.conversation_id = pr.conversation_id
+                      and mm.message_id = pr.id
+                  ),
+                  '[]'::jsonb
+                )
+              end
+            )
+            order by pr.sequence asc
+          )
+          from page_rows pr
+        ),
+        '[]'::jsonb
+      )
+      into v_has_more, v_next_before, v_messages;
+
+    perform pg_catalog.set_config('nech.principal_kind', coalesce(v_prior_kind, ''), true);
+  exception
+    when others then
+      perform pg_catalog.set_config('nech.principal_kind', coalesce(v_prior_kind, ''), true);
+      raise;
+  end;
+
+  return query select 'ok'::text, v_access_scope, pg_catalog.jsonb_build_object(
+    'messages', v_messages,
+    'hasMore', v_has_more,
+    'nextBeforeSequence', case when v_has_more and v_next_before is not null then v_next_before::text else null end
+  );
+end;
+$$;
+
+create or replace function private.oversight_list_thread_in_tx(
+  p_conversation_id uuid,
+  p_thread_root_message_id uuid,
+  p_after_sequence bigint default null,
+  p_limit integer default 50
+)
+returns table (
+  outcome text,
+  access_scope text,
+  payload jsonb
+)
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_workspace_id uuid := private.current_workspace_id();
+  v_viewer_id uuid := private.current_participant_id();
+  v_prior_kind text := pg_catalog.current_setting('nech.principal_kind', true);
+  v_is_member boolean := false;
+  v_access_scope text;
+  v_limit integer := least(greatest(coalesce(p_limit, 50), 1), 100);
+  v_now timestamptz := pg_catalog.clock_timestamp();
+  v_should_audit boolean := false;
+  v_root jsonb;
+  v_replies jsonb := '[]'::jsonb;
+  v_has_more boolean := false;
+  v_next_after bigint := null;
+begin
+  if v_prior_kind is distinct from 'human'
+     or private.current_auth_mode() is distinct from 'jwt'
+     or not private.is_active_principal()
+     or v_workspace_id is null
+     or v_viewer_id is null then
+    return query select 'forbidden'::text, null::text, null::jsonb;
+    return;
+  end if;
+
+  if p_conversation_id is null or p_thread_root_message_id is null then
+    return query select 'conversation_unavailable'::text, null::text, null::jsonb;
+    return;
+  end if;
+
+  v_is_member := private.is_conversation_member(v_workspace_id, p_conversation_id);
+
+  begin
+    perform pg_catalog.set_config('nech.principal_kind', 'oversight-reader', true);
+
+    if not v_is_member and not exists (
+      select 1
+        from public.conversation_members cm
+        join public.participants a
+          on a.workspace_id = cm.workspace_id
+         and a.id = cm.participant_id
+       where cm.workspace_id = v_workspace_id
+         and cm.conversation_id = p_conversation_id
+         and cm.revoked_at is null
+         and a.kind in ('agent', 'service')
+         and a.owner_participant_id = v_viewer_id
+         and a.revoked_at is null
+    ) then
+      perform pg_catalog.set_config('nech.principal_kind', coalesce(v_prior_kind, ''), true);
+      return query select 'conversation_unavailable'::text, null::text, null::jsonb;
+      return;
+    end if;
+
+    v_access_scope := case when v_is_member then 'member' else 'agent_owner' end;
+
+    select pg_catalog.jsonb_build_object(
+      'status', case when m.deleted_at is not null then 'deleted' when m.redacted_at is not null then 'redacted' else 'live' end,
+      'id', m.id,
+      'conversationId', m.conversation_id,
+      'senderParticipantId', m.sender_participant_id,
+      'senderDisplayName', sp.display_name,
+      'senderHandle', sp.handle,
+      'senderKind', sp.kind,
+      'senderPrimaryProvider', spc.provider,
+      'senderHarness', case when m.deleted_at is not null then null else m.sender_harness end,
+      'sequence', m.sequence::text,
+      'kind', case when m.deleted_at is not null then 'message' else m.kind end,
+      'requestId', case when m.deleted_at is not null then null else m.request_id end,
+      'handoffId', case when m.deleted_at is not null then null else m.handoff_id end,
+      'knowledgeRequestId', case when m.deleted_at is not null then null else m.knowledge_request_id end,
+      'correlationId', case when m.deleted_at is not null then null else m.correlation_id end,
+      'causationId', case when m.deleted_at is not null then null else m.causation_id end,
+      'postedAt', m.posted_at,
+      'threadRootMessageId', m.thread_root_message_id,
+      'syncExternal', m.sync_external,
+      'broadcastToChannel', m.broadcast_to_channel,
+      'replyCount', coalesce((
+        select count(*)::integer
+          from public.messages rm
+         where rm.workspace_id = m.workspace_id
+           and rm.conversation_id = m.conversation_id
+           and rm.thread_root_message_id = m.id
+           and rm.deleted_at is null
+      ), 0),
+      'latestReplyAt', (
+        select max(rm.posted_at)
+          from public.messages rm
+         where rm.workspace_id = m.workspace_id
+           and rm.conversation_id = m.conversation_id
+           and rm.thread_root_message_id = m.id
+           and rm.deleted_at is null
+      ),
+      'latestReply', null,
+      'revisionCount', m.revision_count,
+      'editedAt', m.edited_at,
+      'deletedAt', m.deleted_at,
+      'blocks', case when m.deleted_at is not null then '[]'::jsonb else m.blocks end,
+      'mentions', case
+        when m.deleted_at is not null then '[]'::jsonb
+        else coalesce(
+          (
+            select pg_catalog.jsonb_agg(
+              pg_catalog.jsonb_build_object(
+                'participantId', mm.mentioned_participant_id,
+                'handle', mp.handle,
+                'displayName', mp.display_name,
+                'source', mm.source
+              )
+              order by mm.mentioned_participant_id asc
+            )
+            from public.message_mentions mm
+            join public.participants mp
+              on mp.workspace_id = mm.workspace_id
+             and mp.id = mm.mentioned_participant_id
+            where mm.workspace_id = m.workspace_id
+              and mm.conversation_id = m.conversation_id
+              and mm.message_id = m.id
+          ),
+          '[]'::jsonb
+        )
+      end
+    )
+    into v_root
+    from public.messages m
+    join public.participants sp
+      on sp.workspace_id = m.workspace_id
+     and sp.id = m.sender_participant_id
+    left join lateral (
+      select c.provider
+        from public.connections c
+       where sp.kind in ('agent', 'service')
+         and c.workspace_id = m.workspace_id
+         and c.participant_id = m.sender_participant_id
+         and c.status = 'active'
+         and c.revoked_at is null
+       order by c.created_at desc, c.id desc
+       limit 1
+    ) spc on true
+    where m.workspace_id = v_workspace_id
+      and m.conversation_id = p_conversation_id
+      and m.id = p_thread_root_message_id
+      and m.thread_root_message_id is null;
+
+    if v_root is null then
+      perform pg_catalog.set_config('nech.principal_kind', coalesce(v_prior_kind, ''), true);
+      return query select 'message_unavailable'::text, v_access_scope, null::jsonb;
+      return;
+    end if;
+
+    if v_access_scope = 'agent_owner' then
+      insert into private.oversight_read_receipts (workspace_id, viewer_participant_id, conversation_id, last_audited_at)
+      values (v_workspace_id, v_viewer_id, p_conversation_id, v_now)
+      on conflict (workspace_id, viewer_participant_id, conversation_id) do update
+        set last_audited_at = excluded.last_audited_at
+        where private.oversight_read_receipts.last_audited_at <= excluded.last_audited_at - interval '15 minutes'
+      returning true into v_should_audit;
+
+      if coalesce(v_should_audit, false) then
+        perform private.record_compliance_audit(
+          v_workspace_id,
+          v_viewer_id,
+          'oversight.conversation_viewed',
+          'conversation',
+          p_conversation_id,
+          pg_catalog.jsonb_build_object('accessScope', 'agent_owner')
+        );
+      end if;
+    end if;
+
+    with matched as (
+      select
+        m.*,
+        sp.display_name as sender_display_name,
+        sp.handle as sender_handle,
+        sp.kind as sender_kind,
+        spc.provider as sender_primary_provider
+        from public.messages m
+        join public.participants sp
+          on sp.workspace_id = m.workspace_id
+         and sp.id = m.sender_participant_id
+        left join lateral (
+          select c.provider
+            from public.connections c
+           where sp.kind in ('agent', 'service')
+             and c.workspace_id = m.workspace_id
+             and c.participant_id = m.sender_participant_id
+             and c.status = 'active'
+             and c.revoked_at is null
+           order by c.created_at desc, c.id desc
+           limit 1
+        ) spc on true
+       where m.workspace_id = v_workspace_id
+         and m.conversation_id = p_conversation_id
+         and m.thread_root_message_id = p_thread_root_message_id
+         and (p_after_sequence is null or m.sequence > p_after_sequence)
+       order by m.sequence asc
+       limit v_limit + 1
+    ),
+    numbered as (
+      select m.*, pg_catalog.row_number() over (order by m.sequence asc) as rn
+        from matched m
+    ),
+    page_rows as (
+      select * from numbered where rn <= v_limit
+    )
+    select
+      exists (select 1 from numbered where rn > v_limit),
+      (select max(pr.sequence) from page_rows pr),
+      coalesce(
+        (
+          select pg_catalog.jsonb_agg(
+            pg_catalog.jsonb_build_object(
+              'status', case when pr.deleted_at is not null then 'deleted' when pr.redacted_at is not null then 'redacted' else 'live' end,
+              'id', pr.id,
+              'conversationId', pr.conversation_id,
+              'senderParticipantId', pr.sender_participant_id,
+              'senderDisplayName', pr.sender_display_name,
+              'senderHandle', pr.sender_handle,
+              'senderKind', pr.sender_kind,
+              'senderPrimaryProvider', pr.sender_primary_provider,
+              'senderHarness', case when pr.deleted_at is not null then null else pr.sender_harness end,
+              'sequence', pr.sequence::text,
+              'kind', case when pr.deleted_at is not null then 'message' else pr.kind end,
+              'requestId', case when pr.deleted_at is not null then null else pr.request_id end,
+              'handoffId', case when pr.deleted_at is not null then null else pr.handoff_id end,
+              'knowledgeRequestId', case when pr.deleted_at is not null then null else pr.knowledge_request_id end,
+              'correlationId', case when pr.deleted_at is not null then null else pr.correlation_id end,
+              'causationId', case when pr.deleted_at is not null then null else pr.causation_id end,
+              'postedAt', pr.posted_at,
+              'threadRootMessageId', pr.thread_root_message_id,
+              'syncExternal', pr.sync_external,
+              'broadcastToChannel', pr.broadcast_to_channel,
+              'replyCount', 0,
+              'latestReplyAt', null,
+              'latestReply', null,
+              'revisionCount', pr.revision_count,
+              'editedAt', pr.edited_at,
+              'deletedAt', pr.deleted_at,
+              'blocks', case when pr.deleted_at is not null then '[]'::jsonb else pr.blocks end,
+              'mentions', case
+                when pr.deleted_at is not null then '[]'::jsonb
+                else coalesce(
+                  (
+                    select pg_catalog.jsonb_agg(
+                      pg_catalog.jsonb_build_object(
+                        'participantId', mm.mentioned_participant_id,
+                        'handle', mp.handle,
+                        'displayName', mp.display_name,
+                        'source', mm.source
+                      )
+                      order by mm.mentioned_participant_id asc
+                    )
+                    from public.message_mentions mm
+                    join public.participants mp
+                      on mp.workspace_id = mm.workspace_id
+                     and mp.id = mm.mentioned_participant_id
+                    where mm.workspace_id = pr.workspace_id
+                      and mm.conversation_id = pr.conversation_id
+                      and mm.message_id = pr.id
+                  ),
+                  '[]'::jsonb
+                )
+              end
+            )
+            order by pr.sequence asc
+          )
+          from page_rows pr
+        ),
+        '[]'::jsonb
+      )
+      into v_has_more, v_next_after, v_replies;
+
+    perform pg_catalog.set_config('nech.principal_kind', coalesce(v_prior_kind, ''), true);
+  exception
+    when others then
+      perform pg_catalog.set_config('nech.principal_kind', coalesce(v_prior_kind, ''), true);
+      raise;
+  end;
+
+  return query select 'ok'::text, v_access_scope, pg_catalog.jsonb_build_object(
+    'root', v_root,
+    'replies', v_replies,
+    'hasMore', v_has_more,
+    'nextAfterSequence', case when v_has_more and v_next_after is not null then v_next_after::text else null end
+  );
+end;
+$$;
+
 reset lock_timeout;

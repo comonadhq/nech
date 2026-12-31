@@ -716,7 +716,7 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
       doors.filter((door) => door.meta.access === "workspace-admin"),
     ).toHaveLength(27);
     expect(doors.filter((door) => door.meta.access === "human")).toHaveLength(
-      55,
+      61,
     );
 
     dnsCalls.length = 0;
@@ -919,6 +919,7 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
         body: JSON.stringify({
           conversationId: oversightPrivConvId,
           idempotencyKey: `priv-update-${randomUUID()}`,
+          syncExternal: false,
           blocks: [{ type: "text", text: "Private channel agent report" }],
         }),
       }),
@@ -941,6 +942,7 @@ describe("apps/api B02 member multi-transport onboarding, Cursor and localhost O
         ? oversightJson.messages
         : [];
     expect(oversightMsgs[0]).toMatchObject({
+      syncExternal: false,
       senderKind: "agent",
       senderPrimaryProvider: "claude",
     });
