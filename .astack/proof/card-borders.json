@@ -1,0 +1,173 @@
+{
+  "version": 1,
+  "change": "card-borders",
+  "base": "09c85005711fe5f84682ce9da722a8420fd23b75",
+  "scope": [
+    {
+      "path": ".agents/skills/nech-app-ui/SKILL.md",
+      "obligation": "CARD-01"
+    },
+    {
+      "path": ".astack/archive/channel-grouping.json",
+      "obligation": "CARD-01"
+    },
+    {
+      "path": ".astack/card-borders-links.json",
+      "obligation": "CARD-01"
+    },
+    {
+      "path": ".astack/proof/card-borders.json",
+      "obligation": "CARD-01"
+    },
+    {
+      "path": ".astack/proof/channel-grouping.json",
+      "obligation": "CARD-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/message-card.tsx",
+      "obligation": "CARD-01"
+    },
+    {
+      "path": "apps/app/src/components/feed/unsent-message.tsx",
+      "obligation": "CARD-01"
+    },
+    {
+      "path": "apps/app/src/components/knowledge/pending-answer-card.tsx",
+      "obligation": "CARD-01"
+    },
+    {
+      "path": "apps/app/tests/pending-answers.test.ts",
+      "obligation": "CARD-01"
+    },
+    {
+      "path": "apps/web/src/content/changelog.ts",
+      "obligation": "CARD-01"
+    },
+    {
+      "path": "docs/plans/card-borders.md",
+      "obligation": "CARD-01"
+    },
+    {
+      "path": "formal/B01UiSdkGate.tla",
+      "obligation": "CARD-01"
+    },
+    {
+      "path": "tests/ui-sdk-surfaces.test.ts",
+      "obligation": "CARD-02"
+    },
+    {
+      "path": "tests/ui-sdk.test.ts",
+      "obligation": "CARD-02"
+    },
+    {
+      "path": "tooling/ui-sdk.ts",
+      "obligation": "CARD-02"
+    }
+  ],
+  "domain": {
+    "context": "Surface",
+    "glossary": "CONTEXT.md",
+    "plan": "docs/plans/card-borders.md",
+    "aggregate": {
+      "path": "tooling/ui-sdk.ts",
+      "symbol": "TokenViolationList"
+    },
+    "terms": ["UI SDK Gate", "Message", "Thread"],
+    "invariants": [
+      {
+        "name": "No rounded or shaded surface with a left stripe passes the gate.",
+        "modelRef": "NoViolationPasses"
+      },
+      {
+        "name": "Each passing run has checked the class lists.",
+        "modelRef": "AllChecksRunBeforePass"
+      }
+    ],
+    "adrs": [
+      {
+        "file": "docs/adr/0027-ui-sdk-hard-gate-and-beta-26-primitives.md",
+        "decision": "D2"
+      }
+    ],
+    "controls": {
+      "matrix": ".astack/card-borders-links.json",
+      "criteria": ["CARD-01", "CARD-02"]
+    }
+  },
+  "abstraction": {
+    "hides": "The UI SDK Gate resolves class expressions and reads the token names behind state and size prefixes.",
+    "callersKnow": [
+      "Each violation names the source file and the class that draws the stripe.",
+      "The check leaves a plain quote and a neutral divider alone."
+    ],
+    "deletionTest": "A colour check alone accepts all the original stripes because each colour has a token.",
+    "alternatives": [
+      {
+        "name": "Search the full source file for a radius and a left border",
+        "rejectedBecause": "A quotation and a card on the same page would fail together."
+      }
+    ],
+    "relation": [
+      {
+        "concrete": {
+          "path": "tooling/ui-sdk.ts",
+          "symbol": "validateDesignTokenClasses"
+        },
+        "modelAction": "ValidateTokens"
+      },
+      {
+        "concrete": {
+          "path": "tooling/ui-sdk.ts",
+          "symbol": "checkUiSdkGate"
+        },
+        "modelAction": "FinishGate"
+      }
+    ],
+    "omitted": [
+      "Unit tests cover variants, templates, class helpers and separate branches of an expression."
+    ]
+  },
+  "model": {
+    "module": "formal/B01UiSdkGate.tla",
+    "config": "formal/B01UiSdkGate.cfg",
+    "dependencies": [],
+    "bounds": [
+      "One file with one kind of violation or none. The four checks run in each order."
+    ],
+    "fairness": [],
+    "invariants": [
+      "TypeOK",
+      "AllChecksRunBeforePass",
+      "NoViolationPasses",
+      "FailClosedOnParseError"
+    ],
+    "properties": []
+  },
+  "negative": [
+    {
+      "file": "formal/B01UiSdkGate.tla",
+      "action": "ValidateTokens",
+      "original": "{\"undefined_token\", \"token_drift\", \"rounded_stripe\", \"shaded_stripe\"}",
+      "replacement": "{\"undefined_token\", \"token_drift\", \"shaded_stripe\"}",
+      "defect": "N01: Accept a stripe on a rounded card.",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoViolationPasses"
+      }
+    },
+    {
+      "file": "formal/B01UiSdkGate.tla",
+      "action": "ValidateTokens",
+      "original": "{\"undefined_token\", \"token_drift\", \"rounded_stripe\", \"shaded_stripe\"}",
+      "replacement": "{\"undefined_token\", \"token_drift\", \"rounded_stripe\"}",
+      "defect": "N02: Accept a stripe on a shaded card.",
+      "expect": {
+        "kind": "invariant",
+        "name": "NoViolationPasses"
+      }
+    }
+  ],
+  "limits": [
+    "The model starts with a classified surface. The gate can check only classes that it can read from source. Browser tests check layout and contrast."
+  ]
+}

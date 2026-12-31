@@ -765,6 +765,14 @@ export const CHANGES: readonly DatedChange[] = [
     pullRequest: 273,
   },
   {
+    id: "message-borders",
+    date: "2026-12-31",
+    label: "Fixed",
+    title: "A thin outline marks the message you opened",
+    text: "When you open a thread, the text of its first message stays in place. Messages that failed to send and answers waiting for your approval also have a thin border.",
+    pullRequest: 312,
+  },
+  {
     id: "message-groups",
     date: "2026-12-23",
     label: "Better",

@@ -230,11 +230,7 @@ export function MessageCard({
       aria-current={
         !inThreadView && message.id === activeThreadRootId ? "true" : undefined
       }
-      className={
-        grouped
-          ? "group/msg relative rounded-lg px-3 py-1 transition-colors hover:bg-surface-subtle/70 aria-current:border-l-2 aria-current:border-l-accent aria-current:bg-surface-subtle"
-          : "group/msg relative rounded-lg px-3 pb-2 pt-3 transition-colors hover:bg-surface-subtle/70 aria-current:border-l-2 aria-current:border-l-accent aria-current:bg-surface-subtle"
-      }
+      className={`group/msg relative rounded-lg px-3 transition-colors hover:bg-surface-subtle/70 aria-current:bg-surface-subtle aria-current:outline-1 aria-current:-outline-offset-1 aria-current:outline-edge-strong ${grouped ? "py-1" : "pt-3 pb-2"}`}
     >
       <div className={gridClass}>
         <div

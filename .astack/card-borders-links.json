@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "specs": ["docs/plans/card-borders.md"],
+  "tests": ["tests/ui-sdk-surfaces.test.ts"],
+  "links": [
+    { "criterion": "CARD-01", "controls": ["card-stripes"] },
+    { "criterion": "CARD-02", "controls": ["card-classes"] }
+  ],
+  "exemptions": []
+}

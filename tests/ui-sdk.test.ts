@@ -203,7 +203,7 @@ describe("tooling/ui-sdk primitive, AST, manifest, CSS, and token drift gate", (
         'function ScopeB() { const t = { x: "text-ink" }, s = { x: t.x }; return s.x; }',
         "export function Ok(size: string) {",
         "  return (",
-        "    <div className={cn(validBase, item.className, `text-${size} hover:bg-accent/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring outline-none outline-3 border-3 border-t-3 border-bs border-be border-bs-2 border-be-edge text-xs text-sm text-sm/relaxed text-base/tight text-base text-lg text-xl text-2xl text-left text-center text-shadow-initial text-shadow-ink bg-blend-multiply bg-blend-luminosity bg-gradient-to-r bg-linear-to-r bg-linear-to-r/oklch bg-top-left border-t border-l-2 bg-[var(--custom)]`)}>",
+        "    <div className={cn(validBase, item.className, `text-${size} hover:bg-accent/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring outline-none outline-3 border-3 border-t-3 border-bs border-be border-bs-2 border-be-edge text-xs text-sm text-sm/relaxed text-base/tight text-base text-lg text-xl text-2xl text-left text-center text-shadow-initial text-shadow-ink bg-blend-multiply bg-blend-luminosity bg-gradient-to-r bg-linear-to-r bg-linear-to-r/oklch bg-top-left border-t border-l bg-[var(--custom)]`)}>",
         "      {ScopeA()}{ScopeB()}",
         "    </div>",
         "  );",

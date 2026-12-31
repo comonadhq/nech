@@ -243,10 +243,10 @@ describe("answers that need a yes", () => {
     const onlyFile = { ...MESSAGE, answer: "" };
     const html = showMessages([onlyFile]);
     expect(html).toContain("<li>plan.pdf</li>");
-    expect(html).not.toContain("border-accent");
+    expect(html).not.toMatch(/<p\b[^>]*>\s*<\/p>/);
     for (const label of ["Send message", "Add a text", "Do not send"])
       expect(html).toContain(`>${label}</button>`);
-    expect(showMessages([MESSAGE])).toContain("border-accent");
+    expect(showMessages([MESSAGE])).toContain(`>${MESSAGE.answer}</p>`);
     const leadOf = (filenames: readonly string[]) =>
       wordsOf({ kind: "message", item: { ...onlyFile, filenames } }).lead;
     expect(leadOf(["plan.pdf"])).toBe(
